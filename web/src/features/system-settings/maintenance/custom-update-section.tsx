@@ -19,6 +19,7 @@ type Status = {
   rollback_available: boolean
   update_available: boolean
   check_failed?: boolean
+  release_access_denied?: boolean
   updating: boolean
   phase: string
 }
@@ -67,8 +68,7 @@ export function CustomUpdateSection() {
   })
   const busy = change.isPending || status?.updating
   const release = remote.data
-  const error =
-    local.isError || remote.isError || change.isError || release?.check_failed
+  const checkFailed = remote.isError || release?.check_failed
   const phase = status?.phase
   const actionTitle =
     selection?.action === 'rollback'
@@ -78,14 +78,20 @@ export function CustomUpdateSection() {
   return (
     <SettingsSection title={t('Custom update channel')}>
       <div className='space-y-4'>
-        <p className='text-muted-foreground text-sm'>
-          {t(
-            'This channel uses Releases from your forked repository. The official update checker remains separate.'
-          )}
-        </p>
-        {error && (
+        {(local.isError || change.isError) && (
           <Alert variant='destructive'>
             <AlertDescription>{t('Custom update failed')}</AlertDescription>
+          </Alert>
+        )}
+        {checkFailed && (
+          <Alert variant='destructive'>
+            <AlertDescription>
+              {release?.release_access_denied
+                ? t(
+                    'GitHub denied access. For a private repository, set CUSTOM_UPDATE_GITHUB_TOKEN with Contents read permission.'
+                  )
+                : t('Could not check GitHub releases.')}
+            </AlertDescription>
           </Alert>
         )}
         {local.isPending && <p>{t('Checking custom updates...')}</p>}
@@ -106,7 +112,7 @@ export function CustomUpdateSection() {
                   remote.isFetching
                     ? t('Checking custom updates...')
                     : release?.latest_version ||
-                      (error ? '—' : t('No releases found.')),
+                      (checkFailed ? '—' : t('No releases found.')),
                 ],
               ].map(([label, value]) => (
                 <div key={label} className='min-w-0 rounded-md border p-3'>
@@ -116,6 +122,10 @@ export function CustomUpdateSection() {
               ))}
             </dl>
             <div role='status' className='text-sm'>
+              {phase === 'worker_unconfigured' &&
+                t(
+                  'Installation and rollback require the Ubuntu Docker update service.'
+                )}
               {phase === 'unavailable' &&
                 t('The host update service is unavailable.')}
               {phase === 'running' && t('Updating...')}

@@ -21,19 +21,21 @@ import (
 var forkRepo = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 var forkTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$`)
 var ErrCustomUpdateConflict = errors.New("release selection or deployment state changed")
+var errCustomReleaseAccess = errors.New("GitHub release access denied")
 
 type CustomUpdateStatus struct {
-	Repository        string `json:"repository"`
-	CurrentVersion    string `json:"current_version"`
-	LatestVersion     string `json:"latest_version,omitempty"`
-	PreviousVersion   string `json:"previous_version,omitempty"`
-	Phase             string `json:"phase"`
-	Configured        bool   `json:"configured"`
-	WorkerReady       bool   `json:"worker_ready"`
-	UpdateAvailable   bool   `json:"update_available"`
-	CheckFailed       bool   `json:"check_failed,omitempty"`
-	RollbackAvailable bool   `json:"rollback_available"`
-	Updating          bool   `json:"updating"`
+	Repository          string `json:"repository"`
+	CurrentVersion      string `json:"current_version"`
+	LatestVersion       string `json:"latest_version,omitempty"`
+	PreviousVersion     string `json:"previous_version,omitempty"`
+	Phase               string `json:"phase"`
+	Configured          bool   `json:"configured"`
+	WorkerReady         bool   `json:"worker_ready"`
+	UpdateAvailable     bool   `json:"update_available"`
+	CheckFailed         bool   `json:"check_failed,omitempty"`
+	ReleaseAccessDenied bool   `json:"release_access_denied,omitempty"`
+	RollbackAvailable   bool   `json:"rollback_available"`
+	Updating            bool   `json:"updating"`
 }
 
 type workerStatus struct {
@@ -61,27 +63,35 @@ func workerRequest(ctx context.Context, method, path string, body io.Reader) (*h
 
 func CustomUpdateStatusSnapshot(ctx context.Context, check bool) CustomUpdateStatus {
 	repo := strings.TrimSpace(os.Getenv("CUSTOM_UPDATE_REPOSITORY"))
+	if repo == "" {
+		repo = "xiaoer0215/new-api-custom"
+	}
 	status := CustomUpdateStatus{Repository: repo, CurrentVersion: common.Version, Configured: forkRepo.MatchString(repo), Phase: "unconfigured"}
 	if !status.Configured {
 		return status
 	}
-	status.Phase = "unavailable"
-	res, err := workerRequest(ctx, http.MethodGet, "/status", nil)
-	if err == nil {
-		defer res.Body.Close()
-		var state workerStatus
-		if res.StatusCode == http.StatusOK && common.DecodeJson(io.LimitReader(res.Body, 4096), &state) == nil && strings.EqualFold(state.Repository, repo) {
-			status.WorkerReady = state.Phase == "ready" || state.Phase == "completed" || state.Phase == "failed"
-			status.Phase = state.Phase
-			status.PreviousVersion = state.Previous
-			status.Updating = state.Phase == "running"
-			status.RollbackAvailable = status.WorkerReady && state.Previous != ""
+	status.Phase = "worker_unconfigured"
+	if os.Getenv("CUSTOM_UPDATE_SOCKET") != "" {
+		status.Phase = "unavailable"
+		res, err := workerRequest(ctx, http.MethodGet, "/status", nil)
+		if err == nil {
+			defer res.Body.Close()
+			var state workerStatus
+			if res.StatusCode == http.StatusOK && common.DecodeJson(io.LimitReader(res.Body, 4096), &state) == nil && strings.EqualFold(state.Repository, repo) {
+				status.WorkerReady = state.Phase == "ready" || state.Phase == "completed" || state.Phase == "failed"
+				status.Phase = state.Phase
+				status.PreviousVersion = state.Previous
+				status.Updating = state.Phase == "running"
+				status.RollbackAvailable = status.WorkerReady && state.Previous != ""
+			}
 		}
 	}
 	if check {
-		status.LatestVersion, err = latestCustomRelease(ctx, repo)
+		tag, err := latestCustomRelease(ctx, repo)
+		status.LatestVersion = tag
 		status.CheckFailed = err != nil
-		status.UpdateAvailable = newerRelease(status.LatestVersion, status.CurrentVersion)
+		status.ReleaseAccessDenied = errors.Is(err, errCustomReleaseAccess)
+		status.UpdateAvailable = newerRelease(tag, status.CurrentVersion)
 	}
 	return status
 }
@@ -135,6 +145,9 @@ func latestCustomRelease(ctx context.Context, repo string) (string, error) {
 		return "", errors.New("release lookup failed")
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusNotFound {
+		return "", errCustomReleaseAccess
+	}
 	if res.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("release lookup returned %d", res.StatusCode)
 	}

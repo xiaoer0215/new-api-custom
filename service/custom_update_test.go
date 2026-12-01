@@ -12,6 +12,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCustomUpdateDefaultRepository(t *testing.T) {
+	t.Setenv("CUSTOM_UPDATE_REPOSITORY", "")
+	t.Setenv("CUSTOM_UPDATE_SOCKET", "")
+	status := CustomUpdateStatusSnapshot(t.Context(), false)
+	require.True(t, status.Configured)
+	require.Equal(t, "xiaoer0215/new-api-custom", status.Repository)
+	assert.Equal(t, "worker_unconfigured", status.Phase)
+	assert.False(t, status.WorkerReady)
+}
+
 func TestCustomRollbackUsesLocalWorkerWithoutReleaseLookup(t *testing.T) {
 	// The default Windows Go test directory may exceed the Unix socket path limit.
 	dir, err := os.MkdirTemp(os.TempDir(), "cu")
