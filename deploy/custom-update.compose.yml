@@ -1,0 +1,9 @@
+services:
+  new-api:
+    environment:
+      CUSTOM_UPDATE_REPOSITORY: ${CUSTOM_UPDATE_REPOSITORY:?configure your GitHub repository}
+      CUSTOM_UPDATE_SOCKET: /run/new-api-update/worker.sock
+      CUSTOM_UPDATE_GITHUB_TOKEN: ${CUSTOM_UPDATE_GITHUB_TOKEN:-}
+    volumes:
+      - /run/new-api-update:/run/new-api-update:ro
+    stop_grace_period: 130s

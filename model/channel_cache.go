@@ -1,0 +1,402 @@
+package model
+
+import (
+	"errors"
+	"fmt"
+	"math/rand"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/dto"
+	"github.com/QuantumNous/new-api/logger"
+	kitdto "github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
+)
+
+var group2model2channels map[string]map[string][]int // enabled channel
+var channelsIDM map[int]*Channel                     // all channels include disabled
+// channel2advancedCustomConfig caches parsed Advanced Custom (type 58) configs so
+// path-aware selection avoids re-parsing JSON per request. Refreshed on full sync.
+var channel2advancedCustomConfig map[int]*kitdto.AdvancedCustomConfig
+var channelSyncLock sync.RWMutex
+
+func InitChannelCache() {
+	if !common.MemoryCacheEnabled {
+		InvalidatePricingCache()
+		rebuildTaskAliasView()
+		return
+	}
+	newChannelId2channel := make(map[int]*Channel)
+	newChannel2advancedCustomConfig := make(map[int]*kitdto.AdvancedCustomConfig)
+	var channels []*Channel
+	DB.Find(&channels)
+	for _, channel := range channels {
+		newChannelId2channel[channel.Id] = channel
+		if channel.Type == constant.ChannelTypeAdvancedCustom {
+			if config := channel.GetOtherSettings().AdvancedCustom; config != nil {
+				newChannel2advancedCustomConfig[channel.Id] = config
+			}
+		}
+	}
+	var abilities []*Ability
+	DB.Where("enabled = ?", true).Find(&abilities)
+	newGroup2model2channels := make(map[string]map[string][]int)
+	for _, ability := range abilities {
+		channel, ok := newChannelId2channel[ability.ChannelId]
+		if !ok || channel.Status != common.ChannelStatusEnabled || channel.GetPriority() < 0 {
+			continue
+		}
+		if ability.Priority != nil && *ability.Priority < 0 {
+			continue
+		}
+		if ability.Group == "" || ability.Model == "" {
+			continue
+		}
+		if _, ok := newGroup2model2channels[ability.Group]; !ok {
+			newGroup2model2channels[ability.Group] = make(map[string][]int)
+		}
+		newGroup2model2channels[ability.Group][ability.Model] = append(
+			newGroup2model2channels[ability.Group][ability.Model],
+			ability.ChannelId,
+		)
+	}
+
+	// sort by priority
+	for group, model2channels := range newGroup2model2channels {
+		for model, channels := range model2channels {
+			candidateChannels := make([]*Channel, 0, len(channels))
+			for _, channelId := range channels {
+				if channel := newChannelId2channel[channelId]; channel != nil {
+					candidateChannels = append(candidateChannels, channel)
+				}
+			}
+			priceBoosts := calculateChannelPricePriorityBoosts(candidateChannels, group, model)
+			sort.Slice(channels, func(i, j int) bool {
+				left := newChannelId2channel[channels[i]]
+				right := newChannelId2channel[channels[j]]
+				return GetChannelEffectivePriorityWithPriceBoost(left.Id, left.GetPriority(), priceBoosts[left.Id]) >
+					GetChannelEffectivePriorityWithPriceBoost(right.Id, right.GetPriority(), priceBoosts[right.Id])
+			})
+			newGroup2model2channels[group][model] = channels
+		}
+	}
+
+	channelSyncLock.Lock()
+	group2model2channels = newGroup2model2channels
+	//channelsIDM = newChannelId2channel
+	for i, channel := range newChannelId2channel {
+		if channel.ChannelInfo.IsMultiKey {
+			channel.Keys = channel.GetKeys()
+			if channel.ChannelInfo.MultiKeyMode == constant.MultiKeyModePolling {
+				if oldChannel, ok := channelsIDM[i]; ok {
+					// 存在旧的渠道，如果是多key且轮询，保留轮询索引信息
+					if oldChannel.ChannelInfo.IsMultiKey && oldChannel.ChannelInfo.MultiKeyMode == constant.MultiKeyModePolling {
+						channel.ChannelInfo.MultiKeyPollingIndex = oldChannel.ChannelInfo.MultiKeyPollingIndex
+					}
+				}
+			}
+		}
+	}
+	channelsIDM = newChannelId2channel
+	channel2advancedCustomConfig = newChannel2advancedCustomConfig
+	channelSyncLock.Unlock()
+	// Lock ordering: InvalidatePricingCache acquires updatePricingLock, and
+	// GetPricing (holding updatePricingLock) nests channelSyncLock.RLock via
+	// loadPricingAdvancedCustomConfigs. channelSyncLock MUST be released before
+	// invalidating the pricing cache, otherwise the reversed order deadlocks.
+	InvalidatePricingCache()
+	rebuildTaskAliasView()
+	common.SysLog("channels synced from database")
+}
+
+func SyncChannelCache(frequency int) {
+	for {
+		time.Sleep(time.Duration(frequency) * time.Second)
+		common.SysLog(common.LogText("syncing channels from database"))
+		InitChannelCache()
+	}
+}
+
+func GetRandomSatisfiedChannel(group string, model string, retry int, filters []dto.ChannelFilter, excludedSets ...map[int]struct{}) (*Channel, error) {
+	var excludedChannelIDs map[int]struct{}
+	if len(excludedSets) > 0 {
+		excludedChannelIDs = excludedSets[0]
+	}
+	// if memory cache is disabled, get channel directly from database
+	if !common.MemoryCacheEnabled {
+		return GetChannel(group, model, retry, filters, excludedChannelIDs)
+	}
+
+	channelSyncLock.RLock()
+	defer channelSyncLock.RUnlock()
+
+	// First, try to find channels with the exact model name.
+	channels, _ := filterCandidateIDs(group2model2channels[group][model], model, filters)
+
+	// If no channels found, try to find channels with the normalized model name.
+	if len(channels) == 0 {
+		normalizedModel := ratio_setting.RoutingMatchModelName(model)
+		channels, _ = filterCandidateIDs(group2model2channels[group][normalizedModel], model, filters)
+	}
+
+	if len(channels) == 0 {
+		return nil, nil
+	}
+	channels = filterChannelMonitorManualFusedIDs(channels)
+	if len(channels) == 0 {
+		return nil, nil
+	}
+
+	candidateChannels := make([]*Channel, 0, len(channels))
+	for _, channelId := range channels {
+		channel, ok := channelsIDM[channelId]
+		if !ok {
+			return nil, fmt.Errorf("数据库一致性错误，渠道# %d 不存在，请联系管理员修复", channelId)
+		}
+		candidateChannels = append(candidateChannels, channel)
+	}
+	priceBoosts := calculateChannelPricePriorityBoosts(candidateChannels, group, model)
+	filteredChannels := make([]int, 0, len(channels))
+	filteredCandidates := make([]*Channel, 0, len(candidateChannels))
+	for _, channel := range candidateChannels {
+		// A channel temporarily blocked after an upstream 429 is reserved for
+		// the recovery probe. It must never be selected for a real request.
+		if IsChannelMonitor429TemporarilyBlocked(channel.Id) || IsChannelMonitorModelCircuitOpen(channel.Id, model) {
+			continue
+		}
+		if GetChannelEffectivePriorityWithPriceBoost(channel.Id, channel.GetPriority(), priceBoosts[channel.Id]) < 0 {
+			continue
+		}
+		filteredChannels = append(filteredChannels, channel.Id)
+		filteredCandidates = append(filteredCandidates, channel)
+	}
+	if len(filteredChannels) == 0 {
+		return nil, nil
+	}
+	channels = filteredChannels
+	candidateChannels = filteredCandidates
+	if len(excludedChannelIDs) > 0 {
+		untriedChannels := make([]int, 0, len(channels))
+		untriedCandidates := make([]*Channel, 0, len(candidateChannels))
+		for _, channel := range candidateChannels {
+			if _, tried := excludedChannelIDs[channel.Id]; tried {
+				continue
+			}
+			untriedChannels = append(untriedChannels, channel.Id)
+			untriedCandidates = append(untriedCandidates, channel)
+		}
+		if len(untriedCandidates) == 0 {
+			return nil, nil
+		}
+		channels = untriedChannels
+		candidateChannels = untriedCandidates
+	}
+	if len(channels) == 1 {
+		return candidateChannels[0], nil
+	}
+
+	dispatchCandidates := make([]MainFlowDispatchCandidate, 0, len(candidateChannels))
+	for _, channel := range candidateChannels {
+		dispatchCandidates = append(dispatchCandidates, MainFlowDispatchCandidate{
+			ChannelId:         channel.Id,
+			Group:             group,
+			ResponseTimeMs:    channel.ResponseTime,
+			ModelName:         model,
+			Weight:            channel.GetWeight(),
+			EffectivePriority: GetChannelEffectivePriorityWithPriceBoost(channel.Id, channel.GetPriority(), priceBoosts[channel.Id]),
+		})
+	}
+	if allowedIds := SelectMainFlowDispatchChannelIDs(dispatchCandidates, retry); len(allowedIds) > 0 {
+		selectedChannels := make([]int, 0, len(channels))
+		selectedCandidates := make([]*Channel, 0, len(candidateChannels))
+		for _, channel := range candidateChannels {
+			if _, ok := allowedIds[channel.Id]; !ok {
+				continue
+			}
+			selectedChannels = append(selectedChannels, channel.Id)
+			selectedCandidates = append(selectedCandidates, channel)
+		}
+		if len(selectedChannels) > 0 {
+			channels = selectedChannels
+			candidateChannels = selectedCandidates
+		}
+	}
+	if len(channels) == 1 {
+		return candidateChannels[0], nil
+	}
+
+	uniquePriorities := make(map[int]bool)
+	priorityFilteredChannels := make([]int, 0, len(channels))
+	for _, channelId := range channels {
+		if channel, ok := channelsIDM[channelId]; ok {
+			if IsChannelMonitor429TemporarilyBlocked(channel.Id) {
+				continue
+			}
+			effectivePriority := GetChannelEffectivePriorityWithPriceBoost(channel.Id, channel.GetPriority(), priceBoosts[channel.Id])
+			if effectivePriority < 0 {
+				continue
+			}
+			uniquePriorities[int(effectivePriority)] = true
+			priorityFilteredChannels = append(priorityFilteredChannels, channelId)
+		} else {
+			return nil, fmt.Errorf("数据库一致性错误，渠道# %d 不存在，请联系管理员修复", channelId)
+		}
+	}
+	if len(priorityFilteredChannels) == 0 {
+		return nil, nil
+	}
+	channels = priorityFilteredChannels
+	var sortedUniquePriorities []int
+	for priority := range uniquePriorities {
+		sortedUniquePriorities = append(sortedUniquePriorities, priority)
+	}
+	sort.Sort(sort.Reverse(sort.IntSlice(sortedUniquePriorities)))
+
+	if retry >= len(uniquePriorities) {
+		retry = len(uniquePriorities) - 1
+	}
+	targetPriority := int64(sortedUniquePriorities[retry])
+
+	// get the priority for the given retry number
+	var sumWeight = 0
+	var targetChannels []*Channel
+	for _, channelId := range channels {
+		if channel, ok := channelsIDM[channelId]; ok {
+			if GetChannelEffectivePriorityWithPriceBoost(channel.Id, channel.GetPriority(), priceBoosts[channel.Id]) == targetPriority {
+				sumWeight += channel.GetWeight()
+				targetChannels = append(targetChannels, channel)
+			}
+		} else {
+			return nil, fmt.Errorf("数据库一致性错误，渠道# %d 不存在，请联系管理员修复", channelId)
+		}
+	}
+
+	if len(targetChannels) == 0 {
+		return nil, errors.New(fmt.Sprintf("no channel found, group: %s, model: %s, priority: %d", group, model, targetPriority))
+	}
+
+	// smoothing factor and adjustment
+	smoothingFactor := 1
+	smoothingAdjustment := 0
+
+	if sumWeight == 0 {
+		// when all channels have weight 0, set sumWeight to the number of channels and set smoothing adjustment to 100
+		// each channel's effective weight = 100
+		sumWeight = len(targetChannels) * 100
+		smoothingAdjustment = 100
+	} else if sumWeight/len(targetChannels) < 10 {
+		// when the average weight is less than 10, set smoothing factor to 100
+		smoothingFactor = 100
+	}
+
+	// Calculate the total weight of all channels up to endIdx
+	totalWeight := sumWeight * smoothingFactor
+
+	// Generate a random value in the range [0, totalWeight)
+	randomWeight := rand.Intn(totalWeight)
+
+	// Find a channel based on its weight
+	for _, channel := range targetChannels {
+		randomWeight -= channel.GetWeight()*smoothingFactor + smoothingAdjustment
+		if randomWeight < 0 {
+			return channel, nil
+		}
+	}
+	// return null if no channel is not found
+	return nil, errors.New("channel not found")
+}
+
+func CacheGetChannel(id int) (*Channel, error) {
+	if !common.MemoryCacheEnabled {
+		return GetChannelById(id, true)
+	}
+	channelSyncLock.RLock()
+	defer channelSyncLock.RUnlock()
+
+	c, ok := channelsIDM[id]
+	if !ok {
+		return nil, fmt.Errorf("channel #%d no longer exists", id)
+	}
+	return c, nil
+}
+
+func CacheGetChannelInfo(id int) (*ChannelInfo, error) {
+	if !common.MemoryCacheEnabled {
+		channel, err := GetChannelById(id, true)
+		if err != nil {
+			return nil, err
+		}
+		return &channel.ChannelInfo, nil
+	}
+	channelSyncLock.RLock()
+	defer channelSyncLock.RUnlock()
+
+	c, ok := channelsIDM[id]
+	if !ok {
+		return nil, fmt.Errorf("channel #%d no longer exists", id)
+	}
+	return &c.ChannelInfo, nil
+}
+
+func CacheUpdateChannelStatus(id int, status int) {
+	if !common.MemoryCacheEnabled {
+		return
+	}
+	channelSyncLock.Lock()
+	defer channelSyncLock.Unlock()
+	if channel, ok := channelsIDM[id]; ok {
+		channel.Status = status
+	}
+	if status != common.ChannelStatusEnabled {
+		// delete the channel from group2model2channels
+		for group, model2channels := range group2model2channels {
+			for model, channels := range model2channels {
+				for i, channelId := range channels {
+					if channelId == id {
+						// remove the channel from the slice
+						group2model2channels[group][model] = append(channels[:i], channels[i+1:]...)
+						break
+					}
+				}
+			}
+		}
+	}
+}
+
+func CacheUpdateChannel(channel *Channel) {
+	if !common.MemoryCacheEnabled {
+		return
+	}
+	channelSyncLock.Lock()
+	if channel == nil {
+		channelSyncLock.Unlock()
+		return
+	}
+
+	if channelsIDM == nil {
+		channelsIDM = make(map[int]*Channel)
+	}
+	if oldChannel, ok := channelsIDM[channel.Id]; ok {
+		logger.LogDebug(nil, "CacheUpdateChannel before: id=%d, name=%s, status=%d, polling_index=%d", channel.Id, channel.Name, channel.Status, oldChannel.ChannelInfo.MultiKeyPollingIndex)
+	}
+	channelsIDM[channel.Id] = channel
+	if channel2advancedCustomConfig == nil {
+		channel2advancedCustomConfig = make(map[int]*kitdto.AdvancedCustomConfig)
+	}
+	delete(channel2advancedCustomConfig, channel.Id)
+	if channel.Type == constant.ChannelTypeAdvancedCustom {
+		if config := channel.GetOtherSettings().AdvancedCustom; config != nil {
+			channel2advancedCustomConfig[channel.Id] = config
+		}
+	}
+	logger.LogDebug(nil, "CacheUpdateChannel after: id=%d, name=%s, status=%d, polling_index=%d", channel.Id, channel.Name, channel.Status, channel.ChannelInfo.MultiKeyPollingIndex)
+	// Lock ordering: do NOT hold channelSyncLock while calling
+	// InvalidatePricingCache. GetPricing acquires updatePricingLock first and then
+	// channelSyncLock.RLock (via loadPricingAdvancedCustomConfigs); acquiring
+	// updatePricingLock while holding channelSyncLock would be an AB-BA deadlock.
+	channelSyncLock.Unlock()
+	InvalidatePricingCache()
+}

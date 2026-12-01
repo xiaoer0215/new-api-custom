@@ -1,0 +1,36 @@
+.platform-icon--anthropic {
+  color: #d97757;
+}
+.platform-icon--openai {
+  color: #10a37f;
+}
+.platform-icon--gemini {
+  color: #4285f4;
+}
+.platform-icon--antigravity {
+  color: #7c8cff;
+}
+.platform-icon--grok {
+  color: #111827;
+}
+.dark .platform-icon--grok {
+  color: #f3f4f6;
+}
+.platform-icon--kimi {
+  color: #111827;
+}
+.dark .platform-icon--kimi {
+  color: #f3f4f6;
+}
+.platform-icon--zhipu {
+  color: #5b5bd6;
+}
+.platform-icon--minimax {
+  color: #f05a47;
+}
+.platform-icon--deepseek {
+  color: #2f7cf6;
+}
+.platform-icon--composite {
+  color: var(--ui-primary);
+}

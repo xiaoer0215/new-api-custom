@@ -1,0 +1,592 @@
+@reference 'tailwindcss';
+
+/* New API / QuantumNous — status-board-local design tokens. */
+.status-board-page,
+.status-group-dialog {
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
+  --radius: 0.375rem;
+  --sb-surface: #fff;
+  --sb-canvas: #f8fafc;
+  --sb-muted-surface: #f4f6f8;
+  --sb-border: #e2e7ed;
+  --sb-ink: #1e293b;
+  --sb-muted: #627084;
+  --sb-accent: #b94334;
+  --sb-accent-line: #ed6553;
+  --sb-accent-soft: #fff3f0;
+  --sb-good: #34d399;
+  --sb-slow: #fbbf24;
+  --sb-down: #fb7185;
+  --sb-empty: #e2e8f0;
+  color: var(--sb-ink);
+}
+.status-board-page.dark-mode,
+.status-group-dialog.status-dialog-dark {
+  --sb-surface: #20252e;
+  --sb-canvas: #181c23;
+  --sb-muted-surface: #272e39;
+  --sb-border: #3b4350;
+  --sb-ink: #f5f5f5;
+  --sb-muted: #afb9c8;
+  --sb-accent: #ff9d87;
+  --sb-accent-line: #e98775;
+  --sb-accent-soft: #382b2b;
+  --sb-good: #10b981;
+  --sb-empty: #475569;
+  color-scheme: dark;
+}
+.status-board-page {
+  @apply mx-auto min-h-screen w-[calc(100%-48px)] max-w-[1200px] pt-6 pb-8;
+  background: var(--sb-canvas);
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    'Microsoft YaHei UI',
+    'PingFang SC',
+    sans-serif;
+  line-height: 1.5;
+}
+.status-board-page :is(h1, h2, h3, button, select) {
+  font-family: inherit;
+}
+.status-board-page *,
+.status-group-dialog * {
+  border-color: var(--sb-border);
+}
+.status-board-page button,
+.status-board-page select {
+  cursor: pointer;
+}
+.status-board-page button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.status-board-page :focus-visible {
+  outline: 2px solid var(--sb-muted);
+  outline-offset: 3px;
+}
+.status-board-page .site-header {
+  @apply flex flex-wrap items-center justify-between gap-3 border-b pb-5;
+}
+@media (max-width: 619px) {
+  .status-board-page.status-board-global-navigation {
+    padding-top: 72px;
+  }
+}
+.status-board-page .brand {
+  @apply flex min-w-0 items-center gap-2 border-0 bg-transparent p-0 text-sm font-semibold;
+  color: var(--sb-ink);
+}
+.status-board-page .brand-logo {
+  @apply size-6 shrink-0 object-contain;
+}
+.status-board-page .header-actions {
+  @apply flex items-center gap-2;
+}
+.status-board-page .header-button,
+.status-board-page .theme-button {
+  @apply flex h-9 items-center justify-center gap-2 rounded-md border px-3 text-sm transition-colors;
+  background: var(--sb-surface);
+  color: var(--sb-muted);
+}
+.status-board-page .theme-button {
+  @apply w-9 px-0;
+}
+.status-board-page .header-button:hover:not(:disabled),
+.status-board-page .theme-button:hover {
+  background: var(--sb-muted-surface);
+}
+.status-board-page .status-language-switcher button {
+  background: var(--sb-surface);
+  color: var(--sb-ink);
+  border-color: var(--sb-border);
+}
+.status-board-page .spin {
+  @apply animate-spin;
+}
+.status-board-page .status-hero {
+  @apply mt-5 sm:mt-6;
+}
+.status-board-page .status-summary {
+  background: linear-gradient(110deg, var(--sb-surface), var(--sb-accent-soft));
+}
+.status-board-page .status-summary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(var(--sb-border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--sb-border) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: linear-gradient(100deg, transparent 35%, #0009);
+  pointer-events: none;
+}
+.status-board-page .status-updated {
+  background: var(--sb-surface);
+  color: var(--sb-muted);
+}
+.status-board-page .status-title-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+.status-board-page .event-filter:focus,
+.status-board-page .date-range select:focus {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--sb-border);
+}
+.status-board-page .event-filter:focus-visible,
+.status-board-page .date-range select:focus-visible {
+  outline: 1px solid var(--sb-muted);
+  outline-offset: 1px;
+}
+.status-board-page .status-eyebrow {
+  @apply flex items-center gap-2 text-xs font-medium tracking-wide;
+  color: var(--sb-accent);
+}
+.status-board-page .status-eyebrow > span {
+  @apply size-1.5 rounded-full;
+  background: var(--sb-good);
+}
+.status-board-page .status-accent {
+  color: var(--sb-accent);
+}
+.status-board-page .status-description {
+  color: var(--sb-muted);
+}
+.status-board-page .status-metrics > div,
+.status-board-page .status-notice,
+.status-board-page .status-card,
+.status-board-page .status-card-toolbar,
+.status-board-page .history-view,
+.status-board-page .status-latest,
+.status-board-page .theme-block,
+.status-board-page .overall-rate-card,
+.status-board-page .trend-card {
+  background: var(--sb-surface);
+}
+.status-board-page .status-metrics > div {
+  @apply min-w-0;
+}
+.status-board-page .status-metrics > div + div {
+  @apply sm:border-l;
+}
+.status-board-page .status-metrics > div:last-child {
+  @apply border-l;
+}
+.status-board-page .status-health-metric {
+  @apply border-b sm:border-b-0;
+}
+.status-board-page .status-bottom-grid {
+  @apply overflow-hidden rounded-b-lg;
+}
+.status-board-page .status-metrics h2 {
+  @apply text-xs font-medium sm:text-sm;
+  color: var(--sb-muted);
+}
+.status-board-page .status-metrics h2 svg {
+  @apply shrink-0;
+}
+.status-board-page .status-metrics strong {
+  @apply mt-3 block text-[26px] leading-tight font-semibold tracking-tight whitespace-nowrap tabular-nums sm:text-4xl;
+}
+.status-board-page .status-metrics strong small {
+  @apply inline text-sm font-normal;
+}
+.status-board-page .status-metrics small {
+  @apply mt-2 block text-xs leading-relaxed font-normal;
+  color: var(--sb-muted);
+}
+.status-board-page .status-mini-bar {
+  height: 5px;
+  flex: 1;
+  border-radius: 2px;
+  background: var(--sb-good);
+}
+.status-board-page .status-mini-bar.degraded,
+.status-board-page .status-dot.degraded {
+  background: var(--sb-slow);
+}
+.status-board-page .status-mini-bar.outage,
+.status-board-page .status-dot.outage {
+  background: var(--sb-down);
+}
+.status-board-page .status-mini-bar.unknown,
+.status-board-page .status-dot.unknown {
+  background: var(--sb-empty);
+}
+.status-board-page .status-view-tabs > a {
+  @apply relative flex items-center gap-2.5 py-4 text-sm font-medium whitespace-nowrap;
+  color: var(--sb-muted);
+}
+.status-board-page .status-view-tabs > a[aria-current='page'] {
+  color: var(--sb-accent);
+}
+.status-board-page .status-view-tabs > a[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  inset-inline: 0;
+  height: 2px;
+  background: var(--sb-accent-line);
+}
+.status-board-page .status-count {
+  @apply rounded px-1.5 py-0.5 text-xs tabular-nums;
+  background: var(--sb-muted-surface);
+  color: var(--sb-muted);
+}
+.status-board-page .date-range {
+  @apply my-3 ml-auto flex max-w-full items-center justify-end gap-2 text-xs tabular-nums;
+  color: var(--sb-muted);
+}
+.status-board-page .date-range > span:not(.arrow-icon) {
+  min-width: 0;
+  text-align: center;
+}
+.status-board-page .date-range select {
+  @apply h-8 max-w-[160px] rounded-[5px] border px-2 text-xs;
+  background: var(--sb-muted-surface);
+  color: var(--sb-muted);
+}
+.status-board-page .range-arrow {
+  @apply grid size-8 shrink-0 place-items-center rounded border bg-transparent p-0 transition-colors;
+}
+.status-board-page .range-arrow:hover:not(:disabled) {
+  background: var(--sb-muted-surface);
+}
+.status-board-page .arrow-icon {
+  @apply block size-2 border-t-[1.5px] border-r-[1.5px] border-current;
+}
+.status-board-page .arrow-icon.previous {
+  transform: rotate(-135deg);
+  margin-left: 3px;
+}
+.status-board-page .arrow-icon.next {
+  transform: rotate(45deg);
+  margin-right: 3px;
+}
+.status-board-page .theme-heading {
+  background: transparent;
+  color: var(--sb-muted);
+}
+.status-board-page .service-filters > button {
+  @apply relative inline-flex min-h-9 items-center gap-1.5 border-0 bg-transparent px-0 pb-2 text-xs font-medium;
+  color: var(--sb-muted);
+}
+.status-board-page .service-filters > button > span {
+  @apply text-[11px] font-normal tabular-nums;
+}
+.status-board-page .service-filters > button:hover,
+.status-board-page .service-filters > button[aria-pressed='true'] {
+  color: var(--sb-accent);
+}
+.status-board-page .service-filters > button[aria-pressed='true']::after {
+  content: '';
+  @apply absolute inset-x-0 -bottom-px h-0.5;
+  background: var(--sb-accent-line);
+}
+.status-board-page .status-today-button {
+  @apply shrink-0 rounded border px-2.5 py-1.5 text-xs font-medium;
+  background: var(--sb-surface);
+  color: var(--sb-accent);
+}
+.status-board-page .status-today-button:hover {
+  background: var(--sb-accent-soft);
+}
+.status-board-page .theme-blocks {
+  @apply grid-cols-1 gap-y-6 lg:grid-cols-2;
+}
+.status-board-page .theme-block:only-child {
+  @apply col-span-full;
+}
+.status-board-page .component-list .group-row {
+  @apply grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1 border-0 px-0 py-2;
+}
+.status-board-page .component-list {
+  @apply gap-0;
+}
+.status-board-page .component-list .group-toggle {
+  @apply col-start-1 row-start-1 flex items-center gap-1.5;
+}
+.status-board-page .component-list .group-toggle h3 {
+  @apply text-xs font-medium;
+}
+.status-board-page .component-list .group-ratio {
+  @apply border-l py-0 pl-1.5 text-[10px];
+}
+.status-board-page .component-list .history-bars {
+  @apply col-span-full row-start-2;
+}
+.status-board-page .component-list .group-chart-heading {
+  @apply col-start-2 row-start-1 min-h-0 flex-wrap items-baseline justify-end gap-x-2 gap-y-0 text-[10px];
+}
+.status-board-page .component-list .group-chart-heading strong {
+  @apply order-first text-xs;
+}
+.status-board-page .status-category-icon {
+  color: var(--sb-muted);
+}
+.status-board-page .info-icon {
+  @apply inline-grid size-4 place-items-center border-0 bg-transparent p-0;
+  color: var(--sb-muted);
+}
+.status-board-page .status-pill {
+  border-radius: 3px !important;
+  @apply shrink-0 px-2 py-1 text-xs font-medium whitespace-nowrap;
+  background: color-mix(in srgb, var(--sb-good) 12%, var(--sb-surface));
+  color: #107455;
+}
+.status-board-page.dark-mode .status-pill {
+  color: #43c68d;
+}
+.status-board-page .status-pill.degraded {
+  background: color-mix(in srgb, var(--sb-slow) 12%, var(--sb-surface));
+  color: #a86408;
+}
+.status-board-page.dark-mode .status-pill.degraded {
+  color: #f1be65;
+}
+.status-board-page .status-pill.outage {
+  background: color-mix(in srgb, var(--sb-down) 12%, var(--sb-surface));
+  color: #e35164;
+}
+.status-board-page .status-pill.unknown {
+  background: var(--sb-muted-surface);
+  color: var(--sb-muted);
+}
+.status-board-page .theme-heading .status-pill {
+  @apply p-0 text-[11px] font-normal;
+  background: transparent;
+}
+.status-board-page .group-row {
+  @apply grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-3 border-b p-4 sm:px-5;
+}
+.status-board-page .group-row:last-child {
+  border-bottom: 0;
+}
+.status-board-page .group-toggle {
+  @apply flex min-w-0 items-center gap-2;
+}
+.status-board-page .group-toggle h3 {
+  @apply min-w-0 text-sm font-medium;
+  overflow-wrap: anywhere;
+}
+.status-board-page .group-toggle .status-icon {
+  @apply size-3.5 shrink-0;
+}
+.status-board-page .group-toggle .status-icon.degraded {
+  color: var(--sb-slow);
+}
+.status-board-page .group-toggle .status-icon.outage {
+  color: var(--sb-down);
+}
+.status-board-page .group-toggle .status-icon.unknown {
+  color: var(--sb-muted);
+}
+.status-board-page .group-ratio {
+  @apply shrink-0 border-0 border-l bg-transparent py-0 pl-1.5 text-xs font-normal whitespace-nowrap;
+  color: var(--sb-muted);
+}
+.status-board-page .group-chart-heading {
+  @apply flex items-baseline justify-end gap-3 text-xs tabular-nums;
+  color: var(--sb-muted);
+}
+.status-board-page .group-chart-heading strong {
+  @apply text-sm font-semibold;
+  color: var(--sb-ink);
+}
+.status-board-page .overall-rate-card {
+  @apply mx-4 border-b py-5 sm:mx-5;
+}
+.status-board-page .overall-rate-heading {
+  @apply mb-4;
+}
+.status-board-page .overall-rate-title {
+  @apply flex flex-wrap items-baseline justify-between gap-2 text-sm font-medium;
+}
+.status-board-page .overall-rate-title small {
+  @apply text-xs font-normal tabular-nums;
+  color: var(--sb-muted);
+}
+.status-board-page .overall-rate-card .history-bars {
+  @apply h-5 items-end sm:h-6;
+}
+.status-board-page .status-dot {
+  @apply size-1.5 rounded-full;
+  background: var(--sb-good);
+}
+.status-board-page .trend-card {
+  @apply min-w-0 overflow-hidden p-5 sm:p-6;
+}
+.status-board-page .trend-card .card-heading {
+  @apply flex flex-wrap items-baseline gap-2 text-sm font-medium;
+}
+.status-board-page .trend-caption,
+.status-board-page .trend-range {
+  @apply text-xs font-normal;
+  color: var(--sb-muted);
+}
+.status-board-page .trend-range {
+  @apply block w-full;
+}
+.status-board-page .trend-chart {
+  @apply mt-5 h-28 w-full;
+  color: var(--sb-good);
+  background: repeating-linear-gradient(
+    to top,
+    var(--sb-border) 0 1px,
+    transparent 1px 28px
+  );
+}
+.status-board-page .history-title-row {
+  @apply mb-5 flex flex-wrap items-center justify-between gap-3;
+}
+.status-board-page .history-title-row h1 {
+  @apply text-lg font-semibold;
+}
+.status-board-page .event-filter {
+  @apply max-w-full rounded-lg border px-3 py-2 text-xs;
+  background: var(--sb-surface);
+  color: var(--sb-ink);
+}
+.status-board-page .incident-day {
+  @apply mb-5;
+}
+.status-board-page .incident-date {
+  @apply mb-2 text-xs;
+  color: var(--sb-muted);
+}
+.status-board-page .incident-card {
+  @apply rounded-lg border border-l-[3px] p-5;
+  background: var(--sb-surface);
+}
+.status-board-page .incident-card.degraded {
+  border-left-color: var(--sb-slow);
+}
+.status-board-page .incident-card.outage {
+  border-left-color: var(--sb-down);
+}
+.status-board-page .incident-card h2 {
+  @apply text-sm font-semibold;
+}
+.status-board-page .incident-card p {
+  @apply mt-2 text-sm leading-6;
+  color: var(--sb-muted);
+  overflow-wrap: anywhere;
+}
+.status-board-page .incident-card time {
+  @apply mt-3 block text-[11px];
+  color: var(--sb-muted);
+}
+.status-board-page .empty-state {
+  @apply py-14 text-center text-xs;
+  color: var(--sb-muted);
+}
+.status-board-page .site-footer {
+  @apply mt-7 border-t pt-6 text-xs;
+  color: var(--sb-muted);
+}
+.status-board-page .hover-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  pointer-events: none;
+}
+.status-board-page .chart-tooltip {
+  width: min(288px, calc(100vw - 24px));
+  overflow: hidden;
+  border: 1px solid var(--sb-border);
+  border-radius: 8px;
+  background: var(--sb-surface);
+  box-shadow: 0 6px 20px #0002;
+  color: var(--sb-muted);
+}
+.status-board-page .tooltip-date {
+  @apply border-b px-3 py-2 text-[11px] tabular-nums;
+}
+.status-board-page .tooltip-result {
+  @apply flex items-center gap-2 px-3 py-2 text-[11px];
+}
+.status-board-page .tooltip-result strong {
+  @apply font-normal;
+}
+.status-board-page .tooltip-latency {
+  @apply ml-auto text-[10px];
+}
+.status-board-page .tooltip-error {
+  @apply border-t px-3 py-2 text-[10px];
+}
+.status-board-page .status-icon {
+  @apply size-3.5 shrink-0;
+  color: var(--sb-good);
+}
+.status-board-page .status-icon.degraded {
+  color: var(--sb-slow);
+}
+.status-board-page .status-icon.outage {
+  color: var(--sb-down);
+}
+.status-board-page .status-icon.unknown {
+  color: var(--sb-muted);
+}
+.status-group-dialog {
+  --popover: var(--sb-surface);
+  --popover-foreground: var(--sb-ink);
+  --muted-foreground: var(--sb-muted);
+  --border: var(--sb-border);
+}
+@media (max-width: 639px) {
+  .status-board-page {
+    width: calc(100% - 32px);
+    padding-top: 16px;
+  }
+  .status-board-page .date-range {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) 32px;
+    width: 100%;
+  }
+  .status-board-page .date-range select {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+  .status-board-page .date-range .status-today-button {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+  .status-board-page .status-health-metric > strong {
+    margin-top: 0;
+  }
+}
+@media (max-width: 359px) {
+  .status-board-page .group-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 400px) {
+  .status-board-page .status-view-tabs {
+    gap: 20px;
+  }
+  .status-board-page .status-view-tabs > a {
+    font-size: 12px;
+  }
+  .status-board-page .status-metrics strong {
+    font-size: 26px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-board-page .spin {
+    animation: none;
+  }
+}

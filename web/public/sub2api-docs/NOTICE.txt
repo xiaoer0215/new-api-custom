@@ -1,0 +1,15 @@
+This directory includes the documentation view, guides, translations, styles,
+fonts and image assets distributed with Sub2API (Wei-Shaw/sub2api).
+The upstream distribution's license is included in LICENSE. Bundled third-party
+components retain their own licenses and notices.
+
+The tool directory includes product marks for Claude Code, Codex, OpenCode,
+Kilo Code, Hermes Agent, Pi, Cursor, Cline and Cherry Studio from
+@lobehub/icons (MIT; license in tool-icons/LOBEHUB-LICENSE.txt), and the
+CC Switch application icon from the CC Switch project (MIT; source:
+github.com/farion1231/cc-switch, license: github.com/farion1231/cc-switch/blob/main/LICENSE).
+
+The new-api integration uses the original compiled DocsView-TiRYX_gR.js and
+agentSetupGuides-DSdXRL6A.js. Local asset URLs and imports of host services
+were adjusted for this directory. document.js and adapter.js connect the view
+to the host router, session state, API address, locale, theme and clipboard.

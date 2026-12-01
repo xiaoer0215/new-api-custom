@@ -1,0 +1,457 @@
+/* Shared surface system. Presets change the accent, not the page structure. */
+body,
+body[data-theme-preset] {
+  --background: #fafbfc;
+  --foreground: #252c36;
+  --card: #fff;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --muted: #f0f2f5;
+  --muted-foreground: #626d7b;
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --border: #e1e5eb;
+  --input: var(--border);
+  --table-row: var(--card);
+  --table-header: var(--muted);
+  --ring: var(--primary);
+  --accent: var(--muted);
+  --accent-foreground: var(--foreground);
+  --sidebar: #fcfcfd;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: color-mix(in srgb, var(--primary) 8%, var(--card));
+  --sidebar-accent-foreground: var(--primary);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --ui-radius: 0.2rem;
+  --radius: var(--ui-radius);
+  --font-body: var(--font-ui-sans);
+  --font-sans: var(--font-ui-sans);
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --spacing: 0.25rem;
+  --site-grid: color-mix(in srgb, var(--foreground) 5%, transparent);
+  --site-grid-image:
+    linear-gradient(var(--site-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--site-grid) 1px, transparent 1px);
+}
+.dark body,
+.dark body[data-theme-preset] {
+  --background: #191e25;
+  --foreground: #edf0f4;
+  --card: #20262f;
+  --popover: #252c36;
+  --muted: #2a323e;
+  --muted-foreground: #acb5c3;
+  --border: #35404d;
+  --sidebar: #1d232b;
+  --accent: var(--muted);
+  --sidebar-accent: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+body[data-theme-radius='0.3'] {
+  --ui-radius: 0.3rem;
+}
+body[data-theme-radius='0.4'] {
+  --ui-radius: 0.4rem;
+}
+body[data-theme-radius='0.5'] {
+  --ui-radius: 0.5rem;
+}
+body[data-theme-radius='0.6'] {
+  --ui-radius: 0.6rem;
+}
+body[data-theme-radius='none'] {
+  --ui-radius: 0rem;
+}
+body {
+  font-family: var(--font-ui-sans);
+  -webkit-font-smoothing: antialiased;
+}
+body :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-ui-sans);
+}
+.public-site,
+.navigation-shell [data-slot='sidebar-inset'] {
+  background-color: var(--background);
+  background-image: var(--site-grid-image);
+  background-size: 40px 40px;
+}
+.navigation-public .navigation-header-inner {
+  max-width: 1536px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 3vw, 40px);
+}
+.navigation-public .site-navigation-link {
+  height: var(--app-header-height);
+  border-radius: 0;
+  position: relative;
+  font-size: 14px;
+}
+.navigation-public .site-navigation-link[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  inset: auto 10px 0;
+  height: 2px;
+  background: var(--primary);
+}
+.public-site :is(section, article) {
+  --radius: var(--ui-radius);
+}
+/* Grid belongs to the page canvas; panels keep an opaque backing even when
+   their rows, hover states or nested controls use translucent colors. */
+.navigation-shell
+  :is(
+    [data-slot='card'],
+    [data-slot='data-table-surface'],
+    [data-slot='table-container'],
+    [data-slot='data-table-card']
+  ) {
+  background-color: var(--card);
+}
+.navigation-shell [data-slot='data-table-card'][data-state='selected'] {
+  background-color: color-mix(in srgb, var(--primary) 7%, var(--card));
+}
+.navigation-shell .border[class~='bg-background/70'] {
+  background-color: var(--card);
+  border-radius: var(--ui-radius);
+}
+.pricing-page {
+  background: transparent;
+}
+.public-site:has(.pricing-page) {
+  background-color: var(--background);
+  background-image: none;
+}
+.pricing-page [data-slot='card'] {
+  box-shadow: 0 2px 6px #16203304;
+}
+.auth-concept {
+  background-color: var(--background);
+  background-image: var(--site-grid-image);
+  background-size: 40px 40px;
+}
+.dark .auth-concept {
+  --foreground: #edf0f4;
+  --muted-foreground: #acb5c3;
+  --border: #35404d;
+  --input: #35404d;
+  --primary: #90a9ff;
+  --ring: #90a9ff;
+}
+.dark .auth-concept .auth-submit {
+  background: #2854ed;
+  border-color: #2854ed;
+  color: #fff;
+}
+.auth-concept .auth-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius);
+  padding: clamp(24px, 3vw, 40px);
+  box-shadow: 0 8px 32px #16203306;
+}
+.auth-concept .auth-card h1 {
+  font-weight: 650;
+  letter-spacing: -0.04em;
+}
+.auth-concept .auth-group {
+  max-width: 550px;
+  padding-inline: 32px;
+}
+.auth-concept .auth-submit {
+  color: var(--primary-foreground);
+}
+.auth-concept .auth-form :is(input, button) {
+  border-radius: var(--ui-radius);
+}
+body .wallet-page.wallet-page,
+body .wallet-dialog.wallet-dialog,
+body .wallet-payment-dialog.wallet-payment-dialog,
+body .wallet-billing-details.wallet-billing-details,
+body .wallet-subscription-dialog.wallet-subscription-dialog {
+  /* Wallet owns its palette, including portalled dialogs. Mapping it back
+     to dialog tokens creates cycles (for example border <-> wallet-border). */
+  --radius: var(--ui-radius);
+  font-family: var(--font-ui-sans);
+}
+/* Preserve the original blue group-selection palette independently of
+   the site's accent preset, including the portalled picker. */
+.api-key-group-palette {
+  --primary: oklch(0.692 0.141 243.716);
+  --ring: var(--primary);
+}
+.dark .api-key-group-palette {
+  --primary: oklch(0.54 0.142 248.516);
+}
+body .status-board-page.status-board-page,
+body .status-group-dialog.status-group-dialog {
+  --sb-surface: var(--card);
+  --sb-canvas: var(--background);
+  --sb-muted-surface: var(--muted);
+  --sb-border: var(--border);
+  --sb-ink: var(--foreground);
+  --sb-muted: var(--muted-foreground);
+  --sb-accent: var(--primary);
+  --sb-accent-line: var(--primary);
+  --sb-accent-soft: var(--accent);
+  --radius: var(--ui-radius);
+}
+.affiliate-scroll.affiliate-scroll,
+.affiliate-page.affiliate-page {
+  --aff-accent: var(--primary);
+  --aff-soft: var(--accent);
+  --aff-grid: var(--site-grid);
+}
+.affiliate-page .aff-primary[data-slot='button'] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+}
+.affiliate-page .aff-primary[data-slot='button']:hover {
+  filter: brightness(0.94);
+}
+.affiliate-page :is(.aff-panel, .aff-rates, .aff-select),
+.affiliate-page [data-slot='button'] {
+  border-radius: var(--ui-radius) !important;
+}
+.balance-notice {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border-bottom: 1px solid #ead6b6;
+  border-inline-start: 3px solid #c48426;
+  background: #fffaf2;
+  color: #79531e;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.balance-notice > svg {
+  flex-shrink: 0;
+  width: 16px;
+  color: #a66b16;
+}
+.balance-notice-copy {
+  min-width: 0;
+}
+.balance-notice-copy > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 12px;
+  font-weight: 600;
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.balance-notice-copy > a:hover {
+  text-decoration-thickness: 2px;
+}
+.dark .balance-notice {
+  border-inline-start-color: var(--warning);
+  border-bottom-color: color-mix(in srgb, var(--warning) 40%, var(--border));
+  background: color-mix(in srgb, var(--warning) 8%, var(--card));
+  color: var(--foreground);
+}
+.dark .balance-notice > svg {
+  color: var(--warning);
+}
+.dark .balance-notice-copy > a {
+  color: #f4c784;
+}
+@media (max-width: 639px) {
+  .auth-concept .auth-card {
+    padding: 24px 20px;
+  }
+  .balance-notice {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+}
+
+/* Custom homepage content retains its own palette. */
+.custom-home-content {
+  padding-top: var(--app-header-height);
+}
+.public-site.public-custom-home {
+  background: #fff;
+}
+.public-custom-home .legacy-public-header {
+  --background: #fff;
+  --foreground: #252c36;
+  --card: #fff;
+  --muted: #f0f2f5;
+  --muted-foreground: #626d7b;
+  --border: #e1e5eb;
+  background: #fff;
+  color: var(--foreground);
+}
+.public-custom-home .legacy-public-bar {
+  background: transparent;
+}
+.public-custom-home iframe.custom-home-content {
+  min-height: 100svh;
+}
+
+.status-board-shell {
+  min-height: 100svh;
+  background: var(--background);
+  color: var(--foreground);
+  --accent: var(--muted);
+  --sidebar: var(--card);
+}
+.status-board-shell[data-theme='light'] {
+  --background: #fafbfc;
+  --foreground: #252c36;
+  --card: #fff;
+  --muted: #f0f2f5;
+  --muted-foreground: #626d7b;
+  --border: #e1e5eb;
+  color-scheme: light;
+}
+.status-board-shell[data-theme='dark'] {
+  --background: #191e25;
+  --foreground: #edf0f4;
+  --card: #20262f;
+  --muted: #2a323e;
+  --muted-foreground: #acb5c3;
+  --border: #35404d;
+  color-scheme: dark;
+}
+
+/* Opaque control surfaces keep the canvas grid outside form fields. */
+body
+  :is(
+    [data-slot='input'],
+    [data-slot='textarea'],
+    [data-slot='select-trigger'],
+    [data-slot='input-group'],
+    [data-slot='combobox-chips'],
+    input[data-slot='form-control']:not([type='checkbox']):not([type='radio']),
+    textarea[data-slot='form-control'],
+    [data-slot='form-control'][role='combobox']
+  ) {
+  background-color: var(--card);
+}
+body
+  :is(
+    [data-slot='input'],
+    [data-slot='textarea'],
+    [data-slot='select-trigger']
+  ):disabled,
+body
+  :is(
+    input[data-slot='form-control'],
+    textarea[data-slot='form-control']
+  ):disabled,
+body [data-slot='input-group']:has(:disabled) {
+  background-color: var(--muted);
+}
+/* Inputs use a restrained blue focus treatment; reserve coral focus color for
+   wallet actions and primary selection instead of tinting every form field. */
+body
+  :is(
+    [data-slot='input'],
+    [data-slot='textarea'],
+    [data-slot='select-trigger'],
+    [data-slot='combobox-chips'],
+    input[data-slot='form-control']:not([type='checkbox']):not([type='radio']),
+    textarea[data-slot='form-control'],
+    select[data-slot='form-control']
+  ):focus-visible:not([aria-invalid='true']) {
+  --ring: #7896d4 !important;
+  border-color: #7896d4 !important;
+  outline: none !important;
+  box-shadow: 0 0 0 2px rgb(37 99 235 / 16%) !important;
+}
+body
+  [data-slot='input-group']:has(
+    [data-slot='input-group-control']:focus-visible
+  ):not(:has([aria-invalid='true'])) {
+  --ring: #7896d4 !important;
+  border-color: #7896d4 !important;
+  outline: none !important;
+  box-shadow: 0 0 0 2px rgb(37 99 235 / 16%) !important;
+}
+body
+  [data-slot='combobox-chips']:focus-within:not(:has([aria-invalid='true'])) {
+  --ring: #7896d4 !important;
+  border-color: #7896d4 !important;
+  outline: none !important;
+  box-shadow: 0 0 0 2px rgb(37 99 235 / 16%) !important;
+}
+body [data-slot='button'][data-variant='outline'] {
+  background-color: var(--card);
+}
+body
+  [data-slot='button'][data-variant='outline']:is(
+    :hover,
+    [aria-expanded='true']
+  ) {
+  background-color: var(--muted);
+}
+body [data-slot='tabs-list'] {
+  background-color: var(--muted);
+  border-radius: var(--ui-radius);
+}
+body [data-slot='tabs-list'][data-variant='line'] {
+  background-color: var(--card);
+}
+body [data-slot='tabs-trigger'][data-active] {
+  background-color: var(--card);
+}
+body
+  [data-slot='tabs-list'][data-variant='line']
+  [data-slot='tabs-trigger'][data-active] {
+  background-color: var(--accent);
+}
+body .wallet-page .wallet-sketch-main-tabs {
+  background: var(--card);
+}
+.site-top-notice {
+  height: 36px;
+  flex: none;
+  overflow: hidden;
+  background: #252b35;
+  color: #f8fafc;
+}
+.navigation-frame {
+  --site-notice-height: 0px;
+}
+.navigation-frame:has(> .site-top-notice) {
+  --site-notice-height: 36px;
+}
+.public-site:has(.legacy-public-header > .site-top-notice) {
+  padding-top: 36px;
+}
+.public-site:has(.legacy-public-header > .site-top-notice)
+  .legacy-public-header
+  ~ div.fixed {
+  padding-top: 36px;
+}
+
+/* A backing for the existing auth navigation, without moving its artwork. */
+.auth-topbar::before {
+  content: '';
+  position: absolute;
+  inset: 0 50% 0 0;
+  z-index: -1;
+  background: #2549eb;
+}
+.auth-concept:has(.auth-art-panel[data-custom-artwork='true'])
+  .auth-topbar::before {
+  background: transparent;
+}
+@media (max-width: 800px) {
+  .auth-topbar::before,
+  .auth-concept:has(.auth-art-panel[data-custom-artwork='true'])
+    .auth-topbar::before {
+    display: none;
+  }
+}

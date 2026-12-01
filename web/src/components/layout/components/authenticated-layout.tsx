@@ -1,0 +1,83 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+import { BalanceNotice } from '@/components/balance-notice'
+import { CommandMenu } from '@/components/command-menu'
+import { CompensationNotice } from '@/components/compensation-notice'
+import { AnimatedOutlet } from '@/components/page-transition'
+import { RestrictionNoticeBanner } from '@/components/restriction-notice-banner'
+import { SkipToMain } from '@/components/skip-to-main'
+import { TopNoticeBanner } from '@/components/top-notice-banner'
+import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
+import { LayoutProvider } from '@/context/layout-provider'
+import { SearchProvider } from '@/context/search-provider'
+import { RedPacketPopup } from '@/features/red-packets'
+import { getCookie } from '@/lib/cookies'
+import { cn } from '@/lib/utils'
+
+import { AppHeader } from './app-header'
+import { AppSidebar } from './app-sidebar'
+
+type AuthenticatedLayoutProps = {
+  children?: React.ReactNode
+}
+
+export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
+  const defaultOpen = getCookie('sidebar_state') !== 'false'
+
+  return (
+    <LayoutProvider>
+      <SearchProvider>
+        <div className='navigation-frame flex h-svh flex-col overflow-hidden'>
+          <TopNoticeBanner />
+          <SidebarProvider
+            defaultOpen={defaultOpen}
+            className='navigation-shell min-h-0 flex-1 flex-row overflow-hidden'
+            style={
+              {
+                '--sidebar-width': '16rem',
+                '--sidebar-width-icon': '4.5rem',
+              } as React.CSSProperties
+            }
+          >
+            <SkipToMain />
+            <AppSidebar />
+            <RedPacketPopup />
+            <div className='flex min-h-0 min-w-0 flex-1 flex-col'>
+              <AppHeader />
+              <RestrictionNoticeBanner />
+              <BalanceNotice />
+              <CompensationNotice />
+              <SidebarInset
+                className={cn(
+                  '@container/content',
+                  'flex-1',
+                  'h-auto min-h-0 basis-0 overflow-hidden',
+                  'peer-data-[variant=inset]:min-h-0'
+                )}
+              >
+                {props.children ?? <AnimatedOutlet />}
+              </SidebarInset>
+            </div>
+          </SidebarProvider>
+        </div>
+        <CommandMenu />
+      </SearchProvider>
+    </LayoutProvider>
+  )
+}

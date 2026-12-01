@@ -1,0 +1,104 @@
+.pricing-sketch-page {
+  min-height: 100svh;
+  color-scheme: light;
+  background-color: #f5f7fb;
+}
+
+.pricing-sketch-page
+  :is(
+    .rounded,
+    .rounded-sm,
+    .rounded-md,
+    .rounded-lg,
+    .rounded-xl,
+    [class*='rounded-[']:not(i),
+    button[class*='rounded-'],
+    input[class*='rounded-']
+  ) {
+  border-radius: var(--ui-radius);
+}
+
+.public-site:has(.pricing-sketch-page) .legacy-public-header {
+  border-color: #e2e8f0;
+  background: #fff;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.public-site:has(.pricing-sketch-page) .legacy-public-bar {
+  border-radius: 0;
+  background: #fff !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+.dark .pricing-sketch-page {
+  color: #e2e8f0;
+  color-scheme: dark;
+  background-color: #0b1220;
+}
+
+.dark .public-site:has(.pricing-sketch-page) .legacy-public-header {
+  border-color: #334155;
+  background: #0f172a;
+  box-shadow: none;
+}
+
+.dark .public-site:has(.pricing-sketch-page) .legacy-public-bar {
+  background: #0f172a !important;
+  box-shadow: none !important;
+}
+
+.dark .pricing-sketch-page [class~='bg-white'],
+.dark .pricing-sketch-page [class~='bg-[#fafbfc]'],
+.dark .pricing-sketch-page [class~='bg-[#f8f9fb]'],
+.dark .pricing-sketch-page [class~='bg-slate-50'] {
+  background-color: #111827 !important;
+}
+
+.dark .pricing-sketch-page [class~='border-[#e1e5eb]'],
+.dark .pricing-sketch-page [class~='border-[#e6e9f0]'],
+.dark .pricing-sketch-page [class~='border-slate-100'],
+.dark .pricing-sketch-page [class~='border-slate-200'],
+.dark .pricing-sketch-page [class~='border-slate-300'] {
+  border-color: #334155 !important;
+}
+
+.dark .pricing-sketch-page [class~='divide-[#e1e5eb]'],
+.dark .pricing-sketch-page [class~='divide-slate-100'],
+.dark .pricing-sketch-page [class~='divide-slate-200'] {
+  --tw-divide-opacity: 1;
+  border-color: #334155 !important;
+}
+
+.dark .pricing-sketch-page [class~='text-[#09090b]'],
+.dark .pricing-sketch-page [class~='text-[#0f172a]'],
+.dark .pricing-sketch-page [class~='text-[#252c36]'],
+.dark .pricing-sketch-page [class~='text-slate-800'],
+.dark .pricing-sketch-page [class~='text-slate-900'],
+.dark .pricing-sketch-page [class~='text-slate-950'] {
+  color: #e2e8f0 !important;
+}
+
+.dark .pricing-sketch-page [class~='text-[#626d7b]'],
+.dark .pricing-sketch-page [class~='text-[#64748b]'],
+.dark .pricing-sketch-page [class~='text-[#8c96a5]'],
+.dark .pricing-sketch-page [class~='text-slate-500'],
+.dark .pricing-sketch-page [class~='text-slate-600'],
+.dark .pricing-sketch-page [class~='text-slate-700'] {
+  color: #a7b3c4 !important;
+}
+
+/* Keep the brand artwork on a consistent light tile, including fixed-color SVGs. */
+.dark .pricing-sketch-page .catalog-brand {
+  background-color: #e2e8f0 !important;
+  color: #0f172a;
+}
+
+.dark .pricing-sketch-page :is(input, select, label) {
+  color: #e2e8f0;
+}
+
+.dark .pricing-sketch-page input::placeholder {
+  color: #94a3b8;
+}

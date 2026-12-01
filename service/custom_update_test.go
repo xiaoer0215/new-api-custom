@@ -1,0 +1,46 @@
+package service
+
+import (
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestCustomRollbackUsesLocalWorkerWithoutReleaseLookup(t *testing.T) {
+	// The default Windows Go test directory may exceed the Unix socket path limit.
+	dir, err := os.MkdirTemp(os.TempDir(), "cu")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "s")
+	listener, err := net.Listen("unix", path)
+	require.NoError(t, err)
+	const repo = "owner/project"
+	t.Setenv("CUSTOM_UPDATE_SOCKET", path)
+	t.Setenv("CUSTOM_UPDATE_REPOSITORY", repo)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/status", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"repository":"owner/project","phase":"completed","previous":"v1.0.0"}`))
+	})
+	received := make(chan map[string]string, 1)
+	mux.HandleFunc("/rollback", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		if r.Method != "POST" || common.DecodeJson(r.Body, &body) != nil {
+			w.WriteHeader(400)
+			return
+		}
+		received <- body
+		w.WriteHeader(http.StatusAccepted)
+	})
+	server := http.Server{Handler: mux}
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() { _ = server.Close() })
+	require.ErrorIs(t, QueueCustomUpdate(t.Context(), "rollback", "v0.9.0"), ErrCustomUpdateConflict)
+	require.NoError(t, QueueCustomUpdate(t.Context(), "rollback", "v1.0.0"))
+	assert.Equal(t, map[string]string{"repository": repo, "version": "v1.0.0"}, <-received)
+}

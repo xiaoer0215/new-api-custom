@@ -1,0 +1,50 @@
+@reference 'tailwindcss';
+
+.status-history-bars {
+  @apply col-span-full flex h-[14px] w-full gap-[2px];
+}
+.status-history-bars .history-bar {
+  @apply relative block h-full min-w-0 flex-1 rounded-[1px] border-0 bg-transparent p-0;
+}
+.status-history-bars .history-bar-fill {
+  @apply pointer-events-none absolute inset-0 rounded-[1px];
+  background: var(--sb-good, #34d399);
+  transition:
+    translate 0.15s,
+    filter 0.15s;
+}
+.status-history-bars .history-bar.degraded .history-bar-fill {
+  background: var(--sb-slow, #fbbf24);
+}
+.status-history-bars .history-bar.outage .history-bar-fill {
+  background: var(--sb-down, #fb7185);
+}
+.status-history-bars .history-bar.unknown .history-bar-fill {
+  background: var(--sb-empty, #e2e8f0);
+}
+.status-history-bars .history-bar:hover .history-bar-fill,
+.status-history-bars .history-bar:focus-visible .history-bar-fill {
+  translate: 0 -4px;
+  filter: brightness(1.1);
+}
+.request-history-series {
+  height: 24px;
+  gap: 3px;
+}
+.request-history-series .history-bar-fill {
+  max-width: 22px;
+  margin-inline: auto;
+}
+.dark .request-history-series {
+  --sb-good: #10b981;
+  --sb-empty: #475569;
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-history-bars .history-bar-fill {
+    transition: none;
+  }
+  .status-history-bars .history-bar:hover .history-bar-fill,
+  .status-history-bars .history-bar:focus-visible .history-bar-fill {
+    translate: none;
+  }
+}

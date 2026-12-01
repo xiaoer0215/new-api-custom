@@ -1,0 +1,100 @@
+/* Neutral shadcn/Sonner surfaces; status is carried by the icon. */
+[data-sonner-toaster] [data-sonner-toast].app-toast {
+  position: relative;
+  overflow: hidden;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 40px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius, 6px);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 8px 20px rgb(15 23 42 / 10%);
+}
+[data-sonner-toaster][data-x-position='center'] {
+  left: 50%;
+  transform: translateX(-50%);
+}
+[data-sonner-toaster][data-y-position='top'] {
+  top: max(16px, env(safe-area-inset-top, 0px));
+}
+[data-sonner-toaster] [data-sonner-toast].app-toast::after {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  transform: scaleX(1);
+  transform-origin: left center;
+  background: var(--info);
+  content: '';
+  animation: app-toast-countdown var(--toast-duration, 3000ms) linear forwards;
+}
+[data-sonner-toaster]
+  [data-sonner-toast].app-toast[data-type='success']::after {
+  background: var(--success);
+}
+[data-sonner-toaster] [data-sonner-toast].app-toast[data-type='error']::after {
+  background: var(--destructive);
+}
+[data-sonner-toaster]
+  [data-sonner-toast].app-toast[data-type='warning']::after {
+  background: var(--warning);
+}
+[data-sonner-toaster] [data-sonner-toast].app-toast:hover::after {
+  animation-play-state: paused;
+}
+@keyframes app-toast-countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
+[data-sonner-toaster] .app-toast [data-content] {
+  min-width: 0;
+  max-height: min(240px, 35dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+[data-sonner-toaster] .app-toast-title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+[data-sonner-toaster] .app-toast-description {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.6;
+}
+[data-sonner-toaster] .app-toast [data-icon] {
+  margin-top: 2px;
+}
+[data-sonner-toaster] .app-toast[data-type='error'] [data-icon] {
+  color: var(--destructive);
+}
+[data-sonner-toaster] .app-toast[data-type='success'] [data-icon] {
+  color: var(--success);
+}
+[data-sonner-toaster] .app-toast[data-type='warning'] [data-icon] {
+  color: var(--warning);
+}
+[data-sonner-toaster] .app-toast[data-type='info'] [data-icon] {
+  color: var(--info);
+}
+[data-sonner-toaster] [data-sonner-toast].app-toast [data-close-button] {
+  top: 9px;
+  right: 9px;
+  left: auto;
+  width: 24px;
+  height: 24px;
+  transform: none;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+[data-sonner-toaster] [data-sonner-toast].app-toast [data-close-button]:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}

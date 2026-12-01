@@ -1,0 +1,43 @@
+@import 'tailwindcss' source(none);
+@source './main.tsx';
+@source '../../components/ui/button.tsx';
+@theme {
+  --color-border: #dce2ea;
+  --color-ring: #be3455;
+}
+body {
+  margin: 0;
+  background: #f7f9fc;
+  color: #202a39;
+  font-family: system-ui, sans-serif;
+}
+article section {
+  margin-top: 2.25rem;
+  scroll-margin-top: 1rem;
+}
+article h2 {
+  font-size: 1.22rem;
+  font-weight: 700;
+  margin-bottom: 0.6rem;
+}
+article p,
+dd {
+  line-height: 1.8;
+}
+article section p,
+dd {
+  color: #475569;
+}
+article code {
+  font:
+    0.88em ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+}
+dt code {
+  color: #9d2846;
+}
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #b64159;
+}
