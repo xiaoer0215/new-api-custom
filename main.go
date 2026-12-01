@@ -47,6 +47,9 @@ var buildFS embed.FS
 var indexPage []byte
 
 func main() {
+	if service.RunNativeUpdateHelper() {
+		return
+	}
 	startTime := time.Now()
 	kitutil.SetLogging(common.SysLog, func(message string) {
 		logger.LogError(nil, message)
@@ -214,6 +217,8 @@ func main() {
 		Addr:    ":" + port,
 		Handler: server,
 	}
+	updateShutdown := make(chan struct{}, 1)
+	service.InitNativeUpdate(port, updateShutdown)
 
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -227,8 +232,13 @@ func main() {
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-	sig := <-quit
-	common.SysLog(fmt.Sprintf("received signal: %v, shutting down...", sig))
+	defer signal.Stop(quit)
+	select {
+	case sig := <-quit:
+		common.SysLog(fmt.Sprintf("received signal: %v, shutting down...", sig))
+	case <-updateShutdown:
+		common.SysLog("shutting down for custom version switch")
+	}
 
 	// SSE streams may run for minutes; give them time to finish before forced exit
 	shutdownTimeout := time.Duration(common.GetEnvOrDefault("SHUTDOWN_TIMEOUT_SECONDS", 120)) * time.Second

@@ -85,6 +85,8 @@ func CustomUpdateStatusSnapshot(ctx context.Context, check bool) CustomUpdateSta
 				status.RollbackAvailable = status.WorkerReady && state.Previous != ""
 			}
 		}
+	} else {
+		nativeUpdateStatus(&status)
 	}
 	if check {
 		tag, err := latestCustomRelease(ctx, repo)
@@ -113,6 +115,9 @@ func QueueCustomUpdate(ctx context.Context, action, target string) error {
 	default:
 		return ErrCustomUpdateConflict
 	}
+	if os.Getenv("CUSTOM_UPDATE_SOCKET") == "" {
+		return queueNativeUpdate(status.Repository, action, target)
+	}
 	body, err := common.Marshal(map[string]string{"repository": status.Repository, "version": target})
 	if err != nil {
 		return err
@@ -129,18 +134,10 @@ func QueueCustomUpdate(ctx context.Context, action, target string) error {
 }
 
 func latestCustomRelease(ctx context.Context, repo string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+repo+"/releases?per_page=100", nil)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	if token := os.Getenv("CUSTOM_UPDATE_GITHUB_TOKEN"); token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	client := http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}}
-	res, err := client.Do(req)
+	res, err := customReleaseRequest(ctx, repo, "/releases?per_page=100", "application/vnd.github+json", &http.Client{
+		Timeout:       12 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	})
 	if err != nil {
 		return "", errors.New("release lookup failed")
 	}
@@ -165,6 +162,18 @@ func latestCustomRelease(ctx context.Context, repo string) (string, error) {
 		}
 	}
 	return latest, nil
+}
+
+func customReleaseRequest(ctx context.Context, repo, path, accept string, client *http.Client) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+repo+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", accept)
+	if token := os.Getenv("CUSTOM_UPDATE_GITHUB_TOKEN"); token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	return client.Do(req)
 }
 
 func newerRelease(target, current string) bool {
