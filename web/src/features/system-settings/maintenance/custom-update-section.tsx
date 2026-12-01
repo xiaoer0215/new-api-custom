@@ -124,7 +124,7 @@ export function CustomUpdateSection() {
             <div role='status' className='text-sm'>
               {phase === 'worker_unconfigured' &&
                 t(
-                  'Installation and rollback require the Ubuntu Docker update service.'
+                  'Installation and rollback require a configured host update service.'
                 )}
               {phase === 'unavailable' &&
                 t('The host update service is unavailable.')}

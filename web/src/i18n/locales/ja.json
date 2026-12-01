@@ -4728,6 +4728,7 @@
     "Install and enable": "インストールして有効化",
     "Install custom release": "カスタムリリースをインストール",
     "Install, configure, test, and remove task plugins.": "タスクプラグインのインストール、設定、テスト、削除を行います。",
+    "Installation and rollback require a configured host update service.": "インストールとロールバックには、設定済みのホスト更新サービスが必要です。",
     "Installation and rollback require the Ubuntu Docker update service.": "インストールとロールバックには、Ubuntu の Docker 更新サービスが必要です。",
     "Installed": "インストール済み",
     "Installed {{name}} v{{version}}": "{{name}} v{{version}} をインストールしました",

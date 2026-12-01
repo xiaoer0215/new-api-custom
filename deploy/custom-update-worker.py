@@ -1,4 +1,4 @@
-"""Ubuntu host service for one Compose new-api instance. Only the Unix socket is shared."""
+"""Host updater for a New API deployment. Only the Unix socket is shared."""
 import json
 import logging
 import os
@@ -13,8 +13,11 @@ ROOT = Path(os.environ.get("CUSTOM_UPDATE_PROJECT_DIR", "/opt/new-api")).resolve
 STATE = ROOT / ".custom-update"
 PIN = STATE / "image.json"
 HISTORY = Path(os.environ.get("CUSTOM_UPDATE_STATE_FILE", str(STATE / "history.json")))
-SOCKET = Path("/run/new-api-update/worker.sock")
+SOCKET = Path(os.environ.get("CUSTOM_UPDATE_SOCKET_PATH", "/run/new-api-update/worker.sock"))
 REPO = os.environ.get("CUSTOM_UPDATE_REPOSITORY", "").lower()
+ENGINE = os.environ.get("CUSTOM_UPDATE_ENGINE", "docker")
+DRIVER = os.environ.get("CUSTOM_UPDATE_DRIVER", "")
+SERVICE = os.environ.get("CUSTOM_UPDATE_SERVICE", "new-api")
 LOCK = threading.Lock()
 TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?")
 FILES = ["-f", str(ROOT / "docker-compose.yml"), "-f", str(ROOT / "deploy/custom-update.compose.yml")]
@@ -34,7 +37,11 @@ def history():
 
 
 def docker(*args):
-    return subprocess.check_output(["docker", *args], cwd=ROOT, timeout=900, text=True).strip()
+    return subprocess.check_output([ENGINE, *args], cwd=ROOT, timeout=900, text=True).strip()
+
+
+def driver(*args):
+    return subprocess.check_output([DRIVER, *args], cwd=ROOT, timeout=900, text=True).strip()
 
 
 def compose(*args):
@@ -43,8 +50,11 @@ def compose(*args):
 
 
 def pin(image):
-    save(PIN, {"services": {"new-api": {"image": image, "pull_policy": "never"}}})
-    compose("up", "-d", "--no-deps", "--force-recreate", "--wait", "--wait-timeout", "240", "new-api")
+    if DRIVER:
+        driver("deploy", image)
+        return
+    save(PIN, {"services": {SERVICE: {"image": image, "pull_policy": "never"}}})
+    compose("up", "-d", "--no-deps", "--force-recreate", "--wait", "--wait-timeout", "240", SERVICE)
 
 
 def keep(image_id):
@@ -57,23 +67,32 @@ def keep(image_id):
 
 def rollout(action, target, state):
     try:
-        container = compose("ps", "-q", "new-api")
-        old_id = docker("inspect", "-f", "{{.Image}}", container)
-        old = keep(old_id)
-        label = docker("image", "inspect", "-f", '{{ index .Config.Labels "org.opencontainers.image.version" }}', old)
-        old_version = label if TAG.fullmatch(label) else old_id[7:19]
+        if DRIVER:
+            current = json.loads(driver("current"))
+            old, old_version = current["artifact"], current["version"]
+            if not isinstance(old, str) or not old or not isinstance(old_version, str) or not old_version:
+                raise ValueError("driver must report current artifact and version")
+        else:
+            container = compose("ps", "-q", SERVICE)
+            old_id = docker("inspect", "-f", "{{.Image}}", container)
+            old = keep(old_id)
+            label = docker("image", "inspect", "-f", '{{ index .Config.Labels "org.opencontainers.image.version" }}', old)
+            old_version = label if TAG.fullmatch(label) else old_id[7:19]
         if action == "/apply":
             ref = "ghcr.io/" + REPO + ":" + target
-            docker("pull", ref)
-            new_id = docker("image", "inspect", "-f", "{{.Id}}", ref)
-            label = docker("image", "inspect", "-f", '{{ index .Config.Labels "org.opencontainers.image.version" }}', new_id)
-            if label != target:
-                raise ValueError("release label does not match requested version")
-            if new_id == old_id:
-                raise ValueError("requested image is already running")
-            new = keep(new_id)
+            if DRIVER:
+                new = driver("prepare", target)
+            else:
+                docker("pull", ref)
+                new_id = docker("image", "inspect", "-f", "{{.Id}}", ref)
+                label = docker("image", "inspect", "-f", '{{ index .Config.Labels "org.opencontainers.image.version" }}', new_id)
+                if label != target:
+                    raise ValueError("release label does not match requested version")
+                new = keep(new_id)
         else:
             new = state["previous_image"]
+        if not new or new == old:
+            raise ValueError("no replacement artifact or selected the running version")
         # Persist the recovery image before touching the running container.
         save(HISTORY, {**state, "phase": "running", "recover": old})
         pin(new)
@@ -131,7 +150,7 @@ class Worker(BaseHTTPRequestHandler):
             LOCK.release()
             return self.reply(503, {})
         if (state["phase"] == "recovery_failed" or
-                (self.path == "/apply" and not TAG.fullmatch(target)) or
+                (self.path == "/apply" and (len(target) > 128 or not TAG.fullmatch(target))) or
                 (self.path == "/rollback" and (not target or target != state.get("previous")))):
             LOCK.release()
             return self.reply(409, {})
@@ -151,6 +170,12 @@ if __name__ == "__main__":
 
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9_.-]*", REPO):
         raise SystemExit("Set CUSTOM_UPDATE_REPOSITORY to the fork owner/repository")
+    if DRIVER and (not Path(DRIVER).is_absolute() or not os.access(DRIVER, os.X_OK)):
+        raise SystemExit("CUSTOM_UPDATE_DRIVER must be an absolute executable path")
+    if not SOCKET.is_absolute():
+        raise SystemExit("CUSTOM_UPDATE_SOCKET_PATH must be absolute")
+    if not DRIVER and ENGINE not in ("docker", "podman"):
+        raise SystemExit("CUSTOM_UPDATE_ENGINE must be docker or podman")
     STATE.mkdir(mode=0o700, exist_ok=True)
     guard = (STATE / "lock").open("a")
     fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -158,7 +183,7 @@ if __name__ == "__main__":
     if state.get("recover"):
         pin(state.pop("recover"))
         save(HISTORY, {**state, "phase": "failed"})
-    SOCKET.parent.mkdir(exist_ok=True)
+    SOCKET.parent.mkdir(parents=True, exist_ok=True)
     SOCKET.unlink(missing_ok=True)
     with socketserver.UnixStreamServer(str(SOCKET), Worker) as server:
         SOCKET.chmod(0o600)

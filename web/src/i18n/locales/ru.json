@@ -4728,6 +4728,7 @@
     "Install and enable": "Установить и включить",
     "Install custom release": "Установить пользовательский релиз",
     "Install, configure, test, and remove task plugins.": "Установка, настройка, проверка и удаление плагинов задач.",
+    "Installation and rollback require a configured host update service.": "Для установки и отката необходимо настроить службу обновления на хосте.",
     "Installation and rollback require the Ubuntu Docker update service.": "Для установки и отката требуется служба обновления Docker на Ubuntu.",
     "Installed": "Установленные",
     "Installed {{name}} v{{version}}": "{{name}} v{{version}} установлен",

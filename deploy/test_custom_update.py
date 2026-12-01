@@ -16,6 +16,7 @@ class RolloutTest(unittest.TestCase):
         self.enterContext(patch.object(worker, "HISTORY", Path(directory.name) / "state.json"))
         self.enterContext(patch.object(worker, "compose", return_value="old-container"))
         self.docker = self.enterContext(patch.object(worker, "docker"))
+        self.deploy = worker.pin
         self.pin = self.enterContext(patch.object(worker, "pin"))
         self.old = "sha256:" + "a" * 64
         self.new = "sha256:" + "b" * 64
@@ -53,3 +54,18 @@ class RolloutTest(unittest.TestCase):
             self.apply_release()
         self.assertEqual(worker.history()["recover"], self.old_ref)
         self.assertEqual(worker.history()["phase"], "recovery_failed")
+
+    def test_driver_preserves_artifact_for_rollback(self):
+        self.pin.side_effect = self.deploy
+        with patch.object(worker, "DRIVER", "/opt/new-api/driver"), patch.object(worker, "driver") as run:
+            run.side_effect = ['{"artifact":"old","version":"v1.0.0"}', "new", "",
+                               '{"artifact":"new","version":"v1.1.0"}', ""]
+            worker.LOCK.acquire()
+            worker.rollout("/apply", "v1.1.0", worker.history())
+            self.assertEqual(worker.history()["previous"], "v1.0.0")
+            worker.LOCK.acquire()
+            worker.rollout("/rollback", "v1.0.0", worker.history())
+            self.assertEqual([call.args for call in run.call_args_list],
+                             [("current",), ("prepare", "v1.1.0"), ("deploy", "new"),
+                              ("current",), ("deploy", "old")])
+            self.assertEqual(worker.history()["previous"], "v1.1.0")

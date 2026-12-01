@@ -8,18 +8,25 @@ permissions:
   packages: write
 
 jobs:
-  publish:
+  image:
     if: github.repository != 'QuantumNous/new-api'
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - name: Set image version
         shell: bash
         run: |
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+          test "$(tr -d '\r\n' < VERSION)" = "$GITHUB_REF_NAME"
           printf '%s\n' "$GITHUB_REF_NAME" > VERSION
-          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME" >> "$GITHUB_ENV"
-      - uses: docker/setup-qemu-action@v3
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME-${{ matrix.arch }}" >> "$GITHUB_ENV"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -29,13 +36,93 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/${{ matrix.arch }}
           push: true
           tags: ${{ env.IMAGE }}
           labels: |
             org.opencontainers.image.version=${{ github.ref_name }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-      - name: Publish GitHub Release
+  binary:
+    if: github.repository != 'QuantumNous/new-api'
+    strategy:
+      matrix:
+        platform: [linux, macos, windows]
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: '0'
+      GOWORK: 'off'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.4'
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: Build frontend
+        working-directory: web
+        env:
+          DISABLE_ESLINT_PLUGIN: 'true'
+          VITE_REACT_APP_VERSION: ${{ github.ref_name }}
+        run: |
+          test "$(tr -d '\r\n' < ../VERSION)" = "$GITHUB_REF_NAME"
+          bun install --frozen-lockfile
+          bun run build
+      - name: Build executables and checksums
+        env:
+          TARGET_PLATFORM: ${{ matrix.platform }}
+        run: |
+          mkdir -p release
+          build() {
+            GOOS="$1" GOARCH="$2" go build -mod=readonly -ldflags "-s -w -X github.com/QuantumNous/new-api/common.Version=$GITHUB_REF_NAME" -o "release/$3" .
+          }
+          case "$TARGET_PLATFORM" in
+            linux)
+              build linux amd64 "new-api-$GITHUB_REF_NAME"
+              build linux arm64 "new-api-arm64-$GITHUB_REF_NAME"
+              test "$(release/new-api-"$GITHUB_REF_NAME" --version)" = "$GITHUB_REF_NAME"
+              ;;
+            macos)
+              build darwin amd64 "new-api-macos-amd64-$GITHUB_REF_NAME"
+              build darwin arm64 "new-api-macos-arm64-$GITHUB_REF_NAME"
+              ;;
+            windows)
+              build windows amd64 "new-api-$GITHUB_REF_NAME.exe"
+              ;;
+          esac
+          (cd release && sha256sum new-api-* > "checksums-$TARGET_PLATFORM.txt")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.platform }}
+          path: release/
+          if-no-files-found: error
+  publish:
+    needs: [image, binary]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binary-*
+          merge-multiple: true
+          path: release
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish multi-platform image and GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes "Container image — $IMAGE"
+          GH_REPO: ${{ github.repository }}
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME"
+          docker buildx imagetools create --tag "$IMAGE" "$IMAGE-amd64" "$IMAGE-arm64"
+          cp THIRD-PARTY-LICENSES.md release/
+          (cd release && for platform in linux macos windows; do sha256sum -c "checksums-$platform.txt" || exit 1; done)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "$GITHUB_REF_NAME" --notes "Linux, macOS and Windows executables with SHA-256 checksums. Container image: $IMAGE (Linux amd64 and arm64)."
+          fi

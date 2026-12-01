@@ -4728,6 +4728,7 @@
     "Install and enable": "Cài đặt và bật",
     "Install custom release": "Cài đặt bản phát hành tùy chỉnh",
     "Install, configure, test, and remove task plugins.": "Cài đặt, cấu hình, kiểm tra và gỡ bỏ plugin tác vụ.",
+    "Installation and rollback require a configured host update service.": "Cần cấu hình dịch vụ cập nhật trên máy chủ để cài đặt và quay lui.",
     "Installation and rollback require the Ubuntu Docker update service.": "Cài đặt và quay lui cần dịch vụ cập nhật Docker trên Ubuntu.",
     "Installed": "Đã cài đặt",
     "Installed {{name}} v{{version}}": "Đã cài {{name}} v{{version}}",

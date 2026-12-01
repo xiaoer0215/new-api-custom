@@ -250,11 +250,11 @@ docker compose logs -f new-api
 
 顶部继续检查 `QuantumNous/new-api`。超级管理员可在系统设置的「自定义更新源」查看二开仓库的版本，地址为 `/system-settings/operations/custom-update`。普通推送保存源码。推送新的版本标签（如 `v1.0.1`）后，GitHub Actions 为该提交构建 Linux amd64、arm64 镜像，推送至 `ghcr.io/xiaoer0215/new-api-custom`，成功后创建同名 Release。
 
-**首次接入 Ubuntu 单实例 Docker Compose**
+**首次接入宿主机更新服务**
 
-1. 先发布含此功能的镜像。以下步骤假设原 Compose 项目在 `/opt/new-api`，应用服务名为 `new-api`，容器按本项目镜像默认以 root 运行。使用现有的 Compose 项目名、数据库配置、数据卷和网络。若原部署使用 `-p`，在项目的 `.env` 设置相同的 `COMPOSE_PROJECT_NAME`。如果使用额外的 Compose 文件，先将其配置纳入更新服务调用的 Compose 文件列表。
-2. 将本仓库的 `deploy/` 放入该项目。在项目原有 `.env` 添加 `CUSTOM_UPDATE_REPOSITORY=xiaoer0215/new-api-custom`、`NEW_API_IMAGE=ghcr.io/xiaoer0215/new-api-custom` 和 `NEW_API_VERSION=<已发布的版本标签>`。私有仓库还需 `CUSTOM_UPDATE_GITHUB_TOKEN`（只读 Contents 权限），并由运行更新服务的宿主机 root 用户通过 `docker login ghcr.io` 登录具有包读取权限的账号。保护 `.env` 的访问权限。
-3. 在 `/etc/new-api-update.env` 设置 `CUSTOM_UPDATE_REPOSITORY=xiaoer0215/new-api-custom` 和 `CUSTOM_UPDATE_PROJECT_DIR=/opt/new-api`。以 root 执行以下命令。若使用其他目录，同时调整 unit 的 `ExecStart`。首次切换前备份数据库，核对 Compose 解析出的数据卷与当前部署一致。
+1. 先发布含此功能的镜像或可执行文件。以下步骤假设部署项目在 `/opt/new-api`，应用服务名为 `new-api`，并继续使用现有的数据库配置、数据卷和网络。若原部署使用 `-p`，在项目的 `.env` 设置相同的 `COMPOSE_PROJECT_NAME`。如果使用额外的 Compose 文件，先将其配置纳入更新服务调用的 Compose 文件列表。
+2. 将本仓库的 `deploy/` 放入该项目。在项目原有 `.env` 添加 `CUSTOM_UPDATE_REPOSITORY=xiaoer0215/new-api-custom`、`NEW_API_IMAGE=ghcr.io/xiaoer0215/new-api-custom` 和 `NEW_API_VERSION=<已发布的版本标签>`。私有仓库还需 `CUSTOM_UPDATE_GITHUB_TOKEN`（只读 Contents 权限），并由运行更新服务的宿主机账号配置镜像拉取凭据。保护 `.env` 的访问权限。
+3. 在更新服务的环境文件设置 `CUSTOM_UPDATE_REPOSITORY=xiaoer0215/new-api-custom` 和 `CUSTOM_UPDATE_PROJECT_DIR=/opt/new-api`。默认示例适用于 Linux 上的 Docker Compose。Podman、Kubernetes、Swarm、systemd 或其他系统环境按下方适配器配置。首次切换前备份数据库，核对部署工具解析出的数据卷与当前部署一致。
 
 ```sh
 cd /opt/new-api
@@ -267,6 +267,17 @@ docker compose -f docker-compose.yml -f deploy/custom-update.compose.yml up -d -
 后续在设置页选择版本并确认。更新服务先拉取镜像，再重建应用容器并等待健康检查。单实例在容器切换期间会短暂中断。健康检查失败会尝试自动恢复旧镜像，成功升级后也可手动回退到上一个本地镜像。回退只切换应用镜像，要求旧版兼容当前数据库结构。排查失败可运行 `journalctl -u new-api-update`。
 
 首次通过页面切换后，日常 Compose 管理需使用同一份镜像覆盖配置，例如 `docker compose -f docker-compose.yml -f deploy/custom-update.compose.yml -f .custom-update/image.json up -d`。保留 `.custom-update/` 和其引用的本地镜像标签。
+
+**其他部署方式**
+
+应用通过本机 Unix socket 请求部署，由独立于应用实例的更新服务执行。更新服务可运行在具备 Python 3 和相应部署 CLI 的 Unix 宿主机上，包括其他 Linux 发行版。配置 `CUSTOM_UPDATE_SOCKET_PATH` 可调整宿主机 socket 位置，应用的 `CUSTOM_UPDATE_SOCKET` 应指向同一 socket 在应用环境内的路径。服务账号需要访问 socket，更新服务所在目录和状态文件应由其运行账号管理。
+
+- **Docker Compose** 默认使用 Docker。二进制和服务名分别可通过 `CUSTOM_UPDATE_ENGINE`、`CUSTOM_UPDATE_SERVICE` 配置。若修改服务名，同时调整应用挂载使用的 Compose 覆盖文件。
+- **Podman Compose** 配置 `CUSTOM_UPDATE_ENGINE=podman`，并提供支持 `up --wait --wait-timeout` 的 Compose provider。更新服务需要与部署使用相同的 Podman 用户及环境。
+- **Kubernetes Deployment** 将 `deploy/custom-update-kubernetes.py` 安装为可执行文件，并将 `CUSTOM_UPDATE_DRIVER` 指向该文件的绝对路径。在更新服务中配置 `CUSTOM_UPDATE_KUBE_NAMESPACE`、`CUSTOM_UPDATE_KUBE_DEPLOYMENT`、`CUSTOM_UPDATE_KUBE_CONTAINER`。授予运行账号读取和更新指定 Deployment 以及查看 rollout 的权限。为应用挂载共享 socket，并把当前部署固定到明确镜像版本或 digest。旧镜像及其引用须保留以支持回退。该脚本使用 `kubectl set image`，采用 GitOps 的部署应通过自定义驱动更新其声明式配置。
+- **Docker 单容器、Swarm、systemd 等** 通过 `CUSTOM_UPDATE_DRIVER` 配置由宿主机维护的绝对可执行路径。驱动的 `current` 返回单行 JSON（`artifact` 和 `version`），`prepare <version>` 准备目标并在 stdout 返回一个可恢复的引用，`deploy <artifact>` 部署该引用且仅在健康检查通过后返回成功。驱动应持久化跨重启可用的镜像引用或软件包路径，并保持数据库和挂载不变。
+
+独立 Windows EXE 可直接检查公开 Release。Windows 原生进程的替换与重启需要另行接入更新服务。容器镜像访问权限由 GHCR 包的可见性决定，若包为私有，运行时需要配置镜像拉取凭据。
 
 <a id="development"></a>
 

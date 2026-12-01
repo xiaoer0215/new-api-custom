@@ -1,7 +1,7 @@
 [Unit]
-Description=New API custom release updater
-After=docker.service
-Requires=docker.service
+Description=New API custom release updater (runtime-neutral)
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 EnvironmentFile=/etc/new-api-update.env

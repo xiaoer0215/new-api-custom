@@ -4728,6 +4728,7 @@
     "Install and enable": "Install and enable",
     "Install custom release": "Install custom release",
     "Install, configure, test, and remove task plugins.": "Install, configure, test, and remove task plugins.",
+    "Installation and rollback require a configured host update service.": "Installation and rollback require a configured host update service.",
     "Installation and rollback require the Ubuntu Docker update service.": "Installation and rollback require the Ubuntu Docker update service.",
     "Installed": "Installed",
     "Installed {{name}} v{{version}}": "Installed {{name}} v{{version}}",

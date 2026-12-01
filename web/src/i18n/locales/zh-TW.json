@@ -4728,6 +4728,7 @@
     "Install and enable": "安裝並啟用",
     "Install custom release": "安裝自訂版本",
     "Install, configure, test, and remove task plugins.": "安裝、設定、測試和移除任務外掛。",
+    "Installation and rollback require a configured host update service.": "安裝與回復需要設定主機更新服務。",
     "Installation and rollback require the Ubuntu Docker update service.": "安裝與回復需要 Ubuntu Docker 主機更新服務。",
     "Installed": "已安裝",
     "Installed {{name}} v{{version}}": "已安裝 {{name}} v{{version}}",
