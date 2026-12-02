@@ -29,6 +29,7 @@ type CustomUpdateStatus struct {
 	LatestVersion       string `json:"latest_version,omitempty"`
 	PreviousVersion     string `json:"previous_version,omitempty"`
 	Phase               string `json:"phase"`
+	UpdateStage         string `json:"update_stage,omitempty"`
 	Configured          bool   `json:"configured"`
 	WorkerReady         bool   `json:"worker_ready"`
 	UpdateAvailable     bool   `json:"update_available"`
@@ -42,6 +43,7 @@ type workerStatus struct {
 	Repository string `json:"repository"`
 	Previous   string `json:"previous"`
 	Phase      string `json:"phase"`
+	Stage      string `json:"stage"`
 }
 
 func workerRequest(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
@@ -82,6 +84,9 @@ func CustomUpdateStatusSnapshot(ctx context.Context, check bool) CustomUpdateSta
 				status.Phase = state.Phase
 				status.PreviousVersion = state.Previous
 				status.Updating = state.Phase == "running"
+				if status.Updating {
+					status.UpdateStage = state.Stage
+				}
 				status.RollbackAvailable = status.WorkerReady && state.Previous != ""
 			}
 		}

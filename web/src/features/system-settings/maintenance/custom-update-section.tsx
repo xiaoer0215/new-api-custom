@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
 import { api } from '@/lib/http-client'
 
 import { SettingsSection } from '../components/settings-section'
@@ -22,10 +23,17 @@ type Status = {
   release_access_denied?: boolean
   updating: boolean
   phase: string
+  update_stage?: string
 }
 
 type Response = { success: boolean; data: Status; message?: string }
 type Selection = { action: 'apply' | 'rollback'; version: string }
+
+const progressByStage: Record<string, number> = {
+  preparing: 0,
+  downloading: 1,
+  switching: 2,
+}
 
 async function fetchStatus(check: boolean) {
   const result = check
@@ -41,7 +49,8 @@ export function CustomUpdateSection() {
   const local = useQuery({
     queryKey: ['custom-update', 'status'],
     queryFn: () => fetchStatus(false),
-    refetchInterval: (query) => (query.state.data?.updating ? 2500 : 10000),
+    refetchInterval: (query) => (query.state.data?.updating ? 1000 : 10000),
+    retry: false,
   })
   const status = local.data
   const remote = useQuery({
@@ -70,6 +79,25 @@ export function CustomUpdateSection() {
   const release = remote.data
   const checkFailed = remote.isError || release?.check_failed
   const phase = status?.phase
+  const stage = status?.update_stage
+  const reconnecting = local.isRefetchError && status?.updating
+  const showProgress = busy || phase === 'completed'
+  const progress = busy
+    ? stage
+      ? (progressByStage[stage] ?? null)
+      : null
+    : 3
+  const stageLabels: Record<string, string> = {
+    preparing: t('Preparing update'),
+    downloading: t('Downloading release'),
+    switching: t('Restarting and checking service'),
+    recovering: t('Restoring previous version'),
+  }
+  const progressLabel = reconnecting
+    ? t('Waiting for the service to reconnect')
+    : busy
+      ? ((stage && stageLabels[stage]) || t('Updating...'))
+      : t('Completed')
   const actionTitle =
     selection?.action === 'rollback'
       ? t('Rollback to previous custom version')
@@ -78,7 +106,7 @@ export function CustomUpdateSection() {
   return (
     <SettingsSection title={t('Custom update channel')}>
       <div className='space-y-4'>
-        {(local.isError || change.isError) && (
+        {((local.isError && !reconnecting) || change.isError) && (
           <Alert variant='destructive'>
             <AlertDescription>{t('Custom update failed')}</AlertDescription>
           </Alert>
@@ -128,12 +156,20 @@ export function CustomUpdateSection() {
                 )}
               {phase === 'unavailable' &&
                 t('The host update service is unavailable.')}
-              {phase === 'running' && t('Updating...')}
               {phase === 'failed' && t('Custom update failed')}
               {phase === 'recovery_failed' &&
                 t('Automatic recovery failed. Check the host service logs.')}
-              {phase === 'completed' && t('Completed')}
+              {showProgress && progressLabel}
             </div>
+            {showProgress && (
+              <Progress
+                aria-label={t('Update progress')}
+                getAriaValueText={() => progressLabel}
+                className='[&_[data-slot=progress-indicator]]:motion-reduce:transition-none [&[data-indeterminate]_[data-slot=progress-indicator]]:w-full [&[data-indeterminate]_[data-slot=progress-indicator]]:opacity-50 [&[data-indeterminate]_[data-slot=progress-indicator]]:motion-safe:animate-pulse'
+                max={3}
+                value={progress}
+              />
+            )}
             {status.rollback_available && (
               <p className='text-muted-foreground text-sm'>
                 {t('Previous custom version available: {{version}}', {

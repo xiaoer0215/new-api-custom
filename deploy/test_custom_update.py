@@ -41,10 +41,20 @@ class RolloutTest(unittest.TestCase):
         self.assertEqual(worker.history()["phase"], "completed")
 
     def test_failed_health_check_restores_original(self):
-        self.pin.side_effect = [RuntimeError("health check"), None]
+        observed_stages = []
+
+        def deploy(image):
+            state = worker.history()
+            self.assertEqual(state["phase"], "running")
+            observed_stages.append(state["stage"])
+            if image == self.new_ref:
+                raise RuntimeError("health check")
+
+        self.pin.side_effect = deploy
         with self.assertLogs(level="ERROR"):
             self.apply_release()
         self.assertEqual([c.args[0] for c in self.pin.call_args_list], [self.new_ref, self.old_ref])
+        self.assertEqual(observed_stages, ["switching", "recovering"])
         self.assertEqual(worker.history(), {"phase": "failed"})
         self.assertFalse(worker.LOCK.locked())
 

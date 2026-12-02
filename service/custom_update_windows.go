@@ -32,6 +32,7 @@ const nativeUpdateMaxAsset = 512 << 20
 
 type nativeUpdateState struct {
 	Phase    string
+	Stage    string
 	Previous string
 	Backup   string
 }
@@ -54,6 +55,7 @@ var nativeUpdater struct {
 	port     string
 	shutdown chan<- struct{}
 	active   atomic.Bool
+	stage    atomic.Pointer[string]
 }
 
 func InitNativeUpdate(port string, shutdown chan<- struct{}) {
@@ -116,6 +118,12 @@ func nativeUpdateStatus(status *CustomUpdateStatus) {
 	status.Updating = nativeUpdater.active.Load() || state.Phase == "running"
 	if status.Updating {
 		status.Phase = "running"
+		status.UpdateStage = state.Stage
+		if nativeUpdater.active.Load() {
+			if stage := nativeUpdater.stage.Load(); stage != nil {
+				status.UpdateStage = *stage
+			}
+		}
 		return
 	}
 	status.WorkerReady = state.Phase == "ready" || state.Phase == "completed" || state.Phase == "failed"
@@ -130,9 +138,12 @@ func queueNativeUpdate(repo, action, target string) error {
 	if !nativeUpdater.active.CompareAndSwap(false, true) {
 		return ErrCustomUpdateConflict
 	}
+	stage := "preparing"
+	nativeUpdater.stage.Store(&stage)
 	go func() {
 		if err := prepareNativeUpdate(repo, action, target); err != nil {
 			common.SysError("Windows custom update: " + err.Error())
+			nativeUpdater.stage.Store(nil)
 			nativeUpdater.active.Store(false)
 		}
 	}()
@@ -167,6 +178,8 @@ func prepareNativeUpdate(repo, action, target string) (err error) {
 	}()
 	stage := filepath.Join(work, "incoming.exe")
 	if action == "apply" {
+		downloading := "downloading"
+		nativeUpdater.stage.Store(&downloading)
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 		defer cancel()
 		if err = downloadNativeUpdate(ctx, repo, target, stage); err != nil {
@@ -224,9 +237,10 @@ func prepareNativeUpdate(repo, action, target string) (err error) {
 	case <-time.After(10 * time.Second):
 		return errors.New("Windows updater did not start")
 	}
-	if err = writeNativeUpdateState(statePath, nativeUpdateState{Phase: "running", Previous: state.Previous, Backup: state.Backup}); err != nil {
+	if err = writeNativeUpdateState(statePath, nativeUpdateState{Phase: "running", Stage: "switching", Previous: state.Previous, Backup: state.Backup}); err != nil {
 		return err
 	}
+	nativeUpdater.stage.Store(nil)
 	go cmd.Wait()
 	nativeUpdater.shutdown <- struct{}{}
 	return nil
@@ -288,6 +302,13 @@ func runNativeUpdateHelper() error {
 		state.Phase = phase
 		return writeNativeUpdateState(job.StateFile, state)
 	}
+	reportRecovery := func() {
+		state := job.OldState
+		state.Phase, state.Stage = "running", "recovering"
+		if err := writeNativeUpdateState(job.StateFile, state); err != nil {
+			log.Print(err)
+		}
+	}
 	logFile, err := os.OpenFile(filepath.Join(dir, "restart.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
@@ -303,6 +324,7 @@ func runNativeUpdateHelper() error {
 	}
 	if err := replaceNativeUpdateFile(job.Stage, job.Exe); err != nil {
 		fmt.Fprintln(logFile, "replacement failed:", err)
+		reportRecovery()
 		err = startNativeReplacement(job, job.Current, logFile)
 		if err != nil {
 			fmt.Fprintln(logFile, "restart failed:", err)
@@ -312,6 +334,7 @@ func runNativeUpdateHelper() error {
 	}
 	if err := startNativeReplacement(job, job.Target, logFile); err != nil {
 		fmt.Fprintln(logFile, "updated process failed:", err)
+		reportRecovery()
 		if err := replaceNativeUpdateFile(job.Backup, job.Exe); err != nil {
 			fmt.Fprintln(logFile, "restore failed:", err)
 			return reportFailure("recovery_failed")

@@ -67,6 +67,7 @@ def keep(image_id):
 
 def rollout(action, target, state):
     try:
+        save(HISTORY, {**state, "phase": "running", "stage": "preparing"})
         if DRIVER:
             current = json.loads(driver("current"))
             old, old_version = current["artifact"], current["version"]
@@ -79,6 +80,7 @@ def rollout(action, target, state):
             label = docker("image", "inspect", "-f", '{{ index .Config.Labels "org.opencontainers.image.version" }}', old)
             old_version = label if TAG.fullmatch(label) else old_id[7:19]
         if action == "/apply":
+            save(HISTORY, {**state, "phase": "running", "stage": "downloading"})
             ref = "ghcr.io/" + REPO + ":" + target
             if DRIVER:
                 new = driver("prepare", target)
@@ -94,7 +96,7 @@ def rollout(action, target, state):
         if not new or new == old:
             raise ValueError("no replacement artifact or selected the running version")
         # Persist the recovery image before touching the running container.
-        save(HISTORY, {**state, "phase": "running", "recover": old})
+        save(HISTORY, {**state, "phase": "running", "stage": "switching", "recover": old})
         pin(new)
         save(HISTORY, {"phase": "completed", "previous": old_version,
                        "previous_image": old})
@@ -103,6 +105,7 @@ def rollout(action, target, state):
         saved = history()
         if saved.get("recover") and saved.get("phase") == "running":
             try:
+                save(HISTORY, {**saved, "stage": "recovering"})
                 pin(saved["recover"])
             except Exception:
                 logging.exception("recovery failed")
@@ -126,7 +129,11 @@ class Worker(BaseHTTPRequestHandler):
         if self.path != "/status":
             return self.reply(404, {})
         state = history()
-        self.reply(200, {"repository": REPO, "phase": "running" if LOCK.locked() else state["phase"],
+        running = LOCK.locked()
+        phase = "running" if running else state["phase"]
+        self.reply(200, {"repository": REPO, "phase": phase,
+                         "stage": state.get("stage", "preparing") if state["phase"] == "running"
+                         else "preparing" if running else "",
                          "previous": state.get("previous", "")})
 
     def do_POST(self):
@@ -181,7 +188,10 @@ if __name__ == "__main__":
     fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
     state = history()
     if state.get("recover"):
+        save(HISTORY, {**state, "phase": "running", "stage": "recovering"})
         pin(state.pop("recover"))
+        save(HISTORY, {**state, "phase": "failed"})
+    elif state["phase"] == "running":
         save(HISTORY, {**state, "phase": "failed"})
     SOCKET.parent.mkdir(parents=True, exist_ok=True)
     SOCKET.unlink(missing_ok=True)
