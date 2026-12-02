@@ -158,7 +158,14 @@ func serveSiteIndex(indexPage []byte) gin.HandlerFunc {
 		if system_setting.WebRegionRestrictionEnabled() {
 			c.Header("Cache-Control", "private, no-store")
 		}
-		c.Data(http.StatusOK, "text/html; charset=utf-8", renderIndexPage(indexPage, "/"))
+		page := renderIndexPage(indexPage, "/")
+		common.OptionMapRWMutex.RLock()
+		content := common.OptionMap["HomePageContent"]
+		common.OptionMapRWMutex.RUnlock()
+		if links := homePageLinkFallback(content); links != "" {
+			page = bytes.Replace(page, []byte("</body>"), []byte("<noscript>"+links+"</noscript></body>"), 1)
+		}
+		c.Data(http.StatusOK, "text/html; charset=utf-8", page)
 		c.Abort()
 	}
 }
