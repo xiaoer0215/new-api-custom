@@ -20,7 +20,10 @@ func TestWebRegionRestriction(t *testing.T) {
 	require.NoError(t, os.WriteFile("uploads/result.txt", []byte("artifact"), 0600))
 	common.OptionMapRWMutex.Lock()
 	previous := common.OptionMap
-	common.OptionMap = map[string]string{system_setting.WebRegionRestrictionOptionKey: "true"}
+	common.OptionMap = map[string]string{
+		system_setting.WebRegionRestrictionOptionKey: "true",
+		system_setting.WebRegionCountriesOptionKey:   "CN",
+	}
 	common.OptionMapRWMutex.Unlock()
 	t.Cleanup(func() {
 		common.OptionMapRWMutex.Lock()
@@ -117,6 +120,15 @@ func TestWebRegionRestriction(t *testing.T) {
 		assert.NotContains(t, recorder.Body.String(), "中国大陆")
 		assert.NotContains(t, recorder.Body.String(), "mainland China")
 	}
+	common.OptionMapRWMutex.Lock()
+	common.OptionMap[system_setting.WebRegionCountriesOptionKey] = ""
+	common.OptionMapRWMutex.Unlock()
+	request = httptest.NewRequest(http.MethodGet, "/", nil)
+	request.RemoteAddr = "127.0.0.1:80"
+	request.Header.Set("CF-IPCountry", "CN")
+	emptyList := httptest.NewRecorder()
+	engine.ServeHTTP(emptyList, request)
+	assert.Equal(t, http.StatusOK, emptyList.Code, "an empty list does not implicitly restrict CN")
 	common.OptionMapRWMutex.Lock()
 	common.OptionMap[system_setting.WebRegionRestrictionOptionKey] = "false"
 	common.OptionMapRWMutex.Unlock()

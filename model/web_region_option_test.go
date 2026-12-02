@@ -22,22 +22,28 @@ func TestWebRegionOptionPersistence(t *testing.T) {
 	})
 	key := system_setting.WebRegionRestrictionOptionKey
 	countriesKey := system_setting.WebRegionCountriesOptionKey
-	assert.Equal(t, []string{"CN"}, system_setting.WebRegionRestrictedCountries())
+	assert.Empty(t, system_setting.WebRegionRestrictedCountries())
+	require.Error(t, UpdateOption(key, "true"))
 	require.NoError(t, UpdateOption(countriesKey, "us, JP,us"))
 	assert.Equal(t, []string{"JP", "US"}, system_setting.WebRegionRestrictedCountries())
 	assert.Equal(t, "JP,US", requireOptionValue(t, db, countriesKey))
-	for _, invalid := range []string{"", "XX", "CN,ZZ", "CN,,US", "USA"} {
+	for _, invalid := range []string{"XX", "CN,ZZ", "CN,,US", "USA"} {
 		require.Error(t, UpdateOption(countriesKey, invalid))
 		assert.Equal(t, "JP,US", requireOptionValue(t, db, countriesKey))
 	}
 	assert.False(t, system_setting.WebRegionRestrictionEnabled())
 	require.NoError(t, UpdateOption(key, "true"))
 	assert.True(t, system_setting.WebRegionRestrictionEnabled())
+	require.Error(t, UpdateOption(countriesKey, ""))
+	assert.Equal(t, "JP,US", requireOptionValue(t, db, countriesKey))
 	assert.Equal(t, "true", requireOptionValue(t, db, key))
 	require.Error(t, UpdateOption(key, "1"))
 	assert.Equal(t, "true", requireOptionValue(t, db, key))
 	require.NoError(t, UpdateOption(key, "false"))
 	assert.False(t, system_setting.WebRegionRestrictionEnabled())
+	require.NoError(t, UpdateOption(countriesKey, ""))
+	assert.Empty(t, system_setting.WebRegionRestrictedCountries())
+	assert.Empty(t, requireOptionValue(t, db, countriesKey))
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, sqlDB.Close())

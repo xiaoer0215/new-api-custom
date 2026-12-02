@@ -34,7 +34,7 @@ const defaultOperationsSettings: OperationsSettings = {
   ForcedLanguage: 'en',
   HideLanguageSwitcher: false,
   WebRegionRestrictionEnabled: false,
-  WebRegionRestrictedCountries: 'CN',
+  WebRegionRestrictedCountries: '',
   HideSimplifiedChineseLanguage: false,
   HideLanguageFromUserID: '',
   HideLanguageOption: '',

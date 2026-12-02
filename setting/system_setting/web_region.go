@@ -22,6 +22,9 @@ func NormalizeWebRegionCountries(raw string) (string, error) {
 	if len(raw) > 2048 {
 		return "", fmt.Errorf("too many restricted countries")
 	}
+	if strings.TrimSpace(raw) == "" {
+		return "", nil
+	}
 	countries := strings.Split(raw, ",")
 	for i, country := range countries {
 		country = strings.ToUpper(strings.TrimSpace(country))
@@ -39,13 +42,12 @@ func WebRegionRestrictedCountries() []string {
 	common.OptionMapRWMutex.RLock()
 	raw := common.OptionMap[WebRegionCountriesOptionKey]
 	common.OptionMapRWMutex.RUnlock()
-	// Preserve the original policy for installations with only the old switch.
-	if raw == "" {
-		return []string{"CN"}
-	}
 	normalized, err := NormalizeWebRegionCountries(raw)
 	if err != nil {
 		return []string{"CN"}
+	}
+	if normalized == "" {
+		return nil
 	}
 	return strings.Split(normalized, ",")
 }

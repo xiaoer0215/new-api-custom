@@ -19,6 +19,7 @@ import (
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type Option struct {
@@ -92,7 +93,7 @@ func InitOptionMap() {
 	common.OptionMap[system_setting.AuthArtworkOptionKey] = ""
 	common.OptionMap[system_setting.BotProtectionOptionKey] = ""
 	common.OptionMap[system_setting.WebRegionRestrictionOptionKey] = "false"
-	common.OptionMap[system_setting.WebRegionCountriesOptionKey] = "CN"
+	common.OptionMap[system_setting.WebRegionCountriesOptionKey] = ""
 	common.OptionMap["Footer"] = common.Footer
 	common.OptionMap["SystemName"] = common.SystemName
 	common.OptionMap["SystemSubtitle"] = common.SystemSubtitle
@@ -379,9 +380,23 @@ func loadOptionsFromDatabase() {
 	}()
 	passkeyOptionMutex.Lock()
 	defer passkeyOptionMutex.Unlock()
-	options, _ := AllOption()
+	options, err := AllOption()
+	if err != nil {
+		common.SysError("load options: " + err.Error())
+		return
+	}
 	passkeyOptions := make(map[string]string)
+	regionEnabled := "false"
+	var regionCountries *Option
 	for _, option := range options {
+		switch option.Key {
+		case system_setting.WebRegionRestrictionOptionKey:
+			regionEnabled = option.Value
+			continue
+		case system_setting.WebRegionCountriesOptionKey:
+			regionCountries = option
+			continue
+		}
 		if IsPasskeyDomainOption(option.Key) {
 			passkeyOptions[option.Key] = option.Value
 			continue
@@ -391,6 +406,17 @@ func loadOptionsFromDatabase() {
 			common.SysLog(fmt.Sprintf("failed to update option map for %s: %v", option.Key, err))
 		}
 	}
+	countries := ""
+	if regionCountries != nil {
+		countries = regionCountries.Value
+	} else if regionEnabled == "true" {
+		// Installations predating the country selector used CN when the switch was on.
+		countries = "CN"
+	}
+	common.OptionMapRWMutex.Lock()
+	common.OptionMap[system_setting.WebRegionRestrictionOptionKey] = regionEnabled
+	common.OptionMap[system_setting.WebRegionCountriesOptionKey] = countries
+	common.OptionMapRWMutex.Unlock()
 	applyPasskeyDomainOptions(passkeyOptions)
 }
 
@@ -533,6 +559,34 @@ func UpdateOptionsBulk(values map[string]string) error {
 	}
 
 	err := DB.Transaction(func(tx *gorm.DB) error {
+		enabled, setsEnabled := values[system_setting.WebRegionRestrictionOptionKey]
+		countries, setsCountries := values[system_setting.WebRegionCountriesOptionKey]
+		if setsEnabled || setsCountries {
+			// Lock the same row first for both edits so enabling and clearing cannot race.
+			row := Option{Key: system_setting.WebRegionRestrictionOptionKey, Value: "false"}
+			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
+				return err
+			}
+			if err := lockForUpdate(tx).First(&row, &Option{Key: row.Key}).Error; err != nil {
+				return err
+			}
+			if !setsEnabled {
+				enabled = row.Value
+			}
+			if !setsCountries {
+				countryRow := Option{Key: system_setting.WebRegionCountriesOptionKey}
+				if row.Value == "true" {
+					countryRow.Value = "CN" // Preserve the legacy switch-only configuration.
+				}
+				if err := tx.Where(&Option{Key: countryRow.Key}).Attrs(Option{Value: countryRow.Value}).FirstOrCreate(&countryRow).Error; err != nil {
+					return err
+				}
+				countries = countryRow.Value
+			}
+			if enabled == "true" && countries == "" {
+				return errors.New("select at least one country or region")
+			}
+		}
 		for k, v := range values {
 			option := Option{Key: k}
 			if err := tx.FirstOrCreate(&option, Option{Key: k}).Error; err != nil {

@@ -73,10 +73,18 @@ export function SystemBehaviorSection({
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language) || 'en'
   const countryOptions = useMemo(() => {
     const names = new Intl.DisplayNames([locale], { type: 'region' })
+    const regionNames: Record<string, string> = {
+      HK: t('Hong Kong, China'),
+      MO: t('Macao, China'),
+      TW: t('Taiwan, China'),
+    }
     return countryCodes
-      .map((code) => ({ value: code, label: `${names.of(code)} (${code})` }))
+      .map((code) => ({
+        value: code,
+        label: `${regionNames[code] ?? names.of(code)} (${code})`,
+      }))
       .sort((a, b) => a.label.localeCompare(b.label, locale))
-  }, [locale])
+  }, [locale, t])
 
   const form = useForm({
     resolver: zodResolver(behaviorSchema),
@@ -86,7 +94,7 @@ export function SystemBehaviorSection({
   useResetForm(form, defaultValues)
 
   const onSubmit = async (data: BehaviorFormValues) => {
-    if (!data.WebRegionRestrictedCountries) {
+    if (data.WebRegionRestrictionEnabled && !data.WebRegionRestrictedCountries) {
       form.setError('WebRegionRestrictedCountries', {
         message: t('Select at least one country or region'),
       })
@@ -135,7 +143,7 @@ export function SystemBehaviorSection({
                   </FormDescription>
                   <FormDescription>
                     {t(
-                      'Requires Cloudflare geolocation through a trusted proxy. Missing or untrusted country information also blocks pages. Remove overlapping Nginx region rules after deployment.'
+                      'Before enabling region restrictions, turn on Cloudflare proxying (orange cloud) for every bound domain and have a trusted reverse proxy forward Cloudflare geolocation. Once restrictions are enabled, requests without trusted region information are blocked, including your own. After verifying the deployment, remove overlapping Nginx region rules.'
                     )}
                   </FormDescription>
                 </SettingsSwitchContent>
