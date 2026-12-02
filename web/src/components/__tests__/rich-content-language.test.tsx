@@ -1,10 +1,29 @@
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
+import { HtmlContent } from '@/components/html-content'
 import { RichContent } from '@/components/rich-content'
 import { localizeHref } from '@/i18n/localized-urls'
 
 describe('custom homepage navigation', () => {
+  it('exposes configured homepage links to ordinary document queries after mount', () => {
+    const href = 'https://lmspeed.net/provider/example'
+    const page = render(
+      <HtmlContent
+        content={`<a href="${href}">LMSpeed</a>`}
+        variant='isolated'
+        showExternalLinks
+      />
+    )
+    expect(page.container.querySelector('footer a')?.getAttribute('href')).toBe(
+      href
+    )
+    page.rerender(
+      <HtmlContent content='' variant='isolated' showExternalLinks />
+    )
+    expect(page.container.querySelector('footer a')).toBeNull()
+  })
+
   it.each(['html', 'markdown'] as const)(
     'updates %s page links when the selected language changes',
     (mode) => {

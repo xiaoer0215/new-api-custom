@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { HtmlContent } from '@/components/html-content'
 import { Footer } from '@/components/layout/components/footer'
 import { PublicLayout } from '@/components/layout/components/public-layout'
 import { RichContent } from '@/components/rich-content'
@@ -42,6 +43,11 @@ export function Home() {
     (href: string) => localizeHref(href, i18n.language, defaultLanguage),
     [defaultLanguage, i18n.language]
   )
+
+  // Retain the server links until the configured homepage is ready.
+  useEffect(() => {
+    if (isLoaded) document.getElementById('initial-home-links')?.remove()
+  }, [isLoaded])
 
   const syncIframePreferences = useCallback(() => {
     try {
@@ -111,9 +117,9 @@ export function Home() {
           customHomepage
           headerProps={{ showLanguageSwitcher: true }}
         >
-          <RichContent
-            mode='html'
-            htmlVariant='isolated'
+          <HtmlContent
+            variant='isolated'
+            showExternalLinks
             inheritTheme={false}
             rewriteHref={rewriteHref}
             content={content}

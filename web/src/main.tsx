@@ -180,6 +180,15 @@ if (!rootElement) {
   }
 })()
 if (!rootElement.innerHTML) {
+  const initialLinks = document.getElementById('initial-home-links')
+  if (initialLinks) {
+    const unsubscribe = router.subscribe('onResolved', ({ toLocation }) => {
+      if (toLocation.pathname !== '/' || !initialLinks.isConnected) {
+        initialLinks.remove()
+        unsubscribe()
+      }
+    })
+  }
   const root = ReactDOM.createRoot(rootElement)
   root.render(
     <StrictMode>

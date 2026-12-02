@@ -28,6 +28,7 @@ interface HtmlContentProps {
   className?: string
   variant?: HtmlContentVariant
   inheritTheme?: boolean
+  showExternalLinks?: boolean
   rewriteHref?: (href: string) => string
 }
 
@@ -167,8 +168,10 @@ function IsolatedHtmlContent(props: {
   className?: string
   html: string
   inheritTheme: boolean
+  showExternalLinks?: boolean
 }): React.ReactElement {
   const containerRef = useRef<HTMLDivElement>(null)
+  const footerRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     const container = containerRef.current
@@ -193,6 +196,32 @@ function IsolatedHtmlContent(props: {
     }
     wrapper.innerHTML = props.html
 
+    // Shadow DOM anchors are outside document.links. Publish ordinary links
+    // for the custom homepage using the same sanitized document.
+    if (footerRef.current) {
+      const links = new Map<string, HTMLAnchorElement>()
+      for (const source of wrapper.querySelectorAll<HTMLAnchorElement>(
+        'a[href]'
+      )) {
+        const href = source.getAttribute('href')?.trim()
+        if (!href || !/^https?:\/\//i.test(href)) continue
+        if (
+          !source.hostname ||
+          source.username ||
+          source.password ||
+          links.has(source.href)
+        )
+          continue
+        const link = document.createElement('a')
+        link.href = source.href
+        link.textContent = source.hostname
+        link.rel = source.rel
+        link.className = 'underline underline-offset-4'
+        links.set(source.href, link)
+      }
+      footerRef.current.replaceChildren(...links.values())
+    }
+
     const contentTemplate = document.createElement('template')
     contentTemplate.innerHTML = isolatedContentBaseStyles
 
@@ -214,10 +243,18 @@ function IsolatedHtmlContent(props: {
     })
 
     return () => observer.disconnect()
-  }, [props.html, props.inheritTheme])
+  }, [props.html, props.inheritTheme, props.showExternalLinks])
 
   return (
-    <div ref={containerRef} className={cn('block w-full', props.className)} />
+    <>
+      <div ref={containerRef} className={cn('block w-full', props.className)} />
+      {props.showExternalLinks && (
+        <footer
+          ref={footerRef}
+          className='text-muted-foreground flex flex-wrap justify-center gap-x-4 gap-y-1 px-4 py-3 text-sm empty:hidden'
+        />
+      )}
+    </>
   )
 }
 
@@ -234,6 +271,7 @@ export function HtmlContent(props: HtmlContentProps) {
         className={props.className}
         html={html}
         inheritTheme={props.inheritTheme !== false}
+        showExternalLinks={props.showExternalLinks}
       />
     )
   }
