@@ -79,25 +79,22 @@ export function CustomUpdateSection() {
   const release = remote.data
   const checkFailed = remote.isError || release?.check_failed
   const phase = status?.phase
-  const stage = status?.update_stage
+  const stage = status?.update_stage ?? ''
   const reconnecting = local.isRefetchError && status?.updating
   const showProgress = busy || phase === 'completed'
-  const progress = busy
-    ? stage
-      ? (progressByStage[stage] ?? null)
-      : null
-    : 3
+  const progress = busy ? (progressByStage[stage] ?? null) : 3
   const stageLabels: Record<string, string> = {
     preparing: t('Preparing update'),
     downloading: t('Downloading release'),
     switching: t('Restarting and checking service'),
     recovering: t('Restoring previous version'),
   }
-  const progressLabel = reconnecting
-    ? t('Waiting for the service to reconnect')
-    : busy
-      ? ((stage && stageLabels[stage]) || t('Updating...'))
-      : t('Completed')
+  let progressLabel = t('Completed')
+  if (reconnecting) {
+    progressLabel = t('Waiting for the service to reconnect')
+  } else if (busy) {
+    progressLabel = stageLabels[stage] || t('Updating...')
+  }
   const actionTitle =
     selection?.action === 'rollback'
       ? t('Rollback to previous custom version')
