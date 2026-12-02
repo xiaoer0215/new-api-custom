@@ -14,6 +14,8 @@
   <strong>日本語</strong>
 </p>
 
+<p align="center">このプロジェクトは xiaoer0215 が New API をベースに開発した派生版です。元のリポジトリ：<a href="https://github.com/QuantumNous/new-api">QuantumNous/new-api</a>。</p>
+
 <p align="center">
   <a href="https://raw.githubusercontent.com/Calcium-Ion/new-api/main/LICENSE">
     <img src="https://img.shields.io/github/license/Calcium-Ion/new-api?color=brightgreen" alt="license">
