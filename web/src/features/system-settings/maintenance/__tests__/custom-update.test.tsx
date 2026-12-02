@@ -39,7 +39,9 @@ test('the installed release still shows its formatted changelog without external
   )
   try {
     await screen.findByRole('heading', { name: 'Changelog' })
-    expect(screen.getByRole('listitem')).toHaveTextContent('Progress details')
+    expect(await screen.findByRole('listitem')).toHaveTextContent(
+      'Progress details'
+    )
     expect(screen.getByRole('link', { name: 'Compare' })).toHaveAttribute(
       'href',
       'https://github.com/owner/repo/compare/v1.0.5...v1.0.6'

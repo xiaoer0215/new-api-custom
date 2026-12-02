@@ -1,9 +1,20 @@
+import {
+  ArrowRight01Icon,
+  ArrowTurnBackwardIcon,
+  ArrowUpRight01Icon,
+  Download01Icon,
+  File02Icon,
+  GithubIcon,
+  RefreshIcon,
+} from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Markdown } from '@/components/ui/markdown'
 import { Progress } from '@/components/ui/progress'
@@ -84,19 +95,35 @@ export function CustomUpdateSection() {
   const stage = status?.update_stage ?? ''
   const reconnecting = local.isRefetchError && status?.updating
   const showProgress = busy || phase === 'completed'
-  const progress = busy ? (progressByStage[stage] ?? null) : 3
+  const progress = busy
+    ? (progressByStage[stage] ?? null)
+    : phase === 'completed'
+      ? 3
+      : 0
   const stageLabels: Record<string, string> = {
     preparing: t('Preparing update'),
     downloading: t('Downloading release'),
     switching: t('Restarting and checking service'),
     recovering: t('Restoring previous version'),
   }
-  let progressLabel = t('Completed')
+  let progressLabel = phase === 'completed' ? t('Completed') : t('Waiting')
+  if (phase === 'worker_unconfigured')
+    progressLabel = t(
+      'Installation and rollback require a configured host update service.'
+    )
+  if (phase === 'unavailable')
+    progressLabel = t('The host update service is unavailable.')
+  if (phase === 'failed') progressLabel = t('Custom update failed')
+  if (phase === 'recovery_failed')
+    progressLabel = t('Automatic recovery failed. Check the host service logs.')
   if (reconnecting) {
     progressLabel = t('Waiting for the service to reconnect')
   } else if (busy) {
     progressLabel = stageLabels[stage] || t('Updating...')
   }
+  const latest = checkFailed ? undefined : release?.latest_version
+  const repoUrl = `https://github.com/${status?.repository}`
+  const releaseUrl = `${repoUrl}/releases/tag/${encodeURIComponent(latest ?? '')}`
   const actionTitle =
     selection?.action === 'rollback'
       ? t('Rollback to previous custom version')
@@ -127,103 +154,203 @@ export function CustomUpdateSection() {
         )}
         {status?.configured && (
           <>
-            <dl className='grid gap-3 sm:grid-cols-3'>
-              {[
-                [t('Custom repository'), status.repository],
-                [
-                  t('Current custom version'),
-                  status.current_version || t('Unknown version'),
-                ],
-                [
-                  t('Latest custom release'),
-                  remote.isFetching
-                    ? t('Checking custom updates...')
-                    : release?.latest_version ||
-                      (checkFailed ? '—' : t('No releases found.')),
-                ],
-              ].map(([label, value]) => (
-                <div key={label} className='min-w-0 rounded-md border p-3'>
-                  <dt className='text-muted-foreground text-xs'>{label}</dt>
-                  <dd className='mt-1 font-medium break-all'>{value}</dd>
+            <header className='flex flex-wrap items-center justify-between gap-3'>
+              <a
+                className='hover:text-primary flex min-w-0 items-center gap-2 text-sm font-medium'
+                href={repoUrl}
+                target='_blank'
+                rel='noreferrer'
+              >
+                <span className='bg-muted grid size-9 shrink-0 place-items-center rounded-md border'>
+                  <HugeiconsIcon icon={GithubIcon} size={18} />
+                </span>
+                <span className='[overflow-wrap:anywhere]'>
+                  {status.repository}
+                </span>
+                <HugeiconsIcon icon={ArrowUpRight01Icon} size={14} />
+              </a>
+              <Badge variant={status.worker_ready ? 'success' : 'outline'}>
+                {busy
+                  ? t('Updating...')
+                  : status.worker_ready
+                    ? t('Ready')
+                    : t('Unavailable')}
+              </Badge>
+            </header>
+            <section className='overflow-hidden rounded-lg border'>
+              <div className='bg-muted/40 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 p-4 sm:gap-6 sm:p-6'>
+                <div>
+                  <p className='text-muted-foreground text-xs'>
+                    {t('Current custom version')}
+                  </p>
+                  <p className='mt-2 font-mono text-2xl font-semibold break-all sm:text-3xl'>
+                    {status.current_version || t('Unknown version')}
+                  </p>
                 </div>
-              ))}
-            </dl>
-            {!checkFailed &&
-              release?.latest_version &&
-              release.release_notes && (
-                <section className='min-w-0 border-t pt-3'>
-                  <h3 className='mb-2 text-sm font-medium'>{t('Changelog')}</h3>
-                  <Markdown
-                    baseUrl={`https://github.com/${status.repository}/releases/tag/${release.latest_version}`}
-                    textOnly
+                <HugeiconsIcon
+                  icon={ArrowRight01Icon}
+                  size={20}
+                  className='text-muted-foreground'
+                />
+                <div>
+                  <p className='text-muted-foreground text-xs'>
+                    {t('Latest custom release')}
+                  </p>
+                  <div className='mt-2 flex flex-wrap items-center gap-2'>
+                    <p className='text-primary font-mono text-2xl font-semibold break-all sm:text-3xl'>
+                      {latest || '—'}
+                    </p>
+                    {latest &&
+                      (release?.update_available ||
+                        latest === status.current_version) && (
+                        <Badge
+                          variant={
+                            release?.update_available ? 'outline' : 'success'
+                          }
+                        >
+                          {release?.update_available
+                            ? t('Update available')
+                            : t('Up to date')}
+                        </Badge>
+                      )}
+                  </div>
+                </div>
+              </div>
+              <div className='flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 sm:px-6'>
+                <span
+                  aria-live='polite'
+                  className='text-muted-foreground text-xs'
+                >
+                  {remote.isFetching
+                    ? t('Checking custom updates...')
+                    : 'GitHub Releases'}
+                </span>
+                <div className='flex flex-wrap gap-2'>
+                  <Button
+                    variant='outline'
+                    disabled={busy || remote.isFetching}
+                    onClick={() => void remote.refetch()}
                   >
-                    {release.release_notes}
-                  </Markdown>
-                </section>
-              )}
-            <div role='status' className='text-sm'>
-              {phase === 'worker_unconfigured' &&
-                t(
-                  'Installation and rollback require a configured host update service.'
-                )}
-              {phase === 'unavailable' &&
-                t('The host update service is unavailable.')}
-              {phase === 'failed' && t('Custom update failed')}
-              {phase === 'recovery_failed' &&
-                t('Automatic recovery failed. Check the host service logs.')}
-              {showProgress && progressLabel}
-            </div>
-            {showProgress && (
-              <Progress
-                aria-label={t('Update progress')}
-                getAriaValueText={() => progressLabel}
-                className='[&_[data-slot=progress-indicator]]:motion-reduce:transition-none [&[data-indeterminate]_[data-slot=progress-indicator]]:w-full [&[data-indeterminate]_[data-slot=progress-indicator]]:opacity-50 [&[data-indeterminate]_[data-slot=progress-indicator]]:motion-safe:animate-pulse'
-                max={3}
-                value={progress}
-              />
-            )}
-            {status.rollback_available && (
-              <p className='text-muted-foreground text-sm'>
-                {t('Previous custom version available: {{version}}', {
-                  version: status.previous_version,
-                })}
-              </p>
-            )}
-            <div className='flex flex-wrap gap-2'>
-              <Button
-                variant='outline'
-                disabled={busy || remote.isFetching}
-                onClick={() => void remote.refetch()}
-              >
-                {t('Check custom updates')}
-              </Button>
-              <Button
-                disabled={
-                  busy ||
-                  !status.worker_ready ||
-                  remote.isError ||
-                  !release?.update_available
-                }
-                onClick={() =>
-                  release?.latest_version &&
-                  select({ action: 'apply', version: release.latest_version })
-                }
-              >
-                {t('Install custom release')}
-              </Button>
-              <Button
-                variant='destructive'
-                disabled={busy || !status.rollback_available}
-                onClick={() =>
-                  status.previous_version &&
-                  select({
-                    action: 'rollback',
-                    version: status.previous_version,
-                  })
-                }
-              >
-                {t('Rollback to previous custom version')}
-              </Button>
+                    <HugeiconsIcon icon={RefreshIcon} />
+                    {t('Check custom updates')}
+                  </Button>
+                  <Button
+                    disabled={
+                      busy ||
+                      remote.isFetching ||
+                      !status.worker_ready ||
+                      !release?.update_available ||
+                      !latest
+                    }
+                    onClick={() =>
+                      latest && select({ action: 'apply', version: latest })
+                    }
+                  >
+                    <HugeiconsIcon icon={Download01Icon} />
+                    {t('Install custom release')}
+                  </Button>
+                </div>
+              </div>
+            </section>
+            <div className='grid min-w-0 gap-6 pt-2 md:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]'>
+              <section className='min-w-0'>
+                <div className='flex items-center justify-between gap-2 border-b pb-3'>
+                  <h3 className='flex items-center gap-2 font-semibold'>
+                    <HugeiconsIcon icon={File02Icon} size={18} />
+                    {t('Changelog')}
+                  </h3>
+                  {latest && (
+                    <a
+                      href={releaseUrl}
+                      target='_blank'
+                      rel='noreferrer'
+                      className='text-muted-foreground hover:text-primary inline-flex items-center gap-1 text-xs'
+                    >
+                      GitHub Releases{' '}
+                      <HugeiconsIcon icon={ArrowUpRight01Icon} size={14} />
+                    </a>
+                  )}
+                </div>
+                <div className='border-primary/50 mt-4 min-w-0 border-s-2 ps-4 [overflow-wrap:anywhere]'>
+                  {latest && (
+                    <p className='mb-2 font-mono font-semibold'>{latest}</p>
+                  )}
+                  {latest && release?.release_notes?.trim() ? (
+                    <Markdown baseUrl={releaseUrl} textOnly>
+                      {release.release_notes}
+                    </Markdown>
+                  ) : (
+                    <span className='text-muted-foreground text-sm'>
+                      {checkFailed
+                        ? t('Could not check GitHub releases.')
+                        : remote.isFetching
+                          ? t('Checking custom updates...')
+                          : latest
+                            ? t('No release notes provided.')
+                            : t('No releases found.')}
+                    </span>
+                  )}
+                </div>
+              </section>
+              <section className='min-w-0 border-t pt-5 md:border-s md:border-t-0 md:ps-6 md:pt-0'>
+                <h3 className='font-semibold'>{t('Update progress')}</h3>
+                <p role='status' className='text-muted-foreground mt-3 text-sm'>
+                  {progressLabel}
+                </p>
+                <Progress
+                  aria-label={t('Update progress')}
+                  getAriaValueText={() => progressLabel}
+                  max={3}
+                  value={progress}
+                  className='mt-3 [&_[data-slot=progress-track]]:h-1.5 [&[data-indeterminate]_[data-slot=progress-indicator]]:w-full [&[data-indeterminate]_[data-slot=progress-indicator]]:motion-safe:animate-pulse'
+                />
+                <div className='text-muted-foreground mt-2 grid grid-cols-4 gap-1 text-xs'>
+                  {[
+                    t('Preparing update'),
+                    t('Download'),
+                    t('Restarting and checking service'),
+                    t('Completed'),
+                  ].map((label, index) => (
+                    <span
+                      key={label}
+                      aria-current={
+                        showProgress && index === progress ? 'step' : undefined
+                      }
+                      className='aria-[current=step]:text-foreground [overflow-wrap:anywhere] last:text-end aria-[current=step]:font-semibold'
+                    >
+                      {label}
+                    </span>
+                  ))}
+                </div>
+                <div className='mt-5 flex flex-wrap items-center justify-between gap-2 border-t pt-4'>
+                  {status.previous_version && (
+                    <span className='text-muted-foreground text-xs break-all'>
+                      {t('Previous custom version available: {{version}}', {
+                        version: status.previous_version,
+                      })}
+                    </span>
+                  )}
+                  <Button
+                    variant='outline'
+                    size='sm'
+                    disabled={
+                      busy ||
+                      !status.rollback_available ||
+                      !status.previous_version
+                    }
+                    onClick={() =>
+                      status.previous_version &&
+                      select({
+                        action: 'rollback',
+                        version: status.previous_version,
+                      })
+                    }
+                  >
+                    <HugeiconsIcon icon={ArrowTurnBackwardIcon} />
+                    {t('Rollback to previous custom version')}
+                  </Button>
+                </div>
+              </section>
             </div>
           </>
         )}
