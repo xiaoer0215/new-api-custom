@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/QuantumNous/new-api/common"
 	version "github.com/hashicorp/go-version"
@@ -27,6 +28,7 @@ type CustomUpdateStatus struct {
 	Repository          string `json:"repository"`
 	CurrentVersion      string `json:"current_version"`
 	LatestVersion       string `json:"latest_version,omitempty"`
+	ReleaseNotes        string `json:"release_notes,omitempty"`
 	PreviousVersion     string `json:"previous_version,omitempty"`
 	Phase               string `json:"phase"`
 	UpdateStage         string `json:"update_stage,omitempty"`
@@ -94,11 +96,12 @@ func CustomUpdateStatusSnapshot(ctx context.Context, check bool) CustomUpdateSta
 		nativeUpdateStatus(&status)
 	}
 	if check {
-		tag, err := latestCustomRelease(ctx, repo)
-		status.LatestVersion = tag
+		release, err := latestCustomRelease(ctx, repo)
+		status.LatestVersion = release.Tag
+		status.ReleaseNotes = release.Notes
 		status.CheckFailed = err != nil
 		status.ReleaseAccessDenied = errors.Is(err, errCustomReleaseAccess)
-		status.UpdateAvailable = newerRelease(tag, status.CurrentVersion)
+		status.UpdateAvailable = newerRelease(release.Tag, status.CurrentVersion)
 	}
 	return status
 }
@@ -138,34 +141,50 @@ func QueueCustomUpdate(ctx context.Context, action, target string) error {
 	return nil
 }
 
-func latestCustomRelease(ctx context.Context, repo string) (string, error) {
+type customRelease struct {
+	Tag   string `json:"tag_name"`
+	Notes string `json:"body"`
+	Draft bool   `json:"draft"`
+}
+
+func latestCustomRelease(ctx context.Context, repo string) (customRelease, error) {
 	res, err := customReleaseRequest(ctx, repo, "/releases?per_page=100", "application/vnd.github+json", &http.Client{
 		Timeout:       12 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	})
 	if err != nil {
-		return "", errors.New("release lookup failed")
+		return customRelease{}, errors.New("release lookup failed")
 	}
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusNotFound {
-		return "", errCustomReleaseAccess
+		return customRelease{}, errCustomReleaseAccess
 	}
 	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("release lookup returned %d", res.StatusCode)
+		return customRelease{}, fmt.Errorf("release lookup returned %d", res.StatusCode)
 	}
-	var releases []struct {
-		Tag   string `json:"tag_name"`
-		Draft bool   `json:"draft"`
+	return selectLatestCustomRelease(res.Body)
+}
+
+func selectLatestCustomRelease(body io.Reader) (customRelease, error) {
+	var releases []customRelease
+	if err := common.DecodeJson(body, &releases); err != nil {
+		return customRelease{}, err
 	}
-	if err = common.DecodeJson(res.Body, &releases); err != nil {
-		return "", err
-	}
-	latest := ""
+	var latest customRelease
 	for _, release := range releases {
-		if !release.Draft && len(release.Tag) <= 128 && forkTag.MatchString(release.Tag) && newerRelease(release.Tag, latest) {
-			latest = release.Tag
+		if !release.Draft && len(release.Tag) <= 128 && forkTag.MatchString(release.Tag) && newerRelease(release.Tag, latest.Tag) {
+			latest = release
 		}
 	}
+	const maxReleaseNotesBytes = 128 * 1024
+	if len(latest.Notes) > maxReleaseNotesBytes {
+		end := maxReleaseNotesBytes
+		for !utf8.RuneStart(latest.Notes[end]) {
+			end--
+		}
+		latest.Notes = latest.Notes[:end]
+	}
+	latest.Notes = strings.TrimSpace(latest.Notes)
 	return latest, nil
 }
 

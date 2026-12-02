@@ -30,6 +30,7 @@ interface MarkdownProps {
   baseUrl?: string
   rewriteHref?: (href: string) => string
   breaks?: boolean
+  textOnly?: boolean
   children: string
   className?: string
 }
@@ -133,6 +134,39 @@ const sanitizeOptions = {
   ADD_ATTR: allowedAttributes,
   ADD_TAGS: allowedTags,
 } as const
+
+const textOnlySanitizeOptions = {
+  ALLOWED_TAGS: [
+    'a',
+    'blockquote',
+    'br',
+    'code',
+    'del',
+    'em',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'hr',
+    'li',
+    'ol',
+    'p',
+    'pre',
+    'strong',
+    'table',
+    'tbody',
+    'td',
+    'th',
+    'thead',
+    'tr',
+    'ul',
+  ],
+  ALLOWED_ATTR: ['href', 'start', 'title'],
+  ALLOW_ARIA_ATTR: false,
+  ALLOW_DATA_ATTR: false,
+}
 
 type FlowNode = {
   id: string
@@ -760,13 +794,17 @@ function renderMarkdown(
   markdown: string,
   breaks = false,
   baseUrl?: string,
-  rewriteHref?: (href: string) => string
+  rewriteHref?: (href: string) => string,
+  textOnly = false
 ): string {
   const parsedHtml = markdownParser.parse(markdown, {
     ...markdownOptions,
     breaks,
   })
-  const html = DOMPurify.sanitize(parsedHtml, sanitizeOptions)
+  const html = DOMPurify.sanitize(
+    parsedHtml,
+    textOnly ? textOnlySanitizeOptions : sanitizeOptions
+  )
 
   return addExternalLinkAttributes(html, baseUrl, rewriteHref)
 }
@@ -778,9 +816,16 @@ export function Markdown(props: MarkdownProps) {
         props.children,
         props.breaks,
         props.baseUrl,
-        props.rewriteHref
+        props.rewriteHref,
+        props.textOnly
       ),
-    [props.breaks, props.children, props.baseUrl, props.rewriteHref]
+    [
+      props.breaks,
+      props.children,
+      props.baseUrl,
+      props.rewriteHref,
+      props.textOnly,
+    ]
   )
 
   return (

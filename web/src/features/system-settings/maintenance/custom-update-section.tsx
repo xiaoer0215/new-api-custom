@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Markdown } from '@/components/ui/markdown'
 import { Progress } from '@/components/ui/progress'
 import { api } from '@/lib/http-client'
 
@@ -16,6 +17,7 @@ type Status = {
   repository: string
   current_version: string
   latest_version?: string
+  release_notes?: string
   previous_version?: string
   rollback_available: boolean
   update_available: boolean
@@ -146,6 +148,19 @@ export function CustomUpdateSection() {
                 </div>
               ))}
             </dl>
+            {!checkFailed &&
+              release?.latest_version &&
+              release.release_notes && (
+                <section className='min-w-0 border-t pt-3'>
+                  <h3 className='mb-2 text-sm font-medium'>{t('Changelog')}</h3>
+                  <Markdown
+                    baseUrl={`https://github.com/${status.repository}/releases/tag/${release.latest_version}`}
+                    textOnly
+                  >
+                    {release.release_notes}
+                  </Markdown>
+                </section>
+              )}
             <div role='status' className='text-sm'>
               {phase === 'worker_unconfigured' &&
                 t(

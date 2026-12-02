@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
@@ -20,6 +21,18 @@ func TestCustomUpdateDefaultRepository(t *testing.T) {
 	require.Equal(t, "xiaoer0215/new-api-custom", status.Repository)
 	assert.Equal(t, "worker_unconfigured", status.Phase)
 	assert.False(t, status.WorkerReady)
+}
+
+func TestCustomReleaseNotesMatchLatestPublishedVersion(t *testing.T) {
+	release, err := selectLatestCustomRelease(strings.NewReader(`[
+		{"tag_name":"v1.0.7","body":"Draft notes","draft":true},
+		{"tag_name":"v1.0.5","body":"Earlier notes"},
+		{"tag_name":"v1.0.6","body":"- Update progress details"},
+		{"tag_name":"nightly","body":"Nightly notes"}
+	]`))
+	require.NoError(t, err)
+	assert.Equal(t, "v1.0.6", release.Tag)
+	assert.Equal(t, "- Update progress details", release.Notes)
 }
 
 func TestCustomRollbackUsesLocalWorkerWithoutReleaseLookup(t *testing.T) {
