@@ -14,7 +14,7 @@
   <a href="./README.ja.md">日本語</a>
 </p>
 
-<p align="center">本项目由 xiaoer0215 基于 New API 二次开发。原始仓库：<a href="https://github.com/QuantumNous/new-api">QuantumNous/new-api</a>。</p>
+<p align="center">本项目基于 New API 二次开发。原始仓库：<a href="https://github.com/QuantumNous/new-api">QuantumNous/new-api</a>。</p>
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/Calcium-Ion/new-api/main/LICENSE">

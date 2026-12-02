@@ -14,7 +14,7 @@
   <a href="./README.ja.md">日本語</a>
 </p>
 
-<p align="center">Ce projet est une version dérivée de New API, maintenue par xiaoer0215. Dépôt d’origine : <a href="https://github.com/QuantumNous/new-api">QuantumNous/new-api</a>.</p>
+<p align="center">Ce projet est une version dérivée de New API. Dépôt d’origine : <a href="https://github.com/QuantumNous/new-api">QuantumNous/new-api</a>.</p>
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/Calcium-Ion/new-api/main/LICENSE">
