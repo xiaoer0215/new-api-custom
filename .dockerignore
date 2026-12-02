@@ -12,4 +12,13 @@ docs
 artifacts
 /web/node_modules
 /web/dist
+.env
+.env.*
+**/.env
+**/.env.*
+草图*/
+web/src/previews/
+web/rsbuild.*-sketch.config.ts
+web/public/downloads/nez-api/
+web/public/1.html
 !THIRD-PARTY-LICENSES.md

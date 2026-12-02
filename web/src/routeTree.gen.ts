@@ -35,7 +35,6 @@ import { Route as AuthenticatedSystemSettingsRouteRouteImport } from './routes/_
 import { Route as AuthenticatedTicketRouteImport } from './routes/_authenticated/ticket'
 import { Route as AboutIndexRouteImport } from './routes/about/index'
 import { Route as OauthProviderRouteImport } from './routes/oauth/$provider'
-import { Route as PricingSketchIndexRouteImport } from './routes/pricing-sketch/index'
 import { Route as PricingIndexRouteImport } from './routes/pricing/index'
 import { Route as RankingsIndexRouteImport } from './routes/rankings/index'
 import { Route as SetupIndexRouteImport } from './routes/setup/index'
@@ -230,11 +229,6 @@ const AboutIndexRoute = AboutIndexRouteImport.update({
 const OauthProviderRoute = OauthProviderRouteImport.update({
   id: '/oauth/$provider',
   path: '/oauth/$provider',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PricingSketchIndexRoute = PricingSketchIndexRouteImport.update({
-  id: '/pricing-sketch/',
-  path: '/pricing-sketch/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PricingIndexRoute = PricingIndexRouteImport.update({
@@ -643,7 +637,6 @@ export interface FileRoutesByFullPath {
   '/oauth/$provider': typeof OauthProviderRoute
   '/status-board/history': typeof StatusBoardHistoryRoute
   '/about/': typeof AboutIndexRoute
-  '/pricing-sketch/': typeof PricingSketchIndexRoute
   '/pricing/': typeof PricingIndexRoute
   '/rankings/': typeof RankingsIndexRoute
   '/setup/': typeof SetupIndexRoute
@@ -731,7 +724,6 @@ export interface FileRoutesByTo {
   '/oauth/$provider': typeof OauthProviderRoute
   '/status-board/history': typeof StatusBoardHistoryRoute
   '/about': typeof AboutIndexRoute
-  '/pricing-sketch': typeof PricingSketchIndexRoute
   '/pricing': typeof PricingIndexRoute
   '/rankings': typeof RankingsIndexRoute
   '/setup': typeof SetupIndexRoute
@@ -826,7 +818,6 @@ export interface FileRoutesById {
   '/oauth/$provider': typeof OauthProviderRoute
   '/status-board/history': typeof StatusBoardHistoryRoute
   '/about/': typeof AboutIndexRoute
-  '/pricing-sketch/': typeof PricingSketchIndexRoute
   '/pricing/': typeof PricingIndexRoute
   '/rankings/': typeof RankingsIndexRoute
   '/setup/': typeof SetupIndexRoute
@@ -920,7 +911,6 @@ export interface FileRouteTypes {
     | '/oauth/$provider'
     | '/status-board/history'
     | '/about/'
-    | '/pricing-sketch/'
     | '/pricing/'
     | '/rankings/'
     | '/setup/'
@@ -1008,7 +998,6 @@ export interface FileRouteTypes {
     | '/oauth/$provider'
     | '/status-board/history'
     | '/about'
-    | '/pricing-sketch'
     | '/pricing'
     | '/rankings'
     | '/setup'
@@ -1102,7 +1091,6 @@ export interface FileRouteTypes {
     | '/oauth/$provider'
     | '/status-board/history'
     | '/about/'
-    | '/pricing-sketch/'
     | '/pricing/'
     | '/rankings/'
     | '/setup/'
@@ -1185,7 +1173,6 @@ export interface RootRouteChildren {
   errors503Route: typeof errors503Route
   OauthProviderRoute: typeof OauthProviderRoute
   AboutIndexRoute: typeof AboutIndexRoute
-  PricingSketchIndexRoute: typeof PricingSketchIndexRoute
   PricingIndexRoute: typeof PricingIndexRoute
   RankingsIndexRoute: typeof RankingsIndexRoute
   SetupIndexRoute: typeof SetupIndexRoute
@@ -1375,13 +1362,6 @@ declare module '@tanstack/react-router' {
       path: '/oauth/$provider'
       fullPath: '/oauth/$provider'
       preLoaderRoute: typeof OauthProviderRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/pricing-sketch/': {
-      id: '/pricing-sketch/'
-      path: '/pricing-sketch'
-      fullPath: '/pricing-sketch/'
-      preLoaderRoute: typeof PricingSketchIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pricing/': {
@@ -2089,7 +2069,6 @@ const rootRouteChildren: RootRouteChildren = {
   errors503Route: errors503Route,
   OauthProviderRoute: OauthProviderRoute,
   AboutIndexRoute: AboutIndexRoute,
-  PricingSketchIndexRoute: PricingSketchIndexRoute,
   PricingIndexRoute: PricingIndexRoute,
   RankingsIndexRoute: RankingsIndexRoute,
   SetupIndexRoute: SetupIndexRoute,

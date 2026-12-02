@@ -5,7 +5,6 @@
   "type": "module",
   "scripts": {
     "dev": "rsbuild dev",
-    "dev:homepage-sketch": "rsbuild dev --config rsbuild.homepage-sketch.config.ts",
     "build": "rsbuild build && node scripts/compress-dist-assets.mjs",
     "build:check": "tsgo -b && rsbuild build",
     "typecheck": "tsgo -b",

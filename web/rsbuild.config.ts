@@ -7,11 +7,6 @@ import { pluginTailwindcss } from '@rsbuild/plugin-tailwindcss'
 import { tanstackRouter } from '@tanstack/router-plugin/rspack'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const legacyCopyName = String.fromCodePoint(0x526f, 0x672c)
-const legacyWebSrc = path.resolve(
-  __dirname,
-  `../../new-api-main - ${legacyCopyName} - ${legacyCopyName} - ${legacyCopyName}/web/src`
-)
 
 export default defineConfig(({ envMode }) => {
   const env = loadEnv({ mode: envMode, prefixes: ['VITE_'] })
@@ -83,7 +78,6 @@ export default defineConfig(({ envMode }) => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
-        '@legacy': legacyWebSrc,
       },
     },
     html: {
@@ -95,14 +89,6 @@ export default defineConfig(({ envMode }) => {
       port: 5173,
       strictPort: false,
       historyApiFallback: true,
-      publicDir: [
-        { name: path.resolve(__dirname, 'public') },
-        {
-          name: path.resolve(__dirname, '../草图'),
-          copyOnBuild: false,
-          watch: true,
-        },
-      ],
       proxy: devProxy,
     },
     output: {
