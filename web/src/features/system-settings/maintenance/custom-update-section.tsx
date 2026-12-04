@@ -18,6 +18,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Markdown } from '@/components/ui/markdown'
 import { Progress } from '@/components/ui/progress'
+import { toIntlLocale } from '@/i18n/languages'
 import { api } from '@/lib/http-client'
 
 import { SettingsSection } from '../components/settings-section'
@@ -30,6 +31,7 @@ type Status = {
   latest_version?: string
   release_notes?: string
   previous_version?: string
+  backup_storage?: { path?: string; bytes?: number; image?: string }
   rollback_available: boolean
   update_available: boolean
   check_failed?: boolean
@@ -57,7 +59,7 @@ async function fetchStatus(check: boolean) {
 }
 
 export function CustomUpdateSection() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [selection, select] = useState<Selection | null>(null)
   const local = useQuery({
     queryKey: ['custom-update', 'status'],
@@ -66,6 +68,7 @@ export function CustomUpdateSection() {
     retry: false,
   })
   const status = local.data
+  const backup = status?.backup_storage
   const remote = useQuery({
     queryKey: [
       'custom-update',
@@ -323,6 +326,38 @@ export function CustomUpdateSection() {
                   ))}
                 </div>
                 <div className='mt-5 flex flex-wrap items-center justify-between gap-2 border-t pt-4'>
+                  {backup && (
+                    <div className='text-muted-foreground w-full space-y-1 text-xs [overflow-wrap:anywhere]'>
+                      <p className='text-foreground font-medium'>
+                        {status.previous_version
+                          ? t('Saved rollback copy')
+                          : t('Rollback copy after the next update')}
+                      </p>
+                      <p>
+                        {t('Storage location')}
+                        {' · '}
+                        <code>{backup.path || t('Unavailable')}</code>
+                      </p>
+                      {backup.image && (
+                        <p>
+                          Docker · <code>{backup.image}</code>
+                        </p>
+                      )}
+                      <p>
+                        {typeof backup.bytes === 'number'
+                          ? t('Estimated size: {{size}} GB', {
+                              size: (backup.bytes / 1e9).toLocaleString(
+                                toIntlLocale(i18n.language),
+                                { maximumSignificantDigits: 3 }
+                              ),
+                            })
+                          : t('Size unavailable')}
+                      </p>
+                      {backup.image && (
+                        <p>{t('Image size includes shared layers.')}</p>
+                      )}
+                    </div>
+                  )}
                   {status.previous_version && (
                     <span className='text-muted-foreground text-xs break-all'>
                       {t('Previous custom version available: {{version}}', {

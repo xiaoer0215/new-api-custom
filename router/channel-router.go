@@ -71,6 +71,11 @@ func registerChannelRoutes(apiRouter *gin.RouterGroup) {
 }
 
 var channelPermissionRoutes = []permissionRoute{
+	{method: http.MethodGet, path: "/quality/settings", permission: authz.ChannelSensitiveWrite, handler: controller.ChannelQualitySettings},
+	{method: http.MethodPut, path: "/quality/settings", permission: authz.ChannelSensitiveWrite, handler: controller.SaveChannelQualitySettings},
+	{method: http.MethodGet, path: "/quality/status", permission: authz.ChannelRead, handler: controller.ChannelQualityStatus},
+	{method: http.MethodGet, path: "/quality/runs/:id", permission: authz.ChannelRead, handler: controller.ChannelQualityDetail},
+	{method: http.MethodPost, path: "/quality/test/:id", permission: authz.ChannelSensitiveWrite, handler: controller.TestChannelQuality},
 	{method: http.MethodGet, path: "/priority/order", permission: authz.ChannelRead, handler: controller.GetChannelPriorityOrder},
 	{method: http.MethodPost, path: "/priority/reorder", permission: authz.ChannelWrite, handler: controller.ReorderChannelPriority},
 	{method: http.MethodGet, path: "/", permission: authz.ChannelRead, handler: controller.GetAllChannels},

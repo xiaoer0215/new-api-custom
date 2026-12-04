@@ -881,6 +881,7 @@ func AddChannel(c *gin.Context) {
 		createAudit["base_url_source"] = "plugin_default"
 	}
 	recordManageAudit(c, "channel.create", createAudit)
+	WakeQualityWorker()
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -1114,6 +1115,7 @@ type ChannelStatusBatchRequest struct {
 }
 
 func UpdateChannel(c *gin.Context) {
+	defer WakeQualityWorker()
 	channel := PatchChannel{}
 	rawBody, err := c.GetRawData()
 	if err != nil {

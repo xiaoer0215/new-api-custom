@@ -1,0 +1,298 @@
+import { useQuery, useMutation } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog'
+import { toIntlLocale } from '@/i18n/languages'
+import {
+  ADMIN_PERMISSION_ACTIONS,
+  ADMIN_PERMISSION_RESOURCES,
+  hasPermission,
+} from '@/lib/admin-permissions'
+import { api } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
+
+import { qualityData } from './quality-settings'
+
+type Task = {
+  id: number
+  channel_id: number
+  model: string
+  next_due: number
+  lease: number
+  blocked: boolean
+  last_status: string
+}
+type Count = {
+  channel_id: number
+  model: string
+  status: string
+  count: number
+  latest: number
+}
+type Group = { tasks: Task[]; counts: Count[] }
+type Run = {
+  model: string
+  recorded: number
+  status: string
+  criteria: Record<string, { grade: string; evidence: string }> | null
+  svg?: string
+}
+
+export function useQualityResults(enabled: boolean) {
+  const user = useAuthStore((s) => s.auth.user)
+  const canRead = hasPermission(
+    user,
+    ADMIN_PERMISSION_RESOURCES.CHANNEL,
+    ADMIN_PERMISSION_ACTIONS.READ
+  )
+  return useQuery({
+    queryKey: ['quality-results', user?.id],
+    enabled: enabled && canRead,
+    refetchInterval: 10000,
+    queryFn: async () => {
+      const data = await qualityData<{ tasks: Task[]; counts: Count[] }>(
+        'status'
+      )
+      const byChannel = new Map<number, Group>()
+      for (const item of [...(data.tasks || []), ...(data.counts || [])]) {
+        const row = byChannel.get(item.channel_id) || { tasks: [], counts: [] }
+        if ('lease' in item) row.tasks.push(item)
+        else row.counts.push(item)
+        byChannel.set(item.channel_id, row)
+      }
+      return byChannel
+    },
+  })
+}
+
+function previewURL(source?: string) {
+  if (!source) return undefined
+  const svg = source.replace(/^<svg\b([^>]*)>/i, (tag: string, attrs: string) =>
+    /\sxmlns\s*=/.test(attrs)
+      ? tag
+      : '<svg xmlns="http://www.w3.org/2000/svg"' + attrs + '>'
+  )
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+}
+
+export function QualityResult({ id, row }: { id: number; row?: Group }) {
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.language)
+  const user = useAuthStore((s) => s.auth.user)
+  const canTest = hasPermission(
+    user,
+    ADMIN_PERMISSION_RESOURCES.CHANNEL,
+    ADMIN_PERMISSION_ACTIONS.SENSITIVE_WRITE
+  )
+  const canReadResults = hasPermission(
+    user,
+    ADMIN_PERMISSION_RESOURCES.CHANNEL,
+    ADMIN_PERMISSION_ACTIONS.READ
+  )
+  const [open, setOpen] = useState(false)
+  const [selected, setSelected] = useState(0)
+  const runs = [...(row?.counts || [])].sort((a, b) => b.latest - a.latest)
+  const latest = runs[0]?.latest
+  const thumbnail = useQuery({
+    queryKey: ['quality-detail', latest],
+    queryFn: () => qualityData<Run>('runs/' + latest),
+    enabled: !!latest && canReadResults,
+    staleTime: Infinity,
+    gcTime: 0,
+  })
+  const runId = selected || latest
+  const detail = useQuery({
+    queryKey: ['quality-detail', runId],
+    queryFn: () => qualityData<Run>('runs/' + runId),
+    enabled: open && !!runId,
+    gcTime: 0,
+  })
+  const manual = useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post('/api/channel/quality/test/' + id)
+      if (!data.success) throw new Error(data.message)
+    },
+    onSuccess: () => toast.success(t('Quality test queued')),
+    onError: () => toast.error(t('No eligible quality test')),
+  })
+  if (!row || !canReadResults)
+    return (
+      <span className='text-muted-foreground text-xs'>{t('Not tested')}</span>
+    )
+  const degraded = row.tasks.some((item) => item.blocked)
+  const now = Date.now() / 1000
+  const total = (state: string) =>
+    runs.filter((r) => r.status === state).reduce((n, r) => n + r.count, 0)
+  const names: Record<string, string> = {
+    wheels: t('Two wheels'),
+    pedals: t('Feet on pedals'),
+    profile: t('Consistent side view'),
+    pouch: t('Pelican beak'),
+  }
+  const resultName = (s: string) =>
+    s === 'degraded'
+      ? t('Quality degraded: yes · awaiting retest')
+      : s === 'pass'
+        ? t('No degradation')
+        : s === 'judge_error'
+          ? t('Judge request failed')
+          : s === 'unreviewed'
+            ? t('Tested · not reviewed')
+            : t('Generation failed')
+  function channelStatus() {
+    if (!row) return t('Not tested')
+    if (degraded) return t('Quality degraded: yes · awaiting retest')
+    if (row.tasks.some((task) => task.lease > now)) return t('Running')
+    if (row.tasks.some((task) => task.next_due <= now)) return t('Queued')
+    const error = row.tasks.find((task) => task.last_status.endsWith('_error'))
+    if (error) return resultName(error.last_status)
+    if (row.tasks.some((task) => task.last_status === 'unreviewed'))
+      return t('Tested · not reviewed')
+    return runs.length ? resultName(runs[0].status) : t('Not tested')
+  }
+  const status = channelStatus()
+  const run = detail.data
+  const svg = previewURL(run?.svg)
+  const thumb = previewURL(thumbnail.data?.svg)
+  return (
+    <div className='mt-1 grid justify-items-start gap-1 text-xs'>
+      {thumb && (
+        <button
+          type='button'
+          className='overflow-hidden rounded border'
+          aria-label={t('SVG preview')}
+          onClick={() => {
+            setSelected(0)
+            setOpen(true)
+          }}
+        >
+          <img
+            loading='lazy'
+            src={thumb}
+            alt={t('SVG preview')}
+            className='h-16 w-28 object-contain'
+          />
+        </button>
+      )}
+      <Button
+        size='sm'
+        variant='outline'
+        className='h-auto max-w-full px-2 py-1 text-left text-xs whitespace-normal'
+        onClick={() => {
+          setSelected(0)
+          setOpen(true)
+        }}
+      >
+        {status}
+      </Button>
+      <span className='text-muted-foreground whitespace-normal'>
+        {t('48 h · degraded {{bad}} · passed {{good}}', {
+          bad: total('degraded'),
+          good: total('pass'),
+        })}
+      </span>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className='max-h-[90dvh] overflow-y-auto'>
+          <DialogHeader>
+            <DialogTitle>
+              #{id} · {t('Quality tests')}
+            </DialogTitle>
+            <DialogDescription>{status}</DialogDescription>
+          </DialogHeader>
+          <div className='grid gap-1'>
+            {row.tasks.map((task) => (
+              <div
+                key={task.id}
+                className='flex flex-wrap justify-between gap-1 text-sm'
+              >
+                <span className='break-all'>{task.model}</span>
+                <span>
+                  {task.lease > now
+                    ? t('Running')
+                    : task.next_due <= now
+                      ? t('Queued')
+                      : t('Next test: {{time}}', {
+                          time: new Date(task.next_due * 1000).toLocaleString(
+                            locale
+                          ),
+                        })}
+                </span>
+              </div>
+            ))}
+          </div>
+          {canTest && row.tasks.length > 0 && (
+            <Button
+              variant='outline'
+              disabled={manual.isPending}
+              onClick={() => manual.mutate()}
+            >
+              {t('Run quality test')}
+            </Button>
+          )}
+          {runs.length > 0 && (
+            <div className='flex flex-wrap gap-1'>
+              {runs.map((r) => (
+                <Button
+                  key={r.latest}
+                  size='sm'
+                  variant={r.latest === runId ? 'secondary' : 'ghost'}
+                  className='max-w-full break-all whitespace-normal'
+                  onClick={() => setSelected(r.latest)}
+                >
+                  {r.model} · {resultName(r.status)} ×{r.count}
+                </Button>
+              ))}
+            </div>
+          )}
+          {detail.isError && <p role='alert'>{t('Failed to load data')}</p>}
+          {run && (
+            <section className='space-y-2 text-sm'>
+              <p>
+                {new Date(run.recorded * 1000).toLocaleString(locale)} ·{' '}
+                {resultName(run.status)}
+              </p>
+              {svg && (
+                <img
+                  src={svg}
+                  alt={t('SVG preview')}
+                  className='max-h-64 w-full rounded-md border object-contain'
+                />
+              )}
+              {run.criteria && (
+                <>
+                  <b>{t('Source-based evaluation')}</b>
+                  <dl>
+                    {Object.entries(run.criteria).map(([key, c]) => (
+                      <div key={key} className='my-2'>
+                        <dt className='font-medium'>
+                          {names[key]} ·{' '}
+                          {c.grade === 'pass'
+                            ? t('Passed')
+                            : c.grade === 'marginal'
+                              ? t('Marginal')
+                              : t('Failed')}
+                        </dt>
+                        <dd className='text-muted-foreground break-words'>
+                          {c.evidence}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </>
+              )}
+            </section>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

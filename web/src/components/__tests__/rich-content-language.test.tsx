@@ -6,22 +6,18 @@ import { RichContent } from '@/components/rich-content'
 import { localizeHref } from '@/i18n/localized-urls'
 
 describe('custom homepage navigation', () => {
-  it('exposes configured homepage links to ordinary document queries after mount', () => {
+  it('keeps configured links in the homepage without appending a second footer', () => {
     const href = 'https://lmspeed.net/provider/example'
     const page = render(
       <HtmlContent
         content={`<a href="${href}">LMSpeed</a>`}
         variant='isolated'
-        showExternalLinks
       />
     )
-    expect(page.container.querySelector('footer a')?.getAttribute('href')).toBe(
+    expect(page.container.firstElementChild?.shadowRoot?.querySelector('a')?.getAttribute('href')).toBe(
       href
     )
-    page.rerender(
-      <HtmlContent content='' variant='isolated' showExternalLinks />
-    )
-    expect(page.container.querySelector('footer a')).toBeNull()
+    expect(page.container.querySelector('footer')).toBeNull()
   })
 
   it.each(['html', 'markdown'] as const)(

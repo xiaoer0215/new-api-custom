@@ -44,11 +44,6 @@ export function Home() {
     [defaultLanguage, i18n.language]
   )
 
-  // Retain the server links until the configured homepage is ready.
-  useEffect(() => {
-    if (isLoaded) document.getElementById('initial-home-links')?.remove()
-  }, [isLoaded])
-
   const syncIframePreferences = useCallback(() => {
     try {
       iframeRef.current?.contentWindow?.postMessage(
@@ -119,7 +114,6 @@ export function Home() {
         >
           <HtmlContent
             variant='isolated'
-            showExternalLinks
             inheritTheme={false}
             rewriteHref={rewriteHref}
             content={content}

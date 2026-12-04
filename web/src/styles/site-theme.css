@@ -276,24 +276,29 @@ body .status-group-dialog.status-group-dialog {
 }
 
 /* Custom homepage content retains its own palette. */
-.custom-home-content {
-  padding-top: var(--app-header-height);
-}
 .public-site.public-custom-home {
   background: #fff;
 }
 .public-custom-home .legacy-public-header {
-  --background: #fff;
-  --foreground: #252c36;
-  --card: #fff;
-  --muted: #f0f2f5;
-  --muted-foreground: #626d7b;
-  --border: #e1e5eb;
-  background: #fff;
+  background: transparent;
+}
+.public-custom-home .legacy-public-bar[data-backdrop] {
+  background: transparent;
   color: var(--foreground);
 }
-.public-custom-home .legacy-public-bar {
-  background: transparent;
+.legacy-public-bar[data-backdrop='dark'] {
+  --foreground: #fff;
+  --muted-foreground: #e2e6ee;
+  --accent: #303643;
+  --accent-foreground: #fff;
+  --border: #788391;
+}
+.legacy-public-bar[data-backdrop='light'] {
+  --foreground: #171b23;
+  --muted-foreground: #364151;
+  --accent: #e9edf2;
+  --accent-foreground: #171b23;
+  --border: #9ba5b2;
 }
 .public-custom-home iframe.custom-home-content {
   min-height: 100svh;

@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,6 +16,7 @@ class RolloutTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.enterContext(patch.object(worker, "HISTORY", Path(directory.name) / "state.json"))
         self.enterContext(patch.object(worker, "compose", return_value="old-container"))
+        self.enterContext(patch.object(worker, "MANAGED_REPO", ""))
         self.docker = self.enterContext(patch.object(worker, "docker"))
         self.deploy = worker.pin
         self.pin = self.enterContext(patch.object(worker, "pin"))
@@ -57,6 +59,29 @@ class RolloutTest(unittest.TestCase):
         self.assertEqual(observed_stages, ["switching", "recovering"])
         self.assertEqual(worker.history(), {"phase": "failed"})
         self.assertFalse(worker.LOCK.locked())
+
+    def test_ubuntu_cleanup_preserves_rollback_and_images_used_by_containers(self):
+        project = "new-api-local-project"
+        obsolete, in_use = "c" * 64, "d" * 64
+        ref = project + ":keep-" + obsolete
+        release = "ghcr.io/owner/repo:v1.0.0"
+        image = {"Id": "sha256:" + obsolete, "RepoTags": [release, ref, "other:stable"],
+                 "Config": {"Labels": {"org.opencontainers.image.version": "v1.0.0"}}}
+        tags = "\n".join("keep-" + value for value in [self.new[7:], self.old[7:], in_use, obsolete])
+        self.docker.side_effect = [self.new, self.old, tags, "other-container", "",
+                                   json.dumps([image]), "", ""]
+        with patch.object(worker, "MANAGED_REPO", project), patch.object(worker, "REPO", "owner/repo"):
+            worker.clean_superseded_images(self.new_ref, self.old_ref)
+        removed = [call.args for call in self.docker.call_args_list if call.args[:2] == ("image", "rm")]
+        self.assertEqual(removed, [("image", "rm", release), ("image", "rm", ref)])
+
+    def test_rollback_storage_reports_engine_directory_and_saved_image_size(self):
+        worker.rollback_storage.cache_clear()
+        self.addCleanup(worker.rollback_storage.cache_clear)
+        self.docker.side_effect = ["/mnt/docker", "310000000"]
+        self.assertEqual(worker.rollback_storage(self.old_ref, 1), {
+            "path": "/mnt/docker", "image": self.old_ref, "bytes": 310000000})
+        self.assertEqual(self.docker.call_args.args[-1], self.old_ref)
 
     def test_failed_recovery_retains_original_for_host_retry(self):
         self.pin.side_effect = RuntimeError("compose unavailable")

@@ -25,27 +25,35 @@ var ErrCustomUpdateConflict = errors.New("release selection or deployment state 
 var errCustomReleaseAccess = errors.New("GitHub release access denied")
 
 type CustomUpdateStatus struct {
-	Repository          string `json:"repository"`
-	CurrentVersion      string `json:"current_version"`
-	LatestVersion       string `json:"latest_version,omitempty"`
-	ReleaseNotes        string `json:"release_notes,omitempty"`
-	PreviousVersion     string `json:"previous_version,omitempty"`
-	Phase               string `json:"phase"`
-	UpdateStage         string `json:"update_stage,omitempty"`
-	Configured          bool   `json:"configured"`
-	WorkerReady         bool   `json:"worker_ready"`
-	UpdateAvailable     bool   `json:"update_available"`
-	CheckFailed         bool   `json:"check_failed,omitempty"`
-	ReleaseAccessDenied bool   `json:"release_access_denied,omitempty"`
-	RollbackAvailable   bool   `json:"rollback_available"`
-	Updating            bool   `json:"updating"`
+	Repository          string           `json:"repository"`
+	CurrentVersion      string           `json:"current_version"`
+	LatestVersion       string           `json:"latest_version,omitempty"`
+	ReleaseNotes        string           `json:"release_notes,omitempty"`
+	PreviousVersion     string           `json:"previous_version,omitempty"`
+	BackupStorage       *rollbackStorage `json:"backup_storage,omitempty"`
+	Phase               string           `json:"phase"`
+	UpdateStage         string           `json:"update_stage,omitempty"`
+	Configured          bool             `json:"configured"`
+	WorkerReady         bool             `json:"worker_ready"`
+	UpdateAvailable     bool             `json:"update_available"`
+	CheckFailed         bool             `json:"check_failed,omitempty"`
+	ReleaseAccessDenied bool             `json:"release_access_denied,omitempty"`
+	RollbackAvailable   bool             `json:"rollback_available"`
+	Updating            bool             `json:"updating"`
 }
 
 type workerStatus struct {
-	Repository string `json:"repository"`
-	Previous   string `json:"previous"`
-	Phase      string `json:"phase"`
-	Stage      string `json:"stage"`
+	BackupStorage *rollbackStorage `json:"backup_storage,omitempty"`
+	Repository    string           `json:"repository"`
+	Previous      string           `json:"previous"`
+	Phase         string           `json:"phase"`
+	Stage         string           `json:"stage"`
+}
+
+type rollbackStorage struct {
+	Path  string `json:"path,omitempty"`
+	Image string `json:"image,omitempty"`
+	Bytes *int64 `json:"bytes,omitempty"`
 }
 
 func workerRequest(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
@@ -85,6 +93,7 @@ func CustomUpdateStatusSnapshot(ctx context.Context, check bool) CustomUpdateSta
 				status.WorkerReady = state.Phase == "ready" || state.Phase == "completed" || state.Phase == "failed"
 				status.Phase = state.Phase
 				status.PreviousVersion = state.Previous
+				status.BackupStorage = state.BackupStorage
 				status.Updating = state.Phase == "running"
 				if status.Updating {
 					status.UpdateStage = state.Stage

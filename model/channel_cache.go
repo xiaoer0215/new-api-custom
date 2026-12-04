@@ -164,7 +164,7 @@ func GetRandomSatisfiedChannel(group string, model string, retry int, filters []
 	for _, channel := range candidateChannels {
 		// A channel temporarily blocked after an upstream 429 is reserved for
 		// the recovery probe. It must never be selected for a real request.
-		if IsChannelMonitor429TemporarilyBlocked(channel.Id) || IsChannelMonitorModelCircuitOpen(channel.Id, model) {
+		if IsQualityBlocked(channel.Id) || IsChannelMonitor429TemporarilyBlocked(channel.Id) || IsChannelMonitorModelCircuitOpen(channel.Id, model) {
 			continue
 		}
 		if GetChannelEffectivePriorityWithPriceBoost(channel.Id, channel.GetPriority(), priceBoosts[channel.Id]) < 0 {

@@ -38,9 +38,10 @@ import (
 )
 
 type testResult struct {
-	context     *gin.Context
-	localErr    error
-	newAPIError *types.NewAPIError
+	qualityResponse []byte
+	context         *gin.Context
+	localErr        error
+	newAPIError     *types.NewAPIError
 }
 
 type channelTestExecution struct {
@@ -203,7 +204,7 @@ func resolveChannelTestUserID(c *gin.Context) (int, error) {
 	return rootUser.Id, nil
 }
 
-func testChannel(ctx context.Context, channel *model.Channel, testUserID int, testModel string, endpointType string, isStream bool, probeOnly bool) testResult {
+func testChannel(ctx context.Context, channel *model.Channel, testUserID int, testModel string, endpointType string, isStream bool, probeOnly bool, custom ...dto.Request) testResult {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -370,6 +371,9 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 	}
 
 	request := buildTestRequest(testModel, endpointType, channel, isStream)
+	if len(custom) > 0 {
+		request = custom[0]
+	}
 
 	info, err := relaycommon.GenRelayInfo(c, relayFormat, request, nil)
 
@@ -658,6 +662,9 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 			Group:            info.UsingGroup,
 			Other:            other,
 		})
+	}
+	if len(custom) > 0 {
+		return testResult{context: c, qualityResponse: respBody}
 	}
 	common.SysLog(fmt.Sprintf("testing channel #%d, response: \n%s", channel.Id, string(respBody)))
 	return testResult{

@@ -75,6 +75,7 @@ func ApplyChannelModelReview(c *gin.Context) {
 		return
 	}
 	model.InitChannelCache()
+	WakeQualityWorker()
 	recordManageAudit(c, "channel.models.review", map[string]any{"action": request.Action, "count": len(request.Pairs), "pairs": request.Pairs})
 	common.ApiSuccess(c, gin.H{"updated": len(request.Pairs)})
 }

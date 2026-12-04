@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { QualityResult, useQualityResults } from './quality-result'
 import { useNavigate } from '@tanstack/react-router'
 import {
   AlertTriangle,
@@ -863,6 +864,7 @@ export function ChannelMonitorPage({
   const [window, setWindow] = useState('24h')
   const [onlyAbnormal, setOnlyAbnormal] = useState(false)
   const [tab, setTab] = useState<ChannelMonitorTabKey>(initialTab)
+  const quality = useQualityResults(tab === 'stability')
   const [userTab, setUserTab] = useState('all')
   const [settings, setSettings] =
     useState<ChannelMonitorSettings>(EMPTY_SETTINGS)
@@ -1801,6 +1803,7 @@ export function ChannelMonitorPage({
                                     </button>
                                   ) : null}
                                 </div>
+                                <QualityResult id={item.channel_id} row={quality.data?.get(item.channel_id)} />
                                 <div className='text-muted-foreground mt-1 truncate text-xs'>
                                   {item.group || '-'}
                                 </div>
@@ -1970,6 +1973,7 @@ export function ChannelMonitorPage({
                           <TableHead className='w-56 text-left'>
                             {t('Channel name')}
                           </TableHead>
+                          <TableHead className='w-44'>{t('Quality tests')}</TableHead>
                           <TableHead className='w-28'>
                             {t('Flow role')}
                           </TableHead>
@@ -2063,6 +2067,7 @@ export function ChannelMonitorPage({
                                   {item.group || '-'}
                                 </div>
                               </TableCell>
+                              <TableCell><QualityResult id={item.channel_id} row={quality.data?.get(item.channel_id)} /></TableCell>
                               <TableCell>
                                 <FlowRole item={item} t={t} />
                               </TableCell>

@@ -1,0 +1,295 @@
+package model
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/QuantumNous/new-api/common"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+type ChannelQualityConfig struct {
+	ID           int      `json:"-" gorm:"primaryKey"`
+	Enabled      bool     `json:"enabled"`
+	GroupName    string   `json:"group" gorm:"size:64"`
+	Groups       []string `json:"groups" gorm:"serializer:json;type:text"`
+	Models       []string `json:"models" gorm:"serializer:json;type:text"`
+	JudgeChannel int      `json:"judge_channel"`
+	JudgeModel   string   `json:"judge_model" gorm:"size:255"`
+	Hours        float64  `json:"hours"`
+	Prompt       string   `json:"prompt" gorm:"type:text"`
+	Revision     string   `json:"-" gorm:"size:40"`
+}
+
+type ChannelQualityTask struct {
+	ID         int    `json:"id" gorm:"primaryKey"`
+	ChannelID  int    `json:"channel_id" gorm:"uniqueIndex:idx_quality_pair"`
+	Model      string `json:"model" gorm:"size:255;uniqueIndex:idx_quality_pair"`
+	NextDue    int64  `json:"next_due" gorm:"index"`
+	Lease      int64  `json:"lease"`
+	Revision   string `json:"-" gorm:"size:40"`
+	Blocked    bool   `json:"blocked"`
+	LastStatus string `json:"last_status" gorm:"size:32"`
+}
+type QualityCriterion struct {
+	Grade    string `json:"grade"`
+	Evidence string `json:"evidence"`
+}
+type ChannelQualityRun struct {
+	ID        int                         `json:"id" gorm:"primaryKey"`
+	ChannelID int                         `json:"channel_id" gorm:"index"`
+	Model     string                      `json:"model" gorm:"size:255"`
+	Recorded  int64                       `json:"recorded" gorm:"index"`
+	Status    string                      `json:"status" gorm:"size:32"`
+	Criteria  map[string]QualityCriterion `json:"criteria" gorm:"serializer:json;type:text"`
+	SVG       string                      `json:"svg,omitempty" gorm:"type:text"`
+}
+
+func (c ChannelQualityConfig) TargetGroups() []string {
+	if len(c.Groups) == 0 && c.GroupName != "" {
+		return []string{c.GroupName}
+	}
+	return c.Groups
+}
+
+func (c ChannelQualityConfig) MatchesGroup(ch *Channel) bool {
+	for _, g := range ch.GetGroups() {
+		if slices.Contains(c.TargetGroups(), g) {
+			return true
+		}
+	}
+	return false
+}
+
+func QualityConfig() (ChannelQualityConfig, error) {
+	var c ChannelQualityConfig
+	err := DB.Where("id = ?", 1).Find(&c).Error
+	if c.ID == 0 {
+		c.Hours = 6
+		c.Models = []string{}
+	}
+	c.Groups = c.TargetGroups()
+	return c, err
+}
+func SaveQualityConfig(c ChannelQualityConfig) error {
+	c.Groups = c.TargetGroups()
+	c.GroupName = ""
+	if len(c.Groups) > 0 {
+		c.GroupName = c.Groups[0]
+	}
+	c.ID = 1
+	c.Revision = common.GetUUID()
+	eligible, err := newQualityTargets(c)
+	if err != nil {
+		return err
+	}
+	return DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Save(&c).Error; err != nil {
+			return err
+		}
+		return syncQualityTasks(tx, c, true, eligible)
+	})
+}
+
+// Enabled abilities are the authoritative list of published channel/model pairs.
+type qualityPair struct {
+	id   int
+	name string
+}
+
+func newQualityTargets(c ChannelQualityConfig) (map[qualityPair]bool, error) {
+	pairs := map[qualityPair]bool{}
+	if !c.Enabled {
+		return pairs, nil
+	}
+	abilities, err := QualityAbilities("")
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range abilities {
+		if slices.Contains(c.TargetGroups(), a.Group) && slices.Contains(c.Models, a.Model) {
+			pairs[qualityPair{a.ChannelId, a.Model}] = true
+		}
+	}
+	return pairs, nil
+}
+
+func syncQualityTasks(tx *gorm.DB, c ChannelQualityConfig, reset bool, eligible map[qualityPair]bool) error {
+	var current []ChannelQualityTask
+	if err := tx.Find(&current).Error; err != nil {
+		return err
+	}
+	wanted := map[qualityPair]bool{}
+	if c.Enabled {
+		var abilities []Ability
+		if err := tx.Where(map[string]any{"group": c.TargetGroups(), "enabled": true}).Where("model IN ?", c.Models).Find(&abilities).Error; err != nil {
+			return err
+		}
+		for _, a := range abilities {
+			if a.ChannelId != c.JudgeChannel {
+				wanted[qualityPair{a.ChannelId, a.Model}] = true
+			}
+		}
+	}
+	for _, task := range current {
+		p := qualityPair{task.ChannelID, task.Model}
+		if !wanted[p] {
+			if err := tx.Delete(&task).Error; err != nil {
+				return err
+			}
+			continue
+		}
+		delete(wanted, p)
+		if reset {
+			if err := tx.Model(&task).Updates(map[string]any{"revision": c.Revision, "lease": 0, "next_due": 0}).Error; err != nil {
+				return err
+			}
+		}
+	}
+	for p := range wanted {
+		if !eligible[p] {
+			continue
+		}
+		task := ChannelQualityTask{ChannelID: p.id, Model: p.name, Revision: c.Revision}
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&task).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func DiscoverQualityTasks() error {
+	snapshot, err := QualityConfig()
+	if err != nil || !snapshot.Enabled {
+		return err
+	}
+	eligible, err := newQualityTargets(snapshot)
+	if err != nil {
+		return err
+	}
+	return DB.Transaction(func(tx *gorm.DB) error {
+		var c ChannelQualityConfig
+		if err := lockForUpdate(tx).Where("id = ?", 1).Find(&c).Error; err != nil {
+			return err
+		}
+		if !c.Enabled || c.Revision != snapshot.Revision {
+			return nil
+		}
+		return syncQualityTasks(tx, c, false, eligible)
+	})
+}
+
+var qualityBlocks atomic.Pointer[map[int]bool]
+
+func RefreshQualityBlocks() error {
+	var ids []int
+	if err := DB.Model(&ChannelQualityTask{}).Where("blocked = ?", true).Distinct().Pluck("channel_id", &ids).Error; err != nil {
+		return err
+	}
+	blocks := map[int]bool{}
+	for _, id := range ids {
+		blocks[id] = true
+	}
+	qualityBlocks.Store(&blocks)
+	return nil
+}
+func IsQualityBlocked(id int) bool {
+	blocks := qualityBlocks.Load()
+	return blocks != nil && (*blocks)[id]
+}
+func QualityEligible(ch *Channel, name string) bool {
+	return qualityChannelAvailable(ch) && !IsChannelMonitorModelCircuitOpen(ch.Id, name) && slices.Contains(ch.GetModels(), name)
+}
+
+func qualityChannelAvailable(ch *Channel) bool {
+	if ch == nil || ch.Status != common.ChannelStatusEnabled || ch.IsMonitorManuallyBlocked() {
+		return false
+	}
+	_, rateLimited := ch.GetMonitorTempBlockInfo()
+	_, fused := GetChannelManualFuseState(ch.Id)
+	return !rateLimited && !fused && !IsChannelMonitorBalanceBlocked(ch.Id) && GetChannelEffectivePriority(ch.Id, ch.GetPriority()) >= 0
+}
+
+// QualityAbilities lists live routes for both selection and independent review.
+func QualityAbilities(name string) ([]Ability, error) {
+	var abilities []Ability
+	query := DB.Where("enabled = ?", true)
+	if name != "" {
+		query = query.Where("model = ?", name)
+	}
+	if err := query.Order("channel_id").Find(&abilities).Error; err != nil {
+		return nil, err
+	}
+	var channels []Channel
+	if err := DB.Select("id", "status", "models", "priority", "other_info").Where("status = ?", common.ChannelStatusEnabled).Find(&channels).Error; err != nil {
+		return nil, err
+	}
+	available := map[int]bool{}
+	for i := range channels {
+		ch := &channels[i]
+		available[ch.Id] = !IsQualityBlocked(ch.Id) && qualityChannelAvailable(ch)
+	}
+	return slices.DeleteFunc(abilities, func(a Ability) bool {
+		return strings.TrimSpace(a.Model) == "" || !available[a.ChannelId] || IsChannelMonitorModelCircuitOpen(a.ChannelId, a.Model)
+	}), nil
+}
+
+func FinishQualityTask(task ChannelQualityTask, run *ChannelQualityRun, next int64) error {
+	return DB.Transaction(func(tx *gorm.DB) error {
+		changes := map[string]any{"lease": 0, "next_due": next}
+		if run != nil {
+			changes["last_status"] = run.Status
+			switch run.Status {
+			case "pass":
+				changes["blocked"] = false
+			case "degraded":
+				changes["blocked"] = true
+			}
+		}
+		r := tx.Model(&ChannelQualityTask{}).Where("id = ? AND revision = ? AND lease = ?", task.ID, task.Revision, task.Lease).Updates(changes)
+		if r.Error != nil || r.RowsAffected == 0 {
+			return r.Error
+		}
+		if run == nil {
+			return nil
+		}
+		run.ChannelID = task.ChannelID
+		run.Model = task.Model
+		run.Recorded = time.Now().Unix()
+		return tx.Create(run).Error
+	})
+}
+
+var ErrQualityUnavailable = errors.New("quality test unavailable")
+
+func QueueQualityChannel(id int) error {
+	c, err := QualityConfig()
+	if err != nil {
+		return err
+	}
+	if !c.Enabled {
+		return ErrQualityUnavailable
+	}
+	var tasks []ChannelQualityTask
+	if err = DB.Where("channel_id = ? AND revision = ? AND lease <= ?", id, c.Revision, time.Now().Unix()).Find(&tasks).Error; err != nil {
+		return err
+	}
+	ch, err := GetChannelById(id, false)
+	if err != nil {
+		return err
+	}
+	var ids []int
+	for _, task := range tasks {
+		if QualityEligible(ch, task.Model) {
+			ids = append(ids, task.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return ErrQualityUnavailable
+	}
+	r := DB.Model(&ChannelQualityTask{}).Where("id IN ? AND revision = ? AND lease <= ?", ids, c.Revision, time.Now().Unix()).Update("next_due", 0)
+	return r.Error
+}

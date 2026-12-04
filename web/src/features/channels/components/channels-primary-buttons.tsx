@@ -34,6 +34,7 @@ import {
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { QualitySettings } from '@/features/channel-monitor/quality-settings'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import {
@@ -148,6 +149,7 @@ export function ChannelsPrimaryButtons() {
           />
         </div>
 
+        {canEditSensitive && <QualitySettings />}
         {/* Create Channel */}
         <Button
           variant='outline'

@@ -128,9 +128,19 @@ func nativeUpdateStatus(status *CustomUpdateStatus) {
 	}
 	status.WorkerReady = state.Phase == "ready" || state.Phase == "completed" || state.Phase == "failed"
 	status.PreviousVersion = state.Previous
+	if status.WorkerReady && state.Previous == "" {
+		if info, err := os.Stat(nativeUpdater.exe); err == nil {
+			size := info.Size()
+			status.BackupStorage = &rollbackStorage{Path: nativeUpdateDir(nativeUpdater.exe), Bytes: &size}
+		}
+	}
 	if status.WorkerReady && state.Previous != "" && state.Backup != "" {
 		info, err := os.Stat(state.Backup)
 		status.RollbackAvailable = err == nil && info.Mode().IsRegular()
+		if status.RollbackAvailable {
+			size := info.Size()
+			status.BackupStorage = &rollbackStorage{Path: state.Backup, Bytes: &size}
+		}
 	}
 }
 

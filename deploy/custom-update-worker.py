@@ -1,4 +1,5 @@
 """Host updater for a New API deployment. Only the Unix socket is shared."""
+import hashlib
 import json
 import logging
 import os
@@ -6,6 +7,8 @@ import re
 import socketserver
 import subprocess
 import threading
+import time
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
@@ -22,6 +25,22 @@ LOCK = threading.Lock()
 TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?")
 FILES = ["-f", str(ROOT / "docker-compose.yml"), "-f", str(ROOT / "deploy/custom-update.compose.yml")]
 
+def ubuntu_docker_host():
+    if DRIVER or ENGINE != "docker":
+        return False
+    try:
+        lines = Path("/etc/os-release").read_text().splitlines()
+    except OSError:
+        return False
+    return any(line.partition("=")[0] == "ID" and
+               line.partition("=")[2].strip('"\'') == "ubuntu" for line in lines)
+
+
+# Give each deployment its own image tags so its cleanup cannot drop another
+# updater's rollback reference on the same Docker host.
+MANAGED_REPO = "new-api-local-" + hashlib.sha256(
+    f"{ROOT}\n{SERVICE}\n{REPO}".encode()).hexdigest()[:20] if ubuntu_docker_host() else ""
+
 
 def save(path, data):
     tmp = path.with_suffix(".tmp")
@@ -36,8 +55,8 @@ def history():
     return json.loads(HISTORY.read_text()) if HISTORY.exists() else {"phase": "ready"}
 
 
-def docker(*args):
-    return subprocess.check_output([ENGINE, *args], cwd=ROOT, timeout=900, text=True).strip()
+def docker(*args, timeout=900):
+    return subprocess.check_output([ENGINE, *args], cwd=ROOT, timeout=timeout, text=True).strip()
 
 
 def driver(*args):
@@ -60,9 +79,31 @@ def pin(image):
 def keep(image_id):
     if not re.fullmatch(r"sha256:[a-f0-9]{64}", image_id):
         raise ValueError("unexpected Docker image ID")
-    local = "new-api-local:keep-" + image_id[7:]
+    local = (MANAGED_REPO or "new-api-local") + ":keep-" + image_id[7:]
     docker("image", "tag", image_id, local)
     return local
+
+
+def clean_superseded_images(current, previous):
+    if not MANAGED_REPO:
+        return
+    protected = {docker("image", "inspect", "-f", "{{.Id}}", ref) for ref in (current, previous)}
+    prefix = MANAGED_REPO + ":keep-"
+    for digest in docker("image", "ls", "--format", "{{.Tag}}", MANAGED_REPO).splitlines():
+        if not re.fullmatch(r"keep-[a-f0-9]{64}", digest):
+            continue
+        image_id = "sha256:" + digest[5:]
+        if image_id in protected or docker("ps", "-aq", "--filter", "ancestor=" + image_id):
+            continue
+        ref = prefix + digest[5:]
+        info = json.loads(docker("image", "inspect", ref))[0]
+        if info["Id"] != image_id:
+            continue
+        version = (info["Config"].get("Labels") or {}).get("org.opencontainers.image.version", "")
+        release = "ghcr.io/" + REPO + ":" + version
+        if TAG.fullmatch(version) and release in (info.get("RepoTags") or []):
+            docker("image", "rm", release)
+        docker("image", "rm", ref)
 
 
 def rollout(action, target, state):
@@ -100,6 +141,11 @@ def rollout(action, target, state):
         pin(new)
         save(HISTORY, {"phase": "completed", "previous": old_version,
                        "previous_image": old})
+        if not DRIVER and MANAGED_REPO:
+            try:
+                clean_superseded_images(new, old)
+            except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError):
+                logging.exception("image cleanup deferred until the next successful rollout")
     except Exception:
         logging.exception("update or rollback failed")
         saved = history()
@@ -114,6 +160,23 @@ def rollout(action, target, state):
         save(HISTORY, {**state, "phase": "failed"})
     finally:
         LOCK.release()
+
+
+@lru_cache(maxsize=1)
+def rollback_storage(previous_image, minute):
+    # Keep status polling within the API's four-second deadline.
+    result = {}
+    try:
+        result["path"] = docker("info", "--format", "{{.DockerRootDir}}", timeout=1)
+        image = previous_image
+        if not image:
+            files = FILES + (["-f", str(PIN)] if PIN.exists() else [])
+            image = docker("compose", *files, "images", "-q", SERVICE, timeout=1).splitlines()[0]
+        result["image"] = image
+        result["bytes"] = int(docker("image", "inspect", "-f", "{{.Size}}", image, timeout=1))
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        pass
+    return result
 
 
 class Worker(BaseHTTPRequestHandler):
@@ -134,7 +197,9 @@ class Worker(BaseHTTPRequestHandler):
         self.reply(200, {"repository": REPO, "phase": phase,
                          "stage": state.get("stage", "preparing") if state["phase"] == "running"
                          else "preparing" if running else "",
-                         "previous": state.get("previous", "")})
+                         "previous": state.get("previous", ""),
+                         "backup_storage": rollback_storage(state.get("previous_image", ""), int(time.monotonic() // 60))
+                         if not DRIVER and ENGINE == "docker" and not running else None})
 
     def do_POST(self):
         if self.path not in ("/apply", "/rollback"):
