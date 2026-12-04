@@ -4674,6 +4674,7 @@
     "In Settings → Model Provider, add an OpenAI provider and enter the site URL without /v1. Enter your key, load models and test one before enabling the provider.": "Trong cài đặt mô hình, thêm nhà cung cấp OpenAI và nhập URL trang không có /v1. Nhập khóa, tải mô hình và kiểm tra trước khi bật.",
     "In the Cline extension settings, select OpenAI Compatible. Enter the base URL, API key and model ID, save, then send a test message.": "Trong cài đặt Cline, chọn OpenAI Compatible. Nhập URL, khóa và ID mô hình, lưu rồi gửi tin nhắn thử.",
     "In the visual editor these appear as Extra visible and Hidden. In JSON, +: (or no prefix) adds a group and -: removes one.": "Trong trình chỉnh sửa trực quan, các quy tắc này hiển thị là «Hiển thị thêm» và «Ẩn». Trong JSON, +: (hoặc không có tiền tố) thêm nhóm và -: xóa nhóm.",
+    "In-app updates need a private, writable update directory for this instance. Check the application logs.": "Để cập nhật trong ứng dụng, phiên bản đang chạy cần một thư mục riêng có quyền ghi. Hãy kiểm tra nhật ký ứng dụng.",
     "In:": "Vào:",
     "Inactive 15d": "Inactive 15d",
     "Inactive 30d": "Inactive 30d",

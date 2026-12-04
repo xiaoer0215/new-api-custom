@@ -4674,6 +4674,7 @@
     "In Settings → Model Provider, add an OpenAI provider and enter the site URL without /v1. Enter your key, load models and test one before enabling the provider.": "В настройках моделей добавьте провайдера OpenAI, укажите адрес сайта без /v1 и ключ. Загрузите модели, проверьте одну и включите провайдера.",
     "In the Cline extension settings, select OpenAI Compatible. Enter the base URL, API key and model ID, save, then send a test message.": "В настройках Cline выберите OpenAI Compatible, введите адрес, ключ и модель. Сохраните и отправьте тестовое сообщение.",
     "In the visual editor these appear as Extra visible and Hidden. In JSON, +: (or no prefix) adds a group and -: removes one.": "В визуальном редакторе это отображается как «Дополнительно видимая» и «Скрыта». В JSON префикс +: (или его отсутствие) добавляет группу, а -: удаляет её.",
+    "In-app updates need a private, writable update directory for this instance. Check the application logs.": "Для обновления нужен отдельный каталог с правом записи для этого экземпляра. Проверьте журнал приложения.",
     "In:": "Вх:",
     "Inactive 15d": "Inactive 15d",
     "Inactive 30d": "Inactive 30d",

@@ -4674,6 +4674,7 @@
     "In Settings → Model Provider, add an OpenAI provider and enter the site URL without /v1. Enter your key, load models and test one before enabling the provider.": "開啟設定 → 模型服務，新增 OpenAI 供應商。API 位址填本站根位址（不含 /v1），輸入金鑰並取得模型，測試後啟用。",
     "In the Cline extension settings, select OpenAI Compatible. Enter the base URL, API key and model ID, save, then send a test message.": "在 Cline 擴充套件設定選擇 OpenAI Compatible，填入 Base URL、金鑰與模型 ID。儲存後傳送訊息測試。",
     "In the visual editor these appear as Extra visible and Hidden. In JSON, +: (or no prefix) adds a group and -: removes one.": "在可視化編輯器中顯示為「額外可見」和「屏蔽」。在 JSON 中，+:（或無前綴）表示新增分組，-: 表示移除分組。",
+    "In-app updates need a private, writable update directory for this instance. Check the application logs.": "應用程式內更新需要此執行個體專用的可寫入目錄。請查看應用程式日誌。",
     "In:": "入：",
     "Inactive 15d": "15天未使用",
     "Inactive 30d": "30天未使用",

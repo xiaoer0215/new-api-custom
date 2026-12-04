@@ -252,7 +252,13 @@ docker compose logs -f new-api
 
 顶部继续检查 `QuantumNous/new-api`。超级管理员可在系统设置的「自定义更新源」查看二开仓库的版本，地址为 `/system-settings/operations/custom-update`。普通推送保存源码。推送新的版本标签（如 `v1.0.1`）后，GitHub Actions 为该提交构建 Linux amd64、arm64 镜像，推送至 `ghcr.io/xiaoer0215/new-api-custom`，成功后创建同名 Release。
 
-**首次接入宿主机更新服务**
+**Linux 应用内更新（从 v1.0.8 起）**
+
+Linux amd64 和 arm64 默认支持在网页中安装、回退。旧版首次按原部署方式升级到 v1.0.8，然后在「自定义更新源」中点击安装。请保留原来的数据库、参数和数据卷。新版镜像把下载的程序和切换记录放在已有的 `/data/.new-api-update/linux-<架构>/` 中。挂载同一个可写、可执行的 `/data` 卷后，用同一镜像重建容器会继续运行已安装的版本。直接运行 Linux 程序时默认使用程序旁的隐藏更新目录，也可用 `CUSTOM_UPDATE_DIR` 指定持久化绝对路径。每个实例使用自己的更新目录。
+
+下载和校验在旧版服务运行期间完成。切换时应用会短暂重启，检查本机健康接口和版本；启动失败会重新运行旧版。更新目录只保留当前和上一次切换的程序，初始程序由镜像或安装目录提供。回退只切换应用版本，数据库迁移不会撤销。更换基础镜像版本会启用该镜像内的程序。配置了 `CUSTOM_UPDATE_SOCKET` 的部署继续使用宿主机更新服务。
+
+**可选：接入宿主机更新服务以切换整个镜像**
 
 1. 先发布含此功能的镜像或可执行文件。以下步骤假设部署项目在 `/opt/new-api`，应用服务名为 `new-api`，并继续使用现有的数据库配置、数据卷和网络。若原部署使用 `-p`，在项目的 `.env` 设置相同的 `COMPOSE_PROJECT_NAME`。如果使用额外的 Compose 文件，先将其配置纳入更新服务调用的 Compose 文件列表。
 2. 将本仓库的 `deploy/` 放入该项目。在项目原有 `.env` 添加 `CUSTOM_UPDATE_REPOSITORY=xiaoer0215/new-api-custom`、`NEW_API_IMAGE=ghcr.io/xiaoer0215/new-api-custom` 和 `NEW_API_VERSION=<已发布的版本标签>`。私有仓库还需 `CUSTOM_UPDATE_GITHUB_TOKEN`（只读 Contents 权限），并由运行更新服务的宿主机账号配置镜像拉取凭据。保护 `.env` 的访问权限。

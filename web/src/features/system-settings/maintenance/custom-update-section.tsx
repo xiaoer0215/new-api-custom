@@ -98,11 +98,8 @@ export function CustomUpdateSection() {
   const stage = status?.update_stage ?? ''
   const reconnecting = local.isRefetchError && status?.updating
   const showProgress = busy || phase === 'completed'
-  const progress = busy
-    ? (progressByStage[stage] ?? null)
-    : phase === 'completed'
-      ? 3
-      : 0
+  let progress: number | null = phase === 'completed' ? 3 : 0
+  if (busy) progress = progressByStage[stage] ?? null
   const stageLabels: Record<string, string> = {
     preparing: t('Preparing update'),
     downloading: t('Downloading release'),
@@ -110,21 +107,36 @@ export function CustomUpdateSection() {
     recovering: t('Restoring previous version'),
   }
   let progressLabel = phase === 'completed' ? t('Completed') : t('Waiting')
-  if (phase === 'worker_unconfigured')
+  if (phase === 'native_storage_unavailable') {
+    progressLabel = t(
+      'In-app updates need a private, writable update directory for this instance. Check the application logs.'
+    )
+  }
+  if (phase === 'worker_unconfigured') {
     progressLabel = t(
       'Installation and rollback require a configured host update service.'
     )
-  if (phase === 'unavailable')
+  }
+  if (phase === 'unavailable') {
     progressLabel = t('The host update service is unavailable.')
+  }
   if (phase === 'failed') progressLabel = t('Custom update failed')
-  if (phase === 'recovery_failed')
+  if (phase === 'recovery_failed') {
     progressLabel = t('Automatic recovery failed. Check the host service logs.')
+  }
   if (reconnecting) {
     progressLabel = t('Waiting for the service to reconnect')
   } else if (busy) {
     progressLabel = stageLabels[stage] || t('Updating...')
   }
   const latest = checkFailed ? undefined : release?.latest_version
+  let notesPlaceholder = t('No releases found.')
+  if (checkFailed) notesPlaceholder = t('Could not check GitHub releases.')
+  else if (remote.isFetching) notesPlaceholder = t('Checking custom updates...')
+  else if (latest) notesPlaceholder = t('No release notes provided.')
+  let readiness = t('Unavailable')
+  if (busy) readiness = t('Updating...')
+  else if (status?.worker_ready) readiness = t('Ready')
   const repoUrl = `https://github.com/${status?.repository}`
   const releaseUrl = `${repoUrl}/releases/tag/${encodeURIComponent(latest ?? '')}`
   const actionTitle =
@@ -173,11 +185,7 @@ export function CustomUpdateSection() {
                 <HugeiconsIcon icon={ArrowUpRight01Icon} size={14} />
               </a>
               <Badge variant={status.worker_ready ? 'success' : 'outline'}>
-                {busy
-                  ? t('Updating...')
-                  : status.worker_ready
-                    ? t('Ready')
-                    : t('Unavailable')}
+                {readiness}
               </Badge>
             </header>
             <section className='overflow-hidden rounded-lg border'>
@@ -284,13 +292,7 @@ export function CustomUpdateSection() {
                     </Markdown>
                   ) : (
                     <span className='text-muted-foreground text-sm'>
-                      {checkFailed
-                        ? t('Could not check GitHub releases.')
-                        : remote.isFetching
-                          ? t('Checking custom updates...')
-                          : latest
-                            ? t('No release notes provided.')
-                            : t('No releases found.')}
+                      {notesPlaceholder}
                     </span>
                   )}
                 </div>

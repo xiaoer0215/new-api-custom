@@ -4674,6 +4674,7 @@
     "In Settings → Model Provider, add an OpenAI provider and enter the site URL without /v1. Enter your key, load models and test one before enabling the provider.": "設定のモデルサービスで OpenAI を追加し、/v1 を除いたサイト URL とキーを入力します。モデルを取得し、テストしてから有効にします。",
     "In the Cline extension settings, select OpenAI Compatible. Enter the base URL, API key and model ID, save, then send a test message.": "Cline 拡張の設定で OpenAI Compatible を選び、URL、キー、モデル ID を入力します。保存してメッセージを送信します。",
     "In the visual editor these appear as Extra visible and Hidden. In JSON, +: (or no prefix) adds a group and -: removes one.": "ビジュアルエディタでは「追加表示」と「非表示」として表示されます。JSONでは +:（または接頭辞なし）でグループを追加し、-: で削除します。",
+    "In-app updates need a private, writable update directory for this instance. Check the application logs.": "アプリ内更新には、このインスタンス専用の書き込み可能なディレクトリが必要です。アプリのログを確認してください。",
     "In:": "入力：",
     "Inactive 15d": "Inactive 15d",
     "Inactive 30d": "Inactive 30d",

@@ -33,7 +33,7 @@ func InitEnv() {
 	flag.Parse()
 
 	envVersion := os.Getenv("VERSION")
-	if envVersion != "" {
+	if envVersion != "" && os.Getenv("NEW_API_MANAGED_RELEASE_DIR") == "" {
 		Version = envVersion
 	}
 
