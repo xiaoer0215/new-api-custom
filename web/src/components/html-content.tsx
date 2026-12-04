@@ -251,7 +251,7 @@ function IsolatedHtmlContent(props: {
       {props.showExternalLinks && (
         <footer
           ref={footerRef}
-          className='text-muted-foreground flex flex-wrap justify-center gap-x-4 gap-y-1 px-4 py-3 text-sm empty:hidden'
+          className='sr-only focus-within:not-sr-only focus-within:flex focus-within:flex-wrap focus-within:justify-center focus-within:gap-4'
         />
       )}
     </>

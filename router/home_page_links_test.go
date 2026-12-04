@@ -26,6 +26,6 @@ func TestCustomHTMLLinksInInitialHomeResponse(t *testing.T) {
 	w := httptest.NewRecorder()
 	engine.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
 	require.Equal(t, http.StatusOK, w.Code)
-	assert.Contains(t, w.Body.String(), `<div id="root"></div><footer id="initial-home-links"><a href="https://lmspeed.net/provider/example">`)
+	assert.Contains(t, w.Body.String(), `<div id="root"></div><div id="initial-home-links" class="sr-only focus-within:not-sr-only"><a href="https://lmspeed.net/provider/example">`)
 	assert.NotContains(t, w.Body.String(), "in-script")
 }
