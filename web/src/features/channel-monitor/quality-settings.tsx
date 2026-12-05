@@ -15,7 +15,6 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
@@ -25,8 +24,6 @@ type Config = {
   groups: string[]
   group?: string
   models: string[]
-  judge_channel: number
-  judge_model: string
   hours: number
   prompt: string
 }
@@ -59,7 +56,7 @@ export function QualitySettings() {
           <DialogTitle>{t('Configure test prompt')}</DialogTitle>
           <DialogDescription>
             {t(
-              'The independent judge checks wheels, pedals, side view and beak from source.'
+              'The tested model returns the SVG and its four source-based scores in one response.'
             )}
           </DialogDescription>
         </DialogHeader>
@@ -95,7 +92,6 @@ function QualityForm({
     groups:
       settings.config.groups ||
       (settings.config.group ? [settings.config.group] : []),
-    judge_channel: 0,
     prompt: settings.config.prompt || settings.default_prompt,
     models: (settings.config.models || []).filter((model) => model.trim()),
   }))
@@ -107,15 +103,10 @@ function QualityForm({
   const models = [
     ...new Set([...targets.map((a) => a.model), ...cfg.models]),
   ].sort()
-  const judges = [...new Set(abilities.map((a) => a.model))].sort()
   const complete =
     cfg.groups.length > 0 &&
     cfg.models.length > 0 &&
-    cfg.models.every(
-      (m) =>
-        m.toLowerCase() !== cfg.judge_model.toLowerCase() &&
-        targets.some((a) => a.model === m)
-    )
+    cfg.models.every((m) => targets.some((a) => a.model === m))
   const draft = cfg.enabled && !complete
   const matched = new Set(
     targets.filter((a) => cfg.models.includes(a.model)).map((a) => a.channel_id)
@@ -183,31 +174,6 @@ function QualityForm({
           ))}
         </div>
       </fieldset>
-      <label className='grid gap-1 text-sm'>
-        {t('Judge model')}
-        <NativeSelect
-          value={cfg.judge_model}
-          onChange={(e) =>
-            set({
-              ...cfg,
-              judge_model: e.target.value,
-              models: cfg.models.filter(
-                (m) => m.toLowerCase() !== e.target.value.toLowerCase()
-              ),
-            })
-          }
-        >
-          <NativeSelectOption value=''>
-            {t('Skip review')}
-          </NativeSelectOption>
-          {cfg.judge_model && !judges.includes(cfg.judge_model) && (
-            <NativeSelectOption>{cfg.judge_model}</NativeSelectOption>
-          )}
-          {judges.map((m) => (
-            <NativeSelectOption key={m}>{m}</NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </label>
       <fieldset className='min-w-0'>
         <legend className='mb-2 text-sm'>{t('Models')}</legend>
         <div className='max-h-40 space-y-2 overflow-auto rounded-md border p-2'>
@@ -218,7 +184,6 @@ function QualityForm({
             <Label className='break-all' key={m}>
               <Checkbox
                 checked={cfg.models.includes(m)}
-                disabled={m.toLowerCase() === cfg.judge_model.toLowerCase()}
                 onCheckedChange={(v) =>
                   set({
                     ...cfg,

@@ -13,16 +13,15 @@ import (
 )
 
 type ChannelQualityConfig struct {
-	ID           int      `json:"-" gorm:"primaryKey"`
-	Enabled      bool     `json:"enabled"`
-	GroupName    string   `json:"group" gorm:"size:64"`
-	Groups       []string `json:"groups" gorm:"serializer:json;type:text"`
-	Models       []string `json:"models" gorm:"serializer:json;type:text"`
-	JudgeChannel int      `json:"judge_channel"`
-	JudgeModel   string   `json:"judge_model" gorm:"size:255"`
-	Hours        float64  `json:"hours"`
-	Prompt       string   `json:"prompt" gorm:"type:text"`
-	Revision     string   `json:"-" gorm:"size:40"`
+	ID        int      `json:"-" gorm:"primaryKey"`
+	Enabled   bool     `json:"enabled"`
+	GroupName string   `json:"group" gorm:"size:64"`
+	Groups    []string `json:"groups" gorm:"serializer:json;type:text"`
+	Models    []string `json:"models" gorm:"serializer:json;type:text"`
+
+	Hours    float64 `json:"hours"`
+	Prompt   string  `json:"prompt" gorm:"type:text"`
+	Revision string  `json:"-" gorm:"size:40"`
 }
 
 type ChannelQualityTask struct {
@@ -130,9 +129,7 @@ func syncQualityTasks(tx *gorm.DB, c ChannelQualityConfig, reset bool, eligible 
 			return err
 		}
 		for _, a := range abilities {
-			if a.ChannelId != c.JudgeChannel {
-				wanted[qualityPair{a.ChannelId, a.Model}] = true
-			}
+			wanted[qualityPair{a.ChannelId, a.Model}] = true
 		}
 	}
 	for _, task := range current {
@@ -213,7 +210,7 @@ func qualityChannelAvailable(ch *Channel) bool {
 	return !rateLimited && !fused && !IsChannelMonitorBalanceBlocked(ch.Id) && GetChannelEffectivePriority(ch.Id, ch.GetPriority()) >= 0
 }
 
-// QualityAbilities lists live routes for both selection and independent review.
+// QualityAbilities lists live routes eligible for testing.
 func QualityAbilities(name string) ([]Ability, error) {
 	var abilities []Ability
 	query := DB.Where("enabled = ?", true)

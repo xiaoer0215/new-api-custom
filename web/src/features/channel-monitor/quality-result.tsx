@@ -138,16 +138,22 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
     profile: t('Consistent side view'),
     pouch: t('Pelican beak'),
   }
-  const resultName = (s: string) =>
-    s === 'degraded'
-      ? t('Quality degraded: yes · awaiting retest')
-      : s === 'pass'
-        ? t('No degradation')
-        : s === 'judge_error'
-          ? t('Judge request failed')
-          : s === 'unreviewed'
-            ? t('Tested · not reviewed')
-            : t('Generation failed')
+  function resultName(status: string) {
+    switch (status) {
+      case 'degraded':
+        return t('Quality degraded: yes · awaiting retest')
+      case 'pass':
+        return t('No degradation')
+      case 'self_review_error':
+        return t('Self-assessment missing or invalid')
+      case 'judge_error':
+        return t('Judge request failed')
+      case 'unreviewed':
+        return t('Tested · not reviewed')
+      default:
+        return t('Generation failed')
+    }
+  }
   function channelStatus() {
     if (!row) return t('Not tested')
     if (degraded) return t('Quality degraded: yes · awaiting retest')

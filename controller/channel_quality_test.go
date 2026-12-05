@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestQualityRoutingAndIndependentReview(t *testing.T) {
+func TestQualityRoutingAndSingleResponseReview(t *testing.T) {
 	db := setupModelListControllerTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.ChannelQualityTask{}, &model.ChannelQualityRun{}, &model.ChannelQualityConfig{}, &model.Log{}))
 	withModelRatios(t, map[string]float64{"gpt-4o-mini": 1, "gpt-4o": 1})
@@ -34,34 +35,34 @@ func TestQualityRoutingAndIndependentReview(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
+		assert.Equal(t, "gpt-4o-mini", req.Model)
+		if !assert.Len(t, req.Messages, 2) {
+			w.WriteHeader(400)
+			return
+		}
+		assert.Equal(t, qualityRubric, req.Messages[0].Content)
+		assert.Equal(t, qualityPrompt, req.Messages[1].Content)
+		var grade string
+		select {
+		case grade = <-grades:
+		default:
+			t.Error("unexpected extra model call")
+			w.WriteHeader(400)
+			return
+		}
 		answer := source
-		if req.Model == "gpt-4o" {
-			if !assert.Equal(t, 2, len(req.Messages)) {
-				w.WriteHeader(400)
-				return
-			}
-			assert.Equal(t, qualityRubric, req.Messages[0].Content)
-			assert.Equal(t, source, req.Messages[1].Content)
-			grade := <-grades
-			if grade == "offline" {
-				w.WriteHeader(503)
-				return
-			}
-			evidence := map[string]model.QualityCriterion{}
+		if grade != "missing" {
+			scores := map[string]model.QualityCriterion{}
 			for _, key := range []string{"wheels", "pedals", "profile", "pouch"} {
-				evidence[key] = model.QualityCriterion{Grade: "pass", Evidence: "fixture: present"}
+				scores[key] = model.QualityCriterion{Grade: "pass", Evidence: "visible in source"}
 			}
-			evidence["pedals"] = model.QualityCriterion{Grade: grade, Evidence: "fixture: pedal attachment"}
-			b, err := common.Marshal(evidence)
+			scores["pedals"] = model.QualityCriterion{Grade: grade, Evidence: "pedal attachment"}
+			b, err := common.Marshal(scores)
 			if err != nil {
 				t.Error(err)
 				return
 			}
-			answer = string(b)
-		} else {
-			assert.Equal(t, "gpt-4o-mini", req.Model)
-			require.Len(t, req.Messages, 2)
-			assert.Equal(t, qualityPrompt, req.Messages[1].Content)
+			answer = strings.Replace(source, "</svg>", `<metadata id="quality-review"><![CDATA[`+string(b)+`]]></metadata></svg>`, 1)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		b, err := common.Marshal(map[string]any{"model": req.Model, "object": "chat.completion", "choices": []any{map[string]any{"message": map[string]string{"role": "assistant", "content": answer}, "finish_reason": "stop"}}, "usage": map[string]int{"prompt_tokens": 50, "completion_tokens": 100, "total_tokens": 150}})
@@ -73,11 +74,8 @@ func TestQualityRoutingAndIndependentReview(t *testing.T) {
 	}))
 	defer fake.Close()
 	target := model.Channel{Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Group: "default,secondary", Models: "gpt-4o-mini", Name: "generator", Key: "test", BaseURL: &fake.URL}
-	judge := model.Channel{Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Group: "judge", Models: "gpt-4o", Name: "judge", Key: "test", BaseURL: &fake.URL}
-	for _, ch := range []*model.Channel{&target, &judge} {
-		require.NoError(t, db.Create(ch).Error)
-		require.NoError(t, db.Create(&model.Ability{ChannelId: ch.Id, Enabled: true, Group: ch.GetGroups()[0], Model: ch.Models}).Error)
-	}
+	require.NoError(t, db.Create(&target).Error)
+	require.NoError(t, db.Create(&model.Ability{ChannelId: target.Id, Enabled: true, Group: "default", Model: target.Models}).Error)
 	require.NoError(t, db.Create(&model.Ability{ChannelId: target.Id, Enabled: true, Group: "secondary", Model: target.Models}).Error)
 	cfg := model.ChannelQualityConfig{Enabled: true, Groups: []string{"default", "secondary"}, Models: []string{target.Models}, Hours: 6}
 	// A published channel that belongs to both groups must be tested only once.
@@ -94,15 +92,6 @@ func TestQualityRoutingAndIndependentReview(t *testing.T) {
 	var tasks int64
 	require.NoError(t, db.Model(&model.ChannelQualityTask{}).Count(&tasks).Error)
 	require.EqualValues(t, 1, tasks)
-	require.NoError(t, runQualityQueue())
-	var unreviewed model.ChannelQualityRun
-	require.NoError(t, db.Last(&unreviewed).Error)
-	assert.Equal(t, "unreviewed", unreviewed.Status)
-	assert.Equal(t, source, unreviewed.SVG)
-	assert.Empty(t, unreviewed.Criteria)
-	assert.False(t, model.IsQualityBlocked(target.Id))
-	cfg.JudgeModel = judge.Models
-	require.NoError(t, model.SaveQualityConfig(cfg))
 	t.Cleanup(func() {
 		cfg.Enabled = false
 		require.NoError(t, model.SaveQualityConfig(cfg))
@@ -111,7 +100,7 @@ func TestQualityRoutingAndIndependentReview(t *testing.T) {
 	for i, tc := range []struct {
 		grade, status string
 		blocked       bool
-	}{{"marginal", "degraded", true}, {"offline", "judge_error", true}, {"pass", "pass", false}} {
+	}{{"marginal", "degraded", true}, {"missing", "self_review_error", true}, {"pass", "pass", false}} {
 		if i > 0 {
 			require.NoError(t, model.QueueQualityChannel(target.Id))
 		}
@@ -122,7 +111,7 @@ func TestQualityRoutingAndIndependentReview(t *testing.T) {
 		require.Equal(t, tc.status, run.Status)
 		assert.Equal(t, tc.blocked, model.IsQualityBlocked(target.Id))
 		assert.Contains(t, run.SVG, "circle")
-		if tc.status != "judge_error" {
+		if tc.status != "self_review_error" {
 			assert.Len(t, run.Criteria, 4)
 		}
 	}
@@ -130,7 +119,7 @@ func TestQualityRoutingAndIndependentReview(t *testing.T) {
 	require.ErrorIs(t, model.QueueQualityChannel(target.Id), model.ErrQualityUnavailable)
 	var count int64
 	require.NoError(t, db.Model(&model.ChannelQualityRun{}).Where("recorded > ?", time.Now().Add(-48*time.Hour).Unix()).Count(&count).Error)
-	assert.EqualValues(t, 4, count)
+	assert.EqualValues(t, 3, count)
 }
 
 func TestQualityDraftWithoutJudgeIgnoresBlankModels(t *testing.T) {
@@ -157,7 +146,6 @@ func TestQualityDraftWithoutJudgeIgnoresBlankModels(t *testing.T) {
 	saved, err := model.QualityConfig()
 	require.NoError(t, err)
 	assert.False(t, saved.Enabled)
-	assert.Empty(t, saved.JudgeModel)
 	assert.Equal(t, cfg.Groups, saved.Groups)
 	assert.Equal(t, cfg.Models, saved.Models)
 	var tasks int64

@@ -30,15 +30,11 @@ func ChannelQualitySettings(c *gin.Context) {
 func SaveChannelQualitySettings(c *gin.Context) {
 	var cfg model.ChannelQualityConfig
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 96<<10)
-	if c.ShouldBindJSON(&cfg) != nil || cfg.Hours < 0.0166666666 || cfg.Hours > 8760 || len(cfg.Groups) > 100 || len(cfg.Models) > 100 || len(cfg.Prompt) > 32000 || len(cfg.GroupName) > 64 || len(cfg.JudgeModel) > 255 {
+	if c.ShouldBindJSON(&cfg) != nil || cfg.Hours < 0.0166666666 || cfg.Hours > 8760 || len(cfg.Groups) > 100 || len(cfg.Models) > 100 || len(cfg.Prompt) > 32000 || len(cfg.GroupName) > 64 {
 		c.JSON(400, gin.H{"success": false, "message": "Invalid quality test settings"})
 		return
 	}
 	cfg.Groups = cfg.TargetGroups()
-	cfg.JudgeModel = strings.TrimSpace(cfg.JudgeModel)
-	if cfg.JudgeModel == "" {
-		cfg.JudgeChannel = 0
-	}
 	for _, g := range cfg.Groups {
 		if strings.TrimSpace(g) == "" || len(g) > 64 {
 			c.AbortWithStatus(400)
@@ -59,8 +55,8 @@ func SaveChannelQualitySettings(c *gin.Context) {
 			available := slices.ContainsFunc(abilities, func(a model.Ability) bool {
 				return a.Model == name && slices.Contains(cfg.Groups, a.Group)
 			})
-			if strings.EqualFold(name, cfg.JudgeModel) || !available {
-				c.JSON(400, gin.H{"success": false, "message": "No eligible independent review route"})
+			if !available {
+				c.JSON(400, gin.H{"success": false, "message": "No eligible test channel for selected model"})
 				return
 			}
 		}
@@ -74,7 +70,7 @@ func SaveChannelQualitySettings(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	recordManageAudit(c, "channel.quality.settings", map[string]any{"enabled": cfg.Enabled, "groups": cfg.Groups, "judge": cfg.JudgeChannel})
+	recordManageAudit(c, "channel.quality.settings", map[string]any{"enabled": cfg.Enabled, "groups": cfg.Groups})
 	common.ApiSuccess(c, true)
 }
 

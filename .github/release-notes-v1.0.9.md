@@ -1,0 +1,2 @@
+- Channel quality tests now collect the SVG and four source-based self-assessments in a single response from the tested model. The settings page no longer requires a separate judge model.
+- Channel Monitor uses those scores to flag degradation or restore a channel after a passing retest. If the assessment is missing or invalid, the SVG remains available for inspection and the channel keeps its existing traffic status.
