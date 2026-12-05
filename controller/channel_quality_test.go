@@ -2,10 +2,12 @@ package controller
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"github.com/gin-gonic/gin"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -230,5 +232,31 @@ func TestQualityDraftWithoutJudgeIgnoresBlankModels(t *testing.T) {
 func TestQualityRejectsIncompleteJudgeResult(t *testing.T) {
 	for i, raw := range []string{`{"wheels":{"grade":"pass","evidence":"visible"}}`, `{"wheels":{"grade":"pass","evidence":"wheel"},"pedals":{"grade":"pass","evidence":"pedal"},"profile":{"grade":"pass","evidence":"side"},"pouch":{"grade":"pass","evidence":""}}`} {
 		t.Run(fmt.Sprint(i), func(t *testing.T) { _, _, err := qualityVerdict(raw); require.Error(t, err) })
+	}
+}
+
+func TestQualityPedalVerdictFromGeneratedAnimation(t *testing.T) {
+	for _, tc := range []struct{ file, status, grade string }{
+		{"pedals-aligned.svg", "pass", "pass"},
+		{"pedals-detached.svg", "degraded", "fail"},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			source, err := os.ReadFile("testdata/quality/" + tc.file)
+			require.NoError(t, err)
+			call := func(context.Context, *model.Channel, int, string, string, string, uint) (string, error) {
+				return string(source), nil
+			}
+			run := evaluateQuality(t.Context(), nil, 0, model.ChannelQualityTask{}, model.ChannelQualityConfig{}, call)
+			require.Equal(t, tc.status, run.Status, run.FailureReason)
+			assert.Equal(t, tc.grade, run.Criteria["pedals"].Grade)
+			assert.Contains(t, run.Criteria["pedals"].Evidence, "源码复核")
+			if tc.grade == "pass" {
+				source = bytes.Replace(source, []byte(`"grade": "pass"`), []byte(`"grade": "fail"`), 1)
+				run = evaluateQuality(t.Context(), nil, 0, model.ChannelQualityTask{}, model.ChannelQualityConfig{}, call)
+				assert.Equal(t, "degraded", run.Status)
+				assert.Equal(t, "fail", run.Criteria["wheels"].Grade)
+				assert.Equal(t, "pass", run.Criteria["pedals"].Grade)
+			}
+		})
 	}
 }

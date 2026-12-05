@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" role="img" aria-labelledby="title desc">
+  <title id="title">霓虹海岸：鹈鹕特技夜骑</title>
+  <desc id="desc">霓虹海岸夜色中，长喙鹈鹕骑自行车连续完成冲刺、翘头、漂移与后空翻。</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#070b2c"/>
+      <stop offset=".55" stop-color="#10265b"/>
+      <stop offset="1" stop-color="#164d70"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#124b70"/>
+      <stop offset="1" stop-color="#071b3b"/>
+    </linearGradient>
+    <linearGradient id="aurora" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#45f5d0" stop-opacity="0"/>
+      <stop offset=".35" stop-color="#45f5d0" stop-opacity=".75"/>
+      <stop offset=".68" stop-color="#8d7dff" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#ff4ecb" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="birdBody" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f7f5e8"/>
+      <stop offset=".7" stop-color="#d7e9e1"/>
+      <stop offset="1" stop-color="#87b6c8"/>
+    </linearGradient>
+    <linearGradient id="beak" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffbd48"/>
+      <stop offset=".7" stop-color="#ff754e"/>
+      <stop offset="1" stop-color="#f14b73"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#17244d"/>
+      <stop offset="1" stop-color="#05091d"/>
+    </linearGradient>
+    <filter id="glowCyan" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glowPink" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <g id="wheel">
+      <circle r="57" fill="#071126" stroke="#40e8f1" stroke-width="6"/>
+      <circle r="47" fill="none" stroke="#ff4fc9" stroke-width="3"/>
+      <circle r="8" fill="#ffd05a" stroke="#fff0a2" stroke-width="3"/>
+      <g stroke="#78faff" stroke-width="2" opacity=".9">
+        <line x1="0" y1="-8" x2="0" y2="-47"/>
+        <line x1="0" y1="8" x2="0" y2="47"/>
+        <line x1="-8" y1="0" x2="-47" y2="0"/>
+        <line x1="8" y1="0" x2="47" y2="0"/>
+        <line x1="-6" y1="-6" x2="-33" y2="-33"/>
+        <line x1="6" y1="6" x2="33" y2="33"/>
+        <line x1="6" y1="-6" x2="33" y2="-33"/>
+        <line x1="-6" y1="6" x2="-33" y2="33"/>
+      </g>
+    </g>
+    <style><![CDATA[
+      .neon-cyan { filter:url(#glowCyan); }
+      .neon-pink { filter:url(#glowPink); }
+      .wheel-spin { animation: wheelSpin 1.55s linear infinite; transform-box:fill-box; transform-origin:center; }
+      .road-flow { animation: roadFlow 3.6s linear infinite; }
+      .water-flow { animation: waterFlow 7s linear infinite; }
+      .spark-flow { animation: sparkFlow 8.108s linear infinite; }
+      .stunt-rig { animation: stuntCycle 8.108s cubic-bezier(.45,0,.55,1) infinite; transform-box:fill-box; transform-origin:520px 325px; }
+      .leg-near { animation: pedalNear 1.08s linear infinite; transform-box:fill-box; transform-origin:590px 385px; }
+      .leg-far { animation: pedalFar 1.08s linear infinite; transform-box:fill-box; transform-origin:590px 385px; }
+      .spark { animation: sparkPulse 8.108s ease-in-out infinite; }
+      @keyframes wheelSpin { to { transform:rotate(360deg); } }
+      @keyframes roadFlow { from { transform:translateX(0); } to { transform:translateX(-260px); } }
+      @keyframes waterFlow { from { transform:translateX(0); } to { transform:translateX(-80px); } }
+      @keyframes sparkFlow {
+        0%,44% { opacity:0; transform:translateX(0); }
+        48%,63% { opacity:1; transform:translateX(-55px); }
+        66%,100% { opacity:0; transform:translateX(-100px); }
+      }
+      @keyframes sparkPulse {
+        0%,44% { opacity:0; }
+        48%,63% { opacity:1; }
+        66%,100% { opacity:0; }
+      }
+      @keyframes pedalNear {
+        from { transform:rotate(0deg); }
+        to { transform:rotate(360deg); }
+      }
+      @keyframes pedalFar {
+        from { transform:rotate(180deg); }
+        to { transform:rotate(540deg); }
+      }
+      @keyframes stuntCycle {
+        0%,22% { transform:translate(0,0) rotate(0deg) scaleY(1); }
+        25%,43% { transform:translate(35px,-18px) rotate(-4deg) scaleY(1); }
+        46%,64% { transform:translate(-18px,5px) rotate(7deg) scaleY(1); }
+        67% { transform:translate(0,-12px) rotate(18deg) scaleY(1); }
+        78% { transform:translate(0,-118px) rotate(360deg) scaleY(1); }
+        87% { transform:translate(0,0) rotate(360deg) scaleY(.84); }
+        91% { transform:translate(0,0) rotate(360deg) scaleY(1.08); }
+        100% { transform:translate(0,0) rotate(360deg) scaleY(1); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .wheel-spin,.road-flow,.water-flow,.spark-flow,.stunt-rig,.leg-near,.leg-far,.spark { animation:none; }
+      }
+    ]]></style>
+  </defs>
+
+  <rect width="1000" height="600" fill="url(#sky)"/>
+  <path d="M0 190 C150 80 250 220 390 115 S660 70 785 160 S925 100 1000 130 L1000 270 L0 270Z" fill="url(#aurora)" opacity=".6" filter="url(#glowCyan)"/>
+  <path d="M0 225 C150 140 240 260 405 160 S650 125 790 210 S910 150 1000 175" fill="none" stroke="#57f5dc" stroke-width="3" opacity=".45"/>
+  <g fill="#d8fbff">
+    <circle cx="86" cy="77" r="2"/><circle cx="178" cy="126" r="2"/><circle cx="282" cy="62" r="2"/>
+    <circle cx="405" cy="96" r="2"/><circle cx="542" cy="48" r="2"/><circle cx="694" cy="111" r="2"/>
+    <circle cx="842" cy="67" r="2"/><circle cx="930" cy="142" r="2"/>
+  </g>
+  <path d="M0 270 Q150 245 300 273 T600 270 T900 274 T1200 268 L1200 455 L0 455Z" fill="url(#sea)"/>
+  <g class="water-flow" opacity=".6" stroke="#43dbe4" stroke-width="2" fill="none">
+    <path d="M-80 305h150m35 0h180m50 0h120m40 0h190m40 0h190"/>
+    <path d="M-180 338h210m40 0h120m60 0h240m50 0h180"/>
+    <path d="M-50 378h150m45 0h230m50 0h150m45 0h230"/>
+  </g>
+  <path d="M0 452 L1000 452 L1000 600 L0 600Z" fill="url(#road)"/>
+  <path d="M0 470 H1000" stroke="#2ef1e0" stroke-width="4" opacity=".8" filter="url(#glowCyan)"/>
+  <g class="road-flow" stroke="#ff4fc9" stroke-width="8" stroke-linecap="round" opacity=".9">
+    <path d="M40 522h105m155 0h105m155 0h105m155 0h105m155 0h105"/>
+    <path d="M-110 575h150m180 0h150m180 0h150m180 0h150"/>
+  </g>
+  <g opacity=".45" stroke="#75ffff" stroke-width="2">
+    <path d="M70 489h120m580 0h160"/>
+    <path d="M220 548h110m410 0h150"/>
+  </g>
+
+  <g class="stunt-rig">
+    <g aria-label="自行车">
+      <g class="wheel-spin"><use href="#wheel" x="405" y="430"/></g>
+      <g class="wheel-spin"><use href="#wheel" x="700" y="430"/></g>
+      <path d="M405 430 L520 315 L590 385 L405 430 M520 315 L700 430 L590 385 M520 315 L700 430" fill="none" stroke="#ff4fc9" stroke-width="8" stroke-linejoin="round" filter="url(#glowPink)"/>
+      <path d="M405 430 L520 315 L590 385 L405 430 M520 315 L700 430 L590 385" fill="none" stroke="#7afff0" stroke-width="3"/>
+      <path d="M700 430 L735 300 L776 292" fill="none" stroke="#77fff1" stroke-width="7"/>
+      <path d="M725 300 L752 270" stroke="#ff4fc9" stroke-width="7" stroke-linecap="round"/>
+      <path d="M504 313 L479 284" stroke="#77fff1" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="590" cy="385" r="12" fill="#ffcf55" stroke="#fff6a4" stroke-width="3"/>
+    </g>
+
+    <g aria-label="鹈鹕身体">
+      <ellipse cx="535" cy="250" rx="86" ry="62" fill="url(#birdBody)" stroke="#65e9e1" stroke-width="4"/>
+      <path d="M480 268 Q520 220 583 238 Q570 282 515 300Z" fill="#a4d3d5" opacity=".85"/>
+      <path d="M563 245 Q615 222 641 179 Q650 147 682 142 Q711 137 729 159 Q706 173 677 178 Q659 225 607 273Z" fill="#e6f4e9" stroke="#65e9e1" stroke-width="4"/>
+      <circle cx="676" cy="158" r="8" fill="#11152d"/>
+      <circle cx="678" cy="156" r="3" fill="#ffef75"/>
+      <path d="M689 151 Q742 156 824 180 Q842 187 823 198 Q747 198 680 177Z" fill="url(#beak)" stroke="#ffb04e" stroke-width="3"/>
+      <path d="M690 177 Q745 186 818 198 Q794 254 717 214 Q687 197 690 177Z" fill="#f05d79" stroke="#ff9a76" stroke-width="3"/>
+      <path d="M722 194 Q774 203 812 199" fill="none" stroke="#ffd27a" stroke-width="3" opacity=".8"/>
+      <path d="M510 220 Q535 185 580 203 Q594 218 580 250 Q545 242 510 220Z" fill="#f5faf0" opacity=".9"/>
+      <path d="M487 238 Q455 274 476 310" fill="none" stroke="#65e9e1" stroke-width="10" stroke-linecap="round"/>
+      <path d="M493 238 Q525 278 565 291" fill="none" stroke="#b7e6de" stroke-width="7" stroke-linecap="round"/>
+    </g>
+
+    <g aria-label="腿与同轴踏板">
+      <g class="leg-near">
+        <path d="M531 294 Q563 327 590 385" fill="none" stroke="#f6a84f" stroke-width="13" stroke-linecap="round"/>
+        <path d="M590 385 L628 365" fill="none" stroke="#f6a84f" stroke-width="11" stroke-linecap="round"/>
+        <path d="M622 365 q17 -10 29 2 q-12 13 -28 10 q-13 -2 -20 -10" fill="#ff8a64" stroke="#ffd15e" stroke-width="3"/>
+        <circle cx="563" cy="327" r="8" fill="#ffd45b" stroke="#fff0a0" stroke-width="3"/>
+        <path d="M590 385 h47" stroke="#ffd45b" stroke-width="5" stroke-linecap="round"/>
+      </g>
+      <g class="leg-far" opacity=".78">
+        <path d="M548 300 Q607 330 610 395" fill="none" stroke="#d87c4e" stroke-width="11" stroke-linecap="round"/>
+        <path d="M610 395 L571 416" fill="none" stroke="#d87c4e" stroke-width="10" stroke-linecap="round"/>
+        <path d="M565 416 q-16 8 -27 -5 q10 -13 26 -11 q14 2 21 10" fill="#e96d68" stroke="#ffb95b" stroke-width="3"/>
+        <circle cx="607" cy="371" r="8" fill="#e9a255" stroke="#ffe695" stroke-width="3"/>
+        <path d="M590 385 h-45" stroke="#eaa24e" stroke-width="5" stroke-linecap="round"/>
+      </g>
+    </g>
+
+    <g class="spark-flow spark" fill="none" stroke-linecap="round">
+      <path d="M410 470 Q365 493 321 478" stroke="#ffdf5d" stroke-width="5" filter="url(#glowPink)"/>
+      <path d="M405 465 Q350 470 300 451" stroke="#ff6b70" stroke-width="3"/>
+      <path d="M398 474 Q370 510 335 512" stroke="#74f9ff" stroke-width="3"/>
+      <path d="M424 466 l-20 30 M440 468 l-9 33 M457 466 l4 28" stroke="#ffd75d" stroke-width="4"/>
+    </g>
+  </g>
+
+  <metadata id="quality-review"><![CDATA[{"wheels":{"grade":"pass","evidence":"源码以两个 <use href=\"#wheel\" x=\"405\" y=\"430\"/> 与 <use href=\"#wheel\" x=\"700\" y=\"430\"/> 渲染前后轮；#wheel 同时包含外轮圈、内圈、中心轮毂和八条辐条，且没有裁剪。"},"pedals":{"grade":"pass","evidence":"源码中的 leg-near 与 leg-far 都以 transform-origin:590px 385px 绕同一曲柄轴旋转，初始角度分别为 0deg 与 180deg；每组同时包含膝部圆点、弯折腿、蹼足和踏板连杆，翻转时被 stunt-rig 一并变换。"},"profile":{"grade":"pass","evidence":"鸟身、头部、长喙、喉囊和自行车全部位于同一 stunt-rig 侧视分组内；stuntCycle 在 78% 到 87% 由 18deg 过渡到 360deg，整组共同完成后空翻并落地压缩回弹。"},"pouch":{"grade":"pass","evidence":"源码以 beak 渐变绘制明显细长上喙，并以路径 M690 177 Q745 186 818 198 Q794 254 717 214 Q687 197 690 177Z 绘制向下垂落、带轮廓的粉红喉囊；该结构属于 stunt-rig，特技中保持同步翻转。"}}]]></metadata>
+</svg>

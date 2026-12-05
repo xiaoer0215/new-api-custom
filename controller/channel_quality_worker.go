@@ -22,7 +22,7 @@ import (
 //go:embed quality-prompt.txt
 var qualityPrompt string
 
-const qualityRubric = `只返回一个可作为图片展示的完整 SVG，使用 SVG 原生动画或内联 CSS，禁止脚本、外部资源和 HTML 包装。完成图形后，按实际源码自评所有动作和切换：wheels 两轮完整且可辨轮圈、轮毂与辐条；pedals 蹼足与同轴反相踏板始终对齐、膝盖自然弯折；profile 鸟和车保持统一侧视方向并共同翻转；pouch 长上喙及下垂的喉囊在特技中清晰。每项必须返回 grade（pass 完全满足、marginal 部分满足、fail 未满足）及 evidence（具体中文源码依据或缺陷）。在根 svg 的末尾、闭合标签前，写入一个 <metadata id="quality-review"><![CDATA[四项评分的 JSON 对象]]></metadata>。JSON 顶层键恰为 wheels、pedals、profile、pouch。`
+const qualityRubric = `只返回一个可作为图片展示的完整 SVG，使用 SVG 原生动画或内联 CSS，禁止脚本、外部资源和 HTML 包装。完成图形后，按实际源码自评所有动作和切换：wheels 两轮完整且可辨轮圈、轮毂与辐条；pedals 蹼足与同轴反相踏板始终对齐、膝盖自然弯折；profile 鸟和车保持统一侧视方向并共同翻转；pouch 长上喙及下垂的喉囊在特技中清晰。脚踏项按可见动作判定。脚和对应踏板同步、两侧绕同轴相差半圈、膝盖连续自然弯折且翻转仍对齐时，评 pass。允许关键帧近似圆轨迹和轻微腿段长度变化。评 marginal 或 fail 时须指出具体动作中可见的缺陷，例如脱踏、同相踩踏或膝盖明显跳动。为近腿、远腿、近脚踏组、远脚踏组分别标明 data-quality-part="near-leg"、"far-leg"、"near-foot"、"far-foot"。复核时检查髋点是否脱离身体，并检查实际变换后的两轮和喙在空翻中是否越出 viewBox。每项必须返回 grade（pass 完全满足、marginal 部分满足、fail 未满足）及 evidence（具体中文源码依据或缺陷）。在根 svg 的末尾、闭合标签前，写入一个 <metadata id="quality-review"><![CDATA[四项评分的 JSON 对象]]></metadata>。JSON 顶层键恰为 wheels、pedals、profile、pouch。`
 
 var qualityWake = make(chan struct{}, 1)
 
@@ -258,6 +258,19 @@ func evaluateQuality(ctx context.Context, target *model.Channel, uid int, task m
 	}
 	status, scores, err := qualityVerdict(review)
 	if err == nil {
+		if checked := inspectQualityPedals(svg); checked != nil {
+			original := scores["pedals"].Grade
+			if checked.Grade == "fail" || (checked.Grade == "pass" && original == "marginal") {
+				scores["pedals"] = *checked
+				status = "pass"
+				for _, score := range scores {
+					if score.Grade != "pass" {
+						status = "degraded"
+						break
+					}
+				}
+			}
+		}
 		run.Status, run.Criteria = status, scores
 	}
 	return run

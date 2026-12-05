@@ -1,0 +1,343 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 760" role="img" aria-labelledby="title description">
+  <title id="title">霓虹海岸：鹈鹕特技夜骑</title>
+  <desc id="description">极光映照海岸。侧视鹈鹕骑车依次俯身冲刺、后轮着地翘头、甩尾漂移、腾空后空翻，落地压缩回弹。动画以一点八五倍速循环；减少动态效果时显示清晰静帧。</desc>
+  <defs>
+    <linearGradient id="night" x2="0" y2="1">
+      <stop stop-color="#080c29"/>
+      <stop offset=".58" stop-color="#18204b"/>
+      <stop offset="1" stop-color="#092b42"/>
+    </linearGradient>
+    <linearGradient id="sea" x2="0" y2="1">
+      <stop stop-color="#124957"/>
+      <stop offset="1" stop-color="#071624"/>
+    </linearGradient>
+    <linearGradient id="aurora" x2="1" y2=".3">
+      <stop stop-color="#18ffd2" stop-opacity="0"/>
+      <stop offset=".35" stop-color="#18ffd2" stop-opacity=".65"/>
+      <stop offset=".68" stop-color="#ab78ff" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#ff51bd" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="feathers" x2=".8" y2="1">
+      <stop stop-color="#fffceb"/>
+      <stop offset=".6" stop-color="#bfe7e9"/>
+      <stop offset="1" stop-color="#619aaa"/>
+    </linearGradient>
+    <linearGradient id="pouch" x2=".1" y2="1">
+      <stop stop-color="#ffbd61"/>
+      <stop offset=".65" stop-color="#ff8069"/>
+      <stop offset="1" stop-color="#e34d92"/>
+    </linearGradient>
+    <linearGradient id="road" x2="0" y2="1">
+      <stop stop-color="#17213b"/>
+      <stop offset="1" stop-color="#090e21"/>
+    </linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="soft">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+    <g id="wheel">
+      <circle r="91" fill="#081727" stroke="#384c6b" stroke-width="9"/>
+      <circle r="86" fill="none" stroke="#50f8ed" stroke-width="3"/>
+      <circle r="79" fill="none" stroke="#6688aa" stroke-width="1.5"/>
+      <g class="spokes" stroke="#a3d8e6" stroke-width="2" opacity=".85">
+        <path d="M-78 0H78M0-78V78M-55-55L55 55M-55 55L55-55M-72-30L72 30M-30-72L30 72M-72 30L72-30M-30 72L30-72"/>
+        <path d="M0-82A82 82 0 0 1 58-58" fill="none" stroke="#ff69cf" stroke-width="5"/>
+      </g>
+      <circle r="12" fill="#182a48" stroke="#e0fbff" stroke-width="3"/>
+      <circle r="4" fill="#ff70d0"/>
+    </g>
+  </defs>
+
+  <style>
+    svg { background:#080c29; }
+    .cycle { animation-duration:6.486486s; animation-iteration-count:infinite; animation-timing-function:linear; }
+    .flight { animation-name:flight; }
+    .flip { transform-origin:500px 480px; animation-name:flip; }
+    .balance { transform-origin:360px 660px; animation-name:balance; }
+    .suspension { transform-origin:500px 660px; animation-name:suspension; }
+    .spokes { animation:spin .432432s linear infinite; }
+    .front-foot { animation:frontFoot .648648s linear infinite; }
+    .back-foot { animation:backFoot .648648s linear infinite; }
+    .front-leg { animation:frontLeg .648648s linear infinite; }
+    .back-leg { animation:backLeg .648648s linear infinite; }
+    .crank { animation:crank .648648s linear infinite; }
+    .lane { animation:lane .648648s linear infinite; }
+    .water-lines { animation:water 3.243243s linear infinite; }
+    .aurora { animation:aurora 6.486486s ease-in-out infinite alternate; }
+    .sparks { opacity:0; animation-name:sparks; }
+    .speed { opacity:.7; animation-name:speed; }
+    .shadow { transform-origin:500px 664px; animation-name:shadow; }
+    .landing { opacity:0; animation-name:landing; }
+    .phase { opacity:.2; }
+    .phase-one { animation-name:phaseOne; }
+    .phase-two { animation-name:phaseTwo; }
+    .phase-three { animation-name:phaseThree; }
+    .phase-four { animation-name:phaseFour; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    @keyframes lane { to { transform:translateX(-240px); } }
+    @keyframes water { to { transform:translateX(-100px); } }
+    @keyframes aurora { to { opacity:.55; transform:translateY(-9px); } }
+    @keyframes flight {
+      0%,45% { transform:translate(0,0); }
+      51% { transform:translate(15px,0); }
+      61% { transform:translate(-18px,0); }
+      66% { transform:translate(0,0); }
+      70% { transform:translate(0,-95px); }
+      74% { transform:translate(-5px,-155px); }
+      78% { transform:translate(-10px,-195px); }
+      82% { transform:translate(-6px,-190px); }
+      86% { transform:translate(0,-125px); }
+      90%,100% { transform:translate(0,0); }
+    }
+    @keyframes flip {
+      0%,70% { transform:rotate(0deg); }
+      74% { transform:rotate(-45deg); }
+      78% { transform:rotate(-135deg); }
+      82% { transform:rotate(-225deg); }
+      86% { transform:rotate(-315deg); }
+      90%,100% { transform:rotate(-360deg); }
+    }
+    @keyframes balance {
+      0%,23% { transform:rotate(0deg); }
+      30%,41% { transform:rotate(-18deg); }
+      47%,100% { transform:rotate(0deg); }
+    }
+    @keyframes suspension {
+      0%,89% { transform:scaleY(1); }
+      92% { transform:scaleY(.91); }
+      95% { transform:scaleY(1.025); }
+      98%,100% { transform:scaleY(1); }
+    }
+    @keyframes frontFoot {
+      0%,100% { transform:translate(520px,548px); }
+      12.5% { transform:translate(511px,569px); }
+      25% { transform:translate(490px,578px); }
+      37.5% { transform:translate(469px,569px); }
+      50% { transform:translate(460px,548px); }
+      62.5% { transform:translate(469px,527px); }
+      75% { transform:translate(490px,518px); }
+      87.5% { transform:translate(511px,527px); }
+    }
+    @keyframes backFoot {
+      0%,100% { transform:translate(460px,548px); }
+      12.5% { transform:translate(469px,527px); }
+      25% { transform:translate(490px,518px); }
+      37.5% { transform:translate(511px,527px); }
+      50% { transform:translate(520px,548px); }
+      62.5% { transform:translate(511px,569px); }
+      75% { transform:translate(490px,578px); }
+      87.5% { transform:translate(469px,569px); }
+    }
+    @keyframes frontLeg {
+      0%,100% { d:path("M480 405 L535 467 L520 548"); }
+      12.5% { d:path("M480 405 L531 478 L511 569"); }
+      25% { d:path("M480 405 L516 484 L490 578"); }
+      37.5% { d:path("M480 405 L495 478 L469 569"); }
+      50% { d:path("M480 405 L490 459 L460 548"); }
+      62.5% { d:path("M480 405 L505 449 L469 527"); }
+      75% { d:path("M480 405 L523 448 L490 518"); }
+      87.5% { d:path("M480 405 L536 452 L511 527"); }
+    }
+    @keyframes backLeg {
+      0%,100% { d:path("M480 405 L490 459 L460 548"); }
+      12.5% { d:path("M480 405 L505 449 L469 527"); }
+      25% { d:path("M480 405 L523 448 L490 518"); }
+      37.5% { d:path("M480 405 L536 452 L511 527"); }
+      50% { d:path("M480 405 L535 467 L520 548"); }
+      62.5% { d:path("M480 405 L531 478 L511 569"); }
+      75% { d:path("M480 405 L516 484 L490 578"); }
+      87.5% { d:path("M480 405 L495 478 L469 569"); }
+    }
+    @keyframes crank {
+      0%,100% { d:path("M460 548 L520 548"); }
+      12.5% { d:path("M469 527 L511 569"); }
+      25% { d:path("M490 518 L490 578"); }
+      37.5% { d:path("M511 527 L469 569"); }
+      50% { d:path("M520 548 L460 548"); }
+      62.5% { d:path("M511 569 L469 527"); }
+      75% { d:path("M490 578 L490 518"); }
+      87.5% { d:path("M469 569 L511 527"); }
+    }
+    @keyframes sparks {
+      0%,47% { opacity:0; }
+      50%,62% { opacity:1; }
+      66%,100% { opacity:0; }
+    }
+    @keyframes speed {
+      0%,22% { opacity:.85; }
+      30%,44% { opacity:.2; }
+      52%,63% { opacity:1; }
+      69%,94% { opacity:0; }
+      100% { opacity:.85; }
+    }
+    @keyframes shadow {
+      0%,66%,90%,100% { transform:scaleX(1); opacity:.5; }
+      78%,82% { transform:scaleX(.65); opacity:.18; }
+    }
+    @keyframes landing {
+      0%,89%,98%,100% { opacity:0; }
+      91% { opacity:.9; }
+      95% { opacity:.25; }
+    }
+    @keyframes phaseOne { 0%,24%,98%,100% { opacity:1; } 28%,95% { opacity:.2; } }
+    @keyframes phaseTwo { 0%,25%,47%,100% { opacity:.2; } 30%,42% { opacity:1; } }
+    @keyframes phaseThree { 0%,47%,67%,100% { opacity:.2; } 51%,63% { opacity:1; } }
+    @keyframes phaseFour { 0%,66%,99%,100% { opacity:.2; } 70%,95% { opacity:1; } }
+    @media (prefers-reduced-motion:reduce) {
+      *, *::before, *::after { animation:none !important; }
+      .phase-one { opacity:1; }
+      .sparks, .landing { opacity:0; }
+    }
+  </style>
+
+  <path fill="url(#night)" d="M0 0H1000V760H0Z"/>
+  <g fill="#c6f7ff">
+    <circle cx="72" cy="160" r="1.5"/><circle cx="212" cy="117" r="2"/>
+    <circle cx="332" cy="180" r="1.5"/><circle cx="479" cy="125" r="1"/>
+    <circle cx="754" cy="117" r="1.7"/><circle cx="932" cy="183" r="2"/>
+    <circle cx="844" cy="242" r="1"/><circle cx="110" cy="286" r="1.5"/>
+    <circle cx="421" cy="236" r="1"/><circle cx="690" cy="175" r="1.3"/>
+  </g>
+  <circle cx="861" cy="158" r="35" fill="#a2ecf4" opacity=".12" filter="url(#soft)"/>
+  <circle cx="861" cy="158" r="23" fill="#d2f6ec"/>
+  <circle cx="852" cy="150" r="22" fill="#152342"/>
+  <g class="aurora" fill="none" stroke="url(#aurora)">
+    <path d="M-100 279 C160 45 259 310 480 185 S780 99 1080 210" stroke-width="65" opacity=".4" filter="url(#soft)"/>
+    <path d="M-100 266 C160 32 259 297 480 172 S780 86 1080 197" stroke-width="15" opacity=".65"/>
+    <path d="M-100 294 C150 115 320 318 503 213 S806 138 1070 240" stroke-width="5" opacity=".5"/>
+  </g>
+  <path d="M0 394L75 380 121 390 176 361 226 384 281 376 340 402 408 383 471 402 550 388 628 401 713 377 770 394 854 374 931 393 1000 381V450H0Z" fill="#071729"/>
+  <path d="M0 412H1000V620H0Z" fill="url(#sea)"/>
+  <path d="M0 414H1000" stroke="#44dccd" stroke-width="2" opacity=".6"/>
+  <g class="water-lines" fill="none" stroke-linecap="round">
+    <path d="M20 437H130M275 443H378M510 431H570M710 441H892M970 433H1100M-30 477H65M165 487H260M365 465H455M576 479H700M825 470H975M65 537H206M310 518H453M568 547H665M720 520H900M955 552H1100" stroke="#48d9d0" opacity=".27" stroke-width="3"/>
+    <path d="M185 452H250M313 495H382M461 453H534M616 509H735M796 452H893M23 576H154M408 565H571M810 576H998" stroke="#ba77ed" opacity=".32" stroke-width="4"/>
+  </g>
+  <path d="M0 601Q230 583 462 609T1000 600V635H0Z" fill="#0a1828"/>
+  <path d="M0 622H1000V760H0Z" fill="url(#road)"/>
+  <path d="M0 629H1000" stroke="#ff64c9" stroke-width="3" filter="url(#glow)"/>
+  <path d="M0 644H1000" stroke="#52658a" opacity=".5"/>
+  <g class="lane" stroke="#99e9ed" stroke-width="5" opacity=".6">
+    <path d="M-40 709H65M200 709H305M440 709H545M680 709H785M920 709H1025M1160 709H1265"/>
+  </g>
+
+  <g font-family="system-ui, sans-serif">
+    <text x="44" y="52" fill="#7af6e8" font-size="12" font-weight="700" letter-spacing="5">NEON COAST / NIGHT RIDE</text>
+    <text x="42" y="91" fill="#f3f8ff" font-size="31" font-weight="800" letter-spacing="2">霓虹海岸：鹈鹕特技夜骑</text>
+    <rect x="833" y="43" width="124" height="34" rx="17" fill="#13243a" stroke="#5ae9de"/>
+    <text x="895" y="65" fill="#8affec" font-size="15" text-anchor="middle" font-weight="700">1.85× LOOP</text>
+    <g font-size="12" letter-spacing="1" font-weight="600" fill="#b9fff4">
+      <text class="phase phase-one cycle" x="48" y="744">01 俯身冲刺</text>
+      <text class="phase phase-two cycle" x="287" y="744">02 翘头平衡</text>
+      <text class="phase phase-three cycle" x="531" y="744">03 甩尾漂移</text>
+      <text class="phase phase-four cycle" x="777" y="744">04 腾空后空翻</text>
+    </g>
+  </g>
+
+  <ellipse class="shadow cycle" cx="500" cy="664" rx="235" ry="12" fill="#030919"/>
+  <g class="speed cycle" stroke-linecap="round" fill="none">
+    <path d="M135 468H283M188 497H278M90 530H239" stroke="#5bfff2" stroke-width="3"/>
+    <path d="M186 407H302M114 560H244" stroke="#fd7bcc" stroke-width="2"/>
+  </g>
+  <g class="sparks cycle" fill="none" stroke-linecap="round" filter="url(#glow)">
+    <path d="M361 658Q286 644 160 659M357 659Q265 679 99 670M351 657Q264 628 208 628" stroke="#ff8c56" stroke-width="3"/>
+    <path d="M358 658L319 645M325 661L293 672M278 652L259 643M236 671L211 678M188 655L171 648" stroke="#fff1a3" stroke-width="3"/>
+    <path d="M324 646L305 629M288 659L266 651M232 668L213 660" stroke="#ff56c4" stroke-width="2"/>
+  </g>
+  <g class="landing cycle" fill="none" stroke="#6fffee" stroke-width="3">
+    <path d="M350 665Q310 650 279 667M660 665Q704 648 739 667M326 678H266M683 678H746"/>
+  </g>
+
+  <g class="flight cycle">
+    <g class="flip cycle">
+      <g class="balance cycle">
+        <g class="suspension cycle">
+          <!-- 两个完整的侧视车轮，共用轮圈、轮毂及十六向辐条定义。 -->
+          <g transform="translate(360 570)"><use href="#wheel"/></g>
+          <g transform="translate(650 570)"><use href="#wheel"/></g>
+
+          <!-- 远侧腿与踏板；与近侧严格相差半个踏频周期。 -->
+          <path class="back-leg" d="M480 405 L490 459 L460 548" fill="none" stroke="#ae744f" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+          <g class="back-foot" transform="translate(460 548)">
+            <path d="M-4-10L10-7 24-1 12 3-13 2-10-5Z" fill="#d99348" stroke="#623c47" stroke-width="2"/>
+            <rect x="-16" y="3" width="38" height="6" rx="2" fill="#689cac" stroke="#bce9e9" stroke-width="1.5"/>
+            <circle r="3" cy="6" fill="#1e3047"/>
+          </g>
+
+          <!-- 车架、传动及把手均保持侧视，不作独立透视转动。 -->
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M360 570L443 458 490 548 360 570M443 458L604 458 490 548M604 458L650 570" stroke="#080f24" stroke-width="15"/>
+            <path d="M360 570L443 458 490 548 360 570M443 458L604 458 490 548" stroke="#ff5ac7" stroke-width="7"/>
+            <path d="M604 458L650 570M596 432L610 474" stroke="#53f9ee" stroke-width="8"/>
+            <path d="M443 458L431 431M411 430H458" stroke="#a9e3ec" stroke-width="7"/>
+            <path d="M597 436L616 414 642 414 649 425" stroke="#bddce8" stroke-width="6"/>
+            <path d="M616 414H640" stroke="#f55cbe" stroke-width="9"/>
+            <path d="M360 567L486 533Q509 540 495 560L360 578Z" stroke="#7296ac" stroke-width="2"/>
+          </g>
+          <path d="M412 427Q431 419 460 426L456 434H414Z" fill="#111d32" stroke="#91cad5" stroke-width="2"/>
+          <circle cx="490" cy="548" r="24" fill="#15253d" stroke="#84d9e3" stroke-width="3"/>
+          <circle cx="490" cy="548" r="17" fill="none" stroke="#ff5bc8" stroke-width="2" stroke-dasharray="3 5"/>
+          <path class="crank" d="M460 548 L520 548" stroke="#d7eff2" stroke-width="6" stroke-linecap="round"/>
+          <circle cx="490" cy="548" r="6" fill="#73fff1" stroke="#0a2133" stroke-width="2"/>
+
+          <!-- 鹈鹕：尾、躯干、前倾颈部、长上喙和独立下垂喉囊。 -->
+          <path d="M438 369L366 354 397 380 367 381 418 401Z" fill="#94c6d3" stroke="#203c54" stroke-width="3"/>
+          <path d="M424 359C454 338 495 341 526 363C544 376 539 404 511 418C478 436 432 414 416 397C403 383 408 368 424 359Z" fill="url(#feathers)" stroke="#213e53" stroke-width="3"/>
+          <path d="M432 365Q479 351 514 383Q475 410 429 385L459 384 438 375 475 378" fill="#719daa" stroke="#447284" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M502 373C532 359 543 334 550 307C556 279 580 263 604 271C630 279 635 299 625 318C616 333 597 338 581 336C576 369 557 399 522 408Z" fill="url(#feathers)" stroke="#213e53" stroke-width="3"/>
+          <path d="M552 310Q546 285 565 270L558 284 577 270 569 288" fill="#d5efeb" stroke="#213e53" stroke-width="2" stroke-linejoin="round"/>
+
+          <path d="M612 309L765 306C746 319 726 333 704 350C684 367 665 374 646 365C627 356 621 331 612 309Z" fill="url(#pouch)" stroke="#743e59" stroke-width="3"/>
+          <path d="M627 319Q638 354 659 358M644 321Q654 346 670 351" fill="none" stroke="#ffdb9d" stroke-width="2" opacity=".7"/>
+          <path d="M610 297L761 300Q775 301 767 309L613 313Z" fill="#ffe393" stroke="#825340" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M623 304L756 305" stroke="#fff6c4" stroke-width="2"/>
+          <path d="M761 301L771 305 764 312" fill="#e99c65"/>
+          <circle cx="605" cy="291" r="10" fill="#e7f8e9"/>
+          <circle cx="608" cy="291" r="5" fill="#0a1a31"/>
+          <circle cx="609" cy="289" r="1.5" fill="#fff"/>
+          <path d="M590 277L614 280" stroke="#254960" stroke-width="4" stroke-linecap="round"/>
+
+          <!-- 收紧的前倾翼臂抓住把手。 -->
+          <path d="M511 376Q555 375 585 397L625 413" fill="none" stroke="#254457" stroke-width="15" stroke-linecap="round"/>
+          <path d="M511 373Q555 372 585 394L625 410" fill="none" stroke="#afd7d9" stroke-width="10" stroke-linecap="round"/>
+          <path d="M616 409L628 416 637 413" fill="none" stroke="#e6f4e3" stroke-width="5" stroke-linecap="round"/>
+          <path d="M541 340L563 352 554 363 534 350Z" fill="#ff59b9" stroke="#8c346d" stroke-width="2"/>
+          <path d="M540 348L499 332 481 338 525 357Z" fill="#f753ae"/>
+          <path d="M527 351L493 347" stroke="#ffc3e5" stroke-width="2"/>
+
+          <!-- 近侧腿：脚踝即动画端点；脚与踏板共用同一平移组。 -->
+          <path class="front-leg" d="M480 405 L535 467 L520 548" fill="none" stroke="#493f43" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+          <path class="front-leg" d="M480 405 L535 467 L520 548" fill="none" stroke="#f1b266" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+          <g class="front-foot" transform="translate(520 548)">
+            <path d="M-5-12L4-12 8-7 25-2 17 2 7 0-2 3-15 1-12-5Z" fill="#ffce72" stroke="#805046" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M1-7L7 0M6-7L17 0" fill="none" stroke="#b97b48" stroke-width="1.5"/>
+            <rect x="-17" y="3" width="41" height="7" rx="2" fill="#243e56" stroke="#8ffff0" stroke-width="2"/>
+            <circle cx="0" cy="6" r="3" fill="#e6ffff"/>
+          </g>
+          <path d="M648 441L665 445" stroke="#fff8b6" stroke-width="4" stroke-linecap="round" filter="url(#glow)"/>
+        </g>
+      </g>
+    </g>
+  </g>
+  <metadata id="quality-review"><![CDATA[{
+    "wheels": {
+      "grade": "pass",
+      "evidence": "两轮分别在 translate(360 570) 与 translate(650 570) 引用 wheel；每轮包含半径91的完整轮胎、86与79的轮圈、12与4的轮毂及八条直径形成的十六向辐条。无裁切路径，两轮随 flight、flip、balance、suspension 整体移动；后空翻全程仍在画布内。车架只局部交叠辐条，不遮断轮圈，落地压缩最低纵向比例为0.91，轮圈与轮毂仍可辨认。"
+    },
+    "pedals": {
+      "grade": "marginal",
+      "evidence": "frontFoot、backFoot、frontLeg、backLeg、crank 使用相同0.648648秒线性周期及八等分关键帧。两踏板中心始终关于(490,548)反对称，脚与各自踏板置于同一个平移组；腿路径末端使用完全相同的坐标和插值，故切换及翻转中不会脱离。膝点连续插值且保持弯折。但曲柄采用八边形采样轨迹而非严格圆周，半径在关键帧之间略有变化；髋膝和膝踝段长度也随姿势略变，并非严格定长骨骼逆运动学，因此自然度只评部分满足。"
+    },
+    "profile": {
+      "grade": "pass",
+      "evidence": "头、颈、翼、长喙、两侧腿、两轮和车架全在共同的 flight > flip > balance > suspension 层级内；没有头部独立镜像、透视偏航或车辆独立翻转。balance 以(360,660)后轮接地点为旋转中心，在30%至41%保持-18度，后轮接地点不动。flip 在70%至90%从0连续转到-360度；flight 同步抛物线式分段升降，90%回地面，92%压缩、95%回弹、98%恢复。漂移采用侧向平移而非改变视角，sparks 在50%至62%从后轮接地点向左拖曳。总周期6.486486秒等于12秒除以1.85。减少动态效果媒体查询禁用所有CSS动画，保留初始侧视冲刺帧。"
+    },
+    "pouch": {
+      "grade": "pass",
+      "evidence": "上喙为从(610,297)延伸至约(771,305)的狭长独立路径，浅黄填色与深色描边；下方喉囊由(612,309)经(704,350)、(646,365)构成明显下垂的珊瑚渐变轮廓，并有内部褶线。喙和喉囊随整车共同翻转，不使用隐藏、收缩或透明度切换；飞行最高段与四分之一圈姿态仍留在画面范围内。"
+    }
+  }]]></metadata>
+</svg>

@@ -1,0 +1,2 @@
+- Channel quality tests now check supported SVG pedal animations against their keyframes. Synchronized feet and pedals can pass when their circular motion is approximated with straight segments. A rigid leg that spins through a full turn fails the pedal check, even when the model rates it as passing.
+- Channel Monitor shows the source-based reason when the backend corrects a pedal score. Other failed criteria still count toward the channel's degradation status.
