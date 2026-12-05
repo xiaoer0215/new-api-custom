@@ -38,6 +38,7 @@ import (
 )
 
 type testResult struct {
+	upstreamStatus  int
 	qualityResponse []byte
 	context         *gin.Context
 	localErr        error
@@ -603,14 +604,26 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 				err,
 			))
 			return testResult{
-				context:     c,
-				localErr:    err,
-				newAPIError: types.NewOpenAIError(err, types.ErrorCodeBadResponse, httpResp.StatusCode),
+				context:        c,
+				localErr:       err,
+				newAPIError:    types.NewOpenAIError(err, types.ErrorCodeBadResponse, httpResp.StatusCode),
+				upstreamStatus: httpResp.StatusCode,
 			}
 		}
 	}
 	usageA, respErr := adaptor.DoResponse(c, httpResp, info)
 	if respErr != nil {
+		if len(custom) > 0 && isStream {
+			if ctx.Err() != nil {
+				return testResult{context: c, localErr: ctx.Err()}
+			}
+			if info.StreamStatus.OutcomeSnapshot().EndReason == relaycommon.StreamEndReasonTimeout {
+				return testResult{context: c, localErr: context.DeadlineExceeded}
+			}
+			if respErr.GetErrorCode() == types.ErrorCodeEmptyResponse {
+				return testResult{context: c, localErr: qualityFailure("empty_model_output")}
+			}
+		}
 		return testResult{
 			context:     c,
 			localErr:    respErr,
@@ -664,6 +677,20 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 		})
 	}
 	if len(custom) > 0 {
+		if isStream {
+			// The regular probe reads an 8 KiB preview. Quality scoring needs every delta.
+			if w.Body.Len() > 8<<20 {
+				return testResult{context: c, localErr: qualityFailure("model_output_too_large")}
+			}
+			outcome := info.StreamStatus.OutcomeSnapshot()
+			if outcome.EndReason == relaycommon.StreamEndReasonTimeout {
+				return testResult{context: c, localErr: context.DeadlineExceeded}
+			}
+			if outcome.HasErrors || (outcome.ExpectsTerminal && outcome.Response != relaycommon.ResponseOutcomeCompleted) {
+				return testResult{context: c, localErr: qualityFailure("incomplete_stream")}
+			}
+			return testResult{context: c, qualityResponse: w.Body.Bytes()}
+		}
 		return testResult{context: c, qualityResponse: respBody}
 	}
 	common.SysLog(fmt.Sprintf("testing channel #%d, response: \n%s", channel.Id, string(respBody)))

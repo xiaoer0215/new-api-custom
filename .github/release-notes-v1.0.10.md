@@ -1,0 +1,3 @@
+- Manual and scheduled channel quality tests now stream the SVG and its four self-assessment scores in a single model request. Long responses are read through completion. Empty or interrupted streams are recorded as generation failures and do not trigger a traffic block.
+- Quality tests can run on up to four different channels concurrently. Models on the same channel are tested one at a time.
+- Channel Monitor now shows the recorded failure reason and elapsed time for failed generation attempts.

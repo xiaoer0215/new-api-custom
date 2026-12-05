@@ -5,6 +5,9 @@ import (
 	_ "embed"
 	"encoding/xml"
 	"errors"
+	"fmt"
+	"io"
+	"net"
 	"strings"
 	"time"
 
@@ -23,6 +26,29 @@ const qualityRubric = `只返回一个可作为图片展示的完整 SVG，使�
 
 var qualityWake = make(chan struct{}, 1)
 
+type qualityFailure string
+
+func (failure qualityFailure) Error() string { return string(failure) }
+
+// Only store diagnostic categories and HTTP status codes. Provider errors can
+// contain credentials, URLs, or excerpts of the request.
+func qualityFailureReason(err error) string {
+	var known qualityFailure
+	var transport net.Error
+	switch {
+	case errors.As(err, &known):
+		return string(known)
+	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &transport) && transport.Timeout()):
+		return "timeout"
+	case errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) || strings.Contains(err.Error(), "unexpected EOF"):
+		return "unexpected EOF"
+	case errors.As(err, &transport):
+		return "transport_error"
+	default:
+		return "request_failed"
+	}
+}
+
 func WakeQualityWorker() {
 	select {
 	case qualityWake <- struct{}{}:
@@ -37,7 +63,8 @@ func qualityCompletion(ctx context.Context, ch *model.Channel, uid int, name, sy
 	}
 	messages = append(messages, dto.Message{Role: "user", Content: input})
 	endpoint := constant.EndpointTypeOpenAI
-	var request dto.Request = &dto.GeneralOpenAIRequest{Model: name, Messages: messages, MaxCompletionTokens: &limit}
+	stream := true
+	var request dto.Request = &dto.GeneralOpenAIRequest{Model: name, Messages: messages, MaxCompletionTokens: &limit, Stream: &stream}
 	if ch.Type == constant.ChannelTypeCodex || strings.Contains(strings.ToLower(name), "codex") {
 		endpoint = constant.EndpointTypeOpenAIResponse
 		userInput, err := common.Marshal([]dto.Message{{Role: "user", Content: input}})
@@ -48,32 +75,90 @@ func qualityCompletion(ctx context.Context, ch *model.Channel, uid int, name, sy
 		if err != nil {
 			return "", err
 		}
-		request = &dto.OpenAIResponsesRequest{Model: name, Input: userInput, Instructions: instruction, MaxOutputTokens: &limit}
+		request = &dto.OpenAIResponsesRequest{Model: name, Input: userInput, Instructions: instruction, MaxOutputTokens: &limit, Stream: &stream}
 	}
-	r := testChannel(ctx, ch, uid, name, string(endpoint), false, false, request)
+	r := testChannel(ctx, ch, uid, name, string(endpoint), true, false, request)
+	if r.upstreamStatus != 0 {
+		reason := fmt.Sprintf("HTTP %d", r.upstreamStatus)
+		message := strings.ToLower(r.localErr.Error())
+		if strings.Contains(message, "insufficient_balance") || strings.Contains(message, "insufficient account balance") {
+			reason += " / insufficient_balance"
+		}
+		return "", qualityFailure(reason)
+	}
 	if r.localErr != nil {
 		return "", r.localErr
 	}
 	if r.newAPIError != nil {
 		return "", r.newAPIError
 	}
-	body := string(r.qualityResponse)
-	out := gjson.Get(body, "choices.0.message.content").String()
-	if endpoint == constant.EndpointTypeOpenAIResponse {
-		var parts []string
-		for _, item := range gjson.Get(body, "output").Array() {
-			for _, p := range item.Get("content").Array() {
-				if p.Get("type").String() == "output_text" {
-					parts = append(parts, p.Get("text").String())
+	return qualityStreamText(r.qualityResponse, endpoint == constant.EndpointTypeOpenAIResponse)
+}
+
+func qualityStreamText(body []byte, responses bool) (string, error) {
+	var out strings.Builder
+	completed := false
+	for line := range strings.SplitSeq(string(body), "\n") {
+		payload, ok := strings.CutPrefix(strings.TrimSpace(line), "data:")
+		payload = strings.TrimSpace(payload)
+		if !ok || payload == "" || payload == "[DONE]" {
+			continue
+		}
+		if !gjson.Valid(payload) {
+			return "", qualityFailure("invalid_stream_event")
+		}
+		event := gjson.Parse(payload)
+		if event.Get("error").Exists() {
+			return "", qualityFailure("upstream_stream_error")
+		}
+		if responses {
+			switch event.Get("type").String() {
+			case "response.output_text.delta":
+				out.WriteString(event.Get("delta").String())
+			case "response.failed", "response.incomplete", "error":
+				return "", qualityFailure("incomplete_stream")
+			case "response.completed", "response.done":
+				status := event.Get("response.status").String()
+				if status != "" && status != "completed" {
+					return "", qualityFailure("incomplete_stream")
+				}
+				completed = true
+				if out.Len() == 0 {
+					for _, item := range event.Get("response.output").Array() {
+						for _, part := range item.Get("content").Array() {
+							if part.Get("type").String() == "output_text" {
+								out.WriteString(part.Get("text").String())
+							}
+						}
+					}
+				}
+			}
+		} else {
+			for _, choice := range event.Get("choices").Array() {
+				if choice.Get("index").Int() != 0 {
+					continue
+				}
+				out.WriteString(choice.Get("delta.content").String())
+				switch choice.Get("finish_reason").String() {
+				case "stop":
+					completed = true
+				case "":
+				default:
+					return "", qualityFailure("incomplete_stream")
 				}
 			}
 		}
-		out = strings.Join(parts, "")
+		if out.Len() > 256<<10 {
+			return "", qualityFailure("model_output_too_large")
+		}
 	}
-	if strings.TrimSpace(out) == "" || len(out) > 256<<10 {
-		return "", errors.New("unusable quality response")
+	if strings.TrimSpace(out.String()) == "" {
+		return "", qualityFailure("empty_model_output")
 	}
-	return out, nil
+	if !completed {
+		return "", qualityFailure("incomplete_stream")
+	}
+	return out.String(), nil
 }
 
 func qualityVerdict(raw string) (string, map[string]model.QualityCriterion, error) {
@@ -99,14 +184,14 @@ func qualityVerdict(raw string) (string, map[string]model.QualityCriterion, erro
 }
 
 // The browser renders the extracted SVG in image mode; generated HTML and JS never run.
-func qualitySVG(source string) string {
+func qualitySVG(source string) (string, string) {
 	tokens := html.NewTokenizer(strings.NewReader(source))
 	var svg strings.Builder
 	depth := 0
 	for {
 		tt := tokens.Next()
 		if tt == html.ErrorToken {
-			return ""
+			return "", "missing_or_incomplete_svg"
 		}
 		raw := string(tokens.Raw())
 		opening := tt == html.StartTagToken || tt == html.SelfClosingTagToken
@@ -123,13 +208,13 @@ func qualitySVG(source string) string {
 			continue
 		}
 		if svg.Len()+len(raw) > 60000 {
-			return ""
+			return "", "svg_exceeds_60000_bytes"
 		}
 		svg.WriteString(raw)
 		if name == "svg" && (closing || tt == html.SelfClosingTagToken) {
 			depth--
 			if depth == 0 {
-				return svg.String()
+				return svg.String(), ""
 			}
 		}
 	}
@@ -144,9 +229,13 @@ func evaluateQuality(ctx context.Context, target *model.Channel, uid int, task m
 	}
 	src, err := call(ctx, target, uid, task.Model, qualityRubric, prompt, 12000)
 	if err != nil {
-		return &model.ChannelQualityRun{Status: "generator_error"}
+		return &model.ChannelQualityRun{Status: "generator_error", FailureReason: qualityFailureReason(err)}
 	}
-	run := &model.ChannelQualityRun{SVG: qualitySVG(src), Status: "self_review_error"}
+	svg, reason := qualitySVG(src)
+	if reason != "" {
+		return &model.ChannelQualityRun{Status: "generator_error", FailureReason: reason}
+	}
+	run := &model.ChannelQualityRun{SVG: svg, Status: "self_review_error"}
 	var document struct {
 		XMLName  xml.Name `xml:"svg"`
 		Metadata []struct {
@@ -154,8 +243,8 @@ func evaluateQuality(ctx context.Context, target *model.Channel, uid int, task m
 			Content string `xml:",chardata"`
 		} `xml:"metadata"`
 	}
-	if run.SVG == "" || xml.Unmarshal([]byte(run.SVG), &document) != nil {
-		return &model.ChannelQualityRun{Status: "generator_error"}
+	if xml.Unmarshal([]byte(run.SVG), &document) != nil {
+		return &model.ChannelQualityRun{Status: "generator_error", FailureReason: "invalid_svg_xml"}
 	}
 	var review string
 	found := false
@@ -176,11 +265,6 @@ func evaluateQuality(ctx context.Context, target *model.Channel, uid int, task m
 
 func performQualityTask(c model.ChannelQualityConfig, task model.ChannelQualityTask) error {
 	now := time.Now().Unix()
-	task.Lease = now + 360
-	claim := model.DB.Model(&task).Where("revision = ? AND lease <= ? AND next_due <= ?", c.Revision, now, now).Update("lease", task.Lease)
-	if claim.Error != nil || claim.RowsAffected == 0 {
-		return claim.Error
-	}
 	target, err := model.GetChannelById(task.ChannelID, true)
 	if err != nil || !model.QualityEligible(target, task.Model) || !c.MatchesGroup(target) || (model.IsQualityBlocked(task.ChannelID) && !task.Blocked) {
 		return model.FinishQualityTask(task, nil, now+60)
@@ -191,7 +275,9 @@ func performQualityTask(c model.ChannelQualityConfig, task model.ChannelQualityT
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
+	started := time.Now()
 	run := evaluateQuality(ctx, target, uid, task, c, qualityCompletion)
+	run.DurationMS = time.Since(started).Milliseconds()
 	target, err = model.GetChannelById(task.ChannelID, false)
 	if err != nil || !model.QualityEligible(target, task.Model) || !c.MatchesGroup(target) {
 		return model.FinishQualityTask(task, nil, now+60)
@@ -200,32 +286,7 @@ func performQualityTask(c model.ChannelQualityConfig, task model.ChannelQualityT
 	return model.FinishQualityTask(task, run, next)
 }
 
-func runQualityQueue() error {
-	if err := model.DiscoverQualityTasks(); err != nil {
-		return err
-	}
-	c, err := model.QualityConfig()
-	if err != nil || !c.Enabled {
-		return err
-	}
-	var due []model.ChannelQualityTask
-	now := time.Now().Unix()
-	if err = model.DB.Where("revision = ? AND next_due <= ? AND lease <= ?", c.Revision, now, now).Order("next_due, id").Limit(16).Find(&due).Error; err != nil {
-		return err
-	}
-	for _, task := range due {
-		if err = performQualityTask(c, task); err != nil {
-			return err
-		}
-		if err = model.RefreshQualityBlocks(); err != nil {
-			return err
-		}
-	}
-	if len(due) == 16 {
-		WakeQualityWorker()
-	}
-	return nil
-}
+const qualityConcurrency = 4
 
 func StartQualityTests() {
 	report := func(err error) {
@@ -255,9 +316,36 @@ func StartQualityTests() {
 	go func() {
 		tick := time.NewTicker(20 * time.Second)
 		defer tick.Stop()
+		active := make(map[int]bool)
+		done := make(chan int, qualityConcurrency)
+		discover := true
 		for {
-			report(runQualityQueue())
+			if discover {
+				report(model.DiscoverQualityTasks())
+			}
+			if len(active) < qualityConcurrency {
+				var ids []int
+				for id := range active {
+					ids = append(ids, id)
+				}
+				cfg, due, err := model.ClaimQualityTasks(ids, qualityConcurrency-len(active))
+				report(err)
+				if err == nil {
+					for _, task := range due {
+						active[task.ChannelID] = true
+						go func() {
+							report(performQualityTask(cfg, task))
+							report(model.RefreshQualityBlocks())
+							done <- task.ChannelID
+						}()
+					}
+				}
+			}
+			discover = true
 			select {
+			case id := <-done:
+				delete(active, id)
+				discover = false
 			case <-qualityWake:
 			case <-tick.C:
 			}

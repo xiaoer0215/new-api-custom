@@ -40,6 +40,8 @@ type Count = {
 }
 type Group = { tasks: Task[]; counts: Count[] }
 type Run = {
+  failure_reason?: string
+  duration_ms?: number
   model: string
   recorded: number
   status: string
@@ -266,6 +268,18 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
                 {new Date(run.recorded * 1000).toLocaleString(locale)} ·{' '}
                 {resultName(run.status)}
               </p>
+              {run.failure_reason && (
+                <p className='break-words'>
+                  {t('Failure reason')} · <code>{run.failure_reason}</code>
+                  {typeof run.duration_ms === 'number' && (
+                    <> · {new Intl.NumberFormat(locale, {
+                      style: 'unit',
+                      unit: 'second',
+                      maximumFractionDigits: 2,
+                    }).format(run.duration_ms / 1000)}</>
+                  )}
+                </p>
+              )}
               {svg && (
                 <img
                   src={svg}

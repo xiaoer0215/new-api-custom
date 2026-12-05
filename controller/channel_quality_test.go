@@ -20,6 +20,9 @@ import (
 )
 
 func TestQualityRoutingAndSingleResponseReview(t *testing.T) {
+	previousTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = previousTimeout })
 	db := setupModelListControllerTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.ChannelQualityTask{}, &model.ChannelQualityRun{}, &model.ChannelQualityConfig{}, &model.Log{}))
 	withModelRatios(t, map[string]float64{"gpt-4o-mini": 1, "gpt-4o": 1})
@@ -36,6 +39,7 @@ func TestQualityRoutingAndSingleResponseReview(t *testing.T) {
 			return
 		}
 		assert.Equal(t, "gpt-4o-mini", req.Model)
+		assert.Equal(t, true, req.Stream != nil && *req.Stream)
 		if !assert.Len(t, req.Messages, 2) {
 			w.WriteHeader(400)
 			return
@@ -48,6 +52,11 @@ func TestQualityRoutingAndSingleResponseReview(t *testing.T) {
 		default:
 			t.Error("unexpected extra model call")
 			w.WriteHeader(400)
+			return
+		}
+		if grade == "timeout" {
+			w.WriteHeader(524)
+			_, _ = w.Write([]byte("private upstream details"))
 			return
 		}
 		answer := source
@@ -64,13 +73,17 @@ func TestQualityRoutingAndSingleResponseReview(t *testing.T) {
 			}
 			answer = strings.Replace(source, "</svg>", `<metadata id="quality-review"><![CDATA[`+string(b)+`]]></metadata></svg>`, 1)
 		}
-		w.Header().Set("Content-Type", "application/json")
-		b, err := common.Marshal(map[string]any{"model": req.Model, "object": "chat.completion", "choices": []any{map[string]any{"message": map[string]string{"role": "assistant", "content": answer}, "finish_reason": "stop"}}, "usage": map[string]int{"prompt_tokens": 50, "completion_tokens": 100, "total_tokens": 150}})
-		if err != nil {
-			t.Error(err)
-			return
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, part := range []string{strings.Repeat(" ", 9000), answer} {
+			b, err := common.Marshal(map[string]any{"model": req.Model, "choices": []any{map[string]any{"index": 0, "delta": map[string]string{"content": part}}}})
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			fmt.Fprintf(w, "data: %s\n\n", b)
+			w.(http.Flusher).Flush()
 		}
-		_, _ = w.Write(b)
+		fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 	}))
 	defer fake.Close()
 	target := model.Channel{Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Group: "default,secondary", Models: "gpt-4o-mini", Name: "generator", Key: "test", BaseURL: &fake.URL}
@@ -100,16 +113,25 @@ func TestQualityRoutingAndSingleResponseReview(t *testing.T) {
 	for i, tc := range []struct {
 		grade, status string
 		blocked       bool
-	}{{"marginal", "degraded", true}, {"missing", "self_review_error", true}, {"pass", "pass", false}} {
+	}{{"marginal", "degraded", true}, {"timeout", "generator_error", true}, {"missing", "self_review_error", true}, {"pass", "pass", false}} {
 		if i > 0 {
 			require.NoError(t, model.QueueQualityChannel(target.Id))
 		}
 		grades <- tc.grade
-		require.NoError(t, runQualityQueue())
+		activeCfg, due, err := model.ClaimQualityTasks(nil, qualityConcurrency)
+		require.NoError(t, err)
+		require.Len(t, due, 1)
+		require.NoError(t, performQualityTask(activeCfg, due[0]))
+		require.NoError(t, model.RefreshQualityBlocks())
 		var run model.ChannelQualityRun
 		require.NoError(t, db.Last(&run).Error)
 		require.Equal(t, tc.status, run.Status)
 		assert.Equal(t, tc.blocked, model.IsQualityBlocked(target.Id))
+		if tc.grade == "timeout" {
+			assert.Equal(t, "HTTP 524", run.FailureReason)
+			assert.Empty(t, run.SVG)
+			continue
+		}
 		assert.Contains(t, run.SVG, "circle")
 		if tc.status != "self_review_error" {
 			assert.Len(t, run.Criteria, 4)
@@ -119,7 +141,59 @@ func TestQualityRoutingAndSingleResponseReview(t *testing.T) {
 	require.ErrorIs(t, model.QueueQualityChannel(target.Id), model.ErrQualityUnavailable)
 	var count int64
 	require.NoError(t, db.Model(&model.ChannelQualityRun{}).Where("recorded > ?", time.Now().Add(-48*time.Hour).Unix()).Count(&count).Error)
-	assert.EqualValues(t, 3, count)
+	assert.EqualValues(t, 4, count)
+}
+
+func TestQualityStreamCompletion(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, want, reason string
+		responses                bool
+	}{
+		{"role only", `data: {"choices":[{"delta":{"role":"assistant"}}]}`, "", "empty_model_output", false},
+		{"interrupted chat", `data: {"choices":[{"delta":{"content":"<svg/>"}}]}`, "", "incomplete_stream", false},
+		{"responses deltas", "data: {\"type\":\"response.output_text.delta\",\"delta\":\"<svg/>\"}\n" + "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}", "<svg/>", "", true},
+		{"interrupted responses", `data: {"type":"response.incomplete"}`, "", "incomplete_stream", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := qualityStreamText([]byte(tc.body), tc.responses)
+			if tc.reason != "" {
+				require.ErrorContains(t, err, tc.reason)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestQualityQueueSlowChannelDoesNotBlockOtherChannels(t *testing.T) {
+	db := setupModelListControllerTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.ChannelQualityTask{}, &model.ChannelQualityConfig{}))
+	cfg := model.ChannelQualityConfig{ID: 1, Enabled: true, Revision: "test"}
+	require.NoError(t, db.Create(&cfg).Error)
+	for _, id := range []int{1, 2, 3, 4, 5} {
+		for _, name := range []string{"first", "second"} {
+			require.NoError(t, db.Create(&model.ChannelQualityTask{ChannelID: id, Model: name, Revision: cfg.Revision}).Error)
+		}
+	}
+	_, first, err := model.ClaimQualityTasks(nil, 4)
+	require.NoError(t, err)
+	require.Len(t, first, 4)
+	for i, task := range first {
+		assert.Equal(t, i+1, task.ChannelID)
+		assert.Equal(t, "first", task.Model)
+	}
+	// Channel 2 finishes while the other three still have outstanding requests.
+	require.NoError(t, model.FinishQualityTask(first[1], nil, time.Now().Add(time.Hour).Unix()))
+	_, next, err := model.ClaimQualityTasks(nil, 1)
+	require.NoError(t, err)
+	require.Len(t, next, 1)
+	assert.Equal(t, 2, next[0].ChannelID)
+	assert.Equal(t, "second", next[0].Model)
+	_, remaining, err := model.ClaimQualityTasks(nil, 4)
+	require.NoError(t, err)
+	require.Len(t, remaining, 1)
+	assert.Equal(t, 5, remaining[0].ChannelID)
 }
 
 func TestQualityDraftWithoutJudgeIgnoresBlankModels(t *testing.T) {

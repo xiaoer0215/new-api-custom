@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -39,13 +40,15 @@ type QualityCriterion struct {
 	Evidence string `json:"evidence"`
 }
 type ChannelQualityRun struct {
-	ID        int                         `json:"id" gorm:"primaryKey"`
-	ChannelID int                         `json:"channel_id" gorm:"index"`
-	Model     string                      `json:"model" gorm:"size:255"`
-	Recorded  int64                       `json:"recorded" gorm:"index"`
-	Status    string                      `json:"status" gorm:"size:32"`
-	Criteria  map[string]QualityCriterion `json:"criteria" gorm:"serializer:json;type:text"`
-	SVG       string                      `json:"svg,omitempty" gorm:"type:text"`
+	FailureReason string                      `json:"failure_reason,omitempty" gorm:"size:64"`
+	DurationMS    int64                       `json:"duration_ms,omitempty"`
+	ID            int                         `json:"id" gorm:"primaryKey"`
+	ChannelID     int                         `json:"channel_id" gorm:"index"`
+	Model         string                      `json:"model" gorm:"size:255"`
+	Recorded      int64                       `json:"recorded" gorm:"index"`
+	Status        string                      `json:"status" gorm:"size:32"`
+	Criteria      map[string]QualityCriterion `json:"criteria" gorm:"serializer:json;type:text"`
+	SVG           string                      `json:"svg,omitempty" gorm:"type:text"`
 }
 
 func (c ChannelQualityConfig) TargetGroups() []string {
@@ -180,8 +183,11 @@ func DiscoverQualityTasks() error {
 }
 
 var qualityBlocks atomic.Pointer[map[int]bool]
+var qualityBlockRefresh sync.Mutex
 
 func RefreshQualityBlocks() error {
+	qualityBlockRefresh.Lock()
+	defer qualityBlockRefresh.Unlock()
 	var ids []int
 	if err := DB.Model(&ChannelQualityTask{}).Where("blocked = ?", true).Distinct().Pluck("channel_id", &ids).Error; err != nil {
 		return err
@@ -192,6 +198,37 @@ func RefreshQualityBlocks() error {
 	}
 	qualityBlocks.Store(&blocks)
 	return nil
+}
+
+// Reserve at most one due model per channel, including leases held by other workers.
+func ClaimQualityTasks(active []int, slots int) (ChannelQualityConfig, []ChannelQualityTask, error) {
+	var cfg ChannelQualityConfig
+	var tasks []ChannelQualityTask
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		if err := lockForUpdate(tx).Where("id = ?", 1).Find(&cfg).Error; err != nil || !cfg.Enabled {
+			return err
+		}
+		now := time.Now().Unix()
+		leased := tx.Model(&ChannelQualityTask{}).Select("channel_id").Where("lease > ?", now)
+		for len(tasks) < slots {
+			query := tx.Where("revision = ? AND next_due <= ? AND channel_id NOT IN (?)", cfg.Revision, now, leased)
+			if len(active) > 0 {
+				query = query.Where("channel_id NOT IN ?", active)
+			}
+			var task ChannelQualityTask
+			row := query.Order("next_due, id").Limit(1).Find(&task)
+			if row.Error != nil || row.RowsAffected == 0 {
+				return row.Error
+			}
+			task.Lease = now + 360
+			if err := tx.Model(&task).Update("lease", task.Lease).Error; err != nil {
+				return err
+			}
+			tasks = append(tasks, task)
+		}
+		return nil
+	})
+	return cfg, tasks, err
 }
 func IsQualityBlocked(id int) bool {
 	blocks := qualityBlocks.Load()
