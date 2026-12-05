@@ -1,0 +1,4 @@
+- Visitors, signed-in users, and administrators now see a refresh reminder when an open page is running an older site version. Returning to a tab checks for updates. “Remind me later” postpones the notice in that tab for 30 minutes.
+- The pricing catalog lists new models first. Other models with recent requests appear ahead of models with only historical activity or empty charts, regardless of request success.
+- Playground conversations now show avatars for users, assistants, and system messages.
+- Channel Monitor shows the latest candy puzzle answer and grade in each tested channel’s row. The column selector now sits beside the overview heading.

@@ -39,6 +39,7 @@ import {
 } from './constants'
 import { usePricingData } from './hooks/use-pricing-data'
 import { useSketchMetrics } from './hooks/use-sketch-metrics'
+import { catalogActivityRank } from './lib/availability-bars'
 import {
   getDynamicPriceEntries,
   getDynamicPricingSummary,
@@ -181,6 +182,25 @@ export function PricingSketchPage({
     chosenGroup === FILTER_ALL || groups.includes(chosenGroup)
       ? chosenGroup
       : FILTER_ALL
+  const metrics = useSketchMetrics(
+    group === FILTER_ALL ? undefined : group,
+    showAvailabilityBars
+  )
+  const recentModelDates = useMemo(
+    () => getRecentModelNames(pricingHistory),
+    [pricingHistory]
+  )
+  const currentHour = Math.floor(Date.now() / 3_600_000) * 3_600_000
+  const activityRanks = useMemo(
+    () =>
+      new Map(
+        Array.from(metrics, ([name, metric]) => [
+          name,
+          catalogActivityRank(metric.recent_success_series ?? [], currentHour),
+        ])
+      ),
+    [metrics, currentHour]
+  )
   const filteredModels = useMemo(() => {
     const sorted = filterAndSortModels(visibleModels, {
       search,
@@ -212,7 +232,13 @@ export function PricingSketchPage({
     }
     const addedModels = new Map<string, { at: number; order: number }>()
     pricingHistory.forEach((entry, order) => {
-      if (entry.kind !== 'model' || entry.field !== 'Model') return
+      if (
+        entry.kind !== 'model' ||
+        entry.field !== 'Model' ||
+        !recentModelDates.has(entry.name)
+      ) {
+        return
+      }
       const at = Date.parse(entry.at)
       if (Number.isFinite(at) && !addedModels.has(entry.name)) {
         addedModels.set(entry.name, { at, order })
@@ -221,7 +247,12 @@ export function PricingSketchPage({
     sorted.sort((a, b) => {
       const aAdded = addedModels.get(a.model_name)
       const bAdded = addedModels.get(b.model_name)
-      if (!aAdded && !bAdded) return 0
+      if (!aAdded && !bAdded) {
+        return (
+          (activityRanks.get(b.model_name) ?? 0) -
+          (activityRanks.get(a.model_name) ?? 0)
+        )
+      }
       if (!aAdded) return 1
       if (!bAdded) return -1
       return bAdded.at - aAdded.at || aAdded.order - bAdded.order
@@ -238,6 +269,8 @@ export function PricingSketchPage({
     groupRatio,
     group,
     pricingHistory,
+    recentModelDates,
+    activityRanks,
   ])
   const seriesModels = useMemo(() => {
     if (vendor === FILTER_ALL) return filteredModels
@@ -343,14 +376,6 @@ export function PricingSketchPage({
     group === FILTER_ALL
       ? t('All Groups')
       : getGroupDisplayName(group, groupDisplayNames[group], i18n.language)
-  const metrics = useSketchMetrics(
-    group === FILTER_ALL ? undefined : group,
-    showAvailabilityBars
-  )
-  const recentModelDates = useMemo(
-    () => getRecentModelNames(pricingHistory),
-    [pricingHistory]
-  )
   const recentActivity = useMemo(() => {
     const events = new Map<
       string,

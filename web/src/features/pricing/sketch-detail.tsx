@@ -13,7 +13,7 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 import { CodeSamplesSection } from './components/model-details-api'
 import { ModelDetailsPerformance } from './components/model-details-performance'
 import { availabilityHistoryHours } from './hooks/use-sketch-metrics'
-import { buildAvailabilityBars } from './lib/availability-bars'
+import { buildAvailabilityBars, catalogBarCount } from './lib/availability-bars'
 import type { PricingModel } from './types'
 
 export function Availability({
@@ -27,7 +27,7 @@ export function Availability({
   const bars = buildAvailabilityBars(
     metric?.recent_success_series ?? [],
     Date.now(),
-    22
+    catalogBarCount
   )
   return (
     <span className='inline-flex items-center gap-2 font-mono text-[12.5px] text-[#626d7b]'>

@@ -27,6 +27,8 @@ import {
 } from '@/components/ai-elements/conversation'
 import { Loader } from '@/components/ai-elements/loader'
 import { Message } from '@/components/ai-elements/message'
+import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   getChatMessageRenderState,
@@ -41,6 +43,7 @@ import type {
 } from '../../types'
 import { MessageActions } from '../message/message-actions'
 import { MessageErrorActions } from '../message/message-error-actions'
+import { PlaygroundMessageAvatar } from '../message/playground-message-avatar'
 import { PlaygroundMessageContent } from '../message/playground-message-content'
 import { PlaygroundMessageEditor } from '../message/playground-message-editor'
 import { PlaygroundEmptyState } from './playground-empty-state'
@@ -92,6 +95,7 @@ export function PlaygroundChat({
   messageLayoutMode = 'alternating',
 }: PlaygroundChatProps) {
   const { t } = useTranslation()
+  const user = useAuthStore((state) => state.auth.user)
   const [editText, setEditText] = useState('')
   const [originalText, setOriginalText] = useState('')
   const [sourceMessageKeys, setSourceMessageKeys] = useState<
@@ -143,11 +147,19 @@ export function PlaygroundChat({
 
     return (
       <Message
-        className='group flex-row-reverse py-2.5'
+        className={cn(
+          'items-start py-2.5',
+          alignment === 'right' ? 'flex-row-reverse' : 'flex-row'
+        )}
         from={message.from}
         key={message.key}
       >
-        <div className='w-full min-w-0 flex-1 basis-full'>
+        <PlaygroundMessageAvatar
+          role={message.from}
+          userId={user?.id}
+          username={user?.username}
+        />
+        <div className='min-w-0 flex-1'>
           {isEditing ? (
             <PlaygroundMessageEditor
               editText={editText}

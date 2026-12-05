@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildAvailabilityBars } from './availability-bars'
+import { buildAvailabilityBars, catalogActivityRank } from './availability-bars'
 
 describe('buildAvailabilityBars', () => {
   const hourMs = 60 * 60 * 1000
   const now = Date.UTC(2026, 10, 26, 16)
+
+  it('ranks real requests ahead of carried status and blank histories regardless of success', () => {
+    const rank = (age: number, rate: number) =>
+      catalogActivityRank([{ ts: (now - age * hourMs) / 1000, success_rate: rate }], now)
+    expect(rank(1, 0)).toBe(rank(1, 100))
+    expect(rank(1, 0)).toBeGreaterThan(rank(23, 100))
+    expect(rank(23, 0)).toBeGreaterThan(catalogActivityRank([], now))
+    expect(rank(80, 100)).toBe(catalogActivityRank([], now))
+  })
 
   it('keeps the last request status through idle hours and leaves earlier hours empty', () => {
     const bars = buildAvailabilityBars(

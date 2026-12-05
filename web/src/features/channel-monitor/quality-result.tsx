@@ -54,6 +54,23 @@ type Run = {
   svg?: string
 }
 
+function CandyResult({ candy }: { candy?: Run['candy'] }) {
+  const { t } = useTranslation()
+  let label = t('No data')
+  if (candy?.status === 'pass' || candy?.status === 'fail') {
+    label = [candy.answer, candy.status === 'pass' ? t('Passed') : t('Failed')]
+      .filter(Boolean)
+      .join(' · ')
+  } else if (candy) {
+    label = t('Candy answer missing or invalid')
+  }
+  return (
+    <span>
+      {t('Candy puzzle')} · {label}
+    </span>
+  )
+}
+
 // oxlint-disable-next-line react/only-export-components -- public hook used by the monitor page
 export function useQualityResults(enabled: boolean) {
   const user = useAuthStore((s) => s.auth.user)
@@ -272,6 +289,7 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
       >
         {status}
       </Button>
+      {thumbnail.data && <CandyResult candy={thumbnail.data.candy} />}
       {blockedGroups.length > 0 && (
         <span className='text-muted-foreground break-words'>
           {t('Temporarily blocked groups: {{groups}}', {
@@ -340,19 +358,9 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
                 {new Date(run.recorded * 1000).toLocaleString(locale)} ·{' '}
                 {resultName(run.status)}
               </p>
-              {run.candy && (
-                <p>
-                  <b>{t('Candy puzzle')}</b> ·{' '}
-                  {run.candy.status === 'missing' ||
-                  run.candy.status === 'invalid' ? (
-                    t('Candy answer missing or invalid')
-                  ) : (
-                    <>
-                      {run.candy.answer} · {gradeLabels[run.candy.status]}
-                    </>
-                  )}
-                </p>
-              )}
+              <p>
+                <CandyResult candy={run.candy} />
+              </p>
               {run.failure_reason && (
                 <p className='break-words'>
                   {t('Failure reason')} · {failureReason(run.failure_reason)}

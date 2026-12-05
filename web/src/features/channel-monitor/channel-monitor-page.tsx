@@ -23,7 +23,7 @@ import { toast } from 'sonner'
 import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
@@ -1678,11 +1678,40 @@ export function ChannelMonitorPage({
           </div>
 
           <Card>
-            <CardHeader>
+            <CardHeader className='items-center'>
               <CardTitle className='flex items-center gap-2'>
                 <BarChart3 className='text-primary size-5' />
                 {t('Channel monitor overview')}
               </CardTitle>
+              {tab === 'stability' && (
+                <CardAction className='row-span-1 self-center'>
+                  <DropdownMenu modal={false}>
+                    <DropdownMenuTrigger render={<Button size='sm' variant='outline' />}>
+                      <Settings2 aria-hidden='true' />
+                      {t('Toggle columns')}
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align='end' className='max-h-[min(70dvh,28rem)] min-w-48 overflow-y-auto'>
+                      {STABILITY_COLUMNS.filter(({ label }) => label !== 'Channel name').map(({ label, mobile }) => (
+                        <DropdownMenuCheckboxItem
+                          key={label}
+                          className={mobile ? undefined : 'hidden md:flex'}
+                          closeOnClick={false}
+                          checked={isVisible(label)}
+                          onCheckedChange={(checked) => setHiddenColumns((current) =>
+                            checked ? current.filter((column) => column !== label) : [...current, label]
+                          )}
+                        >
+                          {t(label)}
+                        </DropdownMenuCheckboxItem>
+                      ))}
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem disabled={!hiddenColumns.length} onClick={() => setHiddenColumns([])}>
+                        {t('Reset')}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </CardAction>
+              )}
             </CardHeader>
             <CardContent className='space-y-4'>
               <div className='grid gap-3 xl:grid-cols-[1.2fr_1fr_1fr_120px_150px]'>
@@ -1811,33 +1840,6 @@ export function ChannelMonitorPage({
                 </TabsList>
 
                 <TabsContent value='stability' className='mt-4 space-y-4'>
-                  <div className='flex justify-end'>
-                    <DropdownMenu modal={false}>
-                      <DropdownMenuTrigger render={<Button size='sm' variant='outline' />}>
-                        <Settings2 aria-hidden='true' />
-                        {t('Toggle columns')}
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align='end' className='max-h-[min(70dvh,28rem)] min-w-48 overflow-y-auto'>
-                        {STABILITY_COLUMNS.filter(({ label }) => label !== 'Channel name').map(({ label, mobile }) => (
-                          <DropdownMenuCheckboxItem
-                            key={label}
-                            className={mobile ? undefined : 'hidden md:flex'}
-                            closeOnClick={false}
-                            checked={isVisible(label)}
-                            onCheckedChange={(checked) => setHiddenColumns((current) =>
-                              checked ? current.filter((column) => column !== label) : [...current, label]
-                            )}
-                          >
-                            {t(label)}
-                          </DropdownMenuCheckboxItem>
-                        ))}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem disabled={!hiddenColumns.length} onClick={() => setHiddenColumns([])}>
-                          {t('Reset')}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
                   <div className='space-y-3 md:hidden'>
                     {stabilityRows.map((item) => {
                       const configPriority = Number(item.config_priority || 0)

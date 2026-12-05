@@ -9,6 +9,17 @@ export type AvailabilityBar = {
   hasRequest: boolean
 }
 
+export const catalogBarCount = 22
+
+export function catalogActivityRank(
+  samples: AvailabilitySample[],
+  now: number
+): number {
+  const bars = buildAvailabilityBars(samples, now, catalogBarCount)
+  if (bars.some((bar) => bar.hasRequest)) return 2
+  return bars.some((bar) => bar.successRate !== undefined) ? 1 : 0
+}
+
 export function buildAvailabilityBars(
   samples: AvailabilitySample[],
   now = Date.now(),

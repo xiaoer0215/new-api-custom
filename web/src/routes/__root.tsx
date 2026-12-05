@@ -37,6 +37,7 @@ import { saveAffiliateCode } from '@/features/auth/lib/storage'
 import { TopNoticeAnnouncementController } from '@/features/dashboard/components/overview/top-notice-announcement-controller'
 import { GeneralError } from '@/features/errors/general-error'
 import { NotFoundError } from '@/features/errors/not-found-error'
+import { SiteUpdateNotice } from '@/features/system-update/site-update-notice'
 import { getSetupStatus } from '@/features/setup/api'
 import { useInterfaceLanguage } from '@/hooks/use-interface-language'
 import { useSystemConfig } from '@/hooks/use-system-config'
@@ -73,10 +74,15 @@ function RootComponent() {
     }, 0)
     return () => window.clearTimeout(timer)
   }, [visitUserID])
-  const { data: siteRadius } = useQuery({
+  const { data: siteStatus } = useQuery({
     ...statusQueryOptions,
-    select: (status) => status?.site_corner_radius,
+    select: (status) => ({
+      site_corner_radius: status?.site_corner_radius,
+      version: status?.version,
+    }),
     refetchInterval: 60000,
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
   })
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -128,11 +134,12 @@ function RootComponent() {
   )
 
   return (
-    <ThemeCustomizationProvider siteRadius={siteRadius}>
+    <ThemeCustomizationProvider siteRadius={siteStatus?.site_corner_radius}>
       <NavigationProgress />
       <Outlet />
       <TopNoticeAnnouncementController />
       <CookieConsent />
+      <SiteUpdateNotice serverVersion={siteStatus?.version} />
       <Toaster closeButton duration={3000} position='top-center' />
     </ThemeCustomizationProvider>
   )
