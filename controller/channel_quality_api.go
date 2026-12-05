@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -35,6 +36,16 @@ func SaveChannelQualitySettings(c *gin.Context) {
 		return
 	}
 	cfg.Groups = cfg.TargetGroups()
+	if len(cfg.BlockGroups) > len(cfg.Groups) {
+		c.AbortWithStatus(400)
+		return
+	}
+	for _, group := range cfg.BlockGroups {
+		if !slices.Contains(cfg.Groups, group) {
+			c.AbortWithStatus(400)
+			return
+		}
+	}
 	for _, g := range cfg.Groups {
 		if strings.TrimSpace(g) == "" || len(g) > 64 {
 			c.AbortWithStatus(400)
@@ -70,7 +81,7 @@ func SaveChannelQualitySettings(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	recordManageAudit(c, "channel.quality.settings", map[string]any{"enabled": cfg.Enabled, "groups": cfg.Groups})
+	recordManageAudit(c, "channel.quality.settings", map[string]any{"enabled": cfg.Enabled, "groups": cfg.Groups, "block_groups": cfg.BlockGroups})
 	common.ApiSuccess(c, true)
 }
 
@@ -93,7 +104,22 @@ func ChannelQualityStatus(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	common.ApiSuccess(c, gin.H{"tasks": tasks, "counts": counts})
+	type taskStatus struct {
+		model.ChannelQualityTask
+		BlockedGroups    []string `json:"blocked_groups,omitempty"`
+		AwaitingRecovery bool     `json:"awaiting_recovery"`
+	}
+	statuses := make([]taskStatus, 0, len(tasks))
+	for _, task := range tasks {
+		pending := task.Blocked
+		var groups []string
+		if pending {
+			groups = model.QualityBlockedGroups(task.ChannelID)
+		}
+		task.Blocked = len(groups) > 0
+		statuses = append(statuses, taskStatus{task, groups, pending})
+	}
+	common.ApiSuccess(c, gin.H{"tasks": statuses, "counts": counts})
 }
 func ChannelQualityDetail(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
@@ -111,8 +137,38 @@ func ChannelQualityDetail(c *gin.Context) {
 		c.AbortWithStatus(404)
 		return
 	}
+	if run.Status == "self_review_error" && run.FailureReason == "" && run.SVG != "" {
+		// Older runs kept the SVG but did not record why its review was rejected.
+		_, _, err := readQualityReview(run.SVG)
+		if err != nil {
+			run.FailureReason = qualityFailureReason(err)
+		}
+	}
 	c.Header("Cache-Control", "no-store")
-	common.ApiSuccess(c, run)
+	common.ApiSuccess(c, struct {
+		model.ChannelQualityRun
+		ReferenceLevel int `json:"reference_level,omitempty"`
+	}{run, qualityReferenceLevel(run)})
+}
+
+// Only the four documented combinations have a reference level. Derive it
+// from the final grades so existing runs can be compared without regrading.
+func qualityReferenceLevel(run model.ChannelQualityRun) int {
+	if len(run.Criteria) != 4 || (run.Status != "pass" && run.Status != "degraded" && run.Status != "candy_error") {
+		return 0
+	}
+	c := run.Criteria
+	switch [4]string{c["wheels"].Grade, c["pedals"].Grade, c["profile"].Grade, c["pouch"].Grade} {
+	case [4]string{"pass", "pass", "pass", "pass"}:
+		return 1
+	case [4]string{"pass", "fail", "pass", "pass"}:
+		return 2
+	case [4]string{"pass", "fail", "fail", "marginal"}:
+		return 3
+	case [4]string{"fail", "fail", "fail", "marginal"}:
+		return 4
+	}
+	return 0
 }
 func TestChannelQuality(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
@@ -121,7 +177,21 @@ func TestChannelQuality(c *gin.Context) {
 		return
 	}
 	if err = model.QueueQualityChannel(id); err != nil {
-		c.JSON(409, gin.H{"success": false, "message": "No eligible quality test"})
+		var message string
+		switch {
+		case errors.Is(err, model.ErrQualityRunning):
+			message = "A channel test task is already running or queued. Cannot start this manual task"
+		case errors.Is(err, model.ErrQualityDisabled):
+			message = "Quality testing is turned off."
+		case errors.Is(err, model.ErrQualityNoTask):
+			message = "No quality test is configured for this channel and its models."
+		case errors.Is(err, model.ErrQualityUnavailable):
+			message = "The channel or its configured models are currently unavailable for testing."
+		default:
+			c.JSON(500, gin.H{"success": false, "message": "Request failed", "message_key": "Request failed"})
+			return
+		}
+		c.JSON(409, gin.H{"success": false, "message": message, "message_key": message})
 		return
 	}
 	WakeQualityWorker()

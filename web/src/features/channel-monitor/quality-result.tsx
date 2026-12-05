@@ -1,4 +1,4 @@
-import { useQuery, useMutation } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -18,9 +18,10 @@ import {
   hasPermission,
 } from '@/lib/admin-permissions'
 import { api } from '@/lib/api'
+import { requireServerSuccess } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { qualityData } from './quality-settings'
+import { qualityData } from './api'
 
 type Task = {
   id: number
@@ -29,6 +30,8 @@ type Task = {
   next_due: number
   lease: number
   blocked: boolean
+  blocked_groups?: string[]
+  awaiting_recovery?: boolean
   last_status: string
 }
 type Count = {
@@ -40,6 +43,8 @@ type Count = {
 }
 type Group = { tasks: Task[]; counts: Count[] }
 type Run = {
+  candy?: { status: 'pass' | 'fail' | 'missing' | 'invalid'; answer?: string }
+  reference_level?: number
   failure_reason?: string
   duration_ms?: number
   model: string
@@ -49,6 +54,7 @@ type Run = {
   svg?: string
 }
 
+// oxlint-disable-next-line react/only-export-components -- public hook used by the monitor page
 export function useQualityResults(enabled: boolean) {
   const user = useAuthStore((s) => s.auth.user)
   const canRead = hasPermission(
@@ -81,13 +87,14 @@ function previewURL(source?: string) {
   const svg = source.replace(/^<svg\b([^>]*)>/i, (tag: string, attrs: string) =>
     /\sxmlns\s*=/.test(attrs)
       ? tag
-      : '<svg xmlns="http://www.w3.org/2000/svg"' + attrs + '>'
+      : `<svg xmlns="http://www.w3.org/2000/svg"${attrs}>`
   )
-  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
 export function QualityResult({ id, row }: { id: number; row?: Group }) {
   const { t, i18n } = useTranslation()
+  const queryClient = useQueryClient()
   const locale = toIntlLocale(i18n.language)
   const user = useAuthStore((s) => s.auth.user)
   const canTest = hasPermission(
@@ -106,7 +113,7 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
   const latest = runs[0]?.latest
   const thumbnail = useQuery({
     queryKey: ['quality-detail', latest],
-    queryFn: () => qualityData<Run>('runs/' + latest),
+    queryFn: () => qualityData<Run>(`runs/${latest}`),
     enabled: !!latest && canReadResults,
     staleTime: Infinity,
     gcTime: 0,
@@ -114,23 +121,32 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
   const runId = selected || latest
   const detail = useQuery({
     queryKey: ['quality-detail', runId],
-    queryFn: () => qualityData<Run>('runs/' + runId),
+    queryFn: () => qualityData<Run>(`runs/${runId}`),
     enabled: open && !!runId,
     gcTime: 0,
   })
   const manual = useMutation({
     mutationFn: async () => {
-      const { data } = await api.post('/api/channel/quality/test/' + id)
-      if (!data.success) throw new Error(data.message)
+      const { data } = await api.post(`/api/channel/quality/test/${id}`)
+      requireServerSuccess(data)
     },
     onSuccess: () => toast.success(t('Quality test queued')),
-    onError: () => toast.error(t('No eligible quality test')),
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: ['quality-results', user?.id],
+      }),
   })
-  if (!row || !canReadResults)
+  if (!row || !canReadResults) {
     return (
       <span className='text-muted-foreground text-xs'>{t('Not tested')}</span>
     )
-  const degraded = row.tasks.some((item) => item.blocked)
+  }
+  const blockedGroups = [
+    ...new Set(row.tasks.flatMap((task) => task.blocked_groups || [])),
+  ]
+  const degraded = row.tasks.some(
+    (item) => item.awaiting_recovery || item.blocked
+  )
   const now = Date.now() / 1000
   const total = (state: string) =>
     runs.filter((r) => r.status === state).reduce((n, r) => n + r.count, 0)
@@ -143,17 +159,33 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
   function resultName(status: string) {
     switch (status) {
       case 'degraded':
-        return t('Quality degraded: yes · awaiting retest')
+        return t('Quality degraded')
       case 'pass':
         return t('No degradation')
       case 'self_review_error':
         return t('Self-assessment missing or invalid')
+      case 'candy_error':
+        return t('Candy answer missing or invalid')
       case 'judge_error':
         return t('Judge request failed')
       case 'unreviewed':
         return t('Tested · not reviewed')
       default:
         return t('Generation failed')
+    }
+  }
+  function assessmentName(run: Run) {
+    switch (run.reference_level) {
+      case 1:
+        return t('Level 1 · No degradation (baseline)')
+      case 2:
+        return t('Level 2 · Mild degradation')
+      case 3:
+        return t('Level 3 · Moderate degradation')
+      case 4:
+        return t('Level 4 · Severe degradation')
+      default:
+        return undefined
     }
   }
   function channelStatus() {
@@ -163,14 +195,52 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
     if (row.tasks.some((task) => task.next_due <= now)) return t('Queued')
     const error = row.tasks.find((task) => task.last_status.endsWith('_error'))
     if (error) return resultName(error.last_status)
-    if (row.tasks.some((task) => task.last_status === 'unreviewed'))
+    if (row.tasks.some((task) => task.last_status === 'unreviewed')) {
       return t('Tested · not reviewed')
+    }
     return runs.length ? resultName(runs[0].status) : t('Not tested')
   }
   const status = channelStatus()
+  function nextTestLabel(task: Task) {
+    if (task.lease > now) return t('Running')
+    if (task.next_due <= now) return t('Queued')
+    return t('Next test: {{time}}', {
+      time: new Date(task.next_due * 1000).toLocaleString(locale),
+    })
+  }
+  const gradeLabels: Record<string, string> = {
+    pass: t('Passed'),
+    marginal: t('Marginal'),
+    fail: t('Failed'),
+  }
   const run = detail.data
   const svg = previewURL(run?.svg)
   const thumb = previewURL(thumbnail.data?.svg)
+  function failureReason(reason: string) {
+    switch (reason) {
+      case 'review_missing_metadata':
+        return t('The SVG has no self-assessment.')
+      case 'review_duplicate_metadata':
+        return t('The SVG contains more than one self-assessment.')
+      case 'review_invalid_json':
+        return t('Invalid JSON format')
+      case 'review_unexpected_criteria':
+        return t('The self-assessment contains unexpected criteria.')
+    }
+    const match =
+      /^review_(missing_criterion|invalid_grade|invalid_evidence)_(wheels|pedals|profile|pouch)$/.exec(
+        reason
+      )
+    if (!match) return reason
+    const criterion = names[match[2]]
+    if (match[1] === 'missing_criterion') {
+      return t('Missing score for {{criterion}}.', { criterion })
+    }
+    if (match[1] === 'invalid_grade') {
+      return t('Invalid grade for {{criterion}}.', { criterion })
+    }
+    return t('Missing or invalid evidence for {{criterion}}.', { criterion })
+  }
   return (
     <div className='mt-1 grid justify-items-start gap-1 text-xs'>
       {thumb && (
@@ -202,6 +272,16 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
       >
         {status}
       </Button>
+      {blockedGroups.length > 0 && (
+        <span className='text-muted-foreground break-words'>
+          {t('Temporarily blocked groups: {{groups}}', {
+            groups: blockedGroups.join(', '),
+          })}
+        </span>
+      )}
+      {degraded && !row.tasks.some((task) => task.blocked) && (
+        <span className='text-muted-foreground'>{t('Monitoring only')}</span>
+      )}
       <span className='text-muted-foreground whitespace-normal'>
         {t('48 h · degraded {{bad}} · passed {{good}}', {
           bad: total('degraded'),
@@ -223,24 +303,16 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
                 className='flex flex-wrap justify-between gap-1 text-sm'
               >
                 <span className='break-all'>{task.model}</span>
-                <span>
-                  {task.lease > now
-                    ? t('Running')
-                    : task.next_due <= now
-                      ? t('Queued')
-                      : t('Next test: {{time}}', {
-                          time: new Date(task.next_due * 1000).toLocaleString(
-                            locale
-                          ),
-                        })}
-                </span>
+                <span>{nextTestLabel(task)}</span>
               </div>
             ))}
           </div>
           {canTest && row.tasks.length > 0 && (
             <Button
               variant='outline'
-              disabled={manual.isPending}
+              disabled={
+                manual.isPending || row.tasks.every((task) => task.lease > now)
+              }
               onClick={() => manual.mutate()}
             >
               {t('Run quality test')}
@@ -268,15 +340,32 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
                 {new Date(run.recorded * 1000).toLocaleString(locale)} ·{' '}
                 {resultName(run.status)}
               </p>
+              {run.candy && (
+                <p>
+                  <b>{t('Candy puzzle')}</b> ·{' '}
+                  {run.candy.status === 'missing' ||
+                  run.candy.status === 'invalid' ? (
+                    t('Candy answer missing or invalid')
+                  ) : (
+                    <>
+                      {run.candy.answer} · {gradeLabels[run.candy.status]}
+                    </>
+                  )}
+                </p>
+              )}
               {run.failure_reason && (
                 <p className='break-words'>
-                  {t('Failure reason')} · <code>{run.failure_reason}</code>
+                  {t('Failure reason')} · {failureReason(run.failure_reason)}
                   {typeof run.duration_ms === 'number' && (
-                    <> · {new Intl.NumberFormat(locale, {
-                      style: 'unit',
-                      unit: 'second',
-                      maximumFractionDigits: 2,
-                    }).format(run.duration_ms / 1000)}</>
+                    <>
+                      {' '}
+                      ·{' '}
+                      {new Intl.NumberFormat(locale, {
+                        style: 'unit',
+                        unit: 'second',
+                        maximumFractionDigits: 2,
+                      }).format(run.duration_ms / 1000)}
+                    </>
                   )}
                 </p>
               )}
@@ -290,22 +379,22 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
               {run.criteria && (
                 <>
                   <b>{t('Source-based evaluation')}</b>
+                  {run.reference_level && <p>{assessmentName(run)}</p>}
                   <dl>
-                    {Object.entries(run.criteria).map(([key, c]) => (
-                      <div key={key} className='my-2'>
-                        <dt className='font-medium'>
-                          {names[key]} ·{' '}
-                          {c.grade === 'pass'
-                            ? t('Passed')
-                            : c.grade === 'marginal'
-                              ? t('Marginal')
-                              : t('Failed')}
-                        </dt>
-                        <dd className='text-muted-foreground break-words'>
-                          {c.evidence}
-                        </dd>
-                      </div>
-                    ))}
+                    {Object.keys(names).map((key) => {
+                      const c = run.criteria?.[key]
+                      if (!c) return null
+                      return (
+                        <div key={key} className='my-2'>
+                          <dt className='font-medium'>
+                            {names[key]} · {gradeLabels[c.grade]}
+                          </dt>
+                          <dd className='text-muted-foreground break-words'>
+                            {c.evidence}
+                          </dd>
+                        </div>
+                      )
+                    })}
                   </dl>
                 </>
               )}

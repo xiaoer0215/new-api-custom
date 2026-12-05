@@ -307,7 +307,7 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 		if err != nil {
 			return nil, "", pinnedChannelUnavailable(pin, http.StatusBadRequest, i18n.MsgDistributorInvalidChannelId)
 		}
-		if channel.Status != common.ChannelStatusEnabled || model.IsQualityBlocked(channel.Id) {
+		if channel.Status != common.ChannelStatusEnabled || model.IsQualityBlocked(channel.Id, retry.TokenGroup) {
 			return nil, "", pinnedChannelUnavailable(pin, http.StatusForbidden, i18n.MsgDistributorChannelDisabled)
 		}
 		if ok, kind := model.ChannelSatisfiesFilters(channel, modelName, constraints.Filters); !ok {
@@ -316,6 +316,16 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 				Params:     map[string]any{"Group": common.GetContextKeyString(c, constant.ContextKeyUsingGroup), "Model": modelName},
 				FilterKind: kind, Channel: channel,
 			}
+		}
+		if retry.TokenGroup == "auto" && len(model.QualityBlockedGroups(channel.Id)) > 0 {
+			userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
+			for _, g := range GetRequestAutoGroups(c, userGroup) {
+				if !model.IsQualityBlocked(channel.Id, g) && model.IsChannelEnabledForGroupModel(g, modelName, channel.Id) {
+					common.SetContextKey(c, constant.ContextKeyAutoGroup, g)
+					return channel, g, nil
+				}
+			}
+			return nil, "", pinnedChannelUnavailable(pin, http.StatusForbidden, i18n.MsgDistributorChannelDisabled)
 		}
 		return channel, "", nil
 	}
@@ -328,14 +338,14 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 			affinityUsable := false
 			preferred, err := model.CacheGetChannel(preferredChannelID)
 			affinitySatisfied := false
-			if err == nil && preferred != nil && preferred.Status == common.ChannelStatusEnabled && !model.IsQualityBlocked(preferred.Id) {
+			if err == nil && preferred != nil && preferred.Status == common.ChannelStatusEnabled {
 				affinitySatisfied, _ = model.ChannelSatisfiesFilters(preferred, modelName, constraints.Filters)
 			}
 			if affinitySatisfied {
 				if usingGroup == "auto" {
 					userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
 					for _, g := range GetRequestAutoGroups(c, userGroup) {
-						if model.IsChannelEnabledForGroupModel(g, modelName, preferred.Id) {
+						if !model.IsQualityBlocked(preferred.Id, g) && model.IsChannelEnabledForGroupModel(g, modelName, preferred.Id) {
 							selectGroup = g
 							common.SetContextKey(c, constant.ContextKeyAutoGroup, g)
 							channel = preferred
@@ -344,7 +354,7 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 							break
 						}
 					}
-				} else if model.IsChannelEnabledForGroupModel(usingGroup, modelName, preferred.Id) {
+				} else if !model.IsQualityBlocked(preferred.Id, usingGroup) && model.IsChannelEnabledForGroupModel(usingGroup, modelName, preferred.Id) {
 					channel = preferred
 					selectGroup = usingGroup
 					affinityUsable = true

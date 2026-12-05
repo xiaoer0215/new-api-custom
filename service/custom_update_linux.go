@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -105,6 +106,7 @@ var linuxUpdater struct {
 	store              linuxReleaseStore
 	port               int
 	shutdown           chan<- struct{}
+	listener           *net.TCPListener
 	active             atomic.Bool
 	storageUnavailable bool
 }
@@ -205,6 +207,21 @@ func (s linuxReleaseStore) stage(state linuxReleaseState, repo, action, target s
 		return errors.New("release executable unavailable")
 	}
 	state.Pending, state.Port, state.Phase = target, port, "running"
+	if linuxUpdater.listener != nil {
+		// Older releases bind the service port themselves. Probe with their
+		// existing --version entry point so rollback to them still works.
+		guard, err := holdLinuxListener(s, path, target, linuxUpdater.listener)
+		if err != nil {
+			return err
+		}
+		if guard != nil {
+			err = s.save(state)
+			if err != nil {
+				_ = guard.Process.Kill()
+			}
+			return err
+		}
+	}
 	return s.save(state)
 }
 

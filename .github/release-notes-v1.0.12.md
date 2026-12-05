@@ -1,0 +1,5 @@
+- User management now shows a translated username conflict when creating or renaming an account with a name already held by an active or deleted user.
+- Channel quality tests now include a candy reasoning question alongside the SVG animation in the same streamed response. The server checks the answer independently. Channel Monitor shows the answer, the animation assessment, and more specific reasons for incomplete or failed tests.
+- Administrators can choose which tested groups temporarily stop routing to degraded channels. The selection starts empty after upgrading. Other groups can continue using the same channel, and a successful retest restores routing for the affected group when its outstanding failures have cleared.
+- The stability board now lets you choose which columns to show and remembers your selection in the browser.
+- Compatible Linux releases can hand off the HTTP listening socket during managed updates and rollbacks to reduce connection failures while the replacement process starts.

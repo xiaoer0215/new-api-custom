@@ -132,7 +132,7 @@ func GetChannel(group string, model string, retry int, filters []dto.ChannelFilt
 		}
 		abilities = filterAbilitiesByConstraints(abilities, model, filters)
 	}
-	abilities = lo.Filter(abilities, func(a Ability, _ int) bool { return !IsQualityBlocked(a.ChannelId) })
+	abilities = lo.Filter(abilities, func(a Ability, _ int) bool { return !IsQualityBlocked(a.ChannelId, group) })
 	if len(abilities) > 0 {
 		priorities := make([]int64, 0)
 		seen := make(map[int64]bool)
@@ -286,7 +286,7 @@ func getDynamicPriorityChannel(group string, modelName string, retry int, filter
 	candidates := make([]candidate, 0, len(abilities))
 	prioritySet := make(map[int64]struct{})
 	for _, ability := range abilities {
-		if IsQualityBlocked(ability.ChannelId) || IsChannelMonitorChannelFused(ability.ChannelId) || IsChannelMonitorModelCircuitOpen(ability.ChannelId, modelName) {
+		if IsQualityBlocked(ability.ChannelId, group) || IsChannelMonitorChannelFused(ability.ChannelId) || IsChannelMonitorModelCircuitOpen(ability.ChannelId, modelName) {
 			continue
 		}
 		channel := channelMap[ability.ChannelId]

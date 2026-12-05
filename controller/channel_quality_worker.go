@@ -22,7 +22,8 @@ import (
 //go:embed quality-prompt.txt
 var qualityPrompt string
 
-const qualityRubric = `只返回一个可作为图片展示的完整 SVG，使用 SVG 原生动画或内联 CSS，禁止脚本、外部资源和 HTML 包装。完成图形后，按实际源码自评所有动作和切换：wheels 两轮完整且可辨轮圈、轮毂与辐条；pedals 蹼足与同轴反相踏板始终对齐、膝盖自然弯折；profile 鸟和车保持统一侧视方向并共同翻转；pouch 长上喙及下垂的喉囊在特技中清晰。脚踏项按可见动作判定。脚和对应踏板同步、两侧绕同轴相差半圈、膝盖连续自然弯折且翻转仍对齐时，评 pass。允许关键帧近似圆轨迹和轻微腿段长度变化。评 marginal 或 fail 时须指出具体动作中可见的缺陷，例如脱踏、同相踩踏或膝盖明显跳动。为近腿、远腿、近脚踏组、远脚踏组分别标明 data-quality-part="near-leg"、"far-leg"、"near-foot"、"far-foot"。复核时检查髋点是否脱离身体，并检查实际变换后的两轮和喙在空翻中是否越出 viewBox。每项必须返回 grade（pass 完全满足、marginal 部分满足、fail 未满足）及 evidence（具体中文源码依据或缺陷）。在根 svg 的末尾、闭合标签前，写入一个 <metadata id="quality-review"><![CDATA[四项评分的 JSON 对象]]></metadata>。JSON 顶层键恰为 wheels、pedals、profile、pouch。`
+//go:embed quality-rubric.txt
+var qualityRubric string
 
 var qualityWake = make(chan struct{}, 1)
 
@@ -40,6 +41,8 @@ func qualityFailureReason(err error) string {
 		return string(known)
 	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &transport) && transport.Timeout()):
 		return "timeout"
+	case errors.Is(err, context.Canceled):
+		return "request_cancelled"
 	case errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) || strings.Contains(err.Error(), "unexpected EOF"):
 		return "unexpected EOF"
 	case errors.As(err, &transport):
@@ -97,7 +100,9 @@ func qualityCompletion(ctx context.Context, ch *model.Channel, uid int, name, sy
 
 func qualityStreamText(body []byte, responses bool) (string, error) {
 	var out strings.Builder
+	var finishedText strings.Builder
 	completed := false
+	reasoning := false
 	for line := range strings.SplitSeq(string(body), "\n") {
 		payload, ok := strings.CutPrefix(strings.TrimSpace(line), "data:")
 		payload = strings.TrimSpace(payload)
@@ -115,7 +120,17 @@ func qualityStreamText(body []byte, responses bool) (string, error) {
 			switch event.Get("type").String() {
 			case "response.output_text.delta":
 				out.WriteString(event.Get("delta").String())
-			case "response.failed", "response.incomplete", "error":
+			case "response.output_text.done":
+				// Some Responses providers only send the final text for each part.
+				finishedText.WriteString(event.Get("text").String())
+			case "response.reasoning_text.delta", "response.reasoning_summary_text.delta":
+				reasoning = reasoning || event.Get("delta").String() != ""
+			case "response.incomplete":
+				if event.Get("response.incomplete_details.reason").String() == "max_output_tokens" {
+					return "", qualityFailure("output_token_limit")
+				}
+				return "", qualityFailure("incomplete_stream")
+			case "response.failed", "error":
 				return "", qualityFailure("incomplete_stream")
 			case "response.completed", "response.done":
 				status := event.Get("response.status").String()
@@ -139,46 +154,71 @@ func qualityStreamText(body []byte, responses bool) (string, error) {
 					continue
 				}
 				out.WriteString(choice.Get("delta.content").String())
+				reasoning = reasoning || choice.Get("delta.reasoning_content").String() != "" || choice.Get("delta.reasoning").String() != ""
 				switch choice.Get("finish_reason").String() {
 				case "stop":
 					completed = true
+				case "length":
+					return "", qualityFailure("output_token_limit")
 				case "":
 				default:
 					return "", qualityFailure("incomplete_stream")
 				}
 			}
 		}
-		if out.Len() > 256<<10 {
+		if out.Len() > 256<<10 || finishedText.Len() > 256<<10 {
 			return "", qualityFailure("model_output_too_large")
 		}
 	}
-	if strings.TrimSpace(out.String()) == "" {
+	text := out.String()
+	if finishedText.Len() > len(text) && strings.HasPrefix(finishedText.String(), text) {
+		text = finishedText.String()
+	}
+	if strings.TrimSpace(text) == "" {
+		if reasoning {
+			return "", qualityFailure("reasoning_only_no_output")
+		}
 		return "", qualityFailure("empty_model_output")
 	}
 	if !completed {
 		return "", qualityFailure("incomplete_stream")
 	}
-	return out.String(), nil
+	return text, nil
 }
 
 func qualityVerdict(raw string) (string, map[string]model.QualityCriterion, error) {
 	var scores map[string]model.QualityCriterion
-	if common.UnmarshalJsonStr(strings.TrimSpace(raw), &scores) != nil || len(scores) != 4 {
-		return "", nil, errors.New("invalid quality evaluation")
+	raw = strings.TrimSpace(raw)
+	if body, ok := strings.CutPrefix(raw, "```json"); ok {
+		if body, ok = strings.CutSuffix(body, "```"); ok {
+			raw = strings.TrimSpace(body)
+		}
+	}
+	if common.UnmarshalJsonStr(raw, &scores) != nil {
+		return "", nil, qualityFailure("review_invalid_json")
 	}
 	status := "pass"
 	for _, key := range []string{"wheels", "pedals", "profile", "pouch"} {
-		score := scores[key]
-		if strings.TrimSpace(score.Evidence) == "" || len(score.Evidence) > 2000 {
-			return "", nil, errors.New("missing quality evidence")
+		score, ok := scores[key]
+		if !ok {
+			return "", nil, qualityFailure("review_missing_criterion_" + key)
 		}
+		if strings.TrimSpace(score.Evidence) == "" || len(score.Evidence) > 2000 {
+			return "", nil, qualityFailure("review_invalid_evidence_" + key)
+		}
+		score.Grade = strings.ToLower(strings.TrimSpace(score.Grade))
+		score.Readability = strings.ToLower(strings.TrimSpace(score.Readability))
+		scores[key] = score
 		switch score.Grade {
 		case "pass":
 		case "marginal", "fail":
 			status = "degraded"
 		default:
-			return "", nil, errors.New("invalid quality grade")
+			return "", nil, qualityFailure("review_invalid_grade_" + key)
 		}
+	}
+	if len(scores) != 4 {
+		return "", nil, qualityFailure("review_unexpected_criteria")
 	}
 	return status, scores, nil
 }
@@ -229,57 +269,141 @@ func evaluateQuality(ctx context.Context, target *model.Channel, uid int, task m
 	}
 	src, err := call(ctx, target, uid, task.Model, qualityRubric, prompt, 12000)
 	if err != nil {
+		// A provider adapter can replace the transport error with a generic error.
+		// Preserve explicit upstream diagnoses, otherwise use the task's own deadline.
+		var known qualityFailure
+		if ctx.Err() != nil && !errors.As(err, &known) {
+			err = ctx.Err()
+		}
 		return &model.ChannelQualityRun{Status: "generator_error", FailureReason: qualityFailureReason(err)}
 	}
 	svg, reason := qualitySVG(src)
 	if reason != "" {
 		return &model.ChannelQualityRun{Status: "generator_error", FailureReason: reason}
 	}
-	run := &model.ChannelQualityRun{SVG: svg, Status: "self_review_error"}
-	var document struct {
-		XMLName  xml.Name `xml:"svg"`
-		Metadata []struct {
-			ID      string `xml:"id,attr"`
-			Content string `xml:",chardata"`
-		} `xml:"metadata"`
-	}
-	if xml.Unmarshal([]byte(run.SVG), &document) != nil {
+	var doc qualitySVGDocument
+	if xml.Unmarshal([]byte(svg), &doc) != nil {
 		return &model.ChannelQualityRun{Status: "generator_error", FailureReason: "invalid_svg_xml"}
 	}
+	run := &model.ChannelQualityRun{SVG: svg, Candy: doc.candyResult()}
+	scores, err := doc.animationScores(svg)
+	run.Criteria = scores
+	switch {
+	case run.Candy.Status == "fail":
+		run.Status = "degraded"
+	case err != nil:
+		run.Status = "self_review_error"
+	default:
+		run.Status = "pass"
+		if run.Candy.Status != "pass" {
+			run.Status = "candy_error"
+		}
+		for _, score := range scores {
+			if score.Grade != "pass" {
+				run.Status = "degraded"
+				break
+			}
+		}
+	}
+	if err != nil {
+		run.FailureReason = qualityFailureReason(err)
+	}
+	return run
+}
+
+func (doc qualitySVGDocument) animationScores(svg string) (map[string]model.QualityCriterion, error) {
+	_, scores, err := doc.visualReview()
+	if err != nil {
+		return nil, err
+	}
+	// New runs must address the final silhouette as well as the rig. Stored
+	// assessments from older versions remain readable without a visual grade.
+	for _, key := range []string{"pedals", "pouch"} {
+		score := scores[key]
+		switch score.Readability {
+		case "pass":
+		case "marginal":
+			if score.Grade == "pass" {
+				score.Grade = "marginal"
+			}
+		case "fail":
+			score.Grade = "fail"
+		default:
+			return nil, qualityFailure("review_invalid_grade_" + key)
+		}
+		scores[key] = score
+	}
+	if checked := inspectQualityPedals(svg); checked != nil {
+		score := scores["pedals"]
+		if checked.Grade == "fail" || (checked.Grade == "pass" && score.Grade == "marginal" && score.Readability == "pass") {
+			score.Grade = checked.Grade
+			score.Evidence = checked.Evidence + " " + score.Evidence
+			scores["pedals"] = score
+		}
+	}
+	return scores, nil
+}
+
+type qualitySVGDocument struct {
+	XMLName  xml.Name `xml:"svg"`
+	Metadata []struct {
+		ID       string     `xml:"id,attr"`
+		Content  string     `xml:",chardata"`
+		Children []struct{} `xml:",any"`
+	} `xml:"metadata"`
+}
+
+func (doc qualitySVGDocument) candyResult() *model.QualityCandyResult {
+	result := &model.QualityCandyResult{Status: "missing"}
+	for _, meta := range doc.Metadata {
+		if meta.ID != "candy-answer" {
+			continue
+		}
+		answer := strings.TrimSpace(meta.Content)
+		if result.Status != "missing" || len(meta.Children) != 0 || len(answer) == 0 || len(answer) > 32 || strings.Trim(answer, "0123456789") != "" {
+			return &model.QualityCandyResult{Status: "invalid"}
+		}
+		result.Answer = strings.TrimLeft(answer, "0")
+		if result.Answer == "" {
+			result.Answer = "0"
+		}
+		result.Status = "fail"
+		if result.Answer == "21" {
+			result.Status = "pass"
+		}
+	}
+	return result
+}
+
+func readQualityReview(svg string) (string, map[string]model.QualityCriterion, error) {
+	var document qualitySVGDocument
+	if xml.Unmarshal([]byte(svg), &document) != nil {
+		return "", nil, qualityFailure("invalid_svg_xml")
+	}
+	return document.visualReview()
+}
+
+func (document qualitySVGDocument) visualReview() (string, map[string]model.QualityCriterion, error) {
 	var review string
 	found := false
 	for _, meta := range document.Metadata {
 		if meta.ID == "quality-review" {
 			if found {
-				return run
+				return "", nil, qualityFailure("review_duplicate_metadata")
 			}
 			found, review = true, meta.Content
 		}
 	}
-	status, scores, err := qualityVerdict(review)
-	if err == nil {
-		if checked := inspectQualityPedals(svg); checked != nil {
-			original := scores["pedals"].Grade
-			if checked.Grade == "fail" || (checked.Grade == "pass" && original == "marginal") {
-				scores["pedals"] = *checked
-				status = "pass"
-				for _, score := range scores {
-					if score.Grade != "pass" {
-						status = "degraded"
-						break
-					}
-				}
-			}
-		}
-		run.Status, run.Criteria = status, scores
+	if !found || strings.TrimSpace(review) == "" {
+		return "", nil, qualityFailure("review_missing_metadata")
 	}
-	return run
+	return qualityVerdict(review)
 }
 
 func performQualityTask(c model.ChannelQualityConfig, task model.ChannelQualityTask) error {
 	now := time.Now().Unix()
 	target, err := model.GetChannelById(task.ChannelID, true)
-	if err != nil || !model.QualityEligible(target, task.Model) || !c.MatchesGroup(target) || (model.IsQualityBlocked(task.ChannelID) && !task.Blocked) {
+	if err != nil || !model.QualityEligible(target, task.Model) || !c.CanProbe(target, task) {
 		return model.FinishQualityTask(task, nil, now+60)
 	}
 	uid, err := resolveChannelTestUserID(nil)

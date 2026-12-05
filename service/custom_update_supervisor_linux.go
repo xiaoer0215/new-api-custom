@@ -21,6 +21,18 @@ import (
 )
 
 func RunNativeUpdateHelper() bool {
+	if len(os.Args) == 2 && os.Getenv("NEW_API_MANAGED_RELEASE_DIR") != "" {
+		switch {
+		case os.Args[1] == "--version" && os.Getenv("NEW_API_PROBE_LISTENER") == "1":
+			fmt.Println("listener-v1", common.Version)
+			return true
+		case os.Args[1] == "--hold-update-listener":
+			if err := serveLinuxListenerHandoff(); err != nil {
+				log.Fatalf("update listener handoff: %v", err)
+			}
+			return true
+		}
+	}
 	if !linuxUpdatesSupported() || os.Getenv("NEW_API_MANAGED_RELEASE_DIR") != "" {
 		return false
 	}

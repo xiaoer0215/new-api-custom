@@ -6,11 +6,26 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/go-sql-driver/mysql"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
+
+func TestUsernameUniqueConstraintErrors(t *testing.T) {
+	for _, err := range []error{
+		&mysql.MySQLError{Number: 1062, Message: "Duplicate entry 'apiranking' for key 'users.uni_users_username'"},
+		&pgconn.PgError{Code: "23505", TableName: "users", ConstraintName: "uni_users_username"},
+	} {
+		var message *common.Message
+		require.ErrorAs(t, userWriteError(err), &message)
+		assert.Equal(t, "Username already exists or has been deleted", message.Key)
+	}
+	other := &mysql.MySQLError{Number: 1062, Message: "Duplicate entry 'username' for key 'users.idx_users_aff_code'"}
+	assert.ErrorIs(t, userWriteError(other), other)
+}
 
 func setupUserUpdateTestState(t *testing.T) {
 	t.Helper()

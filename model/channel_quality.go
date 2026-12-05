@@ -14,11 +14,12 @@ import (
 )
 
 type ChannelQualityConfig struct {
-	ID        int      `json:"-" gorm:"primaryKey"`
-	Enabled   bool     `json:"enabled"`
-	GroupName string   `json:"group" gorm:"size:64"`
-	Groups    []string `json:"groups" gorm:"serializer:json;type:text"`
-	Models    []string `json:"models" gorm:"serializer:json;type:text"`
+	ID          int      `json:"-" gorm:"primaryKey"`
+	Enabled     bool     `json:"enabled"`
+	GroupName   string   `json:"group" gorm:"size:64"`
+	Groups      []string `json:"groups" gorm:"serializer:json;type:text"`
+	BlockGroups []string `json:"block_groups" gorm:"serializer:json;type:text"`
+	Models      []string `json:"models" gorm:"serializer:json;type:text"`
 
 	Hours    float64 `json:"hours"`
 	Prompt   string  `json:"prompt" gorm:"type:text"`
@@ -36,10 +37,12 @@ type ChannelQualityTask struct {
 	LastStatus string `json:"last_status" gorm:"size:32"`
 }
 type QualityCriterion struct {
-	Grade    string `json:"grade"`
-	Evidence string `json:"evidence"`
+	Grade       string `json:"grade"`
+	Evidence    string `json:"evidence"`
+	Readability string `json:"readability,omitempty"`
 }
 type ChannelQualityRun struct {
+	Candy         *QualityCandyResult         `json:"candy,omitempty" gorm:"serializer:json;type:text"`
 	FailureReason string                      `json:"failure_reason,omitempty" gorm:"size:64"`
 	DurationMS    int64                       `json:"duration_ms,omitempty"`
 	ID            int                         `json:"id" gorm:"primaryKey"`
@@ -49,6 +52,11 @@ type ChannelQualityRun struct {
 	Status        string                      `json:"status" gorm:"size:32"`
 	Criteria      map[string]QualityCriterion `json:"criteria" gorm:"serializer:json;type:text"`
 	SVG           string                      `json:"svg,omitempty" gorm:"type:text"`
+}
+
+type QualityCandyResult struct {
+	Status string `json:"status"`
+	Answer string `json:"answer,omitempty"`
 }
 
 func (c ChannelQualityConfig) TargetGroups() []string {
@@ -61,6 +69,16 @@ func (c ChannelQualityConfig) TargetGroups() []string {
 func (c ChannelQualityConfig) MatchesGroup(ch *Channel) bool {
 	for _, g := range ch.GetGroups() {
 		if slices.Contains(c.TargetGroups(), g) {
+			return true
+		}
+	}
+	return false
+}
+
+// A failed task must remain eligible for the probe that can restore routing.
+func (c ChannelQualityConfig) CanProbe(ch *Channel, task ChannelQualityTask) bool {
+	for _, g := range ch.GetGroups() {
+		if slices.Contains(c.TargetGroups(), g) && (task.Blocked || !IsQualityBlocked(ch.Id, g)) {
 			return true
 		}
 	}
@@ -113,7 +131,7 @@ func newQualityTargets(c ChannelQualityConfig) (map[qualityPair]bool, error) {
 		return nil, err
 	}
 	for _, a := range abilities {
-		if slices.Contains(c.TargetGroups(), a.Group) && slices.Contains(c.Models, a.Model) {
+		if slices.Contains(c.TargetGroups(), a.Group) && slices.Contains(c.Models, a.Model) && !IsQualityBlocked(a.ChannelId, a.Group) {
 			pairs[qualityPair{a.ChannelId, a.Model}] = true
 		}
 	}
@@ -182,19 +200,30 @@ func DiscoverQualityTasks() error {
 	})
 }
 
-var qualityBlocks atomic.Pointer[map[int]bool]
+var qualityBlocks atomic.Pointer[map[int][]string]
 var qualityBlockRefresh sync.Mutex
 
 func RefreshQualityBlocks() error {
 	qualityBlockRefresh.Lock()
 	defer qualityBlockRefresh.Unlock()
-	var ids []int
-	if err := DB.Model(&ChannelQualityTask{}).Where("blocked = ?", true).Distinct().Pluck("channel_id", &ids).Error; err != nil {
+	cfg, err := QualityConfig()
+	if err != nil {
 		return err
 	}
-	blocks := map[int]bool{}
-	for _, id := range ids {
-		blocks[id] = true
+	blocks := map[int][]string{}
+	if cfg.Enabled && len(cfg.BlockGroups) > 0 {
+		degraded := DB.Model(&ChannelQualityTask{}).Select("channel_id").Where("blocked = ? AND revision = ?", true, cfg.Revision)
+		var routes []Ability
+		err = DB.Model(&Ability{}).Distinct("channel_id", commonGroupCol).
+			Where("channel_id IN (?)", degraded).
+			Where(map[string]any{"enabled": true, "group": cfg.BlockGroups}).
+			Order(commonGroupCol).Find(&routes).Error
+		if err != nil {
+			return err
+		}
+		for _, route := range routes {
+			blocks[route.ChannelId] = append(blocks[route.ChannelId], route.Group)
+		}
 	}
 	qualityBlocks.Store(&blocks)
 	return nil
@@ -230,9 +259,16 @@ func ClaimQualityTasks(active []int, slots int) (ChannelQualityConfig, []Channel
 	})
 	return cfg, tasks, err
 }
-func IsQualityBlocked(id int) bool {
+func QualityBlockedGroups(id int) []string {
 	blocks := qualityBlocks.Load()
-	return blocks != nil && (*blocks)[id]
+	if blocks == nil {
+		return nil
+	}
+	return (*blocks)[id]
+}
+
+func IsQualityBlocked(id int, group string) bool {
+	return slices.Contains(QualityBlockedGroups(id), group)
 }
 func QualityEligible(ch *Channel, name string) bool {
 	return qualityChannelAvailable(ch) && !IsChannelMonitorModelCircuitOpen(ch.Id, name) && slices.Contains(ch.GetModels(), name)
@@ -264,7 +300,7 @@ func QualityAbilities(name string) ([]Ability, error) {
 	available := map[int]bool{}
 	for i := range channels {
 		ch := &channels[i]
-		available[ch.Id] = !IsQualityBlocked(ch.Id) && qualityChannelAvailable(ch)
+		available[ch.Id] = qualityChannelAvailable(ch)
 	}
 	return slices.DeleteFunc(abilities, func(a Ability) bool {
 		return strings.TrimSpace(a.Model) == "" || !available[a.ChannelId] || IsChannelMonitorModelCircuitOpen(a.ChannelId, a.Model)
@@ -297,7 +333,12 @@ func FinishQualityTask(task ChannelQualityTask, run *ChannelQualityRun, next int
 	})
 }
 
-var ErrQualityUnavailable = errors.New("quality test unavailable")
+var (
+	ErrQualityUnavailable = errors.New("quality test unavailable")
+	ErrQualityDisabled    = errors.New("quality tests are disabled")
+	ErrQualityRunning     = errors.New("quality test already running")
+	ErrQualityNoTask      = errors.New("no configured quality task for this channel")
+)
 
 func QueueQualityChannel(id int) error {
 	c, err := QualityConfig()
@@ -305,23 +346,36 @@ func QueueQualityChannel(id int) error {
 		return err
 	}
 	if !c.Enabled {
-		return ErrQualityUnavailable
+		return ErrQualityDisabled
 	}
 	var tasks []ChannelQualityTask
-	if err = DB.Where("channel_id = ? AND revision = ? AND lease <= ?", id, c.Revision, time.Now().Unix()).Find(&tasks).Error; err != nil {
+	if err = DB.Where("channel_id = ? AND revision = ?", id, c.Revision).Find(&tasks).Error; err != nil {
 		return err
+	}
+	if len(tasks) == 0 {
+		return ErrQualityNoTask
 	}
 	ch, err := GetChannelById(id, false)
 	if err != nil {
 		return err
 	}
 	var ids []int
+	now := time.Now().Unix()
+	running := false
 	for _, task := range tasks {
-		if QualityEligible(ch, task.Model) {
-			ids = append(ids, task.ID)
+		if !c.CanProbe(ch, task) || !QualityEligible(ch, task.Model) {
+			continue
 		}
+		if task.Lease > now {
+			running = true
+			continue
+		}
+		ids = append(ids, task.ID)
 	}
 	if len(ids) == 0 {
+		if running {
+			return ErrQualityRunning
+		}
 		return ErrQualityUnavailable
 	}
 	r := DB.Model(&ChannelQualityTask{}).Where("id IN ? AND revision = ? AND lease <= ?", ids, c.Revision, time.Now().Unix()).Update("next_due", 0)

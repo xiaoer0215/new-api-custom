@@ -19,9 +19,12 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
 
+import { qualityData } from './api'
+
 type Config = {
   enabled: boolean
   groups: string[]
+  block_groups: string[]
   group?: string
   models: string[]
   hours: number
@@ -31,11 +34,6 @@ type Settings = {
   config: Config
   default_prompt: string
   abilities: { channel_id: number; group: string; model: string }[]
-}
-export async function qualityData<T>(url: string): Promise<T> {
-  const { data } = await api.get('/api/channel/quality/' + url)
-  if (!data.success) throw new Error(data.message)
-  return data.data
 }
 export function QualitySettings() {
   const { t } = useTranslation()
@@ -60,20 +58,21 @@ export function QualitySettings() {
             )}
           </DialogDescription>
         </DialogHeader>
-        {open &&
-          (settings.isError ? (
-            <p role='alert'>{t('Failed to load data')}</p>
-          ) : settings.data ? (
-            <QualityForm
-              settings={settings.data}
-              close={() => {
-                void settings.refetch()
-                setOpen(false)
-              }}
-            />
-          ) : (
-            <p>{t('Loading...')}</p>
-          ))}
+        {open && settings.isError && (
+          <p role='alert'>{t('Failed to load data')}</p>
+        )}
+        {open && !settings.isError && settings.data && (
+          <QualityForm
+            settings={settings.data}
+            close={() => {
+              void settings.refetch()
+              setOpen(false)
+            }}
+          />
+        )}
+        {open && !settings.isError && !settings.data && (
+          <p>{t('Loading...')}</p>
+        )}
       </DialogContent>
     </Dialog>
   )
@@ -89,6 +88,7 @@ function QualityForm({
   const { t } = useTranslation()
   const [cfg, set] = useState<Config>(() => ({
     ...settings.config,
+    block_groups: settings.config.block_groups || [],
     groups:
       settings.config.groups ||
       (settings.config.group ? [settings.config.group] : []),
@@ -161,6 +161,9 @@ function QualityForm({
                   set({
                     ...cfg,
                     groups: selected,
+                    block_groups: cfg.block_groups.filter((group) =>
+                      selected.includes(group)
+                    ),
                     models: cfg.models.filter((m) =>
                       abilities.some(
                         (a) => selected.includes(a.group) && a.model === m
@@ -173,6 +176,36 @@ function QualityForm({
             </Label>
           ))}
         </div>
+      </fieldset>
+      <fieldset className='min-w-0 space-y-2'>
+        <legend className='text-sm font-medium'>
+          {t('Groups to block on quality degradation')}
+        </legend>
+        <p className='text-muted-foreground text-xs'>
+          {t(
+            'Select the groups where a degraded channel should stop receiving traffic until it passes a retest. Other groups continue routing normally.'
+          )}
+        </p>
+        {cfg.groups.length > 0 && (
+          <div className='flex max-h-32 flex-wrap gap-x-4 gap-y-2 overflow-auto rounded-md border p-2'>
+            {cfg.groups.map((g) => (
+              <Label key={g}>
+                <Checkbox
+                  checked={cfg.block_groups.includes(g)}
+                  onCheckedChange={(checked) =>
+                    set({
+                      ...cfg,
+                      block_groups: checked
+                        ? [...cfg.block_groups, g]
+                        : cfg.block_groups.filter((group) => group !== g),
+                    })
+                  }
+                />
+                {g}
+              </Label>
+            ))}
+          </div>
+        )}
       </fieldset>
       <fieldset className='min-w-0'>
         <legend className='mb-2 text-sm'>{t('Models')}</legend>

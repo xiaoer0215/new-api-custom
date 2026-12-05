@@ -1304,4 +1304,7 @@ export const STATIC_I18N_KEYS = [
   'This refund request has already been used.',
   'The wallet is busy. Try the refund again in a moment.',
   'Refund recorded for order {{trade_no}}: {{amount}}. {{quota}} Credits removed.',
+  'Quality testing is turned off.',
+  'No quality test is configured for this channel and its models.',
+  'The channel or its configured models are currently unavailable for testing.',
 ] as const

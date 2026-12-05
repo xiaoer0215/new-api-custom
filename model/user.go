@@ -13,11 +13,47 @@ import (
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/bytedance/gopkg/util/gopool"
+	sqlitedriver "github.com/glebarez/go-sqlite"
+	"github.com/go-sql-driver/mysql"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
 const UserNameMaxLength = 20
+
+// Let the unique index arbitrate concurrent creates and renames, including
+// names still held by soft-deleted users. Other unique fields have different
+// failure modes and must not be reported as username conflicts.
+func userWriteError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var my *mysql.MySQLError
+	var pg *pgconn.PgError
+	var sq *sqlitedriver.Error
+	var index string
+	switch {
+	case errors.As(err, &my) && my.Number == 1062:
+		const marker = " for key "
+		pos := strings.LastIndex(my.Message, marker)
+		if pos == -1 {
+			return err
+		}
+		index = strings.TrimPrefix(strings.Trim(my.Message[pos+len(marker):], "'`"), "users.")
+	case errors.As(err, &pg) && pg.Code == "23505" && pg.TableName == "users":
+		index = pg.ConstraintName
+	case errors.As(err, &sq) && sq.Code() == 2067:
+		if strings.Contains(sq.Error(), "UNIQUE constraint failed: users.username (2067)") {
+			return common.NewMessage("Username already exists or has been deleted")
+		}
+	}
+	switch index {
+	case "uni_users_username", "idx_users_username", "users_username_key", "username":
+		return common.NewMessage("Username already exists or has been deleted")
+	}
+	return err
+}
 
 var userSortColumns = map[string]string{
 	"id":            "id",
@@ -737,7 +773,7 @@ func (user *User) Insert(inviterId int) error {
 				user.SetSetting(defaultSetting)
 			}
 
-			return tx.Create(user).Error
+			return userWriteError(tx.Create(user).Error)
 		})
 	}); err != nil {
 		return err
@@ -800,7 +836,7 @@ func (user *User) InsertWithTx(tx *gorm.DB, inviterId int) error {
 			user.SetSetting(defaultSetting)
 		}
 
-		return tx.Create(user).Error
+		return userWriteError(tx.Create(user).Error)
 	})
 }
 
@@ -964,7 +1000,7 @@ func (user *User) EditWithTx(tx *gorm.DB, updatePassword bool) error {
 		}
 	}
 	if err = tx.Model(&current).Updates(updates).Error; err != nil {
-		return err
+		return userWriteError(err)
 	}
 	return tx.First(user, user.Id).Error
 }

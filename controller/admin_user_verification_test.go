@@ -50,6 +50,33 @@ func adminUserRequest(method, path, body, proof string, identity service.AuthIde
 	return response
 }
 
+func TestAdminUserDuplicateUsername(t *testing.T) {
+	db := setupModelListControllerTestDB(t)
+	owner := model.User{Username: "apiranking", AffCode: "owner"}
+	other := model.User{Username: "other", AffCode: "other"}
+	require.NoError(t, db.Create(&owner).Error)
+	require.NoError(t, db.Create(&other).Error)
+	for _, deleted := range []bool{false, true} {
+		if deleted {
+			require.NoError(t, db.Delete(&owner).Error)
+		}
+		for _, tc := range []struct {
+			method, body string
+			handler      gin.HandlerFunc
+		}{
+			{http.MethodPost, `{"username":"apiranking","password":"example-password"}`, CreateUser},
+			{http.MethodPut, fmt.Sprintf(`{"id":%d,"username":"apiranking","group":"default"}`, other.Id), UpdateUser},
+		} {
+			res := adminUserRequest(tc.method, "/api/user/", tc.body, "", service.AuthIdentity{}, common.RoleAdminUser, nil, tc.handler)
+			require.Equal(t, http.StatusOK, res.Code)
+			assert.JSONEq(t, `{"success":false,"message":"Username already exists or has been deleted","message_key":"Username already exists or has been deleted"}`, res.Body.String())
+		}
+	}
+	var stored model.User
+	require.NoError(t, db.First(&stored, other.Id).Error)
+	assert.Equal(t, "other", stored.Username)
+}
+
 func TestAdminUserRiskOperationsRequireProofBeforeMutation(t *testing.T) {
 	for _, test := range []struct {
 		name, method, path string

@@ -220,9 +220,14 @@ func main() {
 	}
 	updateShutdown := make(chan struct{}, 1)
 	service.InitNativeUpdate(port, updateShutdown)
+	listener, err := service.ListenNativeHTTP(srv.Addr)
+	if err != nil {
+		common.FatalLog("failed to listen for HTTP: " + err.Error())
+		return
+	}
 
 	go func() {
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			common.FatalLog("failed to start HTTP server: " + err.Error())
 		}
 	}()

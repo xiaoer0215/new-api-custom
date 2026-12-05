@@ -27,6 +27,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -85,6 +86,39 @@ import type {
 
 const WINDOWS = ['1h', '6h', '12h', '24h', '7d']
 const MONITOR_PAGE_SIZE = 20
+const STABILITY_COLUMNS = [
+  { label: 'ID', width: 64, mobile: true },
+  { label: 'Health', width: 96, mobile: true },
+  { label: 'Channel name', width: 224, mobile: true },
+  { label: 'Quality tests', width: 176, mobile: true },
+  { label: 'Flow role', width: 112, mobile: true },
+  { label: 'Dispatch status', width: 128, mobile: true },
+  { label: 'Stability priority', width: 112, mobile: true },
+  { label: 'Channel sync', width: 112, mobile: false },
+  { label: 'Final priority', width: 112, mobile: true },
+  { label: '5-minute success rate', width: 128, mobile: true },
+  { label: 'Window success rate', width: 128, mobile: false },
+  { label: '5-minute requests', width: 96, mobile: true },
+  { label: '5-minute failures', width: 96, mobile: true },
+  { label: 'Window requests', width: 96, mobile: false },
+  { label: 'Average response', width: 112, mobile: false },
+  { label: 'Trend', width: 112, mobile: false },
+  { label: 'Actions', width: 144, mobile: true },
+] as const
+type StabilityColumn = (typeof STABILITY_COLUMNS)[number]['label']
+const HIDDEN_COLUMNS_KEY = 'channel-monitor.stability.hidden-columns'
+
+function loadHiddenColumns(): StabilityColumn[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(HIDDEN_COLUMNS_KEY) || '[]')
+    if (Array.isArray(saved)) {
+      return STABILITY_COLUMNS.filter(({ label }) => label !== 'Channel name' && saved.includes(label)).map(({ label }) => label)
+    }
+  } catch {
+    // Browser storage may be unavailable.
+  }
+  return []
+}
 const ZH: Record<string, string> = {
   Normal: '正常',
   'No data': '无数据',
@@ -864,7 +898,17 @@ export function ChannelMonitorPage({
   const [window, setWindow] = useState('24h')
   const [onlyAbnormal, setOnlyAbnormal] = useState(false)
   const [tab, setTab] = useState<ChannelMonitorTabKey>(initialTab)
-  const quality = useQualityResults(tab === 'stability')
+  const [hiddenColumns, setHiddenColumns] = useState(loadHiddenColumns)
+  const isVisible = (label: StabilityColumn) => !hiddenColumns.includes(label)
+  const visibleColumns = STABILITY_COLUMNS.filter(({ label }) => isVisible(label))
+  useEffect(() => {
+    try {
+      localStorage.setItem(HIDDEN_COLUMNS_KEY, JSON.stringify(hiddenColumns))
+    } catch {
+      // Keep the current selection in memory when storage is unavailable.
+    }
+  }, [hiddenColumns])
+  const quality = useQualityResults(tab === 'stability' && isVisible('Quality tests'))
   const [userTab, setUserTab] = useState('all')
   const [settings, setSettings] =
     useState<ChannelMonitorSettings>(EMPTY_SETTINGS)
@@ -1767,6 +1811,33 @@ export function ChannelMonitorPage({
                 </TabsList>
 
                 <TabsContent value='stability' className='mt-4 space-y-4'>
+                  <div className='flex justify-end'>
+                    <DropdownMenu modal={false}>
+                      <DropdownMenuTrigger render={<Button size='sm' variant='outline' />}>
+                        <Settings2 aria-hidden='true' />
+                        {t('Toggle columns')}
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align='end' className='max-h-[min(70dvh,28rem)] min-w-48 overflow-y-auto'>
+                        {STABILITY_COLUMNS.filter(({ label }) => label !== 'Channel name').map(({ label, mobile }) => (
+                          <DropdownMenuCheckboxItem
+                            key={label}
+                            className={mobile ? undefined : 'hidden md:flex'}
+                            closeOnClick={false}
+                            checked={isVisible(label)}
+                            onCheckedChange={(checked) => setHiddenColumns((current) =>
+                              checked ? current.filter((column) => column !== label) : [...current, label]
+                            )}
+                          >
+                            {t(label)}
+                          </DropdownMenuCheckboxItem>
+                        ))}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem disabled={!hiddenColumns.length} onClick={() => setHiddenColumns([])}>
+                          {t('Reset')}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                   <div className='space-y-3 md:hidden'>
                     {stabilityRows.map((item) => {
                       const configPriority = Number(item.config_priority || 0)
@@ -1780,9 +1851,11 @@ export function ChannelMonitorPage({
                             <div className='flex items-start justify-between gap-2'>
                               <div className='min-w-0'>
                                 <div className='flex items-center gap-2'>
-                                  <span className='text-muted-foreground text-xs'>
-                                    #{item.channel_id}
-                                  </span>
+                                  {isVisible('ID') && (
+                                    <span className='text-muted-foreground text-xs'>
+                                      #{item.channel_id}
+                                    </span>
+                                  )}
                                   <span className='min-w-0 truncate font-semibold'>
                                     {item.channel_name || '-'}
                                   </span>
@@ -1803,335 +1876,19 @@ export function ChannelMonitorPage({
                                     </button>
                                   ) : null}
                                 </div>
-                                <QualityResult id={item.channel_id} row={quality.data?.get(item.channel_id)} />
+                                {isVisible('Quality tests') && (
+                                  <QualityResult id={item.channel_id} row={quality.data?.get(item.channel_id)} />
+                                )}
                                 <div className='text-muted-foreground mt-1 truncate text-xs'>
                                   {item.group || '-'}
                                 </div>
                               </div>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger
-                                  render={
-                                    <Button
-                                      size='icon-sm'
-                                      variant='outline'
-                                      disabled={
-                                        busy ||
-                                        Boolean(rowTesting[item.channel_id])
-                                      }
-                                    />
-                                  }
-                                >
-                                  <Settings2 className='size-3.5' />
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent
-                                  align='end'
-                                  className='w-40'
-                                >
-                                  <DropdownMenuItem
-                                    onClick={() => editChannelName(item)}
-                                  >
-                                    {t('Edit channel name')}
-                                  </DropdownMenuItem>
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem
-                                    disabled={Boolean(
-                                      rowTesting[item.channel_id]
-                                    )}
-                                    onClick={() =>
-                                      handleChannelAction(item, 'test')
-                                    }
-                                  >
-                                    {t('Test')}
-                                  </DropdownMenuItem>
-                                  <DropdownMenuSeparator />
-                                  {!excluded && !item.manual_fused ? (
-                                    <>
-                                      <DropdownMenuItem
-                                        onClick={() =>
-                                          handleChannelAction(item, 'fuse_5m')
-                                        }
-                                      >
-                                        {t('Fuse 5m')}
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem
-                                        onClick={() =>
-                                          handleChannelAction(item, 'fuse_30m')
-                                        }
-                                      >
-                                        {t('Fuse 30m')}
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem
-                                        onClick={() =>
-                                          handleChannelAction(item, 'fuse_1h')
-                                        }
-                                      >
-                                        {t('Fuse 1h')}
-                                      </DropdownMenuItem>
-                                    </>
-                                  ) : null}
-                                  {item.manual_fused ? (
-                                    <DropdownMenuItem
-                                      onClick={() =>
-                                        handleChannelAction(item, 'unfuse')
-                                      }
-                                    >
-                                      {t('Unfuse')}
-                                    </DropdownMenuItem>
-                                  ) : null}
-                                  {excluded ? (
-                                    <DropdownMenuItem
-                                      onClick={() =>
-                                        handleChannelAction(
-                                          item,
-                                          autoBlocked ? 'reset' : 'restore'
-                                        )
-                                      }
-                                    >
-                                      {autoBlocked
-                                        ? t('Reset and restore dispatch')
-                                        : t('Dispatch restored')}
-                                    </DropdownMenuItem>
-                                  ) : null}
-                                  {canPermanentlyBlock(item) && (
-                                    <DropdownMenuItem
-                                      variant='destructive'
-                                      onClick={() =>
-                                        handleChannelAction(item, 'block')
-                                      }
-                                    >
-                                      {t('Permanent block')}
-                                    </DropdownMenuItem>
-                                  )}
-                                  <DropdownMenuItem
-                                    onClick={() =>
-                                      handleChannelAction(item, 'reset')
-                                    }
-                                  >
-                                    {t('Reset')}
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </div>
-                            <div className='flex flex-wrap items-center gap-2'>
-                              <HealthBadge item={item} t={t} />
-                              <FlowRole item={item} t={t} />
-                              <DispatchBadge item={item} t={t} />
-                            </div>
-                            <div className='grid grid-cols-2 gap-2 text-xs'>
-                              <div className='bg-muted/50 rounded-md p-2'>
-                                <div className='text-muted-foreground'>
-                                  {t('Final priority')}
-                                </div>
-                                <div className='mt-1'>
-                                  <ScorePill value={finalPriority} />
-                                </div>
-                              </div>
-                              <div className='bg-muted/50 rounded-md p-2'>
-                                <div className='text-muted-foreground'>
-                                  {t('Stability priority')}
-                                </div>
-                                <div className='mt-1'>
-                                  <ScorePill value={configPriority} />
-                                </div>
-                              </div>
-                              <div className='bg-muted/50 rounded-md p-2'>
-                                <div className='text-muted-foreground'>
-                                  {t('5-minute success rate')}
-                                </div>
-                                <div className='mt-1'>
-                                  <PercentBar
-                                    value={recentRate}
-                                    total={item.recent_total_count}
-                                    danger={
-                                      Number(item.recent_error_count || 0) >
-                                        0 && recentRate < 90
-                                    }
-                                  />
-                                </div>
-                              </div>
-                              <div className='bg-muted/50 rounded-md p-2'>
-                                <div className='text-muted-foreground'>
-                                  {t('5-minute requests')}
-                                </div>
-                                <div className='mt-1 font-semibold'>
-                                  {item.recent_total_count || 0} /{' '}
-                                  {item.recent_error_count || 0} {t('Failed')}
-                                </div>
-                              </div>
-                            </div>
-                          </CardContent>
-                        </Card>
-                      )
-                    })}
-                  </div>
-                  <div className='hidden overflow-x-auto rounded-lg border md:block'>
-                    <Table className='min-w-[1450px] table-fixed [&_td]:text-center [&_th]:text-center'>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead className='w-16'>ID</TableHead>
-                          <TableHead className='w-24'>{t('Health')}</TableHead>
-                          <TableHead className='w-56 text-left'>
-                            {t('Channel name')}
-                          </TableHead>
-                          <TableHead className='w-44'>{t('Quality tests')}</TableHead>
-                          <TableHead className='w-28'>
-                            {t('Flow role')}
-                          </TableHead>
-                          <TableHead className='w-32'>
-                            {t('Dispatch status')}
-                          </TableHead>
-                          <TableHead className='w-28'>
-                            {t('Stability priority')}
-                          </TableHead>
-                          <TableHead className='w-28'>
-                            {t('Channel sync')}
-                          </TableHead>
-                          <TableHead className='w-28'>
-                            {t('Final priority')}
-                          </TableHead>
-                          <TableHead className='w-32'>
-                            {t('5-minute success rate')}
-                          </TableHead>
-                          <TableHead className='w-32'>
-                            {t('Window success rate')}
-                          </TableHead>
-                          <TableHead className='w-24'>
-                            {t('5-minute requests')}
-                          </TableHead>
-                          <TableHead className='w-24'>
-                            {t('5-minute failures')}
-                          </TableHead>
-                          <TableHead className='w-24'>
-                            {t('Window requests')}
-                          </TableHead>
-                          <TableHead className='w-28'>
-                            {t('Average response')}
-                          </TableHead>
-                          <TableHead className='w-28'>{t('Trend')}</TableHead>
-                          <TableHead className='w-36 text-center'>
-                            {t('Actions')}
-                          </TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {stabilityRows.map((item) => {
-                          const configPriority = Number(
-                            item.config_priority || 0
-                          )
-                          const finalPriority = Number(
-                            item.effective_priority || 0
-                          )
-                          const recentRate = item.recent_success_rate
-                          const synced = configPriority === finalPriority
-                          const excluded = isDispatchExcluded(item)
-                          const autoBlocked = isAutoDispatchBlocked(item)
-                          return (
-                            <TableRow key={item.channel_id}>
-                              <TableCell>{item.channel_id}</TableCell>
-                              <TableCell>
-                                <HealthBadge item={item} t={t} />
-                              </TableCell>
-                              <TableCell className='max-w-56 text-left'>
-                                <div className='flex min-w-0 items-center gap-1'>
-                                  <button
-                                    type='button'
-                                    title={t(
-                                      'Double-click to edit channel name'
-                                    )}
-                                    className='min-w-0 truncate text-left font-semibold hover:underline'
-                                    onDoubleClick={() => editChannelName(item)}
-                                  >
-                                    {item.channel_name || '-'}
-                                  </button>
-                                  {item.base_url ? (
-                                    <button
-                                      type='button'
-                                      title={t('Open channel URL')}
-                                      className='text-muted-foreground hover:text-primary shrink-0'
-                                      onClick={() =>
-                                        globalThis.open(
-                                          item.base_url,
-                                          '_blank',
-                                          'noopener,noreferrer'
-                                        )
-                                      }
-                                    >
-                                      <ExternalLink className='size-3' />
-                                    </button>
-                                  ) : null}
-                                </div>
-                                <div
-                                  className='text-muted-foreground truncate text-xs'
-                                  title={item.group || ''}
-                                >
-                                  {item.group || '-'}
-                                </div>
-                              </TableCell>
-                              <TableCell><QualityResult id={item.channel_id} row={quality.data?.get(item.channel_id)} /></TableCell>
-                              <TableCell>
-                                <FlowRole item={item} t={t} />
-                              </TableCell>
-                              <TableCell>
-                                <DispatchBadge item={item} t={t} />
-                              </TableCell>
-                              <TableCell>
-                                <ScorePill value={configPriority} />
-                              </TableCell>
-                              <TableCell>
-                                {synced ? (
-                                  <Badge
-                                    variant='outline'
-                                    className='gap-1 text-emerald-600'
-                                  >
-                                    <CheckCircle2 className='size-3' />
-                                    {t('Synced')}
-                                  </Badge>
-                                ) : (
-                                  <Badge variant='secondary'>
-                                    {t('Syncing')}
-                                  </Badge>
-                                )}
-                              </TableCell>
-                              <TableCell>
-                                <ScorePill value={finalPriority} />
-                              </TableCell>
-                              <TableCell>
-                                <PercentBar
-                                  value={recentRate}
-                                  total={item.recent_total_count}
-                                  danger={
-                                    Number(item.recent_error_count || 0) > 0 &&
-                                    recentRate < 90
-                                  }
-                                />
-                              </TableCell>
-                              <TableCell>
-                                <PercentBar
-                                  value={item.success_rate}
-                                  total={item.total_count}
-                                  danger={
-                                    Number(item.error_count || 0) > 0 &&
-                                    Number(item.success_rate || 0) < 90
-                                  }
-                                />
-                              </TableCell>
-                              <TableCell>
-                                {item.recent_total_count || 0}
-                              </TableCell>
-                              <TableCell>
-                                {item.recent_error_count || 0}
-                              </TableCell>
-                              <TableCell>{item.total_count || 0}</TableCell>
-                              <TableCell>{fmtMs(item)}</TableCell>
-                              <TableCell>
-                                <TrendBars item={item} />
-                              </TableCell>
-                              <TableCell className='text-center'>
+                              {isVisible('Actions') && (
                                 <DropdownMenu>
                                   <DropdownMenuTrigger
                                     render={
                                       <Button
-                                        size='sm'
+                                        size='icon-sm'
                                         variant='outline'
                                         disabled={
                                           busy ||
@@ -2140,14 +1897,18 @@ export function ChannelMonitorPage({
                                       />
                                     }
                                   >
-                                    {rowTesting[item.channel_id]
-                                      ? t('Testing')
-                                      : t('Edit')}
+                                    <Settings2 className='size-3.5' />
                                   </DropdownMenuTrigger>
                                   <DropdownMenuContent
                                     align='end'
-                                    className='w-36'
+                                    className='w-40'
                                   >
+                                    <DropdownMenuItem
+                                      onClick={() => editChannelName(item)}
+                                    >
+                                      {t('Edit channel name')}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
                                     <DropdownMenuItem
                                       disabled={Boolean(
                                         rowTesting[item.channel_id]
@@ -2170,10 +1931,7 @@ export function ChannelMonitorPage({
                                         </DropdownMenuItem>
                                         <DropdownMenuItem
                                           onClick={() =>
-                                            handleChannelAction(
-                                              item,
-                                              'fuse_30m'
-                                            )
+                                            handleChannelAction(item, 'fuse_30m')
                                           }
                                         >
                                           {t('Fuse 30m')}
@@ -2220,19 +1978,352 @@ export function ChannelMonitorPage({
                                         {t('Permanent block')}
                                       </DropdownMenuItem>
                                     )}
-                                    {!autoBlocked ? (
-                                      <DropdownMenuItem
-                                        variant='destructive'
-                                        onClick={() =>
-                                          handleChannelAction(item, 'reset')
-                                        }
-                                      >
-                                        {t('Reset')}
-                                      </DropdownMenuItem>
-                                    ) : null}
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        handleChannelAction(item, 'reset')
+                                      }
+                                    >
+                                      {t('Reset')}
+                                    </DropdownMenuItem>
                                   </DropdownMenuContent>
                                 </DropdownMenu>
+                              )}
+                            </div>
+                            <div className='flex flex-wrap items-center gap-2'>
+                              {isVisible('Health') && (
+                                <HealthBadge item={item} t={t} />
+                              )}
+                              {isVisible('Flow role') && (
+                                <FlowRole item={item} t={t} />
+                              )}
+                              {isVisible('Dispatch status') && (
+                                <DispatchBadge item={item} t={t} />
+                              )}
+                            </div>
+                            <div className='grid grid-cols-2 gap-2 text-xs'>
+                              {isVisible('Final priority') && (
+                                <div className='bg-muted/50 rounded-md p-2'>
+                                  <div className='text-muted-foreground'>
+                                    {t('Final priority')}
+                                  </div>
+                                  <div className='mt-1'>
+                                    <ScorePill value={finalPriority} />
+                                  </div>
+                                </div>
+                              )}
+                              {isVisible('Stability priority') && (
+                                <div className='bg-muted/50 rounded-md p-2'>
+                                  <div className='text-muted-foreground'>
+                                    {t('Stability priority')}
+                                  </div>
+                                  <div className='mt-1'>
+                                    <ScorePill value={configPriority} />
+                                  </div>
+                                </div>
+                              )}
+                              {isVisible('5-minute success rate') && (
+                                <div className='bg-muted/50 rounded-md p-2'>
+                                  <div className='text-muted-foreground'>
+                                    {t('5-minute success rate')}
+                                  </div>
+                                  <div className='mt-1'>
+                                    <PercentBar
+                                      value={recentRate}
+                                      total={item.recent_total_count}
+                                      danger={
+                                        Number(item.recent_error_count || 0) >
+                                          0 && recentRate < 90
+                                      }
+                                    />
+                                  </div>
+                                </div>
+                              )}
+                              {isVisible('5-minute requests') && (
+                                <div className='bg-muted/50 rounded-md p-2'>
+                                  <div className='text-muted-foreground'>{t('5-minute requests')}</div>
+                                  <div className='mt-1 font-semibold'>{item.recent_total_count || 0}</div>
+                                </div>
+                              )}
+                              {isVisible('5-minute failures') && (
+                                <div className='bg-muted/50 rounded-md p-2'>
+                                  <div className='text-muted-foreground'>{t('5-minute failures')}</div>
+                                  <div className='mt-1 font-semibold'>{item.recent_error_count || 0}</div>
+                                </div>
+                              )}
+                            </div>
+                          </CardContent>
+                        </Card>
+                      )
+                    })}
+                  </div>
+                  <div className='hidden overflow-x-auto rounded-lg border md:block'>
+                    <Table
+                      className='table-fixed [&_td]:text-center [&_th]:text-center'
+                      style={{
+                        minWidth: visibleColumns.reduce((sum, column) => sum + column.width, 0),
+                      }}
+                    >
+                      <TableHeader>
+                        <TableRow>
+                          {visibleColumns.map(({ label, width }) => (
+                            <TableHead key={label} scope='col' style={{ width }}>
+                              {t(label)}
+                            </TableHead>
+                          ))}
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {stabilityRows.map((item) => {
+                          const configPriority = Number(
+                            item.config_priority || 0
+                          )
+                          const finalPriority = Number(
+                            item.effective_priority || 0
+                          )
+                          const recentRate = item.recent_success_rate
+                          const synced = configPriority === finalPriority
+                          const excluded = isDispatchExcluded(item)
+                          const autoBlocked = isAutoDispatchBlocked(item)
+                          return (
+                            <TableRow key={item.channel_id}>
+                              {isVisible('ID') && (
+                                <TableCell>{item.channel_id}</TableCell>
+                              )}
+                              {isVisible('Health') && (
+                                <TableCell>
+                                  <HealthBadge item={item} t={t} />
+                                </TableCell>
+                              )}
+                              <TableCell className='max-w-56 text-left'>
+                                <div className='flex min-w-0 items-center gap-1'>
+                                  <button
+                                    type='button'
+                                    title={t(
+                                      'Double-click to edit channel name'
+                                    )}
+                                    className='min-w-0 truncate text-left font-semibold hover:underline'
+                                    onDoubleClick={() => editChannelName(item)}
+                                  >
+                                    {item.channel_name || '-'}
+                                  </button>
+                                  {item.base_url ? (
+                                    <button
+                                      type='button'
+                                      title={t('Open channel URL')}
+                                      className='text-muted-foreground hover:text-primary shrink-0'
+                                      onClick={() =>
+                                        globalThis.open(
+                                          item.base_url,
+                                          '_blank',
+                                          'noopener,noreferrer'
+                                        )
+                                      }
+                                    >
+                                      <ExternalLink className='size-3' />
+                                    </button>
+                                  ) : null}
+                                </div>
+                                <div
+                                  className='text-muted-foreground truncate text-xs'
+                                  title={item.group || ''}
+                                >
+                                  {item.group || '-'}
+                                </div>
                               </TableCell>
+                              {isVisible('Quality tests') && (
+                                <TableCell><QualityResult id={item.channel_id} row={quality.data?.get(item.channel_id)} /></TableCell>
+                              )}
+                              {isVisible('Flow role') && (
+                                <TableCell>
+                                  <FlowRole item={item} t={t} />
+                                </TableCell>
+                              )}
+                              {isVisible('Dispatch status') && (
+                                <TableCell>
+                                  <DispatchBadge item={item} t={t} />
+                                </TableCell>
+                              )}
+                              {isVisible('Stability priority') && (
+                                <TableCell>
+                                  <ScorePill value={configPriority} />
+                                </TableCell>
+                              )}
+                              {isVisible('Channel sync') && (
+                                <TableCell>
+                                  {synced ? (
+                                    <Badge
+                                      variant='outline'
+                                      className='gap-1 text-emerald-600'
+                                    >
+                                      <CheckCircle2 className='size-3' />
+                                      {t('Synced')}
+                                    </Badge>
+                                  ) : (
+                                    <Badge variant='secondary'>
+                                      {t('Syncing')}
+                                    </Badge>
+                                  )}
+                                </TableCell>
+                              )}
+                              {isVisible('Final priority') && (
+                                <TableCell>
+                                  <ScorePill value={finalPriority} />
+                                </TableCell>
+                              )}
+                              {isVisible('5-minute success rate') && (
+                                <TableCell>
+                                  <PercentBar
+                                    value={recentRate}
+                                    total={item.recent_total_count}
+                                    danger={
+                                      Number(item.recent_error_count || 0) > 0 &&
+                                      recentRate < 90
+                                    }
+                                  />
+                                </TableCell>
+                              )}
+                              {isVisible('Window success rate') && (
+                                <TableCell>
+                                  <PercentBar
+                                    value={item.success_rate}
+                                    total={item.total_count}
+                                    danger={
+                                      Number(item.error_count || 0) > 0 &&
+                                      Number(item.success_rate || 0) < 90
+                                    }
+                                  />
+                                </TableCell>
+                              )}
+                              {isVisible('5-minute requests') && (
+                                <TableCell>
+                                  {item.recent_total_count || 0}
+                                </TableCell>
+                              )}
+                              {isVisible('5-minute failures') && (
+                                <TableCell>
+                                  {item.recent_error_count || 0}
+                                </TableCell>
+                              )}
+                              {isVisible('Window requests') && (
+                                <TableCell>{item.total_count || 0}</TableCell>
+                              )}
+                              {isVisible('Average response') && (
+                                <TableCell>{fmtMs(item)}</TableCell>
+                              )}
+                              {isVisible('Trend') && (
+                                <TableCell>
+                                  <TrendBars item={item} />
+                                </TableCell>
+                              )}
+                              {isVisible('Actions') && (
+                                <TableCell className='text-center'>
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger
+                                      render={
+                                        <Button
+                                          size='sm'
+                                          variant='outline'
+                                          disabled={
+                                            busy ||
+                                            Boolean(rowTesting[item.channel_id])
+                                          }
+                                        />
+                                      }
+                                    >
+                                      {rowTesting[item.channel_id]
+                                        ? t('Testing')
+                                        : t('Edit')}
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent
+                                      align='end'
+                                      className='w-36'
+                                    >
+                                      <DropdownMenuItem
+                                        disabled={Boolean(
+                                          rowTesting[item.channel_id]
+                                        )}
+                                        onClick={() =>
+                                          handleChannelAction(item, 'test')
+                                        }
+                                      >
+                                        {t('Test')}
+                                      </DropdownMenuItem>
+                                      <DropdownMenuSeparator />
+                                      {!excluded && !item.manual_fused ? (
+                                        <>
+                                          <DropdownMenuItem
+                                            onClick={() =>
+                                              handleChannelAction(item, 'fuse_5m')
+                                            }
+                                          >
+                                            {t('Fuse 5m')}
+                                          </DropdownMenuItem>
+                                          <DropdownMenuItem
+                                            onClick={() =>
+                                              handleChannelAction(
+                                                item,
+                                                'fuse_30m'
+                                              )
+                                            }
+                                          >
+                                            {t('Fuse 30m')}
+                                          </DropdownMenuItem>
+                                          <DropdownMenuItem
+                                            onClick={() =>
+                                              handleChannelAction(item, 'fuse_1h')
+                                            }
+                                          >
+                                            {t('Fuse 1h')}
+                                          </DropdownMenuItem>
+                                        </>
+                                      ) : null}
+                                      {item.manual_fused ? (
+                                        <DropdownMenuItem
+                                          onClick={() =>
+                                            handleChannelAction(item, 'unfuse')
+                                          }
+                                        >
+                                          {t('Unfuse')}
+                                        </DropdownMenuItem>
+                                      ) : null}
+                                      {excluded ? (
+                                        <DropdownMenuItem
+                                          onClick={() =>
+                                            handleChannelAction(
+                                              item,
+                                              autoBlocked ? 'reset' : 'restore'
+                                            )
+                                          }
+                                        >
+                                          {autoBlocked
+                                            ? t('Reset and restore dispatch')
+                                            : t('Dispatch restored')}
+                                        </DropdownMenuItem>
+                                      ) : null}
+                                      {canPermanentlyBlock(item) && (
+                                        <DropdownMenuItem
+                                          variant='destructive'
+                                          onClick={() =>
+                                            handleChannelAction(item, 'block')
+                                          }
+                                        >
+                                          {t('Permanent block')}
+                                        </DropdownMenuItem>
+                                      )}
+                                      {!autoBlocked ? (
+                                        <DropdownMenuItem
+                                          variant='destructive'
+                                          onClick={() =>
+                                            handleChannelAction(item, 'reset')
+                                          }
+                                        >
+                                          {t('Reset')}
+                                        </DropdownMenuItem>
+                                      ) : null}
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                </TableCell>
+                              )}
                             </TableRow>
                           )
                         })}

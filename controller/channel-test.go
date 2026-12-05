@@ -612,14 +612,21 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 		}
 	}
 	usageA, respErr := adaptor.DoResponse(c, httpResp, info)
+	if len(custom) > 0 && isStream {
+		outcome := info.StreamStatus.OutcomeSnapshot()
+		switch {
+		case ctx.Err() != nil:
+			return testResult{context: c, localErr: ctx.Err()}
+		case outcome.EndReason == relaycommon.StreamEndReasonTimeout:
+			return testResult{context: c, localErr: context.DeadlineExceeded}
+		case outcome.IncompleteReason == "max_output_tokens":
+			return testResult{context: c, localErr: qualityFailure("output_token_limit")}
+		case outcome.EndReason == relaycommon.StreamEndReasonScannerErr:
+			return testResult{context: c, localErr: qualityFailure("incomplete_stream")}
+		}
+	}
 	if respErr != nil {
 		if len(custom) > 0 && isStream {
-			if ctx.Err() != nil {
-				return testResult{context: c, localErr: ctx.Err()}
-			}
-			if info.StreamStatus.OutcomeSnapshot().EndReason == relaycommon.StreamEndReasonTimeout {
-				return testResult{context: c, localErr: context.DeadlineExceeded}
-			}
 			if respErr.GetErrorCode() == types.ErrorCodeEmptyResponse {
 				return testResult{context: c, localErr: qualityFailure("empty_model_output")}
 			}
@@ -683,9 +690,6 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 				return testResult{context: c, localErr: qualityFailure("model_output_too_large")}
 			}
 			outcome := info.StreamStatus.OutcomeSnapshot()
-			if outcome.EndReason == relaycommon.StreamEndReasonTimeout {
-				return testResult{context: c, localErr: context.DeadlineExceeded}
-			}
 			if outcome.HasErrors || (outcome.ExpectsTerminal && outcome.Response != relaycommon.ResponseOutcomeCompleted) {
 				return testResult{context: c, localErr: qualityFailure("incomplete_stream")}
 			}

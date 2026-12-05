@@ -17,6 +17,12 @@ export type ChannelMonitorParams = {
   failure_threshold?: number
 }
 
+export async function qualityData<T>(url: string): Promise<T> {
+  const { data } = await api.get(`/api/channel/quality/${url}`)
+  if (!data.success) throw new Error(data.message)
+  return data.data
+}
+
 export type ChannelTestResult = {
   model?: string
   test_model_switched?: boolean
