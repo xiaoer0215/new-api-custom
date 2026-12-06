@@ -23,10 +23,16 @@ import type { PerformanceMetricsData, PerfSummaryAllData } from './types'
 export async function getPerfMetricsSummary(
   hours = 24,
   recentModels?: string[],
-  group?: string
+  group?: string,
+  includeLastActiveHour = false
 ): Promise<PerfSummaryAllData> {
   const res = await api.get<PerfSummaryAllData>('/api/perf-metrics/summary', {
-    params: { hours, recent_model: recentModels, ...(group ? { group } : {}) },
+    params: {
+      hours,
+      recent_model: recentModels,
+      ...(group ? { group } : {}),
+      ...(includeLastActiveHour ? { include_last_active_hour: true } : {}),
+    },
     paramsSerializer: { indexes: null },
   })
   return res.data

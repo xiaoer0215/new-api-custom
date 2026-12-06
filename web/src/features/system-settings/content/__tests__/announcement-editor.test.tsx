@@ -10,12 +10,85 @@ import {
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
+import { localizedAnnouncements } from '@/features/dashboard/lib/announcement-languages'
 import { api } from '@/lib/api'
 import { useNotificationStore } from '@/stores/notification-store'
 
 import { AnnouncementsSection } from '../announcements-section'
 
 let client: QueryClient
+
+test('polishes a draft into the selected languages, saves both copies and resolves the reader locale', async () => {
+  const user = userEvent.setup()
+  vi.spyOn(api, 'get').mockImplementation(async (url) => ({
+    data: {
+      success: true,
+      data: url.endsWith('/groups')
+        ? { default: { ratio: 1 } }
+        : ['editor-model'],
+    },
+  }))
+  const versions = {
+    fr: {
+      title: 'Maintenance',
+      summary: 'Ce soir.',
+      content: 'Le service reprendra à 20 h.',
+      action: '',
+    },
+    ja: {
+      title: 'メンテナンス',
+      summary: '本日実施',
+      content: '20時に再開します。',
+      action: '',
+    },
+  }
+  const post = vi.spyOn(api, 'post').mockResolvedValue({
+    data: { choices: [{ message: { content: JSON.stringify(versions) } }] },
+  })
+  const writes: Record<string, Record<string, unknown>[]> = {}
+  vi.spyOn(api, 'put').mockImplementation(async (_, payload) => {
+    const { key, value } = payload as { key: string; value: string }
+    writes[key.replace('console_setting.', '')] = JSON.parse(value)
+    return { data: { success: true } }
+  })
+  render(
+    <QueryClientProvider client={client}>
+      <AnnouncementsSection enabled data='[]' />
+    </QueryClientProvider>
+  )
+  await user.click(screen.getByRole('button', { name: 'Add Announcement' }))
+  await user.click(screen.getByRole('button', { name: 'Polish announcement' }))
+  await user.type(
+    screen.getByRole('textbox', { name: 'Announcement draft' }),
+    '今晚八点恢复'
+  )
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'First language' }),
+    'fr'
+  )
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'Second language (optional)' }),
+    'ja'
+  )
+  await user.click(screen.getByRole('button', { name: 'Polish announcement' }))
+  await user.click(await screen.findByRole('button', { name: 'Apply' }))
+  expect(post.mock.calls[0][1]).toMatchObject({
+    model: 'editor-model',
+    messages: [
+      { role: 'system', content: expect.stringContaining('American') },
+      { role: 'user', content: expect.stringContaining('今晚八点恢复') },
+    ],
+  })
+  expect(screen.getByRole('textbox', { name: '日本語 · Content' })).toHaveValue(
+    versions.ja.content
+  )
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await user.click(screen.getByRole('button', { name: 'Save Settings' }))
+  await waitFor(() => expect(Object.keys(writes)).toHaveLength(3))
+  expect(localizedAnnouncements(writes, 'ja')[0]).toMatchObject(versions.ja)
+  expect(localizedAnnouncements(writes, 'fr')[0]).toMatchObject(versions.fr)
+  expect(localizedAnnouncements(writes, 'en')[0]).toMatchObject(versions.fr)
+})
 
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })

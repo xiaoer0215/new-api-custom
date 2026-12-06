@@ -80,6 +80,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
+import { getUserProfile } from '@/features/profile/api'
 import { useStatus } from '@/hooks/use-status'
 import { getUserGroups } from '@/lib/api'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
@@ -87,6 +88,7 @@ import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
 import { handleServerError } from '@/lib/handle-server-error'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   createApiKey,
@@ -138,7 +140,16 @@ export function ApiKeysMutateDrawer({
     }>
   >([])
   const [createdDialogOpen, setCreatedDialogOpen] = useState(false)
-  const [passwordRevealEnabled, setPasswordRevealEnabled] = useState(true)
+  const userId = useAuthStore((state) => state.auth.user?.id)
+  const { data: hasPassword } = useQuery({
+    queryKey: ['api-key-reveal-has-password', userId],
+    queryFn: async () =>
+      requireServerSuccess(await getUserProfile()).data?.has_password === true,
+    enabled: !isUpdate && (open || createdDialogOpen),
+    retry: false,
+  })
+  const [passwordRevealRequested, setPasswordRevealEnabled] = useState(true)
+  const passwordRevealEnabled = hasPassword === true && passwordRevealRequested
   const [passwordRevealConfigured, setPasswordRevealConfigured] =
     useState(false)
   const [loginPassword, setLoginPassword] = useState('')
@@ -883,9 +894,7 @@ export function ApiKeysMutateDrawer({
               <div className='space-y-1'>
                 <DialogTitle>{t('Save your API key')}</DialogTitle>
                 <DialogDescription className='leading-relaxed'>
-                  {t(
-                    'The key can be copied without verification during the reveal window. After it expires, verify your login password to retrieve it. If no login password is set, generate a new key.'
-                  )}
+                  {t('Copy and save this key before the reveal window expires.')}
                 </DialogDescription>
               </div>
             </div>
@@ -897,12 +906,13 @@ export function ApiKeysMutateDrawer({
                   {t('Allow later key retrieval')}
                 </div>
                 <p className='text-muted-foreground max-w-md text-xs leading-relaxed'>
-                  {t(
-                    'Retrieving this key later requires your account login password. The password is never stored here.'
-                  )}
+                  {hasPassword === false
+                    ? t('To retrieve future keys with a password, set a login password in Profile → Account security before creating them.')
+                    : t('Retrieving this key later requires your account login password. The password is never stored here.')}
                 </p>
               </div>
               <Switch
+                disabled={hasPassword !== true}
                 checked={passwordRevealEnabled}
                 onCheckedChange={(checked) => {
                   setPasswordRevealEnabled(checked)

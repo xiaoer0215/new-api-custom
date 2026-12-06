@@ -92,9 +92,11 @@ const originalPost = apiClient.post
 const originalPut = apiClient.put
 let renderedDrawer: RenderedDrawer | null = null
 
-function installApiFixtures(createdPayloads: Array<Record<string, unknown>>) {
+function installApiFixtures(createdPayloads: Array<Record<string, unknown>>, hasPassword = true) {
   apiClient.get = async (url) => {
     switch (url) {
+      case '/api/user/self':
+        return { data: { success: true, data: { has_password: hasPassword } } }
       case '/api/status':
         return { data: { data: { default_use_auto_group: true } } }
       case '/api/user/models':
@@ -371,6 +373,26 @@ afterAll(() => {
 })
 
 describe('API keys mutate drawer Auto group integration', () => {
+  test('lets an account without a password save a key during the reveal window', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads, false)
+    await renderCreateDrawer()
+    await changeInput(getControlByLabel<HTMLInputElement>('Name'), 'oauth-key')
+    await act(async () => findButton('Save changes', true).click())
+    await act(async () => waitForCondition(
+      () => document.body.textContent?.includes('To retrieve future keys') === true,
+      'missing passwordless account guidance'
+    ))
+    const toggle = document.querySelector('[role="switch"][aria-label="Allow later key retrieval"]')
+    assert.ok(toggle)
+    assert.equal(toggle.getAttribute('aria-checked'), 'false')
+    assert.equal(document.querySelector('input[type="password"]'), null)
+    assert.equal(createdPayloads[0].key_reveal_policy, 'once')
+    assert.equal(findButton('I have saved it', true).disabled, false)
+    await act(async () => findButton('I have saved it', true).click())
+    assert.ok(document.body.textContent?.includes('New API key created'))
+  })
+
   test('shows the save-key dialog with password-protected retrieval enabled by default', async () => {
     const createdPayloads: Array<Record<string, unknown>> = []
     installApiFixtures(createdPayloads)

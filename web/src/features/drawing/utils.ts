@@ -91,8 +91,9 @@ export function resolveDrawingRequestMode(
   if (requestModes[model]) return requestModes[model]
   if (!model && defaultRequestMode) return defaultRequestMode
   if (model.startsWith('gemini-')) return DRAWING_REQUEST_MODE_GEMINI_NATIVE
-  if (isOpenAIImageEditModel(model))
+  if (isOpenAIImageEditModel(model)) {
     return DRAWING_REQUEST_MODE_OPENAI_IMAGE_EDIT
+  }
   if (isResponsesImageGenerationModel(model)) {
     return DRAWING_REQUEST_MODE_RESPONSES_IMAGE_GENERATION
   }
@@ -457,11 +458,8 @@ export function normalizeGeminiGenerateContentResponse(
     })
   })
 
-  const promptFeedback = isPlainObject(body.promptFeedback)
-    ? body.promptFeedback
-    : isPlainObject(body.prompt_feedback)
-      ? (body.prompt_feedback as Record<string, unknown>)
-      : null
+  const feedback = isPlainObject(body.promptFeedback) ? body.promptFeedback : body.prompt_feedback
+  const promptFeedback = isPlainObject(feedback) ? feedback : null
 
   return {
     images,
@@ -516,8 +514,9 @@ export function getResponsesContentImageSource(
   }
   if (typeof content.url === 'string') return content.url
   if (typeof content.result === 'string') return content.result
-  if (typeof content.b64_json === 'string')
+  if (typeof content.b64_json === 'string') {
     return `data:image/png;base64,${content.b64_json}`
+  }
   return ''
 }
 
@@ -621,6 +620,15 @@ export function normalizeDrawingErrorMessage(
   if (!rawMessage) return t('Drawing request failed')
 
   const loweredMessage = rawMessage.toLowerCase()
+  if (
+    loweredMessage === 'the selected drawing models are no longer available, please choose again' ||
+    loweredMessage === 'no available models in the current drawing group'
+  ) {
+    return t('No configured drawing model is available. An administrator can select an active group and model in Drawing settings.')
+  }
+  if (loweredMessage === 'please select a drawing group in drawing settings') {
+    return t('Please select drawing group')
+  }
   if (
     loweredMessage.includes('system disk overloaded') ||
     loweredMessage.includes('disk overloaded')

@@ -9,6 +9,7 @@ import (
 )
 
 type MonitorSetting struct {
+	IdleModelProbeEnabled  bool    `json:"idle_model_probe_enabled"`
 	AutoTestChannelEnabled bool    `json:"auto_test_channel_enabled"`
 	AutoTestChannelMinutes float64 `json:"auto_test_channel_minutes"`
 	ChannelTestMode        string  `json:"channel_test_mode"`
@@ -16,10 +17,10 @@ type MonitorSetting struct {
 }
 
 const (
-	ChannelTestModeScheduledAll    = "scheduled_all"
-	ChannelTestModePassiveRecovery = "passive_recovery"
+	ChannelTestModeScheduledAll     = "scheduled_all"
+	ChannelTestModePassiveRecovery  = "passive_recovery"
 	ChannelTestConcurrencyOptionKey = "monitor_setting.channel_test_concurrency"
-	ChannelTestModeAutoBanOnly     = "auto_ban_only"
+	ChannelTestModeAutoBanOnly      = "auto_ban_only"
 
 	DefaultChannelTestConcurrency = 1
 	MaxChannelTestConcurrency     = 32

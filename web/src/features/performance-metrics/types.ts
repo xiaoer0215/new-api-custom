@@ -76,5 +76,6 @@ export type PerfSummaryAllData = {
     models: PerfModelSummary[]
     request_success_series?: RequestSuccessPoint[] | null
     recent_success_series?: Record<string, SuccessRatePoint[]>
+    last_active_hour?: Record<string, SuccessRatePoint>
   }
 }

@@ -1,0 +1,5 @@
+- Users who signed up with Google or another provider can copy and save a new API key without entering a local password. The dialog explains how to set a password for future key retrieval.
+- The drawing page explains when its configured models are unavailable and gives site owners a link to Drawing settings. Opening those settings preserves the saved model restrictions.
+- Administrators can enable hourly checks for priced models in selectable groups after an hour without requests. Pricing can display the last recorded success rate when the current window has no traffic.
+- Announcement editing supports polishing a draft and saving versions in up to two interface languages.
+- Self-hosted instances can set `HTTP_BIND_HOST` to choose the address the HTTP server listens on.

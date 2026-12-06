@@ -395,18 +395,24 @@ func handleThinkingBudgetModel(name, prefix, wildcard string) string {
 
 func GetModelRatio(name string) (float64, bool, string) {
 	name = FormatMatchingModelName(name)
-
-	ratio, ok := modelRatioMap.Get(name)
-	if !ok {
-		if strings.HasSuffix(name, CompactModelSuffix) {
-			if wildcardRatio, ok := modelRatioMap.Get(CompactWildcardModelKey); ok {
-				return wildcardRatio, true, name
-			}
-			//return 0, true, name
-		}
-		return 37.5, operation_setting.SelfUseModeEnabled, name
+	if ratio, ok := lookupConfiguredRatio(name); ok {
+		return ratio, true, name
 	}
-	return ratio, true, name
+	return 37.5, operation_setting.SelfUseModeEnabled, name
+}
+
+func lookupConfiguredRatio(formatted string) (float64, bool) {
+	ratio, ok := modelRatioMap.Get(formatted)
+	if !ok && strings.HasSuffix(formatted, CompactModelSuffix) {
+		return modelRatioMap.Get(CompactWildcardModelKey)
+	}
+	return ratio, ok
+}
+
+// HasMatchingModelRatio includes configured wildcard entries, but never the self-use default.
+func HasMatchingModelRatio(name string) bool {
+	_, ok := lookupConfiguredRatio(FormatMatchingModelName(name))
+	return ok
 }
 
 func DefaultModelRatio2JSONString() string {

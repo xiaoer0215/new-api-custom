@@ -1,6 +1,7 @@
 import { AlertCircle, CheckCircle2, Clock3, Gauge, Server } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { localizedAnnouncements } from '@/features/dashboard/lib/announcement-languages'
 import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
 
@@ -28,7 +29,7 @@ function getStartTime(value: unknown): number {
 }
 
 export function StatusPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { status, loading } = useStatus()
   const { systemName } = useSystemConfig()
 
@@ -40,9 +41,10 @@ export function StatusPage() {
   const apiInfo = Array.isArray(data.api_info)
     ? (data.api_info as Array<Record<string, unknown>>)
     : []
-  const announcements = Array.isArray(data.announcements)
-    ? (data.announcements as Array<Record<string, unknown>>)
-    : []
+  const announcements = localizedAnnouncements(
+    status,
+    i18n.resolvedLanguage || i18n.language
+  )
   const faq = Array.isArray(data.faq)
     ? (data.faq as Array<Record<string, unknown>>)
     : []

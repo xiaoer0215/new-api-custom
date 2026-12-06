@@ -83,12 +83,13 @@ type ModelSummary struct {
 }
 
 type SummaryAllResult struct {
-	Enabled              bool               `json:"enabled"`
-	RequestSuccessSeries []SuccessRatePoint `json:"request_success_series"`
-	Summary              *Summary           `json:"summary"`
-	WindowStart          int64              `json:"window_start"`
-	WindowEnd            int64              `json:"window_end"`
-	Models               []ModelSummary     `json:"models"`
+	LastActiveHour       map[string]SuccessRatePoint `json:"last_active_hour,omitempty"`
+	Enabled              bool                        `json:"enabled"`
+	RequestSuccessSeries []SuccessRatePoint          `json:"request_success_series"`
+	Summary              *Summary                    `json:"summary"`
+	WindowStart          int64                       `json:"window_start"`
+	WindowEnd            int64                       `json:"window_end"`
+	Models               []ModelSummary              `json:"models"`
 	// RecentSuccessSeries contains up to 24 nonempty hours from the last 7 days,
 	// including requested models with no traffic in the summary window.
 	RecentSuccessSeries map[string][]SuccessRatePoint `json:"recent_success_series,omitempty"`
@@ -120,6 +121,7 @@ type counters struct {
 }
 
 type atomicBucket struct {
+	lastRequestAt  atomic.Int64
 	requestCount   atomic.Int64
 	successCount   atomic.Int64
 	totalLatencyMs atomic.Int64

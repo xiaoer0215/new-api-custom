@@ -18,6 +18,7 @@ const (
 
 	SystemTaskTypeLogCleanup         = "log_cleanup"
 	SystemTaskTypeChannelTest        = "channel_test"
+	SystemTaskTypeIdleModelProbe     = "idle_model_probe"
 	SystemTaskTypeChannel429Recovery = "channel_429_recovery"
 	SystemTaskTypeChannelBalance403Recovery = "channel_balance_403_recovery"
 	SystemTaskTypeModelUpdate        = "model_update"

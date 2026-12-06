@@ -20,6 +20,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { localizedAnnouncements } from '@/features/dashboard/lib/announcement-languages'
 import { useStatus } from '@/hooks/use-status'
 import { getNotice } from '@/lib/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
@@ -58,16 +59,8 @@ export function useNotifications() {
   const lang = String(
     i18n.resolvedLanguage || i18n.language || ''
   ).toLowerCase()
-  const localizedKey = lang.startsWith('zh')
-    ? 'announcements_zh_tw'
-    : 'announcements_en'
   const announcements = useMemo<Record<string, unknown>[]>(() => {
-    const localized = (status?.[localizedKey] || []) as Record<
-      string,
-      unknown
-    >[]
-    const fallback = (status?.announcements || []) as Record<string, unknown>[]
-    const source = localized.length > 0 ? localized : fallback
+    const source = localizedAnnouncements(status, lang)
     if (!announcementsEnabled) {
       return []
     }
@@ -78,7 +71,7 @@ export function useNotifications() {
           new Date(String(a.publishDate || '')).getTime()
       )
       .slice(0, 20)
-  }, [announcementsEnabled, localizedKey, status])
+  }, [announcementsEnabled, lang, status])
 
   // Notification store
   const {

@@ -42,6 +42,7 @@ func flushCompletedBuckets() {
 			ModelName:      k.model,
 			Group:          k.group,
 			BucketTs:       k.bucketTs,
+			LastRequestAt:  bucket.lastRequestAt.Load(),
 			RequestCount:   drained.requestCount,
 			SuccessCount:   drained.successCount,
 			TotalLatencyMs: drained.totalLatencyMs,

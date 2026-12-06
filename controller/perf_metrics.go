@@ -1,9 +1,11 @@
 package controller
 
 import (
+	"math"
 	"net/http"
 	"strconv"
 
+	"github.com/QuantumNous/new-api/model"
 	perfmetrics "github.com/QuantumNous/new-api/pkg/perf_metrics"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
@@ -32,6 +34,16 @@ func GetPerfMetricsSummary(c *gin.Context) {
 		activeGroups = []string{group}
 	}
 	result, err := perfmetrics.QuerySummaryAll(hours, activeGroups)
+	if err == nil && c.Query("include_last_active_hour") == "true" {
+		var rows []model.PerfMetricSummaryBucket
+		rows, err = model.GetIdleModelLastHours(c.Request.Context(), result.WindowStart, activeGroups)
+		result.LastActiveHour = make(map[string]perfmetrics.SuccessRatePoint, len(rows))
+		for _, row := range rows {
+			result.LastActiveHour[row.ModelName] = perfmetrics.SuccessRatePoint{
+				Ts: row.BucketTs, SuccessRate: math.Round(float64(row.SuccessCount)*10000/float64(row.RequestCount)) / 100,
+			}
+		}
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,

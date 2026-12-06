@@ -12,7 +12,12 @@ export function useAvailabilityHistory(group?: string, enabled = true) {
     enabled,
     queryFn: async () =>
       requireServerSuccess(
-        await getPerfMetricsSummary(availabilityHistoryHours, undefined, group)
+        await getPerfMetricsSummary(
+          availabilityHistoryHours,
+          undefined,
+          group,
+          true
+        )
       ),
     staleTime: 60_000,
     refetchInterval: 60_000,
@@ -31,11 +36,24 @@ export function useSketchMetrics(group: string | undefined, enabled: boolean) {
     retry: false,
   })
   const historicalModels = history.data?.data.models
+  const lastActive = history.data?.data.last_active_hour
   return useMemo(() => {
     const metrics = new Map(
       ((enabled && data?.data.models) || []).map((m) => [m.model_name, m])
     )
     if (!enabled) return metrics
+    for (const [name, point] of Object.entries(lastActive ?? {})) {
+      if (!metrics.has(name)) {
+        metrics.set(name, {
+          model_name: name,
+          request_count: 0,
+          avg_latency_ms: 0,
+          avg_tps: 0,
+          success_rate: point.success_rate,
+          recent_success_series: [point],
+        })
+      }
+    }
     for (const model of historicalModels ?? []) {
       const today = metrics.get(model.model_name)
       metrics.set(model.model_name, {
@@ -45,5 +63,5 @@ export function useSketchMetrics(group: string | undefined, enabled: boolean) {
       })
     }
     return metrics
-  }, [data, enabled, historicalModels])
+  }, [data, enabled, historicalModels, lastActive])
 }

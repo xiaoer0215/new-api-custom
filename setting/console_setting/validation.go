@@ -186,6 +186,25 @@ func validateAnnouncements(announcementsStr string) error {
 		"default": true, "ongoing": true, "success": true, "warning": true, "error": true,
 	}
 	for i, ann := range list {
+		if raw, exists := ann["languages"]; exists {
+			languages, ok := raw.([]interface{})
+			if !ok || len(languages) < 1 || len(languages) > 2 {
+				return fmt.Errorf("announcement %d requires one or two languages", i+1)
+			}
+			seen := map[string]bool{}
+			for _, value := range languages {
+				code, _ := value.(string)
+				switch code {
+				case "en", "zhCN", "zhTW", "fr", "ja", "ru", "vi":
+				default:
+					return fmt.Errorf("announcement %d has an unsupported language", i+1)
+				}
+				if seen[code] {
+					return fmt.Errorf("announcement %d repeats a language", i+1)
+				}
+				seen[code] = true
+			}
+		}
 		content, ok := ann["content"].(string)
 		if !ok || content == "" {
 			return fmt.Errorf("第%d个公告缺少内容字段", i+1)

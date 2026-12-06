@@ -12,6 +12,7 @@
   Upload,
   ZoomIn,
 } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
 import {
   type ChangeEvent,
   type DragEvent,
@@ -50,7 +51,9 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { getDrawingInit, resolveDrawingImage, uploadDrawingImage } from './api'
 import {
@@ -105,6 +108,10 @@ import {
 
 export function Drawing() {
   const { t } = useTranslation()
+  const canConfigureDrawing = useAuthStore(
+    (state) => state.auth.user?.role === ROLE.SUPER_ADMIN
+  )
+  const [configError, setConfigError] = useState('')
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [booting, setBooting] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -129,11 +136,7 @@ export function Drawing() {
       setBooting(true)
       const payload = await getDrawingInit()
       if (!payload.success) {
-        const message =
-          payload.message || t('Failed to load drawing configuration')
-        toast.error(message)
-        setLatestError(message)
-        return
+        throw new Error(payload.message || t('Failed to load drawing configuration'))
       }
 
       const nextConfig = payload.data || {}
@@ -162,13 +165,14 @@ export function Drawing() {
           : nextConfig.default_model || nextModels[0] || '',
       }))
       setLatestError('')
+      setConfigError('')
     } catch (error) {
       const message =
         error instanceof Error
           ? error.message
           : t('Failed to load drawing configuration')
-      toast.error(message)
-      setLatestError(message)
+      setConfig(INITIAL_CONFIG)
+      setConfigError(normalizeDrawingErrorMessage(message, t))
     } finally {
       setBooting(false)
     }
@@ -219,7 +223,7 @@ export function Drawing() {
       return
     }
 
-    const incomingFiles = Array.from(files || [])
+    const incomingFiles = [...(files || [])]
     if (incomingFiles.length === 0) return
 
     const availableSlots = MAX_REFERENCE_IMAGES - referenceImages.length
@@ -704,7 +708,7 @@ export function Drawing() {
         <Card className='drawing-panel-card gap-0 py-0'>
           <CardContent className='drawing-panel-body'>
             <div className='drawing-form-stack'>
-              <div className='drawing-config-pills'>
+              {!configError && <div className='drawing-config-pills'>
                 {configBadges.map((item) => (
                   <Badge
                     key={item.key}
@@ -714,7 +718,7 @@ export function Drawing() {
                     {item.label}
                   </Badge>
                 ))}
-              </div>
+              </div>}
 
               {!config.enabled ? (
                 <Empty className='border-0 px-0 py-10'>
@@ -723,13 +727,18 @@ export function Drawing() {
                       <ImageIcon />
                     </EmptyMedia>
                     <EmptyTitle>
-                      {t('Drawing is not configured yet')}
+                      {configError ? t('Failed to load drawing configuration') : t('Drawing is not configured yet')}
                     </EmptyTitle>
                     <EmptyDescription>
-                      {t(
+                      {configError || t(
                         'Drawing is disabled, or the drawing group and models have not been configured yet in the backend.'
                       )}
                     </EmptyDescription>
+                    {canConfigureDrawing && (
+                      <Link to='/system-settings/content/$section' params={{ section: 'drawing' }} className='text-sm underline'>
+                        {t('Drawing settings')}
+                      </Link>
+                    )}
                   </EmptyHeader>
                 </Empty>
               ) : (
@@ -912,8 +921,9 @@ export function Drawing() {
                         <Select
                           value={form.aspectRatio}
                           onValueChange={(value) => {
-                            if (value != null)
+                            if (value != null) {
                               handleFormChange('aspectRatio', value)
+                            }
                           }}
                         >
                           <SelectTrigger className='drawing-select-trigger'>
@@ -944,8 +954,9 @@ export function Drawing() {
                         <Select
                           value={form.imageSize}
                           onValueChange={(value) => {
-                            if (value != null)
+                            if (value != null) {
                               handleFormChange('imageSize', value)
+                            }
                           }}
                         >
                           <SelectTrigger className='drawing-select-trigger'>
@@ -1016,7 +1027,7 @@ export function Drawing() {
             <div className='drawing-preview-stage'>
               <div className='drawing-preview-glow' />
 
-              {submitting ? (
+              {submitting && (
                 <div className='drawing-preview-empty'>
                   <LoaderCircle className='size-8 animate-spin text-amber-500' />
                   <div className='text-foreground text-sm font-semibold'>
@@ -1032,8 +1043,8 @@ export function Drawing() {
                     {t('The generated result will appear here automatically.')}
                   </div>
                 </div>
-              ) : activeRecord ? (
-                activeRecord.images.length === 1 ? (
+              )}
+              {!submitting && activeRecord && activeRecord.images.length === 1 && (
                   <div className='drawing-single-preview'>
                     <img
                       src={activeRecord.images[0].src}
@@ -1071,7 +1082,8 @@ export function Drawing() {
                       ) : null}
                     </div>
                   </div>
-                ) : (
+              )}
+              {!submitting && activeRecord && activeRecord.images.length !== 1 && (
                   <div className='drawing-preview-grid'>
                     {activeRecord.images.map((image, index) => (
                       <div key={image.id} className='drawing-preview-grid-item'>
@@ -1107,8 +1119,8 @@ export function Drawing() {
                       </div>
                     ))}
                   </div>
-                )
-              ) : (
+              )}
+              {!submitting && !activeRecord && (
                 <div className='drawing-preview-empty'>
                   <div className='drawing-preview-orb' />
                   <ImageIcon className='size-8' />

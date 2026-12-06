@@ -118,17 +118,39 @@ func Record(sample Sample) {
 		sample.LatencyMs = 0
 	}
 
+	now := time.Now().Unix()
 	key := bucketKey{
 		model:    sample.Model,
 		group:    sample.Group,
-		bucketTs: bucketStart(time.Now().Unix()),
+		bucketTs: bucketStart(now),
 	}
 	actual, _ := hotBuckets.LoadOrStore(key, &atomicBucket{})
-	actual.(*atomicBucket).add(sample)
+	bucket := actual.(*atomicBucket)
+	for seen := bucket.lastRequestAt.Load(); now > seen && !bucket.lastRequestAt.CompareAndSwap(seen, now); seen = bucket.lastRequestAt.Load() {
+	}
+	bucket.add(sample)
 	recordUserSample(sample)
 	gopool.Go(func() {
 		recordRedis(key, sample)
 	})
+}
+
+func ModelsWithRecentRequests(ctx context.Context, since int64) (map[string]bool, error) {
+	names, err := model.ModelsWithRecentMetrics(ctx, since)
+	if err != nil {
+		return nil, err
+	}
+	active := make(map[string]bool, len(names))
+	for _, name := range names {
+		active[name] = true
+	}
+	hotBuckets.Range(func(key, value any) bool {
+		if value.(*atomicBucket).lastRequestAt.Load() > since {
+			active[key.(bucketKey).model] = true
+		}
+		return true
+	})
+	return active, nil
 }
 
 // queryWindow covers the current partial hour plus the preceding complete

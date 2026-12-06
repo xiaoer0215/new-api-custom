@@ -85,6 +85,14 @@ type RecentRequestIP struct {
 	Uses int64  `json:"uses"`
 }
 
+func ModelHasRequestsSince(ctx context.Context, modelName string, since int64) (bool, error) {
+	var found []int
+	err := LOG_DB.WithContext(ctx).Model(&Log{}).Select("1").
+		Where("model_name = ? AND created_at > ? AND type IN ?", modelName, since, []int{LogTypeConsume, LogTypeError}).
+		Limit(1).Scan(&found).Error
+	return len(found) != 0, err
+}
+
 func GetRecentRequestIPs(ctx context.Context, userID int, since int64) ([]RecentRequestIP, error) {
 	rows := make([]RecentRequestIP, 0, 5)
 	err := DB.WithContext(ctx).Model(&SiteVisitIP{}).Select("ip, SUM(visits) AS uses").

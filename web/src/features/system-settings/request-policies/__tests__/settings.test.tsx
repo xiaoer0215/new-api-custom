@@ -187,6 +187,22 @@ afterEach(() => {
 })
 
 describe('request policy settings', () => {
+  it('saves hourly idle-model checks independently of scheduled channel tests', async () => {
+    await renderPolicies('/system-settings/request-policies/health')
+    await userEvent.click(
+      await screen.findByRole('switch', { name: 'Check idle models hourly' })
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledExactlyOnceWith(
+        '/api/option/request_policy',
+        {
+          options: { 'monitor_setting.idle_model_probe_enabled': 'true' },
+        }
+      )
+    )
+  })
+
   it.each([
     ['retry', 'Save Changes'],
     ['health', 'Save Changes'],

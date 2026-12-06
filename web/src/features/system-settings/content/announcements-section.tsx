@@ -9,14 +9,21 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { DashboardAnnouncementDialog } from '@/features/dashboard/components/overview/dashboard-announcement-dialog'
 import { getPreviewText } from '@/features/dashboard/lib'
+import { announcementLanguages } from '@/features/dashboard/lib/announcement-languages'
+import {
+  INTERFACE_LANGUAGE_OPTIONS,
+  type InterfaceLanguageCode,
+} from '@/i18n/languages'
 import dayjs from '@/lib/dayjs'
 import { handleServerError } from '@/lib/handle-server-error'
 
 import { SettingsSection } from '../components/settings-section'
 import { useUpdateOption } from '../hooks/use-update-option'
 import { AnnouncementContentEditor } from './announcement-content-editor'
+import { AnnouncementPolish } from './announcement-polish'
 
 type Announcement = {
+  languages?: InterfaceLanguageCode[]
   id: number
   content: string
   content_en?: string
@@ -49,6 +56,7 @@ function parseList(value?: string): Announcement[] {
     if (!Array.isArray(parsed)) return []
     return parsed.map((item, index) => ({
       id: Number(item?.id) || index + 1,
+      languages: announcementLanguages(item?.languages),
       content: String(item?.content || ''),
       content_en: String(item?.content_en || ''),
       content_zh_tw: String(item?.content_zh_tw || ''),
@@ -109,21 +117,25 @@ function mergeAnnouncements(
 function serialize(list: Announcement[], lang: 'base' | 'en' | 'zh_tw') {
   const localized = (
     item: Announcement,
-    field: 'content' | 'title' | 'summary'
+    field: 'content' | 'title' | 'summary' | 'action'
   ) => {
+    if (item.languages) {
+      if (lang === 'en' && item.languages.length === 2) {
+        return item[`${field}_en`] ?? ''
+      }
+      return item[field] ?? ''
+    }
     if (lang === 'en') return item[`${field}_en`] || item[field] || ''
     return item[`${field}_zh_tw`] || item[field] || item[`${field}_en`] || ''
   }
   return JSON.stringify(
     list.map((item, index) => ({
       id: item.id || index + 1,
+      languages: item.languages,
       content: localized(item, 'content'),
       title: localized(item, 'title'),
       summary: localized(item, 'summary'),
-      action:
-        lang === 'en'
-          ? item.action_en || item.action || ''
-          : item.action_zh_tw || item.action || item.action_en || '',
+      action: localized(item, 'action'),
       href: item.href || '',
       publishDate: item.publishDate,
       type: item.type || 'default',
@@ -199,7 +211,14 @@ export function AnnouncementsSection({
   const saveEditing = () => {
     if (!editing) return
     if (
-      !(editing.content_zh_tw || editing.content || editing.content_en)?.trim()
+      !(
+        editing.content_zh_tw ||
+        editing.content ||
+        editing.content_en
+      )?.trim() ||
+      (editing.languages &&
+        (!(editing.content_zh_tw || editing.content)?.trim() ||
+          (editing.languages.length === 2 && !editing.content_en?.trim())))
     ) {
       toast.error(t('Content is required'))
       return
@@ -218,6 +237,13 @@ export function AnnouncementsSection({
     setEditing(null)
   }
 
+  const primary = INTERFACE_LANGUAGE_OPTIONS.find(
+    (option) => option.code === editing?.languages?.[0]
+  )?.label
+  const secondary = INTERFACE_LANGUAGE_OPTIONS.find(
+    (option) => option.code === editing?.languages?.[1]
+  )?.label
+  const showSecond = !editing?.languages || editing.languages.length === 2
   return (
     <SettingsSection title={t('Announcements')}>
       <div className='space-y-4'>
@@ -254,10 +280,48 @@ export function AnnouncementsSection({
 
         {editing ? (
           <div className='bg-card space-y-4 rounded-md border p-4'>
+            <AnnouncementPolish
+              key={editing.id}
+              languages={editing.languages}
+              initialDraft={
+                editing.content_zh_tw ||
+                editing.content ||
+                editing.content_en ||
+                ''
+              }
+              action={
+                editing.action_zh_tw || editing.action || editing.action_en
+              }
+              onApply={(languages, [first, second]) =>
+                setEditing(
+                  (current) =>
+                    current && {
+                      ...current,
+                      languages,
+                      title: first.title,
+                      title_zh_tw: first.title,
+                      summary: first.summary,
+                      summary_zh_tw: first.summary,
+                      content: first.content,
+                      content_zh_tw: first.content,
+                      action: first.action,
+                      action_zh_tw: first.action,
+                      title_en: second?.title ?? '',
+                      summary_en: second?.summary ?? '',
+                      content_en: second?.content ?? '',
+                      action_en: second?.action ?? '',
+                    }
+                )
+              }
+            />
             <div className='grid gap-3 md:grid-cols-2'>
               <div className='space-y-2 md:col-span-2'>
                 <label className='block space-y-2 text-sm font-medium'>
-                  <span>{t('Chinese announcement title')}</span>
+                  <span>
+                    {primary
+                      ? `${primary} · ${t('Title')}`
+                      : t('Chinese announcement title')}
+                  </span>
                   <Input
                     value={editing.title_zh_tw || editing.title || ''}
                     onChange={(event) =>
@@ -270,7 +334,11 @@ export function AnnouncementsSection({
                   />
                 </label>
                 <label className='block space-y-2 text-sm font-medium'>
-                  <span>{t('Chinese announcement summary')}</span>
+                  <span>
+                    {primary
+                      ? `${primary} · ${t('Summary')}`
+                      : t('Chinese announcement summary')}
+                  </span>
                   <Input
                     value={editing.summary_zh_tw || editing.summary || ''}
                     onChange={(event) =>
@@ -283,7 +351,11 @@ export function AnnouncementsSection({
                   />
                 </label>
                 <AnnouncementContentEditor
-                  label={t('Chinese announcement content')}
+                  label={
+                    primary
+                      ? `${primary} · ${t('Content')}`
+                      : t('Chinese announcement content')
+                  }
                   value={editing.content_zh_tw || editing.content}
                   onChange={(value) =>
                     setEditing({
@@ -292,39 +364,64 @@ export function AnnouncementsSection({
                       content: value,
                     })
                   }
-                  placeholder={t(
-                    'Shown when the language is Simplified Chinese or Traditional Chinese'
-                  )}
-                />
-              </div>
-              <div className='space-y-2 md:col-span-2'>
-                <label className='block space-y-2 text-sm font-medium'>
-                  <span>{t('English announcement title')}</span>
-                  <Input
-                    value={editing.title_en || ''}
-                    onChange={(event) =>
-                      setEditing({ ...editing, title_en: event.target.value })
-                    }
-                  />
-                </label>
-                <label className='block space-y-2 text-sm font-medium'>
-                  <span>{t('English announcement summary')}</span>
-                  <Input
-                    value={editing.summary_en || ''}
-                    onChange={(event) =>
-                      setEditing({ ...editing, summary_en: event.target.value })
-                    }
-                  />
-                </label>
-                <AnnouncementContentEditor
-                  label={t('English announcement content')}
-                  value={editing.content_en || ''}
-                  onChange={(value) =>
-                    setEditing({ ...editing, content_en: value })
+                  placeholder={
+                    primary
+                      ? undefined
+                      : t(
+                          'Shown when the language is Simplified Chinese or Traditional Chinese'
+                        )
                   }
-                  placeholder={t('Shown for English and all other languages')}
                 />
               </div>
+              {showSecond && (
+                <div className='space-y-2 md:col-span-2'>
+                  <label className='block space-y-2 text-sm font-medium'>
+                    <span>
+                      {secondary
+                        ? `${secondary} · ${t('Title')}`
+                        : t('English announcement title')}
+                    </span>
+                    <Input
+                      value={editing.title_en || ''}
+                      onChange={(event) =>
+                        setEditing({ ...editing, title_en: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className='block space-y-2 text-sm font-medium'>
+                    <span>
+                      {secondary
+                        ? `${secondary} · ${t('Summary')}`
+                        : t('English announcement summary')}
+                    </span>
+                    <Input
+                      value={editing.summary_en || ''}
+                      onChange={(event) =>
+                        setEditing({
+                          ...editing,
+                          summary_en: event.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  <AnnouncementContentEditor
+                    label={
+                      secondary
+                        ? `${secondary} · ${t('Content')}`
+                        : t('English announcement content')
+                    }
+                    value={editing.content_en || ''}
+                    onChange={(value) =>
+                      setEditing({ ...editing, content_en: value })
+                    }
+                    placeholder={
+                      secondary
+                        ? undefined
+                        : t('Shown for English and all other languages')
+                    }
+                  />
+                </div>
+              )}
               <Input
                 aria-label={t('Published:')}
                 value={editing.publishDate}
@@ -351,7 +448,11 @@ export function AnnouncementsSection({
               </NativeSelect>
               <Input
                 value={editing.action_zh_tw || editing.action || ''}
-                aria-label={t('Chinese announcement action')}
+                aria-label={
+                  primary
+                    ? `${primary} · ${t('Action')}`
+                    : t('Chinese announcement action')
+                }
                 placeholder={t('Optional action button label')}
                 onChange={(event) =>
                   setEditing({
@@ -361,14 +462,20 @@ export function AnnouncementsSection({
                   })
                 }
               />
-              <Input
-                value={editing.action_en || ''}
-                aria-label={t('English announcement action')}
-                placeholder={t('Optional action button label')}
-                onChange={(event) =>
-                  setEditing({ ...editing, action_en: event.target.value })
-                }
-              />
+              {showSecond && (
+                <Input
+                  value={editing.action_en || ''}
+                  aria-label={
+                    secondary
+                      ? `${secondary} · ${t('Action')}`
+                      : t('English announcement action')
+                  }
+                  placeholder={t('Optional action button label')}
+                  onChange={(event) =>
+                    setEditing({ ...editing, action_en: event.target.value })
+                  }
+                />
+              )}
               <Input
                 className='md:col-span-2'
                 value={editing.href || ''}
@@ -394,17 +501,23 @@ export function AnnouncementsSection({
                 onClick={() => setPreviewLanguage('zh_tw')}
               >
                 <Eye aria-hidden='true' />
-                {t('Preview Chinese announcement')}
+                {primary
+                  ? `${primary} · ${t('Preview')}`
+                  : t('Preview Chinese announcement')}
               </Button>
-              <Button
-                type='button'
-                size='sm'
-                variant='outline'
-                onClick={() => setPreviewLanguage('en')}
-              >
-                <Eye aria-hidden='true' />
-                {t('Preview English announcement')}
-              </Button>
+              {showSecond && (
+                <Button
+                  type='button'
+                  size='sm'
+                  variant='outline'
+                  onClick={() => setPreviewLanguage('en')}
+                >
+                  <Eye aria-hidden='true' />
+                  {secondary
+                    ? `${t('Preview')} · ${secondary}`
+                    : t('Preview English announcement')}
+                </Button>
+              )}
               <Button size='sm' onClick={saveEditing}>
                 {t('Save')}
               </Button>
@@ -443,7 +556,8 @@ export function AnnouncementsSection({
                           ''
                       )}
                   </div>
-                  {item.content_en ? (
+                  {item.content_en &&
+                  (!item.languages || item.languages.length === 2) ? (
                     <div className='text-muted-foreground text-sm'>
                       {item.title_en || getPreviewText(item.content_en)}
                     </div>

@@ -200,8 +200,6 @@ export function DrawingSettingsSection({
     const loadModels = async () => {
       if (!selectedGroup) {
         setModelOptions([])
-        form.setValue('DrawingTokenModels', [])
-        form.setValue('DrawingDefaultModel', '')
         return
       }
 
@@ -221,26 +219,6 @@ export function DrawingSettingsSection({
         }))
         setModelOptions(options)
 
-        const currentValues = form.getValues()
-        const allowedSelected = currentValues.DrawingTokenModels.filter(
-          (model) => availableModels.includes(model)
-        )
-        const fallbackModels =
-          allowedSelected.length > 0 ? allowedSelected : availableModels
-        const nextDefault = fallbackModels.includes(
-          currentValues.DrawingDefaultModel
-        )
-          ? currentValues.DrawingDefaultModel
-          : ''
-
-        form.setValue('DrawingTokenModels', allowedSelected, {
-          shouldDirty: true,
-          shouldValidate: true,
-        })
-        form.setValue('DrawingDefaultModel', nextDefault, {
-          shouldDirty: true,
-          shouldValidate: true,
-        })
       } catch (error) {
         toast.error(
           error instanceof Error
@@ -256,7 +234,7 @@ export function DrawingSettingsSection({
     return () => {
       cancelled = true
     }
-  }, [form, selectedGroup, t])
+  }, [selectedGroup, t])
 
   const onSubmit = async (values: DrawingFormValues) => {
     const comparable = serializeComparable(values)

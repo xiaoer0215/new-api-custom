@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"time"
 
 	"gorm.io/gorm"
@@ -14,6 +15,7 @@ type PerfMetric struct {
 	Group          string `json:"group" gorm:"column:group;size:64;uniqueIndex:idx_perf_model_group_bucket,priority:2"`
 	BucketTs       int64  `json:"bucket_ts" gorm:"uniqueIndex:idx_perf_model_group_bucket,priority:3;index:idx_perf_bucket_ts"`
 	RequestCount   int64  `json:"-" gorm:"default:0"`
+	LastRequestAt  int64  `json:"-" gorm:"default:0"`
 	SuccessCount   int64  `json:"-" gorm:"default:0"`
 	TotalLatencyMs int64  `json:"-" gorm:"default:0"`
 	TtftSumMs      int64  `json:"-" gorm:"default:0"`
@@ -24,6 +26,16 @@ type PerfMetric struct {
 
 func (PerfMetric) TableName() string {
 	return "perf_metrics"
+}
+
+func ModelsWithRecentMetrics(ctx context.Context, since int64) ([]string, error) {
+	var names []string
+	// Existing rows may predate last_request_at. A bucket starting after the
+	// cutoff still proves activity, irrespective of its exact sample times.
+	err := DB.WithContext(ctx).Model(&PerfMetric{}).Distinct("model_name").
+		Where("bucket_ts >= ? AND request_count > 0 AND (last_request_at > ? OR bucket_ts > ?)", since-3600, since, since).
+		Pluck("model_name", &names).Error
+	return names, err
 }
 
 func UpsertPerfMetric(metric *PerfMetric) error {
@@ -37,6 +49,7 @@ func UpsertPerfMetric(metric *PerfMetric) error {
 			{Name: "bucket_ts"},
 		},
 		DoUpdates: clause.Assignments(map[string]any{
+			"last_request_at":  gorm.Expr("CASE WHEN perf_metrics.last_request_at > ? THEN perf_metrics.last_request_at ELSE ? END", metric.LastRequestAt, metric.LastRequestAt),
 			"request_count":    gorm.Expr("perf_metrics.request_count + ?", metric.RequestCount),
 			"success_count":    gorm.Expr("perf_metrics.success_count + ?", metric.SuccessCount),
 			"total_latency_ms": gorm.Expr("perf_metrics.total_latency_ms + ?", metric.TotalLatencyMs),
@@ -169,6 +182,26 @@ func GetPerfMetricsSummaryBucketsAll(startTs int64, endTs int64, groups []string
 		Order("bucket_ts ASC").
 		Find(&summaries).Error
 	return summaries, err
+}
+
+// GetIdleModelLastHours returns just the last nonempty hour for models whose
+// retained samples have all aged out of the requested history window.
+func GetIdleModelLastHours(ctx context.Context, windowStart int64, groups []string) ([]PerfMetricSummaryBucket, error) {
+	if len(groups) == 0 {
+		return nil, nil
+	}
+	latest := DB.Model(&PerfMetric{}).
+		Select("model_name, MAX(bucket_ts) AS latest_ts").
+		Where(commonGroupCol+" IN ? AND request_count > 0", groups).
+		Group("model_name").Having("MAX(bucket_ts) < ?", windowStart)
+	const hour = "(latest_hour.latest_ts - (latest_hour.latest_ts % 3600))"
+	var rows []PerfMetricSummaryBucket
+	err := DB.WithContext(ctx).Table("perf_metrics AS m").
+		Joins("JOIN (?) AS latest_hour ON latest_hour.model_name = m.model_name AND m.bucket_ts BETWEEN "+hour+" AND latest_hour.latest_ts", latest).
+		Where("m."+commonGroupCol+" IN ?", groups).
+		Select("m.model_name, "+hour+" AS bucket_ts, SUM(m.request_count) AS request_count, SUM(m.success_count) AS success_count").
+		Group("m.model_name, latest_hour.latest_ts").Scan(&rows).Error
+	return rows, err
 }
 
 // GetRecentPerfMetricSuccessBuckets reads the latest nonempty hours within

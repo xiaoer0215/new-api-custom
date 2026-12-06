@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useTranslation } from 'react-i18next'
 
+import { localizedAnnouncements } from '@/features/dashboard/lib/announcement-languages'
 import { getPublicContacts } from '@/features/dashboard/lib/contact-methods'
 import { useStatus } from '@/hooks/use-status'
 
@@ -54,12 +55,10 @@ export function useAnnouncements() {
   const lang = String(
     i18n.resolvedLanguage || i18n.language || ''
   ).toLowerCase()
-  const localizedKey = lang.startsWith('zh')
-    ? 'announcements_zh_tw'
-    : 'announcements_en'
-  const localized = (status?.[localizedKey] || []) as AnnouncementItem[]
-  const fallback = (status?.announcements || []) as AnnouncementItem[]
-  const source = localized.length > 0 ? localized : fallback
+  const source = localizedAnnouncements(
+    status,
+    lang
+  ) as unknown as AnnouncementItem[]
   const items = enabled
     ? [...source]
         .sort(

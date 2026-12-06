@@ -19,6 +19,7 @@ import (
 // service.StartSystemTaskRunner.
 func RegisterScheduledSystemTasks() {
 	service.RegisterSystemTaskHandler(channelTestHandler{})
+	service.RegisterSystemTaskHandler(idleModelProbeHandler{})
 	service.RegisterSystemTaskHandler(channel429RecoveryHandler{})
 	service.RegisterSystemTaskHandler(channelBalance403RecoveryHandler{})
 	service.RegisterSystemTaskHandler(modelUpdateHandler{})

@@ -53,7 +53,8 @@ import { paginate } from './lib/pagination'
 import { calculateTokenPrice } from './lib/price'
 import { formatPricingAmount } from './lib/price-display'
 import { GroupPicker, Segments } from './sketch-chrome'
-import { SketchDetail, Availability, catalogModelName } from './sketch-detail'
+import { Availability } from './components/availability'
+import { SketchDetail, catalogModelName } from './sketch-detail'
 import type { PricingModel, TokenUnit } from './types'
 
 function getRatioBadgeClass(ratio: number) {

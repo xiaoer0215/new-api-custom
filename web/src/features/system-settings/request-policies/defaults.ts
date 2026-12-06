@@ -30,6 +30,7 @@ export type HealthSettings = {
   AutomaticDisableKeywords: string
   AutomaticDisableStatusCodes: string
   'monitor_setting.auto_test_channel_enabled': boolean
+  'monitor_setting.idle_model_probe_enabled': boolean
   'monitor_setting.auto_test_channel_minutes': number
   'monitor_setting.channel_test_concurrency': number
   'monitor_setting.channel_test_mode':
@@ -60,6 +61,7 @@ export const defaultRequestPolicySettings: RequestPolicySettings = {
   AutomaticDisableKeywords: '',
   AutomaticDisableStatusCodes: '401',
   'monitor_setting.auto_test_channel_enabled': false,
+  'monitor_setting.idle_model_probe_enabled': false,
   'monitor_setting.auto_test_channel_minutes': 10,
   'monitor_setting.channel_test_concurrency': 1,
   'monitor_setting.channel_test_mode': 'scheduled_all',

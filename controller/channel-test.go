@@ -206,21 +206,30 @@ func resolveChannelTestUserID(c *gin.Context) (int, error) {
 }
 
 func testChannel(ctx context.Context, channel *model.Channel, testUserID int, testModel string, endpointType string, isStream bool, probeOnly bool, custom ...dto.Request) testResult {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	tik := time.Now()
-	var unsupportedTestChannelTypes = []int{
-		constant.ChannelTypeMidjourney,
+	return testChannelInGroup(ctx, channel, testUserID, "", testModel, endpointType, isStream, probeOnly, custom...)
+}
+
+func supportsChannelTest(channelType int) bool {
+	switch channelType {
+	case constant.ChannelTypeMidjourney,
 		constant.ChannelTypeMidjourneyPlus,
 		constant.ChannelTypeSunoAPI,
 		constant.ChannelTypeKling,
 		constant.ChannelTypeJimeng,
 		constant.ChannelTypeDoubaoVideo,
 		constant.ChannelTypeVidu,
-		constant.ChannelTypeTaskPlugin,
+		constant.ChannelTypeTaskPlugin:
+		return false
 	}
-	if lo.Contains(unsupportedTestChannelTypes, channel.Type) {
+	return true
+}
+
+func testChannelInGroup(ctx context.Context, channel *model.Channel, testUserID int, group, testModel, endpointType string, isStream bool, probeOnly bool, custom ...dto.Request) testResult {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	tik := time.Now()
+	if !supportsChannelTest(channel.Type) {
 		channelTypeName := constant.GetChannelTypeName(channel.Type)
 		return testResult{
 			localErr: fmt.Errorf("%s channel test is not supported", channelTypeName),
@@ -309,7 +318,9 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 	c.Request.Header.Set("Content-Type", "application/json")
 	c.Set("channel", channel.Type)
 	c.Set("base_url", channel.GetBaseURL())
-	group, _ := model.GetUserGroup(testUserID, false)
+	if group == "" {
+		group, _ = model.GetUserGroup(testUserID, false)
+	}
 	c.Set("group", group)
 
 	newAPIError := middleware.SetupContextForSelectedChannel(c, channel, testModel)
