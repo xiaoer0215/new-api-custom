@@ -238,6 +238,8 @@ export interface SystemStatus {
   force_language_enabled?: boolean
   forced_language?: string
   hide_language_switcher?: boolean
+  show_profile_password_setup?: boolean
+  show_ai_helper_import?: boolean
   hide_simplified_chinese_language?: boolean
   hide_language_from_user_id?: number | string
   hide_language_option?: string

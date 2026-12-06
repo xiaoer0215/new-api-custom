@@ -45,6 +45,7 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
   const { t } = useTranslation()
   const {
     setOpen,
+    showAIHelper,
     setCurrentRow,
     setResolvedKey,
     resolveRealKey,
@@ -144,7 +145,7 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
         </TooltipTrigger>
         <TooltipContent>{copyTooltip}</TooltipContent>
       </Tooltip>
-      <Tooltip>
+      {showAIHelper && <Tooltip>
         <TooltipTrigger
           render={
             <Button
@@ -160,7 +161,7 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
           <span>{t('AI Helper')}</span>
         </TooltipTrigger>
         <TooltipContent>{t('Import to AI Helper')}</TooltipContent>
-      </Tooltip>
+      </Tooltip>}
       <Tooltip>
         <TooltipTrigger
           render={

@@ -233,6 +233,8 @@ func GetStatus(c *gin.Context) {
 		"force_language_enabled":           common.ForceLanguageEnabled,
 		"forced_language":                  common.ForcedLanguage,
 		"hide_language_switcher":           common.HideLanguageSwitcher,
+		"show_profile_password_setup":      common.OptionMap["ShowProfilePasswordSetup"] != "false",
+		"show_ai_helper_import":            common.OptionMap["ShowAIHelperImport"] != "false",
 		"hide_simplified_chinese_language": common.HideSimplifiedChineseLanguage,
 		"hide_language_from_user_id":       common.HideLanguageFromUserID,
 		"hide_language_option":             common.HideLanguageOption,

@@ -216,6 +216,8 @@ func InitOptionMap() {
 	common.OptionMap["ForceLanguageEnabled"] = strconv.FormatBool(common.ForceLanguageEnabled)
 	common.OptionMap["ForcedLanguage"] = common.ForcedLanguage
 	common.OptionMap["HideLanguageSwitcher"] = strconv.FormatBool(common.HideLanguageSwitcher)
+	common.OptionMap["ShowProfilePasswordSetup"] = "true"
+	common.OptionMap["ShowAIHelperImport"] = "true"
 	common.OptionMap["HideSimplifiedChineseLanguage"] = strconv.FormatBool(common.HideSimplifiedChineseLanguage)
 	common.OptionMap["HideLanguageFromUserID"] = ""
 	if common.HideLanguageFromUserID > 0 {

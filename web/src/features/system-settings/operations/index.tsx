@@ -33,6 +33,7 @@ const defaultOperationsSettings: OperationsSettings = {
   ForceLanguageEnabled: false,
   ForcedLanguage: 'en',
   HideLanguageSwitcher: false,
+  ShowProfilePasswordSetup: true,
   WebRegionRestrictionEnabled: false,
   WebRegionRestrictedCountries: '',
   HideSimplifiedChineseLanguage: false,

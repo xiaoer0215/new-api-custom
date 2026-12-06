@@ -32,6 +32,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form'
+import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 import { SettingsForm } from '../components/settings-form-layout'
@@ -43,6 +44,7 @@ import { formatJsonForEditor, normalizeJsonString } from './utils'
 
 const createChatSchema = (t: (key: string) => string) =>
   z.object({
+    ShowAIHelperImport: z.boolean(),
     Chats: z.string().superRefine((value, ctx) => {
       try {
         const parsed = JSON.parse(value || '[]')
@@ -89,10 +91,12 @@ type ChatSettingsFormValues = z.infer<ReturnType<typeof createChatSchema>>
 
 type ChatSettingsSectionProps = {
   defaultValue: string
+  showAIHelper?: boolean
 }
 
 export function ChatSettingsSection({
   defaultValue,
+  showAIHelper = true,
 }: ChatSettingsSectionProps) {
   const { t } = useTranslation()
   const updateOption = useUpdateOption()
@@ -105,18 +109,22 @@ export function ChatSettingsSection({
     mode: 'onChange', // Enable real-time validation
     defaultValues: {
       Chats: formatted,
+      ShowAIHelperImport: showAIHelper,
     },
   })
 
   const initialNormalizedRef = useRef(normalizeJsonString(defaultValue, '[]'))
 
   useEffect(() => {
-    form.reset({ Chats: formatJsonForEditor(defaultValue, '[]') })
+    form.reset({ Chats: formatJsonForEditor(defaultValue, '[]'), ShowAIHelperImport: showAIHelper })
     initialNormalizedRef.current = normalizeJsonString(defaultValue, '[]')
-  }, [defaultValue, form])
+  }, [defaultValue, showAIHelper, form])
 
   const onSubmit = async (values: ChatSettingsFormValues) => {
     const normalized = normalizeJsonString(values.Chats, '[]')
+    if (values.ShowAIHelperImport !== showAIHelper) {
+      await updateOption.mutateAsync({ key: 'ShowAIHelperImport', value: values.ShowAIHelperImport })
+    }
     if (normalized === initialNormalizedRef.current) {
       return
     }
@@ -137,6 +145,12 @@ export function ChatSettingsSection({
             isSaving={updateOption.isPending}
             saveLabel='Save chat settings'
           />
+          <FormField control={form.control} name='ShowAIHelperImport' render={({ field }) => (
+            <FormItem className='flex items-center justify-between gap-4'>
+              <FormLabel>{t('Show AI Helper in API keys')}</FormLabel>
+              <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
+            </FormItem>
+          )} />
           <Tabs
             value={editMode}
             onValueChange={(value) => setEditMode(value as 'visual' | 'json')}

@@ -41,6 +41,7 @@ const OPERATIONS_SECTIONS = [
             DemoSiteEnabled: settings.DemoSiteEnabled,
             SelfUseModeEnabled: settings.SelfUseModeEnabled,
             HideLanguageSwitcher: settings.HideLanguageSwitcher,
+            ShowProfilePasswordSetup: settings.ShowProfilePasswordSetup,
             WebRegionRestrictionEnabled: settings.WebRegionRestrictionEnabled,
             WebRegionRestrictedCountries: settings.WebRegionRestrictedCountries,
           }}

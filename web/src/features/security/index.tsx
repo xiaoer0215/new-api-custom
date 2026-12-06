@@ -31,6 +31,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { TitledCard } from '@/components/ui/titled-card'
 import { useProfile } from '@/features/profile/hooks/use-profile'
+import { useStatus } from '@/hooks/use-status'
 
 import { AccessTokensCard } from './components/access-tokens-card'
 import { AccountActionCard } from './components/account-action-card'
@@ -42,6 +43,7 @@ import { SecurityKeyCard } from './components/security-key-card'
 import { TwoFACard } from './components/two-fa-card'
 
 export function Security() {
+  const { status } = useStatus()
   const { t } = useTranslation()
   const { profile, loading, refreshProfile, fetchProfile } = useProfile()
   const [bindEmail, setBindEmail] = useState(false)
@@ -84,12 +86,14 @@ export function Security() {
             <h3 id='security-authentication' className='text-sm font-semibold'>
               {t('Login & Authentication')}
             </h3>
-            <AccountActionCard
-              action='password'
-              username={profile.username}
-              hasPassword={profile.has_password}
-              onUpdate={refreshProfile}
-            />
+            {(profile.has_password !== false || status?.show_profile_password_setup !== false) && (
+              <AccountActionCard
+                action='password'
+                username={profile.username}
+                hasPassword={profile.has_password}
+                onUpdate={refreshProfile}
+              />
+            )}
             <TitledCard
               title={t('Account Bindings')}
               icon={<Link2 className='size-4' />}

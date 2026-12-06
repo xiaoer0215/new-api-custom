@@ -219,17 +219,12 @@ export function DashboardAnnouncementDialog(
               {announcement.title}
             </h2>
           )}
-          {announcement.summary && (
-            <p className='mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300'>
-              {announcement.summary}
-            </p>
-          )}
           <RichContent
             breaks
             content={announcement.content}
             className={cn(
               'min-w-0 text-sm leading-6 text-slate-700 wrap-anywhere dark:text-slate-300 [&_h1]:text-2xl [&_h2]:text-xl [&_h3]:text-lg [&_img]:h-auto [&_img]:max-w-full [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_li]:my-2 [&_li]:marker:text-[#d44e3e] [&_h1]:text-slate-950 [&_h2]:text-slate-950 [&_h3]:text-slate-950 dark:[&_h1]:text-slate-100 dark:[&_h2]:text-slate-100 dark:[&_h3]:text-slate-100 [&>:first-child]:mt-0',
-              (announcement.title || announcement.summary) && 'mt-5'
+              announcement.title && 'mt-5'
             )}
           />
           {announcement.extra?.trim() && (

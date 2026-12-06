@@ -1,0 +1,4 @@
+- Site administrators can show or hide first-time password setup under System Behavior. When setup is available, users without a local password can open Account Security from the API key dialog.
+- Chat Presets now controls whether AI Helper appears in the API key list, its action menu, and the new-key dialog.
+- Announcement polishing now offers three drafts to choose from: concise, friendly, and formal. Each draft includes a title and body in up to two languages. Announcement editing, previews, and reader dialogs no longer show a summary.
+- The affiliate dashboard aligns invited and paying user counts beneath their respective labels.

@@ -81,6 +81,7 @@ import {
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { getUserProfile } from '@/features/profile/api'
+import { localizedNavigationHref } from '@/i18n/language-routing'
 import { useStatus } from '@/hooks/use-status'
 import { getUserGroups } from '@/lib/api'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
@@ -899,7 +900,7 @@ export function ApiKeysMutateDrawer({
               </div>
             </div>
           </DialogHeader>
-          <div className='bg-muted/20 space-y-3 rounded-lg border p-4'>
+          {(hasPassword !== false || status?.show_profile_password_setup !== false) && <div className='bg-muted/20 space-y-3 rounded-lg border p-4'>
             <div className='flex items-start justify-between gap-4'>
               <div className='space-y-1'>
                 <div className='text-sm font-semibold'>
@@ -910,6 +911,12 @@ export function ApiKeysMutateDrawer({
                     ? t('To retrieve future keys with a password, set a login password in Profile → Account security before creating them.')
                     : t('Retrieving this key later requires your account login password. The password is never stored here.')}
                 </p>
+                {hasPassword === false && (
+                  <a className='text-primary text-sm underline' target='_blank' rel='noopener noreferrer'
+                    href={localizedNavigationHref('/profile?tab=security', i18n.language)}>
+                    {t('Go to settings')}
+                  </a>
+                )}
               </div>
               <Switch
                 disabled={hasPassword !== true}
@@ -936,7 +943,7 @@ export function ApiKeysMutateDrawer({
                 </p>
               </div>
             )}
-          </div>
+          </div>}
           <div className='space-y-3'>
             {createdKeys.map((item) => (
               <div
@@ -992,7 +999,7 @@ export function ApiKeysMutateDrawer({
                     <Copy className='size-3.5' />
                     {t('Copy')}
                   </Button>
-                  <Button
+                  {status?.show_ai_helper_import !== false && <Button
                     type='button'
                     variant='outline'
                     size='sm'
@@ -1024,7 +1031,7 @@ export function ApiKeysMutateDrawer({
                   >
                     <ArrowRightLeft className='size-3.5' />
                     {t('Import to AI Helper')}
-                  </Button>
+                  </Button>}
                 </div>
               </div>
             ))}

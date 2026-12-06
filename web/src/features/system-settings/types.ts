@@ -265,6 +265,7 @@ export type ContentSettings = {
   DataExportEnabled: boolean
   DataExportDefaultTime: string
   DataExportInterval: number
+  ShowAIHelperImport: boolean
   Chats: string
   DrawingEnabled: boolean
   DrawingTokenGroup: string
@@ -456,6 +457,7 @@ export type OperationsSettings = {
   ForceLanguageEnabled: boolean
   ForcedLanguage: string
   HideLanguageSwitcher: boolean
+  ShowProfilePasswordSetup: boolean
   WebRegionRestrictionEnabled: boolean
   WebRegionRestrictedCountries: string
   HideSimplifiedChineseLanguage: boolean

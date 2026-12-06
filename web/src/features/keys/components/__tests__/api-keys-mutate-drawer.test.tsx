@@ -206,7 +206,7 @@ async function waitForCondition(
   })
 }
 
-async function renderCreateDrawer(): Promise<void> {
+async function renderCreateDrawer(visibility: { show_ai_helper_import?: boolean; show_profile_password_setup?: boolean } = {}): Promise<void> {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
@@ -216,7 +216,7 @@ async function renderCreateDrawer(): Promise<void> {
   const freshAt = Date.now() + 60_000
   queryClient.setQueryData(
     ['status'],
-    { default_use_auto_group: true },
+    { default_use_auto_group: true, ...visibility },
     { updatedAt: freshAt }
   )
   queryClient.setQueryData(
@@ -373,6 +373,20 @@ afterAll(() => {
 })
 
 describe('API keys mutate drawer Auto group integration', () => {
+  test('hides disabled entries while keeping passwordless key copying available', async () => {
+    installApiFixtures([], false)
+    await renderCreateDrawer({ show_ai_helper_import: false, show_profile_password_setup: false })
+    await changeInput(getControlByLabel<HTMLInputElement>('Name'), 'oauth-key')
+    await act(async () => findButton('Save changes', true).click())
+    await act(async () => waitForCondition(
+      () => document.body.textContent?.includes('Save your API key') === true,
+      'missing created key'
+    ))
+    assert.ok(!document.body.textContent?.includes('Import to AI Helper'))
+    assert.ok(!document.body.textContent?.includes('To retrieve future keys'))
+    assert.equal(findButton('Copy', true).disabled, false)
+  })
+
   test('lets an account without a password save a key during the reveal window', async () => {
     const createdPayloads: Array<Record<string, unknown>> = []
     installApiFixtures(createdPayloads, false)

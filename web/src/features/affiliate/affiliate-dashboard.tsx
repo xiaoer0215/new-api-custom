@@ -715,24 +715,24 @@ export function AffiliateDashboard(props: {
                       </button>
                     </div>
                   )}
-                  <div className='mt-4 grid grid-cols-2 divide-x border-t pt-4'>
-                    <div className='flex flex-wrap items-center justify-between gap-2 pr-4'>
-                      <span className='text-muted-foreground text-xs'>
+                  <dl className='mt-4 grid grid-cols-2 gap-y-2 divide-x border-t pt-4'>
+                    <div className='row-span-2 grid grid-rows-subgrid pr-4'>
+                      <dt className='text-muted-foreground text-xs'>
                         {t('Invited users')}
-                      </span>
-                      <strong className='text-2xl font-semibold'>
+                      </dt>
+                      <dd className='text-2xl font-semibold tabular-nums'>
                         {summary.aff_count}
-                      </strong>
+                      </dd>
                     </div>
-                    <div className='flex flex-wrap items-center justify-between gap-2 pl-4'>
-                      <span className='text-muted-foreground text-xs'>
+                    <div className='row-span-2 grid grid-rows-subgrid pl-4'>
+                      <dt className='text-muted-foreground text-xs'>
                         {t('Paying users')}
-                      </span>
-                      <strong className='text-2xl font-semibold'>
+                      </dt>
+                      <dd className='text-2xl font-semibold tabular-nums'>
                         {summary.paid_invitees ?? 0}
-                      </strong>
+                      </dd>
                     </div>
-                  </div>
+                  </dl>
                   <button
                     type='button'
                     className='aff-accent mt-4 flex min-h-9 w-full items-center justify-between border-t pt-3 text-xs font-medium'

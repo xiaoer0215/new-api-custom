@@ -84,6 +84,7 @@ export function DataTableRowActions<TData>({
   const apiKey = apiKeySchema.parse(row.original)
   const {
     setOpen,
+    showAIHelper,
     setCurrentRow,
     triggerRefresh,
     setResolvedKey,
@@ -241,7 +242,7 @@ export function DataTableRowActions<TData>({
             <Copy size={16} />
           </DropdownMenuShortcut>
         </DropdownMenuItem>
-        <DropdownMenuItem
+        {showAIHelper && <DropdownMenuItem
           disabled={isRealKeyLoading}
           onClick={async () => {
             const realKey = await resolveRealKey(apiKey.id, apiKey.key_reveal_policy)
@@ -255,7 +256,7 @@ export function DataTableRowActions<TData>({
           <DropdownMenuShortcut>
             <ArrowRightLeft size={16} />
           </DropdownMenuShortcut>
-        </DropdownMenuItem>
+        </DropdownMenuItem>}
         {!apiKey.key_reveal_policy && (
           <DropdownMenuItem
             onClick={async () => {

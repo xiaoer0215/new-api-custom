@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { Link } from '@tanstack/react-router'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMemo } from 'react'
 import { useForm } from 'react-hook-form'
@@ -50,6 +51,7 @@ const behaviorSchema = z.object({
   DemoSiteEnabled: z.boolean(),
   SelfUseModeEnabled: z.boolean(),
   HideLanguageSwitcher: z.boolean(),
+  ShowProfilePasswordSetup: z.boolean(),
   WebRegionRestrictionEnabled: z.boolean(),
   WebRegionRestrictedCountries: z.string(),
 })
@@ -241,6 +243,26 @@ export function SystemBehaviorSection({
             )}
           />
 
+          <FormField
+            control={form.control}
+            name='ShowProfilePasswordSetup'
+            render={({ field }) => (
+              <SettingsSwitchItem>
+                <SettingsSwitchContent>
+                  <FormLabel>{t('Show password setup in account security')}</FormLabel>
+                </SettingsSwitchContent>
+                <FormControl>
+                  <Switch checked={field.value} onCheckedChange={field.onChange} />
+                </FormControl>
+              </SettingsSwitchItem>
+            )}
+          />
+          <div className='flex flex-wrap items-center justify-between gap-2 text-sm'>
+            <span>{t('Show AI Helper in API keys')}</span>
+            <Link to='/system-settings/content/$section' params={{ section: 'chat' }} className='text-primary underline'>
+              {t('Chat Presets')} · {t('Go to settings')}
+            </Link>
+          </div>
           <FormField
             control={form.control}
             name='HideLanguageSwitcher'

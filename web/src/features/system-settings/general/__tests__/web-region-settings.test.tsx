@@ -35,6 +35,7 @@ it.each([false, true])(
                 DemoSiteEnabled: false,
                 SelfUseModeEnabled: false,
                 HideLanguageSwitcher: false,
+                ShowProfilePasswordSetup: true,
                 WebRegionRestrictionEnabled: enabled,
                 WebRegionRestrictedCountries: 'CN',
               }}

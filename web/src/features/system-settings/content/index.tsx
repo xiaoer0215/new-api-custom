@@ -57,6 +57,7 @@ const defaultContentSettings: ContentSettings = {
   DataExportEnabled: false,
   DataExportDefaultTime: 'hour',
   DataExportInterval: 5,
+  ShowAIHelperImport: true,
   Chats: '[]',
   DrawingEnabled: false,
   DrawingTokenGroup: '',

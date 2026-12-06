@@ -35,6 +35,8 @@ const STATUS_RELATED_KEYS = new Set([
   'SeoKeywords',
   'SeoDescription',
   'HideLanguageSwitcher',
+  'ShowProfilePasswordSetup',
+  'ShowAIHelperImport',
   'ForceLanguageEnabled',
   'ForcedLanguage',
   'HideSimplifiedChineseLanguage',

@@ -31,19 +31,19 @@ test('polishes a draft into the selected languages, saves both copies and resolv
   const versions = {
     fr: {
       title: 'Maintenance',
-      summary: 'Ce soir.',
       content: 'Le service reprendra à 20 h.',
-      action: '',
     },
     ja: {
       title: 'メンテナンス',
-      summary: '本日実施',
       content: '20時に再開します。',
-      action: '',
     },
   }
   const post = vi.spyOn(api, 'post').mockResolvedValue({
-    data: { choices: [{ message: { content: JSON.stringify(versions) } }] },
+    data: { choices: [{ message: { content: JSON.stringify([
+      { fr: { title: 'Bref', content: '20 h.' }, ja: { title: '短報', content: '20時。' } },
+      versions,
+      { fr: { title: 'Avis', content: 'Reprise à 20 h.' }, ja: { title: 'お知らせ', content: '20時に再開。' } },
+    ]) } }] },
   })
   const writes: Record<string, Record<string, unknown>[]> = {}
   vi.spyOn(api, 'put').mockImplementation(async (_, payload) => {
@@ -71,7 +71,8 @@ test('polishes a draft into the selected languages, saves both copies and resolv
     'ja'
   )
   await user.click(screen.getByRole('button', { name: 'Polish announcement' }))
-  await user.click(await screen.findByRole('button', { name: 'Apply' }))
+  await user.click(await screen.findByRole('button', { name: 'Option 2' }))
+  await user.click(screen.getByRole('button', { name: 'Apply' }))
   expect(post.mock.calls[0][1]).toMatchObject({
     model: 'editor-model',
     messages: [
@@ -113,10 +114,7 @@ test('formats selected text and previews headings, code blocks, font sizes and d
     screen.getByRole('textbox', { name: 'Chinese announcement title' }),
     'Release notes'
   )
-  await user.type(
-    screen.getByRole('textbox', { name: 'Chinese announcement summary' }),
-    'A quick update.'
-  )
+  expect(screen.queryByRole('textbox', { name: /announcement summary/i })).toBeNull()
   await user.type(
     screen.getByRole('textbox', { name: 'Announcement link URL' }),
     '#models'
@@ -153,7 +151,6 @@ test('formats selected text and previews headings, code blocks, font sizes and d
   )
   const dialog = within(screen.getByRole('dialog'))
   expect(dialog.getByRole('heading', { name: 'Release notes' })).toBeVisible()
-  expect(dialog.getByText('A quick update.')).toBeVisible()
   expect(dialog.getByRole('link', { name: '查看模型' })).toHaveAttribute(
     'href',
     '#models'
@@ -168,7 +165,7 @@ test('formats selected text and previews headings, code blocks, font sizes and d
   expect(useNotificationStore.getState().readAnnouncementKeys).toEqual([])
 })
 
-test('preserves localized titles, summaries and Markdown when saving and reopening an existing announcement', async () => {
+test('drops legacy summaries and preserves localized titles and Markdown when saving and reopening an existing announcement', async () => {
   const user = userEvent.setup()
   const body = '## Details\n\n```json\n{"model":"example"}\n```'
   const base = [
@@ -227,9 +224,9 @@ test('preserves localized titles, summaries and Markdown when saving and reopeni
   await waitFor(() => expect(writes).toHaveLength(3))
   const savedEnglish =
     writes.find((item) => item.key.endsWith('announcements_en'))?.value ?? ''
+  expect(JSON.parse(savedEnglish)[0]).not.toHaveProperty('summary')
   expect(JSON.parse(savedEnglish)[0]).toMatchObject({
     title: 'Updated title',
-    summary: 'English summary',
     content: body,
     extra: '> Note',
     action: 'View models',
@@ -239,7 +236,6 @@ test('preserves localized titles, summaries and Markdown when saving and reopeni
     writes.find((item) => item.key.endsWith('announcements_zh_tw'))?.value ?? ''
   expect(JSON.parse(savedChinese)[0]).toMatchObject({
     title: '中文标题',
-    summary: '中文摘要',
     content: body,
     action: '查看模型',
     href: '/pricing',

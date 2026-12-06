@@ -31,9 +31,6 @@ type Announcement = {
   title?: string
   title_en?: string
   title_zh_tw?: string
-  summary?: string
-  summary_en?: string
-  summary_zh_tw?: string
   action?: string
   action_en?: string
   action_zh_tw?: string
@@ -63,9 +60,6 @@ function parseList(value?: string): Announcement[] {
       title: String(item?.title || ''),
       title_en: String(item?.title_en || ''),
       title_zh_tw: String(item?.title_zh_tw || ''),
-      summary: String(item?.summary || ''),
-      summary_en: String(item?.summary_en || ''),
-      summary_zh_tw: String(item?.summary_zh_tw || ''),
       action: String(item?.action || ''),
       action_en: String(item?.action_en || ''),
       action_zh_tw: String(item?.action_zh_tw || ''),
@@ -93,8 +87,6 @@ function mergeAnnouncements(
       content_zh_tw:
         item.content || item.content_zh_tw || current.content_zh_tw,
       title_zh_tw: item.title || item.title_zh_tw || current.title_zh_tw,
-      summary_zh_tw:
-        item.summary || item.summary_zh_tw || current.summary_zh_tw,
       action_zh_tw: item.action || item.action_zh_tw || current.action_zh_tw,
     })
   }
@@ -104,7 +96,6 @@ function mergeAnnouncements(
       ...current,
       content_en: item.content || item.content_en || current.content_en,
       title_en: item.title || item.title_en || current.title_en,
-      summary_en: item.summary || item.summary_en || current.summary_en,
       action_en: item.action || item.action_en || current.action_en,
     })
   }
@@ -117,7 +108,7 @@ function mergeAnnouncements(
 function serialize(list: Announcement[], lang: 'base' | 'en' | 'zh_tw') {
   const localized = (
     item: Announcement,
-    field: 'content' | 'title' | 'summary' | 'action'
+    field: 'content' | 'title' | 'action'
   ) => {
     if (item.languages) {
       if (lang === 'en' && item.languages.length === 2) {
@@ -134,7 +125,6 @@ function serialize(list: Announcement[], lang: 'base' | 'en' | 'zh_tw') {
       languages: item.languages,
       content: localized(item, 'content'),
       title: localized(item, 'title'),
-      summary: localized(item, 'summary'),
       action: localized(item, 'action'),
       href: item.href || '',
       publishDate: item.publishDate,
@@ -289,9 +279,7 @@ export function AnnouncementsSection({
                 editing.content_en ||
                 ''
               }
-              action={
-                editing.action_zh_tw || editing.action || editing.action_en
-              }
+
               onApply={(languages, [first, second]) =>
                 setEditing(
                   (current) =>
@@ -300,16 +288,10 @@ export function AnnouncementsSection({
                       languages,
                       title: first.title,
                       title_zh_tw: first.title,
-                      summary: first.summary,
-                      summary_zh_tw: first.summary,
                       content: first.content,
                       content_zh_tw: first.content,
-                      action: first.action,
-                      action_zh_tw: first.action,
                       title_en: second?.title ?? '',
-                      summary_en: second?.summary ?? '',
                       content_en: second?.content ?? '',
-                      action_en: second?.action ?? '',
                     }
                 )
               }
@@ -333,23 +315,7 @@ export function AnnouncementsSection({
                     }
                   />
                 </label>
-                <label className='block space-y-2 text-sm font-medium'>
-                  <span>
-                    {primary
-                      ? `${primary} · ${t('Summary')}`
-                      : t('Chinese announcement summary')}
-                  </span>
-                  <Input
-                    value={editing.summary_zh_tw || editing.summary || ''}
-                    onChange={(event) =>
-                      setEditing({
-                        ...editing,
-                        summary: event.target.value,
-                        summary_zh_tw: event.target.value,
-                      })
-                    }
-                  />
-                </label>
+
                 <AnnouncementContentEditor
                   label={
                     primary
@@ -388,22 +354,7 @@ export function AnnouncementsSection({
                       }
                     />
                   </label>
-                  <label className='block space-y-2 text-sm font-medium'>
-                    <span>
-                      {secondary
-                        ? `${secondary} · ${t('Summary')}`
-                        : t('English announcement summary')}
-                    </span>
-                    <Input
-                      value={editing.summary_en || ''}
-                      onChange={(event) =>
-                        setEditing({
-                          ...editing,
-                          summary_en: event.target.value,
-                        })
-                      }
-                    />
-                  </label>
+
                   <AnnouncementContentEditor
                     label={
                       secondary
@@ -602,7 +553,6 @@ export function AnnouncementsSection({
               ...editing,
               content: editing[`content_${previewLanguage}`] || editing.content,
               title: editing[`title_${previewLanguage}`] || editing.title,
-              summary: editing[`summary_${previewLanguage}`] || editing.summary,
               action: editing[`action_${previewLanguage}`] || editing.action,
             },
           ]}

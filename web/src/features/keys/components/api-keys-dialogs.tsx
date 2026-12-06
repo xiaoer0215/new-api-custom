@@ -42,6 +42,7 @@ export function ApiKeysDialogs() {
   const { t } = useTranslation()
   const {
     open,
+    showAIHelper,
     setOpen,
     currentRow,
     resolvedKey,
@@ -67,7 +68,7 @@ export function ApiKeysDialogs() {
         token={currentRow}
       />
       <AIHelperImportDialog
-        open={open === 'ai-helper'}
+        open={showAIHelper && open === 'ai-helper'}
         onOpenChange={(isOpen) => !isOpen && setOpen(null)}
         tokenKey={resolvedKey}
         token={currentRow}
