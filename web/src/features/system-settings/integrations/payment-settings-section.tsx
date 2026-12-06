@@ -59,7 +59,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { searchUsers } from '@/features/users/api'
 import type { User } from '@/features/users/types'
 import { useStatus } from '@/hooks/use-status'
-import { getPaymentErrorTranslation } from '@/features/wallet/lib/payment'
 import { handleServerError } from '@/lib/handle-server-error'
 import { cn } from '@/lib/utils'
 

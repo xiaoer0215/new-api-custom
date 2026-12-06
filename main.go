@@ -5,6 +5,7 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -63,6 +64,7 @@ func main() {
 		return
 	}
 
+	defer logger.CloseLogFile()
 	common.SysLog("New API " + common.Version + " started")
 	if os.Getenv("GIN_MODE") != "debug" {
 		gin.SetMode(gin.ReleaseMode)
@@ -384,9 +386,7 @@ func InitResources() error {
 		if err := model.MigrateRetiredFrontendOptions(); err != nil {
 			common.SysError("failed to migrate retired frontend options: " + err.Error())
 		}
-		if err := model.MigrateSensitiveWords(); err != nil {
-			common.SysError(common.LogText("failed to migrate sensitive words: %s", err.Error()))
-		}
+
 	}
 	model.InitOptionMap()
 

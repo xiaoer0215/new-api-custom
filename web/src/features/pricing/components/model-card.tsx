@@ -31,6 +31,7 @@ import { useBillingTime } from '../hooks/use-billing-time'
 import {
   getDynamicDisplayGroupRatio,
   getDynamicPriceUnitLabelKey,
+  getCardExamplePrice,
   getDynamicPricingSummary,
   isUnconfiguredTaskUsageModel,
 } from '../lib/dynamic-price'
@@ -163,6 +164,11 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
               </span>
             )
           })}
+          {cardExamplePrice && (
+            <span className='text-muted-foreground col-span-full text-xs break-words'>
+              {cardExamplePrice.label} ≈ {cardExamplePrice.formatted}
+            </span>
+          )}
         </>
       )
     } else {

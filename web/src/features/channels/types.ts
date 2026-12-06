@@ -243,6 +243,7 @@ export interface ChannelTestResponse {
 }
 
 export interface ChannelBalanceResponse {
+  raw_response?: string
   success: boolean
   message?: string
   balance?: number

@@ -41,21 +41,9 @@ func registerChannelRoutes(apiRouter *gin.RouterGroup) {
 	channelRoute := apiRouter.Group("/channel")
 	channelRoute.Use(middleware.AdminAuth())
 
-	apiRouter.GET("/channel",
-		middleware.AdminAuth(),
-		middleware.RequirePermission(authz.ChannelRead),
-		controller.GetAllChannels,
-	)
-	apiRouter.POST("/channel",
-		middleware.AdminAuth(),
-		middleware.RequirePermission(authz.ChannelSensitiveWrite),
-		controller.AddChannel,
-	)
-	apiRouter.PUT("/channel",
-		middleware.AdminAuth(),
-		middleware.RequirePermission(authz.ChannelWrite),
-		controller.UpdateChannel,
-	)
+	handlePermissionRoute(channelRoute, http.MethodGet, "", authz.ChannelRead, controller.GetAllChannels)
+	handlePermissionRoute(channelRoute, http.MethodPost, "", authz.ChannelSensitiveWrite, controller.AddChannel)
+	handlePermissionRoute(channelRoute, http.MethodPut, "", authz.ChannelWrite, controller.UpdateChannel)
 
 	channelRoute.POST("/:id/key",
 		middleware.RootAuth(),

@@ -31,6 +31,22 @@ type PaymentProps = ComponentProps<typeof PaymentSettingsSection>
 type PaymentValues = PaymentProps['defaultValues']
 
 const defaults: PaymentValues = {
+  AllowedCallbackDomains: '',
+  ProcessingFeeThreshold: 0,
+  ProcessingFeeAmount: 0,
+  ProcessingFeeRate: 0,
+  ProcessingFeeMethods: '',
+  ProcessingFeeTiers: [],
+  DeductFeeModeEnabled: false,
+  DeductFeeModeStartUserID: 0,
+  DeductFeeModeWhitelistIDs: '',
+  DeductFeeModeHiddenMethods: '',
+  UserRestrictions: '[]',
+  AmountGift: '{}',
+  GroupAmountOverrides: '{}',
+  GroupMinTopup: '{}',
+  CustomDiscount: 0,
+  TopupGroupCreditRatio: '{}',
   PayAddress: 'https://pay.example.com',
   EpayId: '1001',
   EpayKey: '',
@@ -61,6 +77,8 @@ function PaymentFixture(props: { values: PaymentValues }) {
     <SettingsPageProvider actionsContainer={actions}>
       <div ref={setActions} />
       <PaymentSettingsSection
+        autoUSDExchangeRateEnabled={false}
+        groupOptions={[]}
         defaultValues={props.values}
         waffoDefaultValues={{
           WaffoEnabled: false,
@@ -80,6 +98,9 @@ function PaymentFixture(props: { values: PaymentValues }) {
           WaffoPayMethods: '[]',
         }}
         waffoPancakeDefaultValues={{
+          WaffoPancakeExchangeRate: 1,
+          WaffoPancakeAutoExchangeRate: false,
+          WaffoPancakeMinTopUp: 1,
           WaffoPancakeMerchantID: '',
           WaffoPancakePrivateKey: '',
           WaffoPancakeReturnURL: '',

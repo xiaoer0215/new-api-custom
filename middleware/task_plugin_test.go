@@ -2107,7 +2107,7 @@ func setupChannelRoutingTestDB(t *testing.T, dialect string) *gorm.DB {
 			t.Skip("database test DSN not configured")
 		}
 	}
-	previousDB, previousMain, previousLog := model.DB, common.MainDatabaseType(), common.LogDatabaseType()
+	previousDB, previousLogDB, previousMain, previousLog := model.DB, model.LOG_DB, common.MainDatabaseType(), common.LogDatabaseType()
 	previousPath, previousMaster := common.SQLitePath, common.IsMasterNode
 	previousCache, previousRedis := common.MemoryCacheEnabled, common.RedisEnabled
 	common.SQLitePath, common.IsMasterNode = t.TempDir()+"/routing.db", false
@@ -2115,10 +2115,11 @@ func setupChannelRoutingTestDB(t *testing.T, dialect string) *gorm.DB {
 	t.Setenv("SQL_DSN", dsn)
 	require.NoError(t, model.InitDB())
 	database := model.DB
+	model.LOG_DB = database
 	// Every table belongs to this run, including when a developer points
 	// a test DSN at a database shared with another test suite.
 	database.Config.NamingStrategy = schema.NamingStrategy{TablePrefix: "endpoint_route_" + common.GetUUID() + "_"}
-	require.NoError(t, database.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.Task{}))
+	require.NoError(t, database.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.Task{}, &model.Log{}))
 	t.Cleanup(func() {
 		for _, table := range []any{&model.Ability{}, &model.Channel{}, &model.Task{}} {
 			require.NoError(t, database.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(table).Error)
@@ -2126,7 +2127,7 @@ func setupChannelRoutingTestDB(t *testing.T, dialect string) *gorm.DB {
 		common.MemoryCacheEnabled = true
 		model.InitChannelCache()
 		require.NoError(t, database.Migrator().DropTable(&model.Ability{}, &model.Channel{}, &model.Task{}))
-		model.DB = previousDB
+		model.DB, model.LOG_DB = previousDB, previousLogDB
 		common.SetDatabaseTypes(previousMain, previousLog)
 		common.SQLitePath, common.IsMasterNode = previousPath, previousMaster
 		common.MemoryCacheEnabled, common.RedisEnabled = previousCache, previousRedis

@@ -34,14 +34,10 @@ import zh from '@/i18n/locales/zh.json'
 import { api } from '@/lib/api'
 
 import { SettingsPageProvider } from '../../components/settings-page-context'
-import type { UpdateOptionRequest } from '../../types'
+import { defaultBotProtectionValues } from '../bot-protection-config'
 import { BotProtectionSection } from '../bot-protection-section'
 
-const defaults = {
-  TurnstileCheckEnabled: false,
-  TurnstileSiteKey: '',
-  TurnstileSecretKey: '',
-}
+const defaults = { ...defaultBotProtectionValues, secret_configured: false }
 
 let testI18n: i18n
 
@@ -56,7 +52,7 @@ function Fixture() {
       <QueryClientProvider client={client}>
         <div ref={setContainer} />
         <SettingsPageProvider actionsContainer={container}>
-          <BotProtectionSection defaultValues={defaults} />
+          <BotProtectionSection />
         </SettingsPageProvider>
       </QueryClientProvider>
     </I18nextProvider>
@@ -81,39 +77,23 @@ beforeEach(async () => {
     resources: { en: { translation: {} }, zh },
     interpolation: { escapeValue: false },
   })
-  vi.spyOn(api, 'put').mockResolvedValue({ data: { success: true } })
+  vi.spyOn(api, 'get').mockResolvedValue({ data: { success: true, data: defaults } })
 })
 
 describe('Bot Protection settings saves', () => {
   it('saves both keys before enabling Turnstile in one save', async () => {
-    const savedOptions: Record<string, string | number | boolean> = {}
-    const put = vi.spyOn(api, 'put').mockImplementation(async (_url, body) => {
-      const request = body as UpdateOptionRequest
-      savedOptions[request.key] = request.value
-      return { data: { success: true, message: '' } } as never
-    })
+    const put = vi.spyOn(api, 'put').mockResolvedValue({ data: { success: true, data: { ...defaults, enabled: true, site_key: 'site-key', secret_configured: true } } })
     const user = userEvent.setup()
     await renderSettings()
     await user.type(
-      screen.getByRole('textbox', { name: 'Site Key' }),
+      await screen.findByRole('textbox', { name: 'Site Key' }),
       'site-key'
     )
     await user.type(screen.getByLabelText('Secret Key'), 'secret-key')
     await user.click(screen.getByRole('switch', { name: 'Enable Turnstile' }))
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
 
-    await waitFor(() => expect(put).toHaveBeenCalledTimes(3))
-    expect(
-      put.mock.calls.map(([, body]) => (body as UpdateOptionRequest).key)
-    ).toEqual([
-      'TurnstileSiteKey',
-      'TurnstileSecretKey',
-      'TurnstileCheckEnabled',
-    ])
-    expect(savedOptions).toEqual({
-      TurnstileSiteKey: 'site-key',
-      TurnstileSecretKey: 'secret-key',
-      TurnstileCheckEnabled: true,
-    })
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+    expect(put).toHaveBeenCalledWith('/api/option/bot-protection', expect.objectContaining({ enabled: true, site_key: 'site-key', secret_key: 'secret-key' }))
   })
 })

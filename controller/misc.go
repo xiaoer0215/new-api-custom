@@ -480,9 +480,9 @@ func SendPasswordResetEmail(c *gin.Context) {
 		if storedEmail != "" && storedEmail == email {
 			code := common.GenerateVerificationCode(0)
 			common.RegisterVerificationCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
-		link := fmt.Sprintf("%s/user/reset?email=%s&token=%s", strings.TrimRight(system_setting.ServerAddress, "/"), url.QueryEscape(storedEmail), url.QueryEscape(code))
-		subject := fmt.Sprintf("[%s] Password Reset", common.SystemName)
-		content := buildPasswordResetContent(common.SystemName, common.Logo, link, common.VerificationValidMinutes, strings.TrimRight(system_setting.ServerAddress, "/"))
+			link := fmt.Sprintf("%s/user/reset?email=%s&token=%s", strings.TrimRight(system_setting.ServerAddress, "/"), url.QueryEscape(storedEmail), url.QueryEscape(code))
+			subject := fmt.Sprintf("[%s] Password Reset", common.SystemName)
+			content := buildPasswordResetContent(common.SystemName, common.Logo, link, common.VerificationValidMinutes, strings.TrimRight(system_setting.ServerAddress, "/"))
 			// Keep the mailbox spelling on file for delivery, including legacy mixed-case local parts.
 			err := common.SendEmail(subject, strings.TrimSpace(user.Email), content)
 			if err != nil {

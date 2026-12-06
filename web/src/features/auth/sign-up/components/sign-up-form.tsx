@@ -343,6 +343,9 @@ export function SignUpForm({
           )}
         />
 
+          </>
+        ) : null}
+
         {/* Email Verification Section */}
         {showPasswordFields && emailVerificationRequired && (
           <>

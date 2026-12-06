@@ -180,7 +180,7 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			if groupErr != nil || candidate == nil {
 				if param.GetRetry() > 0 && !crossGroupRetry {
 					common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroupIndex, i)
-					break
+					return nil, autoGroup, groupErr
 				}
 				// Current group has no available channel for this model, try next group
 				// 当前分组没有该模型的可用渠道，尝试下一个分组

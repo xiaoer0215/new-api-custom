@@ -287,6 +287,10 @@ func TestRestoreConnectionContextRejectsChangedAdvancedCustomRoute(t *testing.T)
 }
 
 func TestResponsesWSChannelRoutingRequiresExplicitOptIn(t *testing.T) {
+	monitor := operation_setting.GetChannelMonitorSetting()
+	dynamicPriority := monitor.DynamicPriorityEnabled
+	monitor.DynamicPriorityEnabled = false
+	t.Cleanup(func() { monitor.DynamicPriorityEnabled = dynamicPriority })
 	require.NoError(t, i18n.Init())
 	database := setupRelayChannelDB(t)
 	require.NoError(t, database.AutoMigrate(&model.Ability{}))

@@ -74,6 +74,7 @@ export function ChannelsPrimaryButtons() {
   const {
     setOpen,
     setCurrentRow,
+    setPriorityActionContainer,
     enableTagMode,
     setEnableTagMode,
     idSort,

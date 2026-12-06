@@ -84,7 +84,6 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { handleServerError } from '@/lib/handle-server-error'
 
 import { applyChannelModelReview, getChannelModelReviews } from '../../api'
-import { updateChannel } from '../../api'
 import { CHANNEL_TYPE_TASK_PLUGIN } from '../../constants'
 import { useTaskPluginOption } from '../../hooks/use-task-plugin-option'
 import {

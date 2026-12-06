@@ -40,6 +40,15 @@ func filterPricingByUsableGroups(pricing []model.Pricing, usableGroup map[string
 	return filtered
 }
 
+func visibleGroupMetadata[T any](metadata map[string]T, visible map[string]string) map[string]T {
+	for group := range metadata {
+		if _, ok := visible[group]; !ok {
+			delete(metadata, group)
+		}
+	}
+	return metadata
+}
+
 func GetPricing(c *gin.Context) {
 	userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
 	usableGroup := service.GetUserVisibleGroups(userGroup)
@@ -63,14 +72,14 @@ func GetPricing(c *gin.Context) {
 		"vendors":                            model.GetVendors(),
 		"group_ratio":                        groupRatio,
 		"usable_group":                       usableGroup,
-		"user_group_display_names":           setting.GetUserGroupDisplayNamesEnglishCopy(),
-		"user_group_display_names_localized": setting.GetUserGroupDisplayNamesCopy(),
-		"user_group_icons":                   setting.GetUserGroupIconsCopy(),
-		"group_ratio_discounts":              ratio_setting.GetGroupRatioDiscountsCopy(),
+		"user_group_display_names":           visibleGroupMetadata(setting.GetUserGroupDisplayNamesEnglishCopy(), usableGroup),
+		"user_group_display_names_localized": visibleGroupMetadata(setting.GetUserGroupDisplayNamesCopy(), usableGroup),
+		"user_group_icons":                   visibleGroupMetadata(setting.GetUserGroupIconsCopy(), usableGroup),
+		"group_ratio_discounts":              visibleGroupMetadata(ratio_setting.GetGroupRatioDiscountsCopy(), usableGroup),
 		"supported_endpoint":                 model.GetSupportedEndpointMap(),
 		"auto_groups":                        service.GetUserAutoGroup(userGroup),
 		"pricing_version":                    "a42d372ccf0b5dd13ecf71203521f9d2",
-		"model_order":        service.BuildModelSquareOrder(pricing),
+		"model_order":                        service.BuildModelSquareOrder(pricing),
 	})
 }
 

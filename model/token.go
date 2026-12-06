@@ -32,8 +32,8 @@ type Token struct {
 	AllowUserQuotaQuery bool           `json:"allow_user_quota_query"`
 	AutoGroups          string         `json:"-" gorm:"type:text"`
 	DeletedAt           gorm.DeletedAt `gorm:"index"`
-	CacheExpiresAt      int64  `json:"-" gorm:"-"`
-	CacheMAC            string `json:"-" gorm:"-"`
+	CacheExpiresAt      int64          `json:"-" gorm:"-"`
+	CacheMAC            string         `json:"-" gorm:"-"`
 }
 
 func (token *Token) GetAutoGroups() ([]string, error) {
@@ -325,13 +325,30 @@ func (token *Token) Update() (err error) {
 		common.SysLog("failed to invalidate token cache before update: " + cacheErr.Error())
 	}
 	err = DB.Model(token).Select("name", "status", "expired_time", "remain_quota", "unlimited_quota",
-		"model_limits_enabled", "model_limits", "allow_ips", "group", "cross_group_retry", "auto_groups", "allow_user_quota_query", "key_reveal_policy", "key", "created_time").Updates(token).Error
-	if shouldUpdateRedis(true, err) {
-		if cacheErr := cacheSetToken(*token); cacheErr != nil {
-			common.SysLog("failed to update token cache: " + cacheErr.Error())
-		}
-	}
+		"model_limits_enabled", "model_limits", "allow_ips", "group", "cross_group_retry", "auto_groups", "allow_user_quota_query", "key_reveal_policy").Updates(token).Error
 	return err
+}
+
+func (token *Token) RotateKey(key string) error {
+	oldKey := token.Key
+	now := common.GetTimestamp()
+	if err := invalidateTokenCacheForMutation(oldKey); err != nil {
+		return err
+	}
+	if err := DB.Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&Token{}).Where("id = ? AND "+commonKeyCol+" = ?", token.Id, oldKey).Updates(map[string]any{"key": key, "created_time": now})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return gorm.ErrRecordNotFound
+		}
+		return invalidateTokenCacheForMutation(oldKey)
+	}); err != nil {
+		return err
+	}
+	token.Key, token.CreatedTime = key, now
+	return nil
 }
 
 func (token *Token) SelectUpdate() (err error) {
@@ -340,11 +357,6 @@ func (token *Token) SelectUpdate() (err error) {
 	}
 	// This can update zero values
 	err = DB.Model(token).Select("accessed_time", "status").Updates(token).Error
-	if shouldUpdateRedis(true, err) {
-		if cacheErr := cacheSetToken(*token); cacheErr != nil {
-			common.SysLog("failed to update token cache: " + cacheErr.Error())
-		}
-	}
 	return err
 }
 

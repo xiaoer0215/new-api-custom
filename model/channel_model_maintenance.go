@@ -223,6 +223,9 @@ func PersistChannelModelSync(channel *Channel, expectedModels string, settings *
 		return nil
 	})
 	if err == nil {
+		if changed || channel.OtherSettings != actualSettings {
+			BumpSyncTopic(SyncTopicChannels)
+		}
 		channel.Models = actual
 		channel.OtherSettings = actualSettings
 	}

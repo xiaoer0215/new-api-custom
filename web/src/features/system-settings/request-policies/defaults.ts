@@ -37,12 +37,22 @@ export type HealthSettings = {
     | 'auto_ban_only'
     | 'passive_recovery'
 }
+type SensitiveWordSettings = {
+  CheckSensitiveEnabled: boolean
+  CheckSensitiveOnPromptEnabled: boolean
+  SensitiveWords: string
+}
+
 export type RequestPolicySettings = RetrySettings &
+  SensitiveWordSettings &
   CyberSettings &
   HealthSettings &
   Pick<ChannelAffinitySettings, keyof ChannelAffinitySettings>
 
 export const defaultRequestPolicySettings: RequestPolicySettings = {
+  CheckSensitiveEnabled: false,
+  CheckSensitiveOnPromptEnabled: false,
+  SensitiveWords: '',
   cyber_session_block_enabled: false,
   cyber_session_block_ttl_seconds: 3600,
   cyber_policy_user_allowlist: '',

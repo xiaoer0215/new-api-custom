@@ -3,7 +3,6 @@ package model
 import (
 	"errors"
 	"os"
-	"strconv"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
@@ -14,7 +13,7 @@ import (
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/mysql"
+	gormmysql "gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -270,7 +269,7 @@ func TestExactAccountEmailLookup(t *testing.T) {
 				if dsn == "" {
 					t.Skip("TEST_MYSQL_DSN is not configured")
 				}
-				driver = mysql.Open(dsn)
+				driver = gormmysql.Open(dsn)
 				emailType += " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 			case "postgres":
 				dsn := os.Getenv("TEST_POSTGRES_DSN")

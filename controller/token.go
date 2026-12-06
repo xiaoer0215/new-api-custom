@@ -356,9 +356,7 @@ func RotateTokenKey(c *gin.Context) {
 		common.ApiErrorT(c, "Failed to generate token")
 		return
 	}
-	token.Key = key
-	token.CreatedTime = common.GetTimestamp()
-	if err := token.Update(); err != nil {
+	if err := token.RotateKey(key); err != nil {
 		common.ApiError(c, err)
 		return
 	}

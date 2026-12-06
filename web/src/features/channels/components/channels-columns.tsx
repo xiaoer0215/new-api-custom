@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import { useState, useMemo, useContext, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { BadgeListCell } from '@/components/data-table'
@@ -61,14 +62,12 @@ import {
 import { truncateText } from '@/lib/utils'
 
 import type { ChannelMonitorChannelStats } from '../../channel-monitor/types'
-import { getCodexUsage } from '../api'
+import { getCodexUsage, updateChannelBalance } from '../api'
 import {
   CHANNEL_STATUS_CONFIG,
   CHANNEL_TYPE_SGLANG,
   CHANNEL_TYPE_TASK_PLUGIN,
   CHANNEL_TYPE_VLLM,
-  MODEL_FETCHABLE_TYPES,
-  CHANNEL_TYPE_SGLANG,
 } from '../constants'
 import {
   useChannelBalanceQueryable,
@@ -87,7 +86,7 @@ import {
   parseChannelSettings,
   handleUpdateChannelField,
   handleUpdateTagField,
-  handleUpdateChannelBalance,
+  channelsQueryKeys,
   createChannelFieldUpdateScheduler,
   isTagAggregateRow,
   type TagRow,
@@ -99,6 +98,7 @@ import {
 import { parseUpstreamUpdateMeta } from '../lib/upstream-update-utils'
 import type { Channel } from '../types'
 import { ChannelBalanceDetails } from './channel-balance-details'
+import { BalanceQueryDialog } from './dialogs/balance-query-dialog'
 import { ChannelRowActionsLayoutContext } from './channel-row-actions-context'
 import { TaskPluginChannelBadge } from './channel-type-badge'
 import { useChannels } from './channels-provider'
@@ -452,6 +452,7 @@ export function BalanceCell({ channel }: { channel: Channel }) {
     Boolean(detail.currency?.trim()) &&
     detail.currency?.trim().toUpperCase() !== 'USD'
   const [isUpdating, setIsUpdating] = useState(false)
+  const [rawBalanceResponse, setRawBalanceResponse] = useState<string | null>(null)
   const [codexUsageOpen, setCodexUsageOpen] = useState(false)
   const [codexUsageResponse, setCodexUsageResponse] =
     useState<CodexUsageDialogData | null>(null)
@@ -737,6 +738,15 @@ export function BalanceCell({ channel }: { channel: Channel }) {
         }}
         isRefreshing={isUpdating}
       />
+      {rawBalanceResponse !== null && (
+        <BalanceQueryDialog
+          initialRawResponse={rawBalanceResponse}
+          open
+          onOpenChange={(open) => {
+            if (!open) setRawBalanceResponse(null)
+          }}
+        />
+      )}
     </TooltipProvider>
   )
 }

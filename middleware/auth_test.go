@@ -390,7 +390,7 @@ func TestTokenAuthRejectsKeysOfDeletedUser(t *testing.T) {
 			if redisEnabled {
 				useRateLimitMiniRedis(t)
 			}
-			require.NoError(t, model.DB.AutoMigrate(&model.Token{}))
+			require.NoError(t, model.DB.AutoMigrate(&model.Token{}, &model.ExternalIdentityClaim{}, &model.AuthFlow{}, &model.TwoFA{}, &model.TwoFABackupCode{}, &model.PasskeyCredential{}, &model.UserOAuthBinding{}, &model.UserSubscription{}, &model.TopUp{}))
 			t.Setenv("LOG_SQL_DSN", "")
 			// Shares the main database and initializes its quoted column names,
 			// which the API key lookup needs.
@@ -405,7 +405,7 @@ func TestTokenAuthRejectsKeysOfDeletedUser(t *testing.T) {
 			for _, path := range []string{"/v1/chat/completions", "/api/usage/token"} {
 				assert.Equal(t, http.StatusOK, request(path, key).Code, path)
 			}
-			_, err := model.DeleteUserById(user.Id)
+			err := model.DeleteUserById(user.Id)
 			require.NoError(t, err)
 			for _, path := range []string{"/v1/chat/completions", "/api/usage/token"} {
 				response := request(path, key)

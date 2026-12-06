@@ -33,7 +33,8 @@ func oaiImage2AliImageRequest(info *relaycommon.RelayInfo, request dto.ImageRequ
 			imageRequest.Parameters = AliImageParameters{}
 			err := common.Unmarshal(val, &imageRequest.Parameters)
 			if err != nil {
-				return nil, fmt.Errorf("invalid parameters field: %w", err)
+				return nil, types.NewErrorWithStatusCode(fmt.Errorf("invalid parameters field: %w", err),
+					types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 			}
 			// Direct adaptor callers can bypass ingress validation. Reuse the
 			// decoded provider scalars and the same quantity validation below.

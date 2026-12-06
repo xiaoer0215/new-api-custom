@@ -1434,6 +1434,7 @@ func getChannelMonitorImmediateFailureChannels(since int64) map[int]struct{} {
 		common.SysError("failed to load immediate failure channel logs: " + err.Error())
 		return result
 	}
+	balanceFailures := make(map[int]int64)
 	for _, item := range logs {
 		if item == nil || item.ChannelId <= 0 {
 			continue
@@ -1442,7 +1443,30 @@ func getChannelMonitorImmediateFailureChannels(since int64) map[int]struct{} {
 			continue
 		}
 		if channelMonitorIsImmediateDispatchFailureLog(item) {
+			if channelMonitorIsBalanceInsufficientError(channelMonitorLogErrorContent(item)) {
+				if item.CreatedAt > balanceFailures[item.ChannelId] {
+					balanceFailures[item.ChannelId] = item.CreatedAt
+				}
+				continue
+			}
 			result[item.ChannelId] = struct{}{}
+		}
+	}
+	if len(balanceFailures) > 0 {
+		var channels []Channel
+		ids := make([]int, 0, len(balanceFailures))
+		for id := range balanceFailures {
+			ids = append(ids, id)
+		}
+		if err := DB.Select("id", "other_info").Where("id IN ?", ids).Find(&channels).Error; err == nil {
+			for _, channel := range channels {
+				if info, ok := channel.GetMonitorBalance403Info(); ok && !info.Blocked && info.RecoveredAt >= balanceFailures[channel.Id] {
+					delete(balanceFailures, channel.Id)
+				}
+			}
+		}
+		for id := range balanceFailures {
+			result[id] = struct{}{}
 		}
 	}
 	return result

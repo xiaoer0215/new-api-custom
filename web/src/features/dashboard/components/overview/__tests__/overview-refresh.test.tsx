@@ -35,7 +35,7 @@ test('a poll across midnight fetches new usage and advances the calendar range',
   vi.spyOn(api, 'get').mockImplementation(async (_url, config) => ({
     data: {
       success: true,
-      data: [{ created_at: config?.params.end_timestamp, count: 1 }],
+      data: [{ created_at: (config?.params as { end_timestamp: number }).end_timestamp, count: 1 }],
     },
   }))
   const { result } = renderHook(() => useOverviewUsage(1, 7), { wrapper })

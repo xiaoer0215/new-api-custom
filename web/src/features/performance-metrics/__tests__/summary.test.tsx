@@ -30,7 +30,6 @@ import { PerformanceOverview } from '@/features/dashboard/components/models/perf
 import { PerformanceHealthPanel } from '@/features/dashboard/components/overview/performance-health-panel'
 import { ModelDetailsPerformance } from '@/features/pricing/components/model-details-performance'
 import { UptimeSparkline } from '@/features/pricing/components/model-details-uptime-sparkline'
-import { api } from '@/lib/api'
 
 const chart = vi.hoisted(() =>
   vi.fn(

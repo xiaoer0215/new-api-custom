@@ -36,7 +36,7 @@ type UserBase struct {
 	RestrictionMessageZhTW string `json:"restriction_message_zh_tw"`
 	RestrictionMessageEn   string `json:"restriction_message_en"`
 
-	CacheSchema int `json:"-"`
+	CacheSchema    int    `json:"-"`
 	CacheExpiresAt int64  `json:"-"`
 	CacheMAC       string `json:"-"`
 }

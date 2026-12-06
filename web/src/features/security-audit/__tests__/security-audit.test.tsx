@@ -247,7 +247,7 @@ describe('Security audit workspace', () => {
   it('provides a separate sidebar with two administrator entries', () => {
     const view = resolveSidebarView('/admin/prompt-audit')
     expect(view?.id).toBe('security-audit')
-    const groups = view?.getNavGroups(((value: string) => value) as never)
+    const groups = view?.getNavGroups(((value: string) => value) as never, {})
     expect(
       groups?.[0].items.map((item) => [item.url, item.requiredRole])
     ).toEqual([

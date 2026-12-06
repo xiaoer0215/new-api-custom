@@ -1445,9 +1445,6 @@ func applyChannelUpstreamModelUpdates(
 	addedModels = intersectModelNames(addModels, subtractModelNames(channel.GetModels(), originModels))
 	removedModels = subtractModelNames(originModels, channel.GetModels())
 	remainingModels = normalizeModelNames(channel.GetOtherSettings().UpstreamModelUpdateLastDetectedModels)
-	if modelsChanged {
-		model.BumpSyncTopic(model.SyncTopicChannels)
-	}
 	return addedModels, removedModels, remainingModels, remainingRemoveModels, modelsChanged, nil
 }
 
