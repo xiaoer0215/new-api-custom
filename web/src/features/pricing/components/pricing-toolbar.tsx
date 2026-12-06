@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { ArrowUpDown, Check, Filter } from 'lucide-react'
-import { useCallback, useState, type ComponentType } from 'react'
+import { Fragment, useCallback, useState, type ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { DataTableViewModeToggle } from '@/components/data-table'
@@ -40,6 +40,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
@@ -74,6 +75,7 @@ import { cn } from '@/lib/utils'
 import {
   FILTER_ALL,
   getSortLabels,
+  MODEL_ORDER_SORTS,
   type SortOption,
   type ViewMode,
 } from '../constants'
@@ -181,6 +183,17 @@ export function PricingToolbar(props: PricingToolbarProps) {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const [groupPickerOpen, setGroupPickerOpen] = useState(false)
   const sortLabels = getSortLabels(t)
+  const sortEntries = Object.entries(sortLabels)
+  const sortGroups = [
+    {
+      id: 'order',
+      entries: sortEntries.filter(([value]) => MODEL_ORDER_SORTS.has(value)),
+    },
+    {
+      id: 'other',
+      entries: sortEntries.filter(([value]) => !MODEL_ORDER_SORTS.has(value)),
+    },
+  ]
 
   const handleAvailabilityChange = useCallback(
     (value: string) => props.onAvailabilityChange?.(value === 'available'),
@@ -414,25 +427,30 @@ export function PricingToolbar(props: PricingToolbarProps) {
                   {sortLabels[props.sortBy as SortOption] || t('Sort')}
                 </span>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align='end' className='w-44'>
-                <DropdownMenuGroup>
-                  {Object.entries(sortLabels).map(([value, label]) => (
-                    <DropdownMenuItem
-                      key={value}
-                      onClick={() => props.onSortChange(value)}
-                      className='gap-2'
-                    >
-                      <Check
-                        className={cn(
-                          'size-4 shrink-0',
-                          props.sortBy === value ? 'opacity-100' : 'opacity-0'
-                        )}
-                      />
-                      {label}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
+<DropdownMenuContent align='end' className='w-44'>
+              {sortGroups.map((group, index) => (
+                <Fragment key={group.id}>
+                  {index > 0 && <DropdownMenuSeparator />}
+                  <DropdownMenuGroup>
+                    {group.entries.map(([value, label]) => (
+                      <DropdownMenuItem
+                        key={value}
+                        onClick={() => props.onSortChange(value)}
+                        className='gap-2'
+                      >
+                        <Check
+                          className={cn(
+                            'size-4 shrink-0',
+                            props.sortBy === value ? 'opacity-100' : 'opacity-0'
+                          )}
+                        />
+                        {label}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuGroup>
+                </Fragment>
+              ))}
+            </DropdownMenuContent>
             </DropdownMenu>
 
             <DataTableViewModeToggle

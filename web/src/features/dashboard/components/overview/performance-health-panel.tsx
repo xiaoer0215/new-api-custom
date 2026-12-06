@@ -25,7 +25,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
-  getPerfMetricsSummary,
+  getDashboardPerfMetricsSummary,
   getSelfPerformanceSummary,
 } from '@/features/performance-metrics/api'
 import {
@@ -54,7 +54,7 @@ export function PerformanceHealthPanel() {
     ],
     queryFn: async () =>
       requireServerSuccess(
-        await (admin ? getPerfMetricsSummary(24) : getSelfPerformanceSummary())
+        await (admin ? getDashboardPerfMetricsSummary(24) : getSelfPerformanceSummary())
       ),
     enabled: !!user,
     staleTime: 30000,

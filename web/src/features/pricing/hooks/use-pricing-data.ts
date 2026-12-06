@@ -80,6 +80,7 @@ export function usePricingData(enabled = true) {
     groupDisplayNames: data?.user_group_display_names_localized ?? {},
     endpointMap: data?.supported_endpoint ?? {},
     autoGroups: data?.auto_groups ?? [],
+    modelOrder: data?.model_order,
     isLoading,
     error,
     refetch,

@@ -475,19 +475,21 @@ func SendPasswordResetEmail(c *gin.Context) {
 	if !middleware.AllowBotProtection(c, email, "send", true) {
 		return
 	}
-	if _, err := model.GetUniqueUserByEmail(email); err == nil {
-		code := common.GenerateVerificationCode(0)
-		common.RegisterVerificationCodeWithKey(email, code, common.PasswordResetPurpose)
-		baseURL := requestEmailOrigin(c)
-		if baseURL == "" {
-			baseURL = strings.TrimRight(system_setting.ServerAddress, "/")
-		}
-		link := fmt.Sprintf("%s/user/reset?email=%s&token=%s", baseURL, url.QueryEscape(email), url.QueryEscape(code))
+	if user, err := model.GetUniqueUserByEmail(email); err == nil {
+		storedEmail := model.NormalizeEmail(user.Email)
+		if storedEmail != "" && storedEmail == email {
+			code := common.GenerateVerificationCode(0)
+			common.RegisterVerificationCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
+		link := fmt.Sprintf("%s/user/reset?email=%s&token=%s", strings.TrimRight(system_setting.ServerAddress, "/"), url.QueryEscape(storedEmail), url.QueryEscape(code))
 		subject := fmt.Sprintf("[%s] Password Reset", common.SystemName)
-		content := buildPasswordResetContent(common.SystemName, common.Logo, link, common.VerificationValidMinutes, baseURL)
-		err := common.SendEmail(subject, email, content)
-		if err != nil {
-			logger.LogError(c.Request.Context(), fmt.Sprintf("failed to send password reset email to %s: %s", email, err.Error()))
+		content := buildPasswordResetContent(common.SystemName, common.Logo, link, common.VerificationValidMinutes, strings.TrimRight(system_setting.ServerAddress, "/"))
+			// Keep the mailbox spelling on file for delivery, including legacy mixed-case local parts.
+			err := common.SendEmail(subject, strings.TrimSpace(user.Email), content)
+			if err != nil {
+				// A newer delivery may already have replaced this code.
+				common.ConsumeCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
+				logger.LogError(c.Request.Context(), common.LogText("failed to send password reset email to %s: %s", storedEmail, err.Error()))
+			}
 		}
 	} else if err != nil && !errors.Is(err, model.ErrEmailNotFound) {
 		logger.LogWarn(c.Request.Context(), fmt.Sprintf("skip password reset email for %s: %s", email, err.Error()))
@@ -515,11 +517,11 @@ func ResetPassword(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 		return
 	}
-	if !common.VerifyCodeWithKey(req.Email, req.Token, common.PasswordResetPurpose) {
-		common.ApiErrorI18n(c, i18n.MsgUserPasswordResetLinkInvalid)
+	if !middleware.AllowBotProtection(c, req.Email, "change", true) {
 		return
 	}
-	if !middleware.AllowBotProtection(c, req.Email, "change", true) {
+	if !common.ConsumeCodeWithKey(req.Email, req.Token, common.PasswordResetPurpose) {
+		common.ApiErrorT(c, "Password reset link is invalid or has expired")
 		return
 	}
 	password := common.GenerateVerificationCode(12)
@@ -532,7 +534,6 @@ func ResetPassword(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	common.DeleteKey(req.Email, common.PasswordResetPurpose)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
