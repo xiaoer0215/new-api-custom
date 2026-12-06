@@ -117,21 +117,23 @@ func TestBackendMessageLanguage(t *testing.T) {
 // clients as the raw key.
 func TestLocalesRenderEveryKey(t *testing.T) {
 	require.NoError(t, Init())
-	keysFile, err := parser.ParseFile(token.NewFileSet(), "keys.go", nil, parser.SkipObjectResolution)
-	require.NoError(t, err)
 	var declared []string
-	ast.Inspect(keysFile, func(node ast.Node) bool {
-		if spec, ok := node.(*ast.ValueSpec); ok {
-			for _, value := range spec.Values {
-				if literal, ok := value.(*ast.BasicLit); ok {
-					key, err := strconv.Unquote(literal.Value)
-					require.NoError(t, err)
-					declared = append(declared, key)
+	for _, name := range []string{"keys.go", "legacy_keys.go"} {
+		keysFile, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.SkipObjectResolution)
+		require.NoError(t, err)
+		ast.Inspect(keysFile, func(node ast.Node) bool {
+			if spec, ok := node.(*ast.ValueSpec); ok {
+				for _, value := range spec.Values {
+					if literal, ok := value.(*ast.BasicLit); ok {
+						key, err := strconv.Unquote(literal.Value)
+						require.NoError(t, err)
+						declared = append(declared, key)
+					}
 				}
 			}
-		}
-		return true
-	})
+			return true
+		})
+	}
 	slices.Sort(declared)
 
 	keysByLang := make(map[string][]string)

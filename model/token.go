@@ -300,7 +300,7 @@ func GetTokenByKey(key string, fromDB bool) (token *Token, err error) {
 		// Don't return error - fall through to DB
 	}
 	token = &Token{}
-	if err = DB.Where(commonKeyCol+" = ?", key).First(token).Error; err != nil {
+	if err = DB.Where(map[string]any{"key": key}).First(token).Error; err != nil {
 		return nil, err
 	}
 	if common.RedisEnabled {
@@ -336,7 +336,7 @@ func (token *Token) RotateKey(key string) error {
 		return err
 	}
 	if err := DB.Transaction(func(tx *gorm.DB) error {
-		result := tx.Model(&Token{}).Where("id = ? AND "+commonKeyCol+" = ?", token.Id, oldKey).Updates(map[string]any{"key": key, "created_time": now})
+		result := tx.Model(&Token{}).Where(map[string]any{"id": token.Id, "key": oldKey}).Updates(map[string]any{"key": key, "created_time": now})
 		if result.Error != nil {
 			return result.Error
 		}

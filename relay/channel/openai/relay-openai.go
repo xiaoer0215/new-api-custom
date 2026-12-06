@@ -12,6 +12,7 @@ import (
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/relay/channel/openrouter"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
@@ -190,7 +191,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		usage = service.ResponseText2Usage(c, responseTextBuilder.String(), info.UpstreamModelName, info.GetEstimatePromptTokens())
 		usage.CompletionTokens += toolCount * 7
 	}
-	if strings.TrimSpace(responseTextBuilder.String()) == "" && toolCount == 0 &&
+	if info.RelayMode == relayconstant.RelayModeChatCompletions && strings.TrimSpace(responseTextBuilder.String()) == "" && toolCount == 0 &&
 		(info.StreamStatus == nil || info.StreamStatus.EndReason != relaycommon.StreamEndReasonClientGone) {
 		emptyErr := types.NewOpenAIError(errors.New("upstream returned an empty response"), types.ErrorCodeEmptyResponse, http.StatusOK)
 		emptyErr.SetClientOverride(http.StatusBadGateway, "upstream returned an empty response")
@@ -314,7 +315,7 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 			break
 		}
 	}
-	if !meaningful {
+	if info.RelayMode == relayconstant.RelayModeChatCompletions && !meaningful {
 		emptyErr := types.NewOpenAIError(errors.New("upstream returned an empty response"), types.ErrorCodeEmptyResponse, http.StatusOK)
 		emptyErr.SetClientOverride(http.StatusBadGateway, "upstream returned an empty response")
 		return &simpleResponse.Usage, emptyErr

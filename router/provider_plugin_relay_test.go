@@ -1178,6 +1178,9 @@ func TestPluginConverterMapsVendorErrors(t *testing.T) {
 			registerRelayPlugin(t, strings.ReplaceAll(vendorPlugin, "%KEY%", "relay-vendor"))
 			harness.upstream.respond = respondWith(tc.status, "application/json", tc.reply)
 			harness.install(t, harness.pluginChannel("relay-vendor", "sk-static"))
+			// Retries select another eligible channel after an upstream rate limit.
+			require.NoError(t, harness.pluginChannel("relay-vendor", "sk-other").Insert())
+			model.InitChannelCache()
 
 			outcome := harness.post(t, "/v1/chat/completions", relayTestBody)
 
@@ -1544,6 +1547,14 @@ func wrapForVendor(t *testing.T, standard string, stream bool) string {
 // Every relayed endpoint but realtime takes a plugin converter, and the reply
 // it converts is billed as an Advanced Custom channel bills the same reply.
 func TestPluginConverterEndpointsBillLikeAdvancedCustom(t *testing.T) {
+	previousRatios := ratio_setting.ModelRatio2JSONString()
+	ratios := ratio_setting.GetModelRatioCopy()
+	ratios[ratio_setting.WithCompactModelSuffix(relayTestModel)] = ratios[relayTestModel]
+	encoded, err := common.Marshal(ratios)
+	require.NoError(t, err)
+	require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(string(encoded)))
+	t.Cleanup(func() { require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(previousRatios)) })
+
 	const (
 		embeddingBody = `{"model":"` + relayTestModel + `","input":"hello there"}`
 		embedding     = `{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.1,0.2]}],"model":"m","usage":{"prompt_tokens":500,"total_tokens":500}}`
@@ -1602,6 +1613,9 @@ func TestPluginConverterEndpointsBillLikeAdvancedCustom(t *testing.T) {
 				_, _ = io.WriteString(w, reply)
 			}
 			run := func(channel *model.Channel) (capturedRequest, relayOutcome) {
+				if tc.path == "/v1/responses/compact" {
+					channel.Models += "," + ratio_setting.WithCompactModelSuffix(relayTestModel)
+				}
 				harness.install(t, channel)
 				harness.upstream.reset()
 				outcome := harness.post(t, tc.path, tc.body)

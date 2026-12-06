@@ -520,6 +520,13 @@ export function LogSettingsSection({
                 </div>
               )}
             />
+          </SettingsControlGroup>
+          <SettingsControlGroup
+            className='space-y-3'
+            role='group'
+            aria-label={t('System task records')}
+          >
+            <h4 className='text-sm font-medium'>{t('System task records')}</h4>
             <FormField
               control={form.control}
               name='system_task_setting.retention_days'

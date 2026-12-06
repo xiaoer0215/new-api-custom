@@ -539,7 +539,7 @@ it.each([false, true])(
     render(
       <ChangePasswordDialog open username='user' onOpenChange={onOpenChange} />
     )
-    expect(screen.getByText('Use 8–128 characters.')).toBeVisible()
+    expect(screen.getByLabelText('New Password')).toHaveAccessibleDescription(expect.stringContaining('8–128 characters'))
     if (enabled) {
       expect(
         screen.getByRole('button', { name: 'Change Password' })

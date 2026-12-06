@@ -285,6 +285,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		relayInfo.LastError = newAPIError
 
 		processChannelError(c, channelError, newAPIError, relayInfo)
+		retryParam.RetryableMultiKeyChannel = 0
+		if channel.ChannelInfo.IsMultiKey && errors.Is(newAPIError.Err, service.ErrPluginCredentialNeedsLogin) {
+			retryParam.RetryableMultiKeyChannel = channel.Id
+		}
 		decision := service.DecideRelayRetry(c, newAPIError, retryLimit-retryParam.GetRetry())
 		service.RecordPolicyFailure(c, channel.Id, newAPIError, decision)
 		if decision.Action != "retry" {
@@ -370,10 +374,11 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 			autoBanInt = 0
 		}
 		channel := &model.Channel{
-			Id:      c.GetInt("channel_id"),
-			Type:    c.GetInt("channel_type"),
-			Name:    c.GetString("channel_name"),
-			AutoBan: &autoBanInt,
+			Id:          c.GetInt("channel_id"),
+			Type:        c.GetInt("channel_type"),
+			Name:        c.GetString("channel_name"),
+			AutoBan:     &autoBanInt,
+			ChannelInfo: model.ChannelInfo{IsMultiKey: common.GetContextKeyBool(c, constant.ContextKeyChannelIsMultiKey)},
 		}
 		service.RequestPolicy(c).BeginAttempt(channel, info.UsingGroup)
 		return channel, nil

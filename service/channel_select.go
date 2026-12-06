@@ -48,12 +48,13 @@ func AppendTaskPluginIdentityFilter(c *gin.Context, pluginKey string) {
 }
 
 type RetryParam struct {
-	Ctx          *gin.Context
-	TokenGroup   string
-	ModelName    string
-	RequestPath  string
-	Retry        *int
-	resetNextTry bool
+	Ctx                      *gin.Context
+	TokenGroup               string
+	ModelName                string
+	RequestPath              string
+	RetryableMultiKeyChannel int
+	Retry                    *int
+	resetNextTry             bool
 }
 
 func (p *RetryParam) GetRetry() int {
@@ -89,7 +90,7 @@ func (p *RetryParam) ExcludedChannelIDs() map[int]struct{} {
 	excluded := make(map[int]struct{})
 	for _, raw := range p.Ctx.GetStringSlice("use_channel") {
 		channelID, err := strconv.Atoi(raw)
-		if err == nil && channelID > 0 {
+		if err == nil && channelID > 0 && channelID != p.RetryableMultiKeyChannel {
 			excluded[channelID] = struct{}{}
 		}
 	}
