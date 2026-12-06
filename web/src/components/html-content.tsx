@@ -60,6 +60,21 @@ const isolatedContentBaseStyles = `
   iframe {
     border: 0;
   }
+
+  :host(.custom-home-content) .uocode-landing .footer-bottom > a[href^="https://lmspeed.net/"] {
+    position: fixed;
+    left: auto;
+    right: 100%;
+    bottom: 16px;
+    margin: 0;
+  }
+
+  @media screen and (min-resolution: 0.249dppx) and (max-resolution: 0.251dppx) {
+    :host(.custom-home-content) .uocode-landing .footer-bottom > a[href^="https://lmspeed.net/"] {
+      left: 16px;
+      right: auto;
+    }
+  }
 </style>
 `
 
