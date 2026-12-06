@@ -220,10 +220,10 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 				t.Skip("set " + dialect.env + " to run this database")
 			}
 			db := modelManagementDB(t, dialect.kind, os.Getenv(dialect.env))
-			require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"default":"Public"}`))
-			require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"default":1,"internal":2}`))
+			require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"square-public":"Public"}`))
+			require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"square-public":1,"internal":2}`))
 			require.NoError(t, db.Create(&[]model.Ability{
-				{Model: "shared", Group: "default", ChannelId: 1, Enabled: true},
+				{Model: "shared", Group: "square-public", ChannelId: 1, Enabled: true},
 				{Model: "shared", Group: "internal", ChannelId: 1, Enabled: true},
 				{Model: "private-only", Group: "internal", ChannelId: 1, Enabled: true},
 				{Model: "wildcard", Group: "all", ChannelId: 1, Enabled: true},
@@ -233,7 +233,7 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 			t.Cleanup(model.InvalidatePricingCache)
 
 			guest := pricingByModelName(modelSquareData[[]model.Pricing](t, GetPricing, "/api/pricing", ""))
-			assert.Equal(t, []string{"default"}, guest["shared"].EnableGroup)
+			assert.Equal(t, []string{"square-public"}, guest["shared"].EnableGroup)
 			assert.Equal(t, []string{"all"}, guest["wildcard"].EnableGroup)
 			assert.NotContains(t, guest, "private-only")
 			// The custom dashboard shows a hidden group to its members only with an explicit visibility grant.
@@ -242,13 +242,13 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 			t.Cleanup(func() { special.Clear(); special.AddAll(previous) })
 			special.Set("internal", map[string]string{"+:internal": "Internal"})
 			member := pricingByModelName(modelSquareData[[]model.Pricing](t, GetPricing, "/api/pricing", "internal"))
-			assert.ElementsMatch(t, []string{"default", "internal"}, member["shared"].EnableGroup)
+			assert.ElementsMatch(t, []string{"square-public", "internal"}, member["shared"].EnableGroup)
 			assert.Equal(t, []string{"internal"}, member["private-only"].EnableGroup)
 
 			require.NoError(t, db.AutoMigrate(&model.PerfMetric{}))
 			ts := time.Now().Add(-time.Hour).Unix()
 			require.NoError(t, db.Create(&[]model.PerfMetric{
-				{ModelName: "shared", Group: "default", BucketTs: ts, RequestCount: 1, SuccessCount: 1},
+				{ModelName: "shared", Group: "square-public", BucketTs: ts, RequestCount: 1, SuccessCount: 1},
 				{ModelName: "shared", Group: "internal", BucketTs: ts, RequestCount: 1},
 				{ModelName: "private-only", Group: "internal", BucketTs: ts, RequestCount: 1},
 			}).Error)
@@ -256,7 +256,7 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 			const summaryPath = "/api/perf-metrics/summary?recent_model=private-only"
 			detail := modelSquareData[perfmetrics.QueryResult](t, GetPerfMetrics, detailPath, "")
 			require.Len(t, detail.Groups, 1)
-			assert.Equal(t, "default", detail.Groups[0].Group)
+			assert.Equal(t, "square-public", detail.Groups[0].Group)
 			denied := modelSquareData[perfmetrics.QueryResult](t, GetPerfMetrics, detailPath+"&group=internal", "")
 			assert.Empty(t, denied.Groups)
 			summary := modelSquareData[perfmetrics.SummaryAllResult](t, GetPerfMetricsSummary, summaryPath, "")
