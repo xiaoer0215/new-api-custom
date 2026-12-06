@@ -86,6 +86,7 @@ import type { LogCleanupTask } from '../types'
 const logSettingsSchema = z.object({
   LogConsumeEnabled: z.boolean(),
   ErrorLogEnabled: z.boolean(),
+  system_task_setting: z.object({ retention_days: z.number().int().min(1) }),
   log_setting: z.object({
     user_export_enabled: z.boolean(),
     max_range_days: z.number().int().min(1).max(36500),
@@ -101,6 +102,7 @@ type LogSettingsSectionProps = {
     LogConsumeEnabled: boolean
     ErrorLogEnabled: boolean
     'log_setting.user_export_enabled': boolean
+    'system_task_setting.retention_days': number
     'log_setting.max_range_days': number
   }>
 }
@@ -168,12 +170,14 @@ export function LogSettingsSection({
   const errorEnabled = defaultValues?.ErrorLogEnabled ?? defaultErrorEnabled
   const exportEnabled =
     defaultValues?.['log_setting.user_export_enabled'] ?? true
+  const retentionDays = defaultValues?.['system_task_setting.retention_days'] ?? 30
   const maxRangeDays = defaultValues?.['log_setting.max_range_days'] ?? 30
   const form = useForm<LogSettingsFormValues>({
     resolver: zodResolver(logSettingsSchema),
     defaultValues: {
       LogConsumeEnabled: consumeEnabled,
       ErrorLogEnabled: errorEnabled,
+      system_task_setting: { retention_days: retentionDays },
       log_setting: {
         user_export_enabled: exportEnabled,
         max_range_days: maxRangeDays,
@@ -208,12 +212,13 @@ export function LogSettingsSection({
     form.reset({
       LogConsumeEnabled: consumeEnabled,
       ErrorLogEnabled: errorEnabled,
+      system_task_setting: { retention_days: retentionDays },
       log_setting: {
         user_export_enabled: exportEnabled,
         max_range_days: maxRangeDays,
       },
     })
-  }, [consumeEnabled, errorEnabled, exportEnabled, maxRangeDays, form])
+  }, [consumeEnabled, errorEnabled, exportEnabled, maxRangeDays, retentionDays, form])
 
   useEffect(() => {
     fetchServerLogInfo()
@@ -307,6 +312,7 @@ export function LogSettingsSection({
         values.log_setting.max_range_days,
         maxRangeDays,
       ],
+      ['system_task_setting.retention_days', values.system_task_setting.retention_days, retentionDays],
     ] as const) {
       if (value !== previous) {
         updates.push(updateOption.mutateAsync({ key, value }))
@@ -504,6 +510,29 @@ export function LogSettingsSection({
                       type='number'
                       min={1}
                       max={36500}
+                      {...field}
+                      onChange={(event) =>
+                        field.onChange(event.target.valueAsNumber)
+                      }
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </div>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name='system_task_setting.retention_days'
+              render={({ field }) => (
+                <div className='space-y-2'>
+                  <FormLabel htmlFor='task-retention-days'>
+                    {t('Keep finished tasks for (days)')}
+                  </FormLabel>
+                  <FormControl>
+                    <Input
+                      id='task-retention-days'
+                      type='number'
+                      min={1}
                       {...field}
                       onChange={(event) =>
                         field.onChange(event.target.valueAsNumber)

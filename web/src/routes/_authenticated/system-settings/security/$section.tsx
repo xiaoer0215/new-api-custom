@@ -36,12 +36,9 @@ export const Route = createFileRoute(
   '/_authenticated/system-settings/security/$section'
 )({
   beforeLoad: ({ params }) => {
+    // Sensitive words are a request processing instance now.
     if (params.section === 'sensitive-words') {
-      throw redirect({
-        to: '/system-settings/request-policies/$section',
-        params: { section: 'filtering' },
-        replace: true,
-      })
+      throw redirect({ to: '/request-processing', replace: true })
     }
     if (
       !SECURITY_SECTION_IDS.includes(

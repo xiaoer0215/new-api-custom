@@ -261,6 +261,18 @@ func TestApplyParamOverrideRegexReplace(t *testing.T) {
 			path:  "messages.*.content", from: `^foo (\d)$`, to: "baz $1",
 			want: `{"messages":[{"content":"baz 1"},{"content":"baz 2"},{"content":"bar"}]}`,
 		},
+		{
+			name:  "unicode named captures and literal dollar",
+			input: `{"text":"用户: 张三; 用户: 李四"}`,
+			path:  "text", from: `用户: (?P<name>\p{Han}+)`, to: `${name} $$`,
+			want: `{"text":"张三 $; 李四 $"}`,
+		},
+		{
+			name:  "multiline anchors preserve empty lines",
+			input: `{"text":"first\n\nlast"}`,
+			path:  "text", from: `(?m)^`, to: "> ",
+			want: `{"text":"> first\n> \n> last"}`,
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			operation["path"] = tt.path
@@ -2556,4 +2568,139 @@ func assertJSONEqual(t *testing.T, want, got string) {
 	if !reflect.DeepEqual(wantObj, gotObj) {
 		t.Fatalf("json not equal\nwant: %s\ngot:  %s", want, got)
 	}
+}
+
+func TestApplyParamOverrideWithRelayInfoSynchronizesReasoningEffort(t *testing.T) {
+	originalDebugEnabled := common2.DebugEnabled
+	common2.DebugEnabled = false
+	t.Cleanup(func() {
+		common2.DebugEnabled = originalDebugEnabled
+	})
+
+	tests := []struct {
+		name          string
+		relayFormat   types.RelayFormat
+		initialEffort string
+		input         string
+		operation     map[string]any
+		expected      string
+	}{
+		{
+			name:          "Responses set",
+			relayFormat:   types.RelayFormatOpenAIResponses,
+			initialEffort: "high",
+			input:         `{"reasoning":{"effort":"high"}}`,
+			operation:     map[string]any{"mode": "set", "path": "reasoning.effort", "value": "max"},
+			expected:      "max",
+		},
+		{
+			name:          "chat delete",
+			relayFormat:   types.RelayFormatOpenAI,
+			initialEffort: "high",
+			input:         `{"reasoning_effort":"high"}`,
+			operation:     map[string]any{"mode": "delete", "path": "reasoning_effort"},
+			expected:      "",
+		},
+		{
+			name:          "OpenRouter nested set",
+			relayFormat:   types.RelayFormatOpenAI,
+			initialEffort: "medium",
+			input:         `{"reasoning":{"effort":"medium"}}`,
+			operation:     map[string]any{"mode": "set", "path": "reasoning.effort", "value": "xhigh"},
+			expected:      "xhigh",
+		},
+		{
+			name:          "Claude output config set",
+			relayFormat:   types.RelayFormatClaude,
+			initialEffort: "high",
+			input:         `{"output_config":{"effort":"high"}}`,
+			operation:     map[string]any{"mode": "set", "path": "output_config.effort", "value": "max"},
+			expected:      "max",
+		},
+		{
+			name:          "Gemini thinking level set",
+			relayFormat:   types.RelayFormatGemini,
+			initialEffort: "medium",
+			input:         `{"generationConfig":{"thinkingConfig":{"thinkingLevel":"medium"}}}`,
+			operation:     map[string]any{"mode": "set", "path": "generationConfig.thinkingConfig.thinkingLevel", "value": "high"},
+			expected:      "high",
+		},
+		{
+			name:          "non-string value clears effort",
+			relayFormat:   types.RelayFormatOpenAIResponses,
+			initialEffort: "high",
+			input:         `{"reasoning":{"effort":"high"}}`,
+			operation:     map[string]any{"mode": "set", "path": "reasoning.effort", "value": 42},
+			expected:      "",
+		},
+		{
+			name:          "unrelated override preserves converter-derived effort",
+			relayFormat:   types.RelayFormatClaude,
+			initialEffort: "high",
+			input:         `{"thinking":{"type":"adaptive"},"max_tokens":4096}`,
+			operation:     map[string]any{"mode": "set", "path": "max_tokens", "value": 8192},
+			expected:      "high",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			info := &RelayInfo{
+				RelayFormat:     tt.relayFormat,
+				ReasoningEffort: tt.initialEffort,
+				ChannelMeta: &ChannelMeta{ParamOverride: map[string]any{
+					"operations": []any{tt.operation},
+				}},
+			}
+
+			_, err := ApplyParamOverrideWithRelayInfo([]byte(tt.input), info)
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, info.ReasoningEffort)
+		})
+	}
+}
+
+func TestReasoningEffortOverrideIsAuditedWithoutDebugMode(t *testing.T) {
+	originalDebugEnabled := common2.DebugEnabled
+	common2.DebugEnabled = false
+	t.Cleanup(func() {
+		common2.DebugEnabled = originalDebugEnabled
+	})
+	info := &RelayInfo{
+		RelayFormat: types.RelayFormatOpenAIResponses,
+		ChannelMeta: &ChannelMeta{ParamOverride: map[string]any{
+			"operations": []any{
+				map[string]any{"mode": "set", "path": "reasoning.effort", "value": "max"},
+			},
+		}},
+	}
+
+	_, err := ApplyParamOverrideWithRelayInfo([]byte(`{"reasoning":{"effort":"high"}}`), info)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"set reasoning.effort = max"}, info.ParamOverrideAudit)
+}
+
+func TestApplyPluginParamOverrideReturnsOnlyItsHeaderChanges(t *testing.T) {
+	override := map[string]any{
+		"operations": []any{
+			map[string]any{"mode": "set_header", "path": "X-Added", "value": "new"},
+			map[string]any{"mode": "set_header", "path": "X-Changed", "value": "after"},
+			map[string]any{"mode": "delete_header", "path": "X-Removed"},
+			map[string]any{"path": "temperature", "mode": "set", "value": 0.5},
+		},
+	}
+	base := map[string]any{"X-Kept": "kept", "X-Changed": "before", "X-Removed": "gone"}
+
+	body, set, removed, err := ApplyPluginParamOverride([]byte(`{"model":"gpt"}`), override, map[string]any{"model": "gpt"}, base)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"model":"gpt","temperature":0.5}`, string(body))
+	assert.Equal(t, map[string]string{"x-added": "new", "x-changed": "after"}, set)
+	assert.Equal(t, []string{"x-removed"}, removed)
+	assert.Equal(t, map[string]any{"X-Kept": "kept", "X-Changed": "before", "X-Removed": "gone"}, base)
+
+	override = map[string]any{"operations": []any{map[string]any{"mode": "return_error", "value": map[string]any{"message": "no", "code": "Blocked"}}}}
+	_, _, _, err = ApplyPluginParamOverride([]byte(`{}`), override, map[string]any{}, nil)
+	returned, ok := AsParamOverrideReturnError(err)
+	require.True(t, ok)
+	assert.Equal(t, "Blocked", returned.Code)
 }

@@ -108,7 +108,10 @@ func StreamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 	if resp == nil || dataHandler == nil {
 		return
 	}
-	if writer, ok := c.Writer.(*streamKeepAliveWriter); ok {
+
+	// Finish the request keepalive before changing headers. The scanner owns
+	// subsequent ping and data writes through its shared write mutex.
+	if writer := keepAliveWriter(c); writer != nil {
 		writer.stop()
 	}
 
