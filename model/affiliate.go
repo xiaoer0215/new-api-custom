@@ -212,7 +212,6 @@ func ResetAffiliateCode(userId int) (string, error) {
 		return "", errors.New("invalid user id")
 	}
 	var newCode string
-	var newSetting string
 	err := DB.Transaction(func(tx *gorm.DB) error {
 		var user User
 		if err := lockForUpdate(tx).Select("id", "aff_code", "group", "setting").Where("id = ?", userId).First(&user).Error; err != nil {
@@ -240,14 +239,13 @@ func ResetAffiliateCode(userId int) (string, error) {
 			return err
 		}
 		newCode = candidate
-		newSetting = user.Setting
 		return nil
 	})
 	if err != nil {
 		return "", err
 	}
-	if newSetting != "" {
-		_ = updateUserSettingCache(userId, newSetting)
+	if err := PublishUserAuthCache(userId); err != nil {
+		common.SysLog("failed to refresh affiliate settings cache: " + err.Error())
 	}
 	return newCode, nil
 }
