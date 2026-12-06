@@ -142,6 +142,16 @@ export function ChannelModelReviewDialog(props: Props) {
     if (!items.length || running) return
     stopRef.current = false
     setRunning(true)
+    setSelected(new Set())
+    setItems((current) =>
+      current.map((item) => ({
+        ...item,
+        status: 'pending',
+        message: '',
+        error_code: '',
+        response_time: undefined,
+      }))
+    )
     let cursor = 0
     const worker = async () => {
       while (!stopRef.current) {
@@ -160,12 +170,17 @@ export function ChannelModelReviewDialog(props: Props) {
             target.channel_id,
             target.model
           )
+          const skipped = response.error_code === 'CHANNEL_REVIEW_SKIPPED'
           setItems((current) =>
             current.map((item) =>
               keyOf(item) === keyOf(target)
                 ? {
                     ...item,
-                    status: response.success ? 'success' : 'error',
+                    status: skipped
+                      ? 'skipped'
+                      : response.success
+                        ? 'success'
+                        : 'error',
                     message: response.message,
                     error_code: response.error_code,
                     response_time: response.time,
@@ -179,7 +194,7 @@ export function ChannelModelReviewDialog(props: Props) {
               keyOf(item) === keyOf(target)
                 ? {
                     ...item,
-                    status: 'error',
+                    status: 'skipped',
                     message:
                       cause instanceof Error ? cause.message : t('Test failed'),
                   }
@@ -199,16 +214,18 @@ export function ChannelModelReviewDialog(props: Props) {
     else toast.success(t('Batch model test completed'))
   }
 
+  const selectable = items.filter(
+    (item) => getReviewStatusLabel(item) === 'Unavailable'
+  )
+  const selectedItems = selectable.filter((item) => selected.has(keyOf(item)))
   const applyAction = async () => {
     if (!confirmAction) return
-    const pairs = items
-      .filter(
-        (item) =>
-          selected.has(keyOf(item)) &&
-          ['success', 'error', 'skipped'].includes(item.status)
-      )
-      .map(({ channel_id, model }) => ({ channel_id, model }))
+    const pairs = selectedItems.map(({ channel_id, model }) => ({
+      channel_id,
+      model,
+    }))
     if (!pairs.length) return
+    setError('')
     setLoading(true)
     try {
       await applyChannelModelReview(confirmAction, pairs)
@@ -217,10 +234,11 @@ export function ChannelModelReviewDialog(props: Props) {
       )
       setSelected(new Set())
       setConfirmAction(null)
+      const applied = new Set(pairs.map(keyOf))
+      setItems((current) => current.filter((item) => !applied.has(keyOf(item))))
       await queryClient.invalidateQueries({
         queryKey: channelsQueryKeys.lists(),
       })
-      await loadTargets()
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -232,9 +250,6 @@ export function ChannelModelReviewDialog(props: Props) {
     }
   }
 
-  const selectable = items.filter((item) =>
-    ['success', 'error', 'skipped'].includes(item.status)
-  )
   const confirmText = getReviewDialogText(confirmAction)
   const toggle = (key: string, checked: boolean) =>
     setSelected((current) => {
@@ -314,10 +329,16 @@ export function ChannelModelReviewDialog(props: Props) {
               <div className='min-w-[720px]'>
                 <div className='bg-muted/50 sticky top-0 z-10 grid grid-cols-[36px_1fr_1.2fr_100px_1fr] gap-3 border-b px-3 py-2 text-xs font-medium'>
                   <Checkbox
-                    aria-label={t('Select all tested models')}
+                    className='data-disabled:cursor-not-allowed data-disabled:opacity-40'
+                    aria-label={t('Select all unavailable models')}
+                    disabled={selectable.length === 0}
+                    indeterminate={
+                      selectedItems.length > 0 &&
+                      selectedItems.length < selectable.length
+                    }
                     checked={
                       selectable.length > 0 &&
-                      selectable.every((item) => selected.has(keyOf(item)))
+                      selectedItems.length === selectable.length
                     }
                     onCheckedChange={(checked) =>
                       setSelected(
@@ -336,11 +357,13 @@ export function ChannelModelReviewDialog(props: Props) {
                     className='grid grid-cols-[36px_1fr_1.2fr_100px_1fr] items-center gap-3 border-b px-3 py-2 text-sm last:border-0'
                   >
                     <Checkbox
+                      className='data-disabled:cursor-not-allowed data-disabled:opacity-40'
                       aria-label={t('Select {{model}}', { model: item.model })}
-                      checked={selected.has(keyOf(item))}
-                      disabled={
-                        !['success', 'error', 'skipped'].includes(item.status)
+                      checked={
+                        getReviewStatusLabel(item) === 'Unavailable' &&
+                        selected.has(keyOf(item))
                       }
+                      disabled={getReviewStatusLabel(item) !== 'Unavailable'}
                       onCheckedChange={(checked) =>
                         toggle(keyOf(item), Boolean(checked))
                       }
@@ -387,19 +410,19 @@ export function ChannelModelReviewDialog(props: Props) {
           )}
           <DialogFooter className='flex-row flex-wrap justify-between gap-2'>
             <span className='text-muted-foreground text-sm'>
-              {t('{{count}} selected', { count: selected.size })}
+              {t('{{count}} selected', { count: selectedItems.length })}
             </span>
             <div className='flex flex-wrap gap-2'>
               <Button
                 variant='outline'
-                disabled={!selected.size || loading || running}
+                disabled={!selectedItems.length || loading || running}
                 onClick={() => setConfirmAction('offline')}
               >
                 {t('Offline selected')}
               </Button>
               <Button
                 variant='destructive'
-                disabled={!selected.size || loading || running}
+                disabled={!selectedItems.length || loading || running}
                 onClick={() => setConfirmAction('delete')}
               >
                 <Trash2 className='size-4' />
@@ -418,7 +441,21 @@ export function ChannelModelReviewDialog(props: Props) {
         isLoading={loading}
         confirmText={t(confirmText.confirm)}
         handleConfirm={applyAction}
-      />
+        disabled={selectedItems.length === 0}
+      >
+        {error && (
+          <p role='alert' className='text-destructive text-sm'>
+            {error}
+          </p>
+        )}
+        <ul className='max-h-48 space-y-1 overflow-auto text-sm'>
+          {selectedItems.map((item) => (
+            <li className='break-words' key={keyOf(item)}>
+              #{item.channel_id} {item.channel_name} · {item.model}
+            </li>
+          ))}
+        </ul>
+      </ConfirmDialog>
     </>
   )
 }

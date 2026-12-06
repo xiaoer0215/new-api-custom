@@ -18,6 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { z } from 'zod'
 
+import {
+  evaluatePasswordStrength,
+  REGISTRATION_MIN_PASSWORD_SCORE,
+} from '@/components/password-strength-utils'
 import { accountPasswordSchema } from '@/lib/password-policy'
 
 // ============================================================================
@@ -33,7 +37,12 @@ export const registerFormSchema = z
   .object({
     username: z.string().min(1, 'Please enter your username'),
     email: z.string().optional(),
-    password: accountPasswordSchema,
+    password: accountPasswordSchema.refine(
+      (value) =>
+        evaluatePasswordStrength(value).score >=
+        REGISTRATION_MIN_PASSWORD_SCORE,
+      'Password requirements not met'
+    ),
     confirmPassword: z.string().min(1, 'Please confirm your password'),
   })
   .refine((data) => data.password === data.confirmPassword, {

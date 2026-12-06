@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
@@ -32,6 +38,90 @@ afterEach(() => {
     Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations')
   }
 })
+
+test.each(['offline', 'delete'] as const)(
+  '%s submits only checked unavailable channel-model pairs',
+  async (action) => {
+    const targets = [
+      'working',
+      'unavailable',
+      'unavailable',
+      'keep',
+      'skipped',
+    ].map((model, i) => ({
+      channel_id: i + 1,
+      channel_name: 'Channel ' + (i + 1),
+      model,
+    }))
+    vi.spyOn(api, 'get').mockImplementation(async (url) => ({
+      data: {
+        success: url.endsWith('/1'),
+        error_code: url.endsWith('/5') ? 'CHANNEL_REVIEW_SKIPPED' : undefined,
+      },
+    }))
+    const post = vi
+      .spyOn(api, 'post')
+      .mockResolvedValue({ data: { success: true } })
+    const client = new QueryClient()
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={client}>
+        <ChannelModelReviewDialog
+          open
+          onOpenChange={vi.fn()}
+          initialTargets={targets}
+        />
+      </QueryClientProvider>
+    )
+    const all = await screen.findByRole('checkbox', {
+      name: 'Select all unavailable models',
+    })
+    expect(all).toHaveAttribute('aria-disabled', 'true')
+    await user.click(screen.getByRole('button', { name: 'Start batch test' }))
+    await screen.findByText('Skipped')
+    expect(
+      screen.getByRole('checkbox', { name: 'Select working' })
+    ).toHaveAttribute('aria-disabled', 'true')
+    expect(
+      screen.getByRole('checkbox', { name: 'Select skipped' })
+    ).toHaveAttribute('aria-disabled', 'true')
+    await user.click(all)
+    const keep = screen.getByRole('checkbox', { name: 'Select keep' })
+    expect(keep).toBeChecked()
+    await user.click(keep)
+    expect(all).toBePartiallyChecked()
+    expect(keep).not.toBeChecked()
+    await user.click(
+      screen.getByRole('button', {
+        name:
+          action === 'offline'
+            ? 'Offline selected'
+            : 'Delete selected permanently',
+      })
+    )
+    const confirm = within(await screen.findByRole('alertdialog'))
+    expect(confirm.getAllByRole('listitem')).toHaveLength(2)
+    expect(confirm.getByText('#2 Channel 2 · unavailable')).toBeVisible()
+    expect(confirm.getByText('#3 Channel 3 · unavailable')).toBeVisible()
+    await user.click(
+      confirm.getByRole('button', {
+        name: action === 'offline' ? 'Offline' : 'Delete',
+      })
+    )
+    expect(post).toHaveBeenCalledWith(
+      '/api/channel/models/review',
+      {
+        action,
+        pairs: [
+          { channel_id: 2, model: 'unavailable' },
+          { channel_id: 3, model: 'unavailable' },
+        ],
+      },
+      expect.anything()
+    )
+    client.clear()
+  }
+)
 
 test('batch model review runs at most four channel tests concurrently', async () => {
   let active = 0

@@ -298,6 +298,54 @@ describe('concept auth integration', () => {
     expect(screen.getByRole('heading', { name: 'Welcome back.' })).toBeVisible()
   })
 
+  it('shows strength only while typing and enables password registration at Fair', async () => {
+    await renderAuth('/sign-up')
+    const user = userEvent.setup()
+    const input = screen.getByLabelText('Password', { exact: true })
+    const submit = screen.getByRole('button', { name: 'Create account' })
+    expect(input).toHaveAttribute(
+      'placeholder',
+      'Enter password (8–128 characters)'
+    )
+    expect(screen.queryByRole('meter')).not.toBeInTheDocument()
+    expect(submit).toBeDisabled()
+    await user.type(input, '1232322')
+    const meter = screen.getByRole('meter', { name: 'Password strength' })
+    expect(meter).toHaveAttribute('aria-valuenow', '1')
+    expect(meter).toHaveAttribute('aria-valuetext', 'Password too short')
+    expect(screen.getByText('Password too short')).toBeVisible()
+    expect(screen.queryByText('Add an English letter.')).not.toBeInTheDocument()
+    expect(submit).toBeDisabled()
+    await user.type(input, '2')
+    expect(meter).toHaveAttribute('aria-valuetext', 'Password strength weak')
+    expect(
+      screen.getByText('Password strength: Password strength weak')
+    ).toBeVisible()
+    await user.type(input, '34424')
+    expect(meter).toHaveAttribute('aria-valuenow', '2')
+    expect(submit).toBeEnabled()
+    expect(
+      screen.queryByText('Try an uppercase letter or a symbol.')
+    ).not.toBeInTheDocument()
+    await user.type(input, '{Backspace}A!')
+    expect(meter).toHaveAttribute('aria-valuenow', '3')
+    expect(
+      screen.queryByText('Try an uppercase letter.')
+    ).not.toBeInTheDocument()
+    await user.type(input, 'Bay')
+    expect(meter).toHaveAttribute('aria-valuenow', '4')
+    expect(
+      screen.queryByText('Password requirements met')
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('For a stronger password')
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Password requirement')).not.toBeInTheDocument()
+    await user.clear(input)
+    expect(screen.queryByRole('meter')).not.toBeInTheDocument()
+    expect(submit).toBeDisabled()
+  })
+
   it('rejects mismatched registration passwords without sending a request', async () => {
     const post = vi.spyOn(api, 'post')
     await renderAuth('/sign-up')

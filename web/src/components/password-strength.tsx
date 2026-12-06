@@ -76,6 +76,7 @@ type PasswordStrengthProps = {
   className?: string
   id?: string
   quietWhenEmpty?: boolean
+  registration?: boolean
 }
 
 type PasswordRuleItemProps = {
@@ -130,6 +131,11 @@ export function PasswordStrength(props: PasswordStrengthProps) {
   const [settledAnnouncement, setSettledAnnouncement] = useState('')
   const tone = METER_TONES[strength.score]
   const isEmpty = strength.lengthState === 'empty'
+  const grade = t(strength.labelKey)
+  const tooShort = strength.lengthState === 'too-short'
+  const registrationLabel = tooShort
+    ? t('Password too short')
+    : t('Password strength: {{strength}}', { strength: grade })
   const requirementRule = strength.rules.find((rule) => rule.id === 'length')
   const suggestionRules = useMemo(
     () => strength.rules.filter((rule) => rule.id !== 'length'),
@@ -164,20 +170,13 @@ export function PasswordStrength(props: PasswordStrengthProps) {
 
   const announcement = useMemo(() => {
     if (!value) return ''
+    if (props.registration) return registrationLabel
 
-    const parts = [
-      t('Password strength: {{strength}}.', {
-        strength: t(strength.labelKey),
-      }),
-    ]
+    const parts = [t('Password strength: {{strength}}.', { strength: grade })]
     if (strength.guessable) {
       parts.push(t('This password is easy to guess.'))
     }
-    parts.push(
-      strength.meetsRequirements
-        ? t('Password requirements met')
-        : t('Password requirements not met')
-    )
+    parts.push(requirementStatusLabel)
     if (unmetSuggestionLabels.length === 0) {
       parts.push(t('All password suggestions met.'))
     } else {
@@ -190,9 +189,11 @@ export function PasswordStrength(props: PasswordStrengthProps) {
 
     return parts.join(' ')
   }, [
+    props.registration,
+    registrationLabel,
+    grade,
+    requirementStatusLabel,
     strength.guessable,
-    strength.labelKey,
-    strength.meetsRequirements,
     t,
     unmetSuggestionLabels,
     value,
@@ -211,7 +212,7 @@ export function PasswordStrength(props: PasswordStrengthProps) {
     return () => window.clearTimeout(timeoutId)
   }, [announcement])
 
-  if (props.quietWhenEmpty && !value) return null
+  if ((props.quietWhenEmpty || props.registration) && !value) return null
 
   const transition = shouldReduceMotion
     ? MOTION_TRANSITION.none
@@ -225,7 +226,9 @@ export function PasswordStrength(props: PasswordStrengthProps) {
         aria-valuemin={0}
         aria-valuemax={4}
         aria-valuenow={strength.score}
-        aria-valuetext={t(strength.labelKey)}
+        aria-valuetext={
+          props.registration && tooShort ? registrationLabel : grade
+        }
         className='grid grid-cols-4 gap-1.5'
       >
         {STRENGTH_SEGMENTS.map((segment) => (
@@ -249,48 +252,55 @@ export function PasswordStrength(props: PasswordStrengthProps) {
 
       <div className='mt-2 flex min-h-5 items-center justify-between gap-3 text-xs'>
         <span className={cn('font-medium', tone.text)}>
-          {t(strength.labelKey)}
+          {props.registration ? registrationLabel : grade}
         </span>
-        <span className={requirementStatusTone}>{requirementStatusLabel}</span>
+        {!props.registration && (
+          <span className={requirementStatusTone}>
+            {requirementStatusLabel}
+          </span>
+        )}
       </div>
 
-      {strength.guessable && (
+      {!props.registration && strength.guessable && (
         <p className='mt-1 text-xs text-amber-700 dark:text-amber-400'>
           {t('Easy to guess')}
         </p>
       )}
 
-      <div className='mt-2'>
-        <p className='text-foreground mb-1.5 text-xs font-medium'>
-          {t('Password requirement')}
-        </p>
-        <ul>
-          {requirementRule && (
-            <PasswordRuleItem
-              rule={requirementRule}
-              label={requirementLabel}
-              shouldReduceMotion={shouldReduceMotion}
-            />
-          )}
-        </ul>
-      </div>
+      {!props.registration && (
+        <>
+          <div className='mt-2'>
+            <p className='text-foreground mb-1.5 text-xs font-medium'>
+              {t('Password requirement')}
+            </p>
+            <ul>
+              {requirementRule && (
+                <PasswordRuleItem
+                  rule={requirementRule}
+                  label={requirementLabel}
+                  shouldReduceMotion={shouldReduceMotion}
+                />
+              )}
+            </ul>
+          </div>
 
-      <div className='mt-3'>
-        <p className='text-muted-foreground mb-1.5 text-xs font-medium'>
-          {t('For a stronger password')}
-        </p>
-        <ul className='grid gap-1.5 sm:grid-cols-2'>
-          {suggestionRules.map((rule) => (
-            <PasswordRuleItem
-              key={rule.id}
-              rule={rule}
-              label={t(RULE_LABELS[rule.id])}
-              shouldReduceMotion={shouldReduceMotion}
-            />
-          ))}
-        </ul>
-      </div>
-
+          <div className='mt-3'>
+            <p className='text-muted-foreground mb-1.5 text-xs font-medium'>
+              {t('For a stronger password')}
+            </p>
+            <ul className='grid gap-1.5 sm:grid-cols-2'>
+              {suggestionRules.map((rule) => (
+                <PasswordRuleItem
+                  key={rule.id}
+                  rule={rule}
+                  label={t(RULE_LABELS[rule.id])}
+                  shouldReduceMotion={shouldReduceMotion}
+                />
+              ))}
+            </ul>
+          </div>
+        </>
+      )}
       <p aria-live='polite' className='sr-only'>
         {settledAnnouncement}
       </p>

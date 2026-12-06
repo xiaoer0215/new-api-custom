@@ -22,6 +22,7 @@ import { getGroupDisplayName } from '@/lib/group-display'
 import { getLobeIcon } from '@/lib/lobe-icon'
 
 import { EmptyState, LoadingSkeleton } from './components'
+import { Availability } from './components/availability'
 import {
   PriceActivitySheet,
   usePriceActivity,
@@ -53,7 +54,6 @@ import { paginate } from './lib/pagination'
 import { calculateTokenPrice } from './lib/price'
 import { formatPricingAmount } from './lib/price-display'
 import { GroupPicker, Segments } from './sketch-chrome'
-import { Availability } from './components/availability'
 import { SketchDetail, catalogModelName } from './sketch-detail'
 import type { PricingModel, TokenUnit } from './types'
 
@@ -125,7 +125,7 @@ export function PricingSketchPage({
     error,
     refetch,
   } = usePricingData()
-  const { data: pricingHistory = [] } = useQuery({
+  const { data: history } = useQuery({
     queryKey: ['pricing-sketch-model-history'],
     queryFn: async () => {
       const response = await api.get<{
@@ -137,7 +137,6 @@ export function PricingSketchPage({
     staleTime: 60_000,
   })
 
-  const activity = usePriceActivity(pricingHistory)
   const modelLabel = useCallback(
     (model: PricingModel) => model.vendor_name || t('Other'),
     [t]
@@ -146,6 +145,13 @@ export function PricingSketchPage({
     () => models.filter((m) => m.available !== false),
     [models]
   )
+  const pricingHistory = useMemo(() => {
+    const names = new Set(visibleModels.map((model) => model.model_name))
+    return (history ?? []).filter(
+      (entry) => entry.kind !== 'model' || names.has(entry.name)
+    )
+  }, [history, visibleModels])
+  const activity = usePriceActivity(pricingHistory)
   useEffect(() => {
     const mobile = window.matchMedia('(max-width: 639px)')
     const sync = () =>
@@ -301,8 +307,9 @@ export function PricingSketchPage({
   )
   const selectedModel = useMemo(
     () =>
-      models.find((model) => model.model_name === selectedModelName) ?? null,
-    [models, selectedModelName]
+      visibleModels.find((model) => model.model_name === selectedModelName) ??
+      null,
+    [visibleModels, selectedModelName]
   )
   useEffect(() => {
     if (official) return

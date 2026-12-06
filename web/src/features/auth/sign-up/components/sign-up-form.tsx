@@ -30,6 +30,10 @@ import {
   PasswordConfirmationStatus,
   PasswordStrength,
 } from '@/components/password-strength'
+import {
+  evaluatePasswordStrength,
+  REGISTRATION_MIN_PASSWORD_SCORE,
+} from '@/components/password-strength-utils'
 import { Turnstile } from '@/components/turnstile'
 import { Button } from '@/components/ui/button'
 import {
@@ -293,56 +297,60 @@ export function SignUpForm({
               )}
             />
 
-        {/* Password Field */}
-        <FormField
-          control={form.control}
-          name='password'
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t('Password')}</FormLabel>
-              <FormControl describedBy='sign-up-password-strength'>
-                <PasswordInput
-                  className='rounded-[6px] [&_input]:rounded-[6px]'
-                  placeholder={t('Enter password (8–128 characters)')}
-                  autoComplete='new-password'
-                  {...field}
-                />
-              </FormControl>
-              <PasswordStrength
-                id='sign-up-password-strength'
-                value={passwordValue}
-              />
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+            {/* Password Field */}
+            <FormField
+              control={form.control}
+              name='password'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Password')}</FormLabel>
+                  <FormControl
+                    describedBy={
+                      passwordValue ? 'sign-up-password-hint' : undefined
+                    }
+                  >
+                    <PasswordInput
+                      className='rounded-[6px] [&_input]:rounded-[6px]'
+                      placeholder={t('Enter password (8–128 characters)')}
+                      autoComplete='new-password'
+                      {...field}
+                    />
+                  </FormControl>
+                  <PasswordStrength
+                    id='sign-up-password-hint'
+                    value={passwordValue}
+                    registration
+                  />
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-        {/* Confirm Password Field */}
-        <FormField
-          control={form.control}
-          name='confirmPassword'
-          render={({ field, fieldState }) => (
-            <FormItem>
-              <FormLabel>{t('Confirm password')}</FormLabel>
-              <FormControl describedBy='sign-up-password-confirmation-status'>
-                <PasswordInput
-                  className='rounded-[6px] [&_input]:rounded-[6px]'
-                  placeholder={t('Confirm password')}
-                  autoComplete='new-password'
-                  {...field}
-                />
-              </FormControl>
-              <PasswordConfirmationStatus
-                id='sign-up-password-confirmation-status'
-                password={passwordValue}
-                confirmation={confirmationValue}
-                hasFieldError={!!fieldState.error}
-              />
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
+            {/* Confirm Password Field */}
+            <FormField
+              control={form.control}
+              name='confirmPassword'
+              render={({ field, fieldState }) => (
+                <FormItem>
+                  <FormLabel>{t('Confirm password')}</FormLabel>
+                  <FormControl describedBy='sign-up-password-confirmation-status'>
+                    <PasswordInput
+                      className='rounded-[6px] [&_input]:rounded-[6px]'
+                      placeholder={t('Confirm password')}
+                      autoComplete='new-password'
+                      {...field}
+                    />
+                  </FormControl>
+                  <PasswordConfirmationStatus
+                    id='sign-up-password-confirmation-status'
+                    password={passwordValue}
+                    confirmation={confirmationValue}
+                    hasFieldError={!!fieldState.error}
+                  />
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
           </>
         ) : null}
 
@@ -430,6 +438,8 @@ export function SignUpForm({
             className='auth-submit'
             disabled={
               isLoading ||
+              evaluatePasswordStrength(passwordValue).score <
+                REGISTRATION_MIN_PASSWORD_SCORE ||
               (requiresLegalConsent && !agreedToLegal) ||
               !turnstileReady
             }

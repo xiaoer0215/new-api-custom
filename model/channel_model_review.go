@@ -171,15 +171,9 @@ func ApplyChannelModelReview(ctx context.Context, pairs []ChannelModelReviewPair
 			return strings.Compare(a.Model, b.Model)
 		})
 		channels := map[int]*Channel{}
-		batchChannelID := 0
 		for _, pair := range pairs {
 			if pair.ChannelID <= 0 || pair.Model == "" || len(pair.Model) > 255 || strings.ContainsAny(pair.Model, ",\r\n\x00") {
 				return ErrChannelModelSelectionInvalid
-			}
-			if batchChannelID == 0 {
-				batchChannelID = pair.ChannelID
-			} else if batchChannelID != pair.ChannelID {
-				return fmt.Errorf("model review batches must target one channel")
 			}
 			channel := channels[pair.ChannelID]
 			if channel == nil {

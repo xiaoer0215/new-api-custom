@@ -55,8 +55,7 @@ const UPPERCASE_PATTERN = /\p{Lu}/u
 const DIGIT_PATTERN = /\p{N}/u
 const SYMBOL_PATTERN = /[\p{P}\p{S}]/u
 
-// Only the account length policy decides whether a password is accepted.
-// The other rules are strength hints and never block a password.
+export const REGISTRATION_MIN_PASSWORD_SCORE = 2
 export const PASSWORD_RECOMMENDED_LENGTH = 15
 const PASSWORD_GOOD_LENGTH = 12
 const PASSPHRASE_LENGTH = 20

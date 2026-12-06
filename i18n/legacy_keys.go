@@ -43,6 +43,7 @@ const (
 	MsgUserNotExists                  = "user.not_exists"
 	MsgUserPasswordLoginDisabled      = "user.password_login_disabled"
 	MsgUserPasswordRegisterDisabled   = "user.password_register_disabled"
+	MsgUserRegistrationPasswordWeak   = "user.registration_password_weak"
 	MsgUserPasswordResetLinkInvalid   = "user.password_reset_link_invalid"
 	MsgUserQuotaChangeZero            = "user.quota_change_zero"
 	MsgUserRegisterDisabled           = "user.register_disabled"

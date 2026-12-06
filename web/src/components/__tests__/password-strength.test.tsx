@@ -102,6 +102,7 @@ describe('password strength score', () => {
   })
 
   test.each([
+    ['13 irregular digits', '1232322234424', 'Password strength fair'],
     ['8–11 characters of one kind', 'moonlight', 'Password strength weak'],
     ['8–11 characters of two kinds', 'Moonlight', 'Password strength fair'],
     ['8 characters of every kind', 'Aa1!aaab', 'Password strength fair'],

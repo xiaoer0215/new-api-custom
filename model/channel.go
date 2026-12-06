@@ -1175,6 +1175,7 @@ func UpdateChannelStatus(channelId int, usingKey string, status int, reason stri
 	defer func() {
 		if shouldUpdateAbilities {
 			err := UpdateAbilityStatus(channelId, status == common.ChannelStatusEnabled)
+			InvalidatePricingCache()
 			if err != nil {
 				common.SysLog(common.LogText("failed to update ability status: channel_id=%d, error=%v", channelId, err))
 			}

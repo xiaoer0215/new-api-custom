@@ -10,6 +10,32 @@ import (
 	"gorm.io/gorm/utils/tests"
 )
 
+func TestTaskPluginListAfterDatabaseMigration(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		migrate func() error
+	}{{"standard", migrateDB}, {"fast", migrateDBFast}} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+			require.NoError(t, err)
+			sqlDB, err := db.DB()
+			require.NoError(t, err)
+			sqlDB.SetMaxOpenConns(1)
+			previous := DB
+			DB = db
+			t.Cleanup(func() {
+				DB = previous
+				require.NoError(t, sqlDB.Close())
+			})
+
+			require.NoError(t, tc.migrate())
+			plugins, err := ListTaskPlugins()
+			require.NoError(t, err)
+			assert.Empty(t, plugins)
+		})
+	}
+}
+
 func setupTaskPluginModelTest(t *testing.T) {
 	t.Helper()
 	originalDB := DB

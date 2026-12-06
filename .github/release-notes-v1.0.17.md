@@ -1,0 +1,5 @@
+- Integrated upstream New API changes through v1.0.0-rc.52 while retaining the custom channel, pricing and account flows.
+- Updated registration password feedback. Short passwords have a separate label, and the strength meter now uses length-based scoring. Password registration requires a rating of Fair or higher.
+- Updated the model catalog to show only models served by enabled channels in visible groups.
+- Updated batch channel model review so unavailable models can be selected together and deselected individually.
+- Fixed database initialization and upgrades for task plugins.

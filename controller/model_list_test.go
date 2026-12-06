@@ -220,14 +220,20 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 				t.Skip("set " + dialect.env + " to run this database")
 			}
 			db := modelManagementDB(t, dialect.kind, os.Getenv(dialect.env))
+			channel := model.Channel{Name: "square-public", Status: common.ChannelStatusEnabled}
+			require.NoError(t, db.Create(&channel).Error)
+			disabled := model.Channel{Name: "square-disabled", Status: common.ChannelStatusManuallyDisabled}
+			require.NoError(t, db.Create(&disabled).Error)
 			require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"square-public":"Public"}`))
 			require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"square-public":1,"internal":2}`))
 			require.NoError(t, db.Create(&[]model.Ability{
-				{Model: "shared", Group: "square-public", ChannelId: 1, Enabled: true},
-				{Model: "shared", Group: "internal", ChannelId: 1, Enabled: true},
-				{Model: "private-only", Group: "internal", ChannelId: 1, Enabled: true},
-				{Model: "wildcard", Group: "all", ChannelId: 1, Enabled: true},
-				{Model: "wildcard", Group: "internal", ChannelId: 1, Enabled: true},
+				{Model: "shared", Group: "square-public", ChannelId: channel.Id, Enabled: true},
+				{Model: "shared", Group: "internal", ChannelId: channel.Id, Enabled: true},
+				{Model: "private-only", Group: "internal", ChannelId: channel.Id, Enabled: true},
+				{Model: "wildcard", Group: "all", ChannelId: channel.Id, Enabled: true},
+				{Model: "wildcard", Group: "internal", ChannelId: channel.Id, Enabled: true},
+				{Model: "shared", Group: "all", ChannelId: disabled.Id, Enabled: true},
+				{Model: "disabled-only", Group: "square-public", ChannelId: disabled.Id, Enabled: true},
 			}).Error)
 			model.InvalidatePricingCache()
 			t.Cleanup(model.InvalidatePricingCache)
@@ -236,6 +242,7 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 			assert.Equal(t, []string{"square-public"}, guest["shared"].EnableGroup)
 			assert.Equal(t, []string{"all"}, guest["wildcard"].EnableGroup)
 			assert.NotContains(t, guest, "private-only")
+			assert.NotContains(t, guest, "disabled-only")
 			// The custom dashboard shows a hidden group to its members only with an explicit visibility grant.
 			special := ratio_setting.GetGroupRatioSetting().GroupSpecialUsableGroup
 			previous := special.ReadAll()
@@ -299,15 +306,17 @@ func TestModelSquareOrderFollowsSavedSetting(t *testing.T) {
 			// The service caches usage across databases, so usage ordering is
 			// covered in the service tests and the query is checked directly below.
 			common.DataExportEnabled = false
+			channel := model.Channel{Name: "square-order", Status: common.ChannelStatusEnabled}
+			require.NoError(t, db.Create(&channel).Error)
 			*operation_setting.GetModelSquareSetting() = operation_setting.ModelSquareSetting{SortMode: "manual", SortMetric: "tokens", SortDays: 7, SortModels: []string{}}
 			require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"default":"Public"}`))
 			vendor := model.Vendor{Name: "Acme", Icon: "Acme.Color"}
 			require.NoError(t, db.Create(&vendor).Error)
 			require.NoError(t, db.Create(&model.Model{ModelName: "vip-only", Icon: "Vip.Color", VendorID: vendor.Id, Status: 1}).Error)
 			require.NoError(t, db.Create(&[]model.Ability{
-				{Model: "alpha", Group: "default", ChannelId: 1, Enabled: true},
-				{Model: "gamma", Group: "default", ChannelId: 1, Enabled: true},
-				{Model: "vip-only", Group: "vip", ChannelId: 1, Enabled: true},
+				{Model: "alpha", Group: "default", ChannelId: channel.Id, Enabled: true},
+				{Model: "gamma", Group: "default", ChannelId: channel.Id, Enabled: true},
+				{Model: "vip-only", Group: "vip", ChannelId: channel.Id, Enabled: true},
 			}).Error)
 			model.InvalidatePricingCache()
 			t.Cleanup(model.InvalidatePricingCache)
@@ -508,6 +517,7 @@ func TestListModelsIncludesTieredBillingModel(t *testing.T) {
 	})
 
 	db := setupModelListControllerTestDB(t)
+	require.NoError(t, db.Create(&model.Channel{Id: 1, Name: "tiered-pricing", Status: common.ChannelStatusEnabled}).Error)
 	require.NoError(t, db.Create(&model.User{
 		Id:       1001,
 		Username: "model-list-user",

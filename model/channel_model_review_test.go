@@ -67,11 +67,36 @@ func TestChannelModelReviewDeleteBlocksSyncAndRequiresFreshUpstreamVerification(
 
 func TestChannelModelReviewRejectsStaleBatchAtomically(t *testing.T) {
 	setupChannelModelReviewTest(t)
-	err := ApplyChannelModelReview(context.Background(), []ChannelModelReviewPair{{ChannelID: 1, Model: "gpt-old"}, {ChannelID: 1, Model: "missing"}}, "delete", 1)
+	err := ApplyChannelModelReview(context.Background(), []ChannelModelReviewPair{{ChannelID: 1, Model: "gpt-old"}, {ChannelID: 3, Model: "missing"}}, "delete", 1)
 	assert.ErrorIs(t, err, ErrChannelModelInventoryChanged)
 	var channel Channel
 	require.NoError(t, DB.First(&channel, 1).Error)
 	assert.Contains(t, channel.Models, "gpt-old")
+}
+
+func TestChannelModelReviewAcrossChannelsAffectsOnlySelectedPairs(t *testing.T) {
+	for _, action := range []string{"offline", "delete"} {
+		t.Run(action, func(t *testing.T) {
+			setupChannelModelReviewTest(t)
+			pairs := []ChannelModelReviewPair{{ChannelID: 3, Model: "claude"}, {ChannelID: 1, Model: "gpt-old"}}
+			require.NoError(t, ApplyChannelModelReview(context.Background(), pairs, action, 1))
+			for _, pair := range pairs {
+				var enabled int64
+				require.NoError(t, DB.Model(&Ability{}).Where("channel_id = ? AND model = ? AND enabled = ?", pair.ChannelID, pair.Model, true).Count(&enabled).Error)
+				assert.Zero(t, enabled)
+				var channel Channel
+				require.NoError(t, DB.First(&channel, pair.ChannelID).Error)
+				if action == "offline" {
+					assert.Contains(t, channel.GetModels(), pair.Model)
+				} else {
+					assert.NotContains(t, channel.GetModels(), pair.Model)
+				}
+			}
+			var untouched Channel
+			require.NoError(t, DB.First(&untouched, 2).Error)
+			assert.Contains(t, untouched.GetModels(), "gpt-old")
+		})
+	}
 }
 
 func TestChannelModelReviewEligibilityExcludesDisabledAndMonitorBans(t *testing.T) {
