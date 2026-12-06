@@ -123,6 +123,10 @@ func TestRequestPolicyConfigReturnsSettingsWithoutMigration(t *testing.T) {
 }
 
 func TestChannelAffinityRetryPriorities(t *testing.T) {
+	monitor := operation_setting.GetChannelMonitorSetting()
+	previousDynamic := monitor.DynamicPriorityEnabled
+	monitor.DynamicPriorityEnabled = false
+	t.Cleanup(func() { monitor.DynamicPriorityEnabled = previousDynamic })
 	for _, dialect := range []struct{ kind, env string }{{"sqlite", ""}, {"mysql", "TEST_MYSQL_DSN"}, {"postgres", "TEST_POSTGRES_DSN"}} {
 		t.Run(dialect.kind, func(t *testing.T) {
 			dsn := ""
@@ -174,13 +178,13 @@ func TestChannelAffinityRetryPriorities(t *testing.T) {
 				}{
 					{name: "ordinary routing", mode: "off", retries: 2, want: []int{24, 27, 30}},
 					{name: "affinity miss", mode: "prefer", retries: 2, want: []int{24, 27, 30}},
-					{name: "affinity hit", mode: "prefer", binding: 27, retries: 2, want: []int{27, 24, 27}},
+					{name: "affinity hit", mode: "prefer", binding: 27, retries: 2, want: []int{27, 24, 30}},
 					{name: "no retry budget", mode: "prefer", binding: 27, want: []int{27}},
 					{name: "one retry", mode: "prefer", binding: 27, retries: 1, want: []int{27, 24}},
 					{name: "strict session", mode: "strict", binding: 27, retries: 2, want: []int{27}},
 					{name: "auto group", mode: "prefer", binding: 27, retries: 1, autoGroups: []string{"default", "vip"}, want: []int{27, 24}},
 					{name: "cross group", mode: "prefer", binding: 27, retries: 1, autoGroups: []string{"default", "vip"}, crossGroup: true, want: []int{27, 24, 34, 37}},
-					{name: "skip empty group", mode: "prefer", binding: 27, retries: 1, autoGroups: []string{"empty", "default"}, want: []int{27, 24, 27}},
+					{name: "skip empty group", mode: "prefer", binding: 27, retries: 1, autoGroups: []string{"empty", "default"}, want: []int{27, 24}},
 				} {
 					t.Run(fmt.Sprintf("cache=%t/%s", cached, tc.name), func(t *testing.T) {
 						common.RetryTimes = tc.retries

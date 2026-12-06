@@ -145,28 +145,6 @@ func GetChannel(group string, model string, retry int, filters []dto.ChannelFilt
 		abilities = filterAbilitiesByConstraints(abilities, model, filters)
 	}
 	abilities = lo.Filter(abilities, func(a Ability, _ int) bool { return !IsQualityBlocked(a.ChannelId, group) })
-	if len(abilities) > 0 {
-		priorities := make([]int64, 0)
-		seen := make(map[int64]bool)
-		for _, ability := range abilities {
-			priority := int64(0)
-			if ability.Priority != nil {
-				priority = *ability.Priority
-			}
-			if !seen[priority] {
-				seen[priority] = true
-				priorities = append(priorities, priority)
-			}
-		}
-		sort.Slice(priorities, func(i, j int) bool { return priorities[i] > priorities[j] })
-		if retry >= len(priorities) {
-			retry = len(priorities) - 1
-		}
-		targetPriority := priorities[retry]
-		abilities = lo.Filter(abilities, func(ability Ability, _ int) bool {
-			return ability.Priority == nil && targetPriority == 0 || ability.Priority != nil && *ability.Priority == targetPriority
-		})
-	}
 	availableAbilities := make([]Ability, 0, len(abilities))
 	for _, ability := range abilities {
 		// HTTP 429 temporary blocks are only cleared by the recovery test.
@@ -222,6 +200,28 @@ func GetChannel(group string, model string, retry int, filters []dto.ChannelFilt
 		})
 	}
 	abilities = enabledAbilities
+	if len(abilities) > 0 {
+		priorities := make([]int64, 0)
+		seen := make(map[int64]bool)
+		for _, ability := range abilities {
+			priority := int64(0)
+			if ability.Priority != nil {
+				priority = *ability.Priority
+			}
+			if !seen[priority] {
+				seen[priority] = true
+				priorities = append(priorities, priority)
+			}
+		}
+		sort.Slice(priorities, func(i, j int) bool { return priorities[i] > priorities[j] })
+		if retry >= len(priorities) {
+			retry = len(priorities) - 1
+		}
+		targetPriority := priorities[retry]
+		abilities = lo.Filter(abilities, func(ability Ability, _ int) bool {
+			return ability.Priority == nil && targetPriority == 0 || ability.Priority != nil && *ability.Priority == targetPriority
+		})
+	}
 	if allowedIDs := SelectMainFlowDispatchChannelIDs(dispatchCandidates, retry); len(allowedIDs) > 0 {
 		abilities = lo.Filter(abilities, func(ability Ability, _ int) bool {
 			_, ok := allowedIDs[ability.ChannelId]

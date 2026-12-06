@@ -33,7 +33,7 @@ func TestChangePaymentPasswordRequiresCurrentPassword(t *testing.T) {
 		return recorder.Body.String()
 	}
 
-	assert.Contains(t, request("wrong-key"), "current payment password is incorrect")
+	assert.Contains(t, request("wrong-key"), "current security key is incorrect")
 	assert.NoError(t, model.VerifySecurityKey(user.Id, "Old8!key"))
 	assert.Contains(t, request("Old8!key"), `"success":true`)
 	assert.NoError(t, model.VerifySecurityKey(user.Id, "New9!key"))

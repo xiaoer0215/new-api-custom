@@ -24,6 +24,7 @@ import (
 	builtinplugins "github.com/QuantumNous/new-api/plugins"
 	kitdto "github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -2119,7 +2120,7 @@ func setupChannelRoutingTestDB(t *testing.T, dialect string) *gorm.DB {
 	// Every table belongs to this run, including when a developer points
 	// a test DSN at a database shared with another test suite.
 	database.Config.NamingStrategy = schema.NamingStrategy{TablePrefix: "endpoint_route_" + common.GetUUID() + "_"}
-	require.NoError(t, database.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.Task{}, &model.Log{}))
+	require.NoError(t, database.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.Task{}, &model.Log{}, &model.GroupCompensation{}))
 	t.Cleanup(func() {
 		for _, table := range []any{&model.Ability{}, &model.Channel{}, &model.Task{}} {
 			require.NoError(t, database.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(table).Error)
@@ -2149,6 +2150,10 @@ func setupChannelRoutingTestDB(t *testing.T, dialect string) *gorm.DB {
 }
 
 func TestRouteTaskPluginEndpointUsesSelectedChannel(t *testing.T) {
+	monitor := operation_setting.GetChannelMonitorSetting()
+	previousDynamic := monitor.DynamicPriorityEnabled
+	monitor.DynamicPriorityEnabled = false
+	t.Cleanup(func() { monitor.DynamicPriorityEnabled = previousDynamic })
 	require.NoError(t, appI18n.Init())
 	for _, dialect := range []string{"sqlite", "mysql", "postgres"} {
 		t.Run(dialect, func(t *testing.T) {

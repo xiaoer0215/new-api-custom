@@ -119,7 +119,8 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	if service.GetCyberPolicyMark(c) != nil {
 		return usage, service.NormalizeCyberPolicyError(c, info, nil)
 	}
-	if !meaningful && (info.StreamStatus == nil || info.StreamStatus.EndReason != relaycommon.StreamEndReasonClientGone) {
+	outcome := info.StreamStatus.ResponseOutcome()
+	if !meaningful && (outcome == "" || outcome == string(relaycommon.ResponseOutcomeCompleted)) && (info.StreamStatus == nil || info.StreamStatus.EndReason != relaycommon.StreamEndReasonClientGone) {
 		emptyErr := types.NewOpenAIError(errors.New("upstream returned an empty response"), types.ErrorCodeEmptyResponse, http.StatusOK)
 		emptyErr.SetClientOverride(http.StatusBadGateway, "upstream returned an empty response")
 		return usage, emptyErr

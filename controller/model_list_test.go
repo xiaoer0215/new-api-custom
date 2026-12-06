@@ -236,6 +236,11 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 			assert.Equal(t, []string{"default"}, guest["shared"].EnableGroup)
 			assert.Equal(t, []string{"all"}, guest["wildcard"].EnableGroup)
 			assert.NotContains(t, guest, "private-only")
+			// The custom dashboard shows a hidden group to its members only with an explicit visibility grant.
+			special := ratio_setting.GetGroupRatioSetting().GroupSpecialUsableGroup
+			previous := special.ReadAll()
+			t.Cleanup(func() { special.Clear(); special.AddAll(previous) })
+			special.Set("internal", map[string]string{"+:internal": "Internal"})
 			member := pricingByModelName(modelSquareData[[]model.Pricing](t, GetPricing, "/api/pricing", "internal"))
 			assert.ElementsMatch(t, []string{"default", "internal"}, member["shared"].EnableGroup)
 			assert.Equal(t, []string{"internal"}, member["private-only"].EnableGroup)

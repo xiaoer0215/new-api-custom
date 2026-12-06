@@ -19,8 +19,10 @@ import (
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
+	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func confirmPaymentComplianceForTest(t *testing.T) {
@@ -209,9 +211,8 @@ type epayCallbackCase struct {
 	validPending bool
 }
 
-// setupEpayCallbackTest configures an Epay gateway and leaves model.DB nil:
-// rejected callbacks and valid non-success events must never reach settlement,
-// so an accidental attempt to settle fails the test.
+// Pending subscription returns may read the order to choose the destination.
+// Rejected and pending callbacks must not write a settlement.
 func setupEpayCallbackTest(t *testing.T) {
 	t.Helper()
 	confirmPaymentComplianceForTest(t)
@@ -240,7 +241,23 @@ func setupEpayCallbackTest(t *testing.T) {
 	operation_setting.EpayId = "epay_id"
 	operation_setting.PayMethods = []map[string]string{{"type": "alipay"}}
 	system_setting.ServerAddress = "https://dashboard.example.com"
-	model.DB = nil
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	conn, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, conn.Close()) })
+	require.NoError(t, db.AutoMigrate(&model.SubscriptionOrder{}))
+	for _, op := range []struct {
+		register func(string, func(*gorm.DB)) error
+		name     string
+	}{
+		{db.Callback().Update().Before("gorm:update").Register, "update"},
+		{db.Callback().Create().Before("gorm:create").Register, "create"},
+		{db.Callback().Delete().Before("gorm:delete").Register, "delete"},
+	} {
+		require.NoError(t, op.register("test:no-settlement", func(*gorm.DB) { t.Errorf("unexpected settlement %s", op.name) }))
+	}
+	model.DB = db
 }
 
 // assertEpayCallbacksVerifyBeforeSettlement sends each callback to the top-up

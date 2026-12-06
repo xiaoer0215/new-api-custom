@@ -831,7 +831,8 @@ func (releasedAuditLog) TableName() string { return "logs" }
 func newAuditTestDatabase(t *testing.T, kind, dsn string) (*gorm.DB, string) {
 	t.Helper()
 	if kind == "sqlite" {
-		path := t.TempDir() + "/audit.db"
+		// These disposable files exercise transactions and separate connections without requiring crash durability.
+		path := t.TempDir() + "/audit.db?_pragma=synchronous(OFF)"
 		db, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
 		require.NoError(t, err)
 		t.Cleanup(func() {

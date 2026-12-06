@@ -32,7 +32,7 @@ func TestMailBroadcastPolishUsesSelectedTokenGroupBeforeDistribution(t *testing.
 	db := setupModelListControllerTestDB(t)
 	common.MemoryCacheEnabled = false
 	require.NoError(t, i18n.Init())
-	require.NoError(t, db.AutoMigrate(&model.Token{}, &model.Log{}))
+	require.NoError(t, db.AutoMigrate(&model.Token{}, &model.Log{}, &model.GroupCompensation{}))
 
 	previousGroups := setting.UserUsableGroups2JSONString()
 	previousRatios := ratio_setting.GroupRatio2JSONString()

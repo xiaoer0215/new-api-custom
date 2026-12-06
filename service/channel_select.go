@@ -136,6 +136,11 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 	excludedChannelIDs := param.ExcludedChannelIDs()
 	filters := GetChannelConstraints(param.Ctx).Filters
 	affinityRetryOffset := param.Ctx.GetInt(ginKeyChannelAffinityRetryOffset)
+	// The selector ranks the remaining candidates after removing tried channels.
+	// Applying the attempt index again would skip the next eligible priority.
+	if len(excludedChannelIDs) > 0 {
+		affinityRetryOffset = param.GetRetry()
+	}
 
 	if param.TokenGroup == "auto" {
 		userGroup := common.GetContextKeyString(param.Ctx, constant.ContextKeyUserGroup)
@@ -373,8 +378,9 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 			if affinitySatisfied {
 				if usingGroup == "auto" {
 					userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
-					for _, g := range GetRequestAutoGroups(c, userGroup) {
+					for index, g := range GetRequestAutoGroups(c, userGroup) {
 						if !model.IsQualityBlocked(preferred.Id, g) && model.IsChannelEnabledForGroupModel(g, modelName, preferred.Id) {
+							common.SetContextKey(c, constant.ContextKeyAutoGroupIndex, index)
 							selectGroup = g
 							common.SetContextKey(c, constant.ContextKeyAutoGroup, g)
 							channel = preferred
