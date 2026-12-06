@@ -432,6 +432,73 @@ it('regenerates backup codes through scoped verification and keeps the result vi
   expect(success).toHaveBeenCalledTimes(1)
 })
 
+it('allows a common new password after verifying the current password once', async () => {
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        scope: 'account.password.change',
+        methods: [{ method: 'password', available: true }],
+        oauth_providers: [],
+        password_encryption_enabled: false,
+      },
+    },
+  })
+  const post = vi.spyOn(api, 'post').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        scope: 'account.password.change',
+        method: 'password',
+        proof_token: 'password-proof',
+        expires_at: Math.floor(Date.now() / 1000) + 60,
+      },
+    },
+  })
+  const put = vi.spyOn(api, 'put').mockResolvedValue({
+    data: { success: true, data: { has_password: true } },
+  })
+  const user = userEvent.setup()
+  const onOpenChange = vi.fn()
+  render(
+    <ChangePasswordDialog open username='user' onOpenChange={onOpenChange} />
+  )
+  expect(screen.getByLabelText('New Password')).toHaveAccessibleDescription(
+    expect.stringContaining('8–128 characters')
+  )
+  await user.type(screen.getByLabelText('Current Password'), 'current-password')
+  await user.type(screen.getByLabelText('New Password'), 'password123')
+  await user.type(screen.getByLabelText('Confirm New Password'), 'password123')
+  expect(screen.getByText('Easy to guess')).toBeVisible()
+  expect(screen.getByRole('status')).toHaveTextContent('Passwords match')
+  await user.click(screen.getByRole('button', { name: 'Change Password' }))
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  expect(get).toHaveBeenCalledWith(
+    '/api/verify/methods',
+    expect.objectContaining({ params: { scope: 'account.password.change' } })
+  )
+  expect(post).toHaveBeenCalledWith(
+    '/api/verify',
+    expect.objectContaining({
+      method: 'password',
+      password: 'current-password',
+      scope: 'account.password.change',
+    }),
+    expect.anything()
+  )
+  expect(put).toHaveBeenCalledWith(
+    '/api/user/self',
+    expect.objectContaining({
+      original_password: 'current-password',
+      password: 'password123',
+    }),
+    expect.objectContaining({
+      headers: { 'X-Security-Proof': 'password-proof' },
+      singleUseAuthorization: true,
+    })
+  )
+})
+
 it.each([false, true])(
   'changes a password with its existing identity proof when Turnstile is %s',
   async (enabled) => {
@@ -522,6 +589,31 @@ it.each([false, true])(
     )
   }
 )
+
+it('shows a password confirmation mismatch once after a failed submit', async () => {
+  const put = vi.spyOn(api, 'put')
+  const user = userEvent.setup()
+  render(<ChangePasswordDialog open username='user' onOpenChange={vi.fn()} />)
+  await user.type(screen.getByLabelText('Current Password'), 'current-password')
+  await user.type(screen.getByLabelText('New Password'), 'account-password!42')
+  await user.type(
+    screen.getByLabelText('Confirm New Password'),
+    'account-password!43'
+  )
+  expect(screen.getAllByText('Passwords do not match')).toHaveLength(1)
+
+  await user.click(screen.getByRole('button', { name: 'Change Password' }))
+
+  const confirmation = screen.getByLabelText('Confirm New Password')
+  await waitFor(() =>
+    expect(confirmation).toHaveAttribute('aria-invalid', 'true')
+  )
+  expect(screen.getAllByText('Passwords do not match')).toHaveLength(1)
+  expect(confirmation).toHaveAccessibleDescription(
+    /^\s*Passwords do not match\s*$/
+  )
+  expect(put).not.toHaveBeenCalled()
+})
 
 it.each(['button', 'escape'])(
   'cancels additional verification and restores focus using %s',
