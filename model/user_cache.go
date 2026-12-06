@@ -140,6 +140,9 @@ func GetUserCache(userId int) (*UserBase, error) {
 				return nil, err
 			}
 			common.SysLog(common.LogText("failed to synchronously populate user cache: %s", err.Error()))
+		} else if refreshed, err := cacheGetUserBase(userId); err == nil || errors.Is(err, ErrUserAuthCachePending) {
+			// Repopulation preserves pending quota deltas in the Redis hash.
+			return refreshed, err
 		}
 	}
 	return user.ToBaseUser(), nil

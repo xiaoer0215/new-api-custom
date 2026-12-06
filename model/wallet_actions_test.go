@@ -73,7 +73,7 @@ func TestWalletRefundAndRestrictionContracts(t *testing.T) {
 	assert.Zero(t, largeRefund.BalanceAfter)
 	require.NoError(t, db.Model(&User{}).Where("id = ?", user.Id).Update("quota", 25000000).Error)
 	t.Run("pending usage and failed journal writes preserve cached funds", func(t *testing.T) {
-		useUserCacheMiniRedis(t)
+		server := useUserCacheMiniRedis(t)
 		var current User
 		require.NoError(t, db.First(&current, user.Id).Error)
 		require.NoError(t, populateUserCache(current))
@@ -84,6 +84,8 @@ func TestWalletRefundAndRestrictionContracts(t *testing.T) {
 		assert.ErrorIs(t, err, ErrRefundLimit)
 		_, _, err = RecordTopUpRefund(order.TradeNo, 100, common.RoleRootUser, "cached-success-request", "10", "Customer request")
 		require.NoError(t, err)
+		// Force the signed profile to refresh while its reserved wallet balance is still cached.
+		server.HSet(getUserCacheKey(current.Id), "CacheExpiresAt", "1")
 		cached, err := getUserQuotaCache(current.Id)
 		require.NoError(t, err)
 		assert.Equal(t, 5000000, cached)
