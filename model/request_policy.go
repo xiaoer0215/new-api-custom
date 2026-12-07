@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/MoeForge/moego/regexp"
 	"github.com/QuantumNous/new-api/common"
@@ -73,7 +74,7 @@ func IsRequestPolicyOption(key string) bool {
 		return true
 	}
 	switch key {
-	case "monitor_setting.idle_model_probe_enabled":
+	case "monitor_setting.idle_model_probe_enabled", "monitor_setting.idle_model_probe_hours":
 		return true
 	case setting.CyberSessionBlockEnabledOption, setting.CyberSessionBlockTTLSecondsOption, setting.CyberPolicyUserAllowlistOption:
 		return true
@@ -169,6 +170,10 @@ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, erro
 	}
 	if err := operation_setting.ValidateChannelTestConcurrency(raw["monitor_setting.channel_test_concurrency"]); err != nil {
 		return nil, err
+	}
+	hours, err := strconv.Atoi(raw["monitor_setting.idle_model_probe_hours"])
+	if err != nil || hours < 1 || int64(hours) > math.MaxInt64/int64(time.Hour) {
+		return nil, fmt.Errorf("idle model probe interval must be a positive whole number of hours up to %d", math.MaxInt64/int64(time.Hour))
 	}
 	for _, key := range []string{"ChannelDisableThreshold", "monitor_setting.auto_test_channel_minutes"} {
 		if raw[key] == "" && key == "ChannelDisableThreshold" {

@@ -89,6 +89,11 @@ const createChannelHealthSchema = (
       monitor_setting: z.object({
         auto_test_channel_enabled: z.boolean(),
         idle_model_probe_enabled: z.boolean(),
+        idle_model_probe_hours: z.coerce
+          .number()
+          .int(t('Enter a positive integer'))
+          .min(1, t('Enter a positive integer'))
+          .max(2562047),
         auto_test_channel_minutes: z.coerce
           .number()
           .int()
@@ -139,6 +144,7 @@ type NormalizedChannelHealthValues = {
   AutomaticDisableStatusCodes: string
   'monitor_setting.auto_test_channel_enabled': boolean
   'monitor_setting.idle_model_probe_enabled': boolean
+  'monitor_setting.idle_model_probe_hours': number
   'monitor_setting.auto_test_channel_minutes': number
   'monitor_setting.channel_test_concurrency': number
   'monitor_setting.channel_test_mode': ChannelTestMode
@@ -164,6 +170,8 @@ const buildFormDefaults = (
   monitor_setting: {
     idle_model_probe_enabled:
       defaults['monitor_setting.idle_model_probe_enabled'] ?? false,
+    idle_model_probe_hours:
+      defaults['monitor_setting.idle_model_probe_hours'] ?? 1,
     auto_test_channel_enabled:
       defaults['monitor_setting.auto_test_channel_enabled'],
     auto_test_channel_minutes:
@@ -192,6 +200,8 @@ const normalizeDefaults = (
     defaults['monitor_setting.auto_test_channel_enabled'],
   'monitor_setting.idle_model_probe_enabled':
     defaults['monitor_setting.idle_model_probe_enabled'] ?? false,
+  'monitor_setting.idle_model_probe_hours':
+    defaults['monitor_setting.idle_model_probe_hours'] ?? 1,
   'monitor_setting.auto_test_channel_minutes':
     defaults['monitor_setting.auto_test_channel_minutes'],
   'monitor_setting.channel_test_concurrency':
@@ -217,6 +227,8 @@ const normalizeFormValues = (
     values.monitor_setting.auto_test_channel_enabled,
   'monitor_setting.idle_model_probe_enabled':
     values.monitor_setting.idle_model_probe_enabled,
+  'monitor_setting.idle_model_probe_hours':
+    values.monitor_setting.idle_model_probe_hours,
   'monitor_setting.auto_test_channel_minutes':
     values.monitor_setting.auto_test_channel_minutes,
   'monitor_setting.channel_test_concurrency':
@@ -444,28 +456,52 @@ export function ChannelHealthSection({
                 </SettingsControlChildren>
               </SettingsControlGroup>
 
-              <FormField
-                control={form.control}
-                name='monitor_setting.idle_model_probe_enabled'
-                render={({ field }) => (
-                  <SettingsSwitchItem>
-                    <SettingsSwitchContent>
-                      <FormLabel>{t('Check idle models hourly')}</FormLabel>
-                      <FormDescription>
-                        {t(
-                          'Once an hour, check priced models that belong to a selectable pricing group and have had no requests for 60 minutes. Enable model performance metrics to record successes and failures.'
-                        )}
-                      </FormDescription>
-                    </SettingsSwitchContent>
-                    <FormControl>
-                      <Switch
-                        checked={field.value}
-                        onCheckedChange={field.onChange}
-                      />
-                    </FormControl>
-                  </SettingsSwitchItem>
-                )}
-              />
+              <SettingsControlGroup>
+                <FormField
+                  control={form.control}
+                  name='monitor_setting.idle_model_probe_enabled'
+                  render={({ field }) => (
+                    <SettingsSwitchItem>
+                      <SettingsSwitchContent>
+                        <FormLabel>{t('Check idle models')}</FormLabel>
+                        <FormDescription>
+                          {t(
+                            'At each interval, check priced models in selectable groups that received no requests during that interval. Model performance metrics must be enabled.'
+                          )}
+                        </FormDescription>
+                      </SettingsSwitchContent>
+                      <FormControl>
+                        <Switch
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                        />
+                      </FormControl>
+                    </SettingsSwitchItem>
+                  )}
+                />
+                <SettingsControlChildren>
+                  <FormField
+                    control={form.control}
+                    name='monitor_setting.idle_model_probe_hours'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Test interval (hours)')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            type='number'
+                            min={1}
+                            max={2562047}
+                            step={1}
+                            {...field}
+                            value={String(field.value ?? '')}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </SettingsControlChildren>
+              </SettingsControlGroup>
 
               <FormField
                 control={form.control}

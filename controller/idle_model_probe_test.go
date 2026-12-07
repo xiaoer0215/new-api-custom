@@ -23,6 +23,10 @@ func TestIdleModelProbeRecordsBothOutcomesAndSkipsRecentTraffic(t *testing.T) {
 	db := setupModelListControllerTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.Log{}, &model.PerfMetric{}))
 	monitor := operation_setting.GetMonitorSetting()
+	previousHours := monitor.IdleModelProbeHours
+	t.Cleanup(func() { monitor.IdleModelProbeHours = previousHours })
+	monitor.IdleModelProbeHours = 6
+	assert.Equal(t, 6*time.Hour, (idleModelProbeHandler{}).Interval())
 	previous, cached := monitor.IdleModelProbeEnabled, common.MemoryCacheEnabled
 	t.Cleanup(func() { monitor.IdleModelProbeEnabled, common.MemoryCacheEnabled = previous, cached })
 	common.MemoryCacheEnabled = false
@@ -72,9 +76,9 @@ func TestIdleModelProbeRecordsBothOutcomesAndSkipsRecentTraffic(t *testing.T) {
 	}
 	now := time.Now()
 	for _, row := range []model.Log{
-		{ModelName: "idle-fail", Type: model.LogTypeError, CreatedAt: now.Add(-61 * time.Minute).Unix()},
-		{ModelName: "recent-ok", Type: model.LogTypeConsume, CreatedAt: now.Add(-59 * time.Minute).Unix()},
-		{ModelName: "recent-fail", Type: model.LogTypeError, CreatedAt: now.Add(-59 * time.Minute).Unix()},
+		{ModelName: "idle-fail", Type: model.LogTypeError, CreatedAt: now.Add(-6*time.Hour - time.Minute).Unix()},
+		{ModelName: "recent-ok", Type: model.LogTypeConsume, CreatedAt: now.Add(-5 * time.Hour).Unix()},
+		{ModelName: "recent-fail", Type: model.LogTypeError, CreatedAt: now.Add(-5 * time.Hour).Unix()},
 	} {
 		require.NoError(t, db.Create(&row).Error)
 	}

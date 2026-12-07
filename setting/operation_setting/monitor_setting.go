@@ -10,6 +10,7 @@ import (
 
 type MonitorSetting struct {
 	IdleModelProbeEnabled  bool    `json:"idle_model_probe_enabled"`
+	IdleModelProbeHours    int     `json:"idle_model_probe_hours"`
 	AutoTestChannelEnabled bool    `json:"auto_test_channel_enabled"`
 	AutoTestChannelMinutes float64 `json:"auto_test_channel_minutes"`
 	ChannelTestMode        string  `json:"channel_test_mode"`
@@ -28,6 +29,7 @@ const (
 
 // 默认配置
 var monitorSetting = MonitorSetting{
+	IdleModelProbeHours:    1,
 	AutoTestChannelEnabled: false,
 	AutoTestChannelMinutes: 10,
 	ChannelTestMode:        ChannelTestModeScheduledAll,

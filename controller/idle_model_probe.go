@@ -22,8 +22,10 @@ func (idleModelProbeHandler) Type() string { return model.SystemTaskTypeIdleMode
 func (idleModelProbeHandler) Enabled() bool {
 	return operation_setting.GetMonitorSetting().IdleModelProbeEnabled && perf_metrics_setting.GetSetting().Enabled
 }
-func (idleModelProbeHandler) Interval() time.Duration { return time.Hour }
-func (idleModelProbeHandler) NewPayload() any         { return nil }
+func (idleModelProbeHandler) Interval() time.Duration {
+	return time.Duration(operation_setting.GetMonitorSetting().IdleModelProbeHours) * time.Hour
+}
+func (idleModelProbeHandler) NewPayload() any { return nil }
 
 type idleProbeCounts struct {
 	Succeeded int `json:"succeeded"`
@@ -54,7 +56,8 @@ func (h idleModelProbeHandler) probe(ctx context.Context, report func(int, int))
 	if !h.Enabled() {
 		return counts, nil
 	}
-	active, err := perfmetrics.ModelsWithRecentRequests(ctx, time.Now().Add(-time.Hour).Unix())
+	interval := h.Interval()
+	active, err := perfmetrics.ModelsWithRecentRequests(ctx, time.Now().Add(-interval).Unix())
 	if err != nil {
 		return counts, err
 	}
@@ -84,7 +87,7 @@ func (h idleModelProbeHandler) probe(ctx context.Context, report func(int, int))
 			counts.Skipped++
 			continue
 		}
-		hasTraffic, err := model.ModelHasRequestsSince(ctx, name, time.Now().Add(-time.Hour).Unix())
+		hasTraffic, err := model.ModelHasRequestsSince(ctx, name, time.Now().Add(-interval).Unix())
 		if err != nil {
 			return counts, err
 		}

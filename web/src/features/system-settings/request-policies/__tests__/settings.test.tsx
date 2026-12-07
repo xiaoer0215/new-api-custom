@@ -188,17 +188,26 @@ afterEach(() => {
 })
 
 describe('request policy settings', () => {
-  it('saves hourly idle-model checks independently of scheduled channel tests', async () => {
+  it('saves the idle-model check interval independently of scheduled channel tests', async () => {
     await renderPolicies('/system-settings/request-policies/health')
     await userEvent.click(
-      await screen.findByRole('switch', { name: 'Check idle models hourly' })
+      await screen.findByRole('switch', { name: 'Check idle models' })
     )
+    const interval = screen.getByRole('spinbutton', {
+      name: 'Test interval (hours)',
+    })
+    expect(interval).toHaveValue(1)
+    await userEvent.clear(interval)
+    await userEvent.type(interval, '6')
     await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledExactlyOnceWith(
         '/api/option/request_policy',
         {
-          options: { 'monitor_setting.idle_model_probe_enabled': 'true' },
+          options: {
+            'monitor_setting.idle_model_probe_enabled': 'true',
+            'monitor_setting.idle_model_probe_hours': '6',
+          },
         }
       )
     )
