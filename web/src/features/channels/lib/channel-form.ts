@@ -260,6 +260,7 @@ export const channelFormSchema = z
     key_mode: z.enum(['append', 'replace']).optional(), // For editing multi-key channels
     // Channel extra settings (stored in setting JSON, not sent directly)
     force_format: z.boolean().optional(),
+    balance_query_method: z.enum(['provider', 'sub2api', 'newapi']).optional(),
     thinking_to_content: z.boolean().optional(),
     proxy: z
       .string()
@@ -517,6 +518,7 @@ export function transformChannelToFormDefaults(
 ): ChannelFormValues {
   // Parse channel extra settings from setting field
   let extraSettings = {
+    balance_query_method: 'provider' as ChannelFormValues['balance_query_method'],
     task_plugin_key: '',
     task_extend_plugin_keys: [] as string[],
     request_plugins: [] as string[],
@@ -540,6 +542,9 @@ export function transformChannelToFormDefaults(
         parsed.http2_connection_shards
       )
       extraSettings = {
+        balance_query_method: ['sub2api', 'newapi'].includes(parsed.balance_query_method)
+          ? parsed.balance_query_method
+          : 'provider',
         task_plugin_key: parsed.task_plugin_key || '',
         task_extend_plugin_keys: readTaskExtendPluginKeys(channel.type, parsed),
         request_plugins: Array.isArray(parsed.request_plugins)
@@ -697,6 +702,13 @@ export function transformChannelToFormDefaults(
  */
 export function buildSettingJSON(formData: ChannelFormValues): string {
   const settingObj: Record<string, unknown> = {
+    balance_query_method:
+      formData.balance_query_method !== 'provider' &&
+      formData.type !== CHANNEL_TYPE_ADVANCED_CUSTOM &&
+      formData.type !== CHANNEL_TYPE_TASK_PLUGIN &&
+      formData.multi_key_mode !== 'multi_to_single'
+        ? formData.balance_query_method
+        : undefined,
     task_plugin_key:
       formData.type === CHANNEL_TYPE_TASK_PLUGIN
         ? formData.task_plugin_key?.trim() || ''

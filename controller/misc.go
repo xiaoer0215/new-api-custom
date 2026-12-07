@@ -235,6 +235,8 @@ func GetStatus(c *gin.Context) {
 		"hide_language_switcher":           common.HideLanguageSwitcher,
 		"show_profile_password_setup":      common.OptionMap["ShowProfilePasswordSetup"] != "false",
 		"show_ai_helper_import":            common.OptionMap["ShowAIHelperImport"] != "false",
+		"show_magpie_import":               common.OptionMap["ShowMagpieImport"] != "false",
+		"show_client_downloads":            common.OptionMap["ShowClientDownloads"] == "true",
 		"hide_simplified_chinese_language": common.HideSimplifiedChineseLanguage,
 		"hide_language_from_user_id":       common.HideLanguageFromUserID,
 		"hide_language_option":             common.HideLanguageOption,
@@ -320,8 +322,9 @@ func GetStatus(c *gin.Context) {
 		"passkey_user_verification":   passkeySetting.UserVerification,
 		"passkey_attachment":          passkeySetting.AttachmentPreference,
 		"setup":                       constant.Setup,
-		"user_agreement_enabled":      legalSetting.UserAgreement != "",
-		"privacy_policy_enabled":      legalSetting.PrivacyPolicy != "",
+		"user_agreement_enabled":      strings.TrimSpace(legalSetting.UserAgreement) != "",
+		"privacy_policy_enabled":      strings.TrimSpace(legalSetting.PrivacyPolicy) != "",
+		"topup_refund_policy_enabled": strings.TrimSpace(legalSetting.TopupRefundPolicy) != "",
 		"checkin_enabled":             operation_setting.GetCheckinSetting().Enabled,
 	}
 
@@ -417,6 +420,10 @@ func GetUserAgreement(c *gin.Context) {
 
 func GetPrivacyPolicy(c *gin.Context) {
 	serveRevalidatedJSON(c, system_setting.GetLegalSettings().PrivacyPolicy)
+}
+
+func GetTopupRefundPolicy(c *gin.Context) {
+	serveRevalidatedJSON(c, system_setting.GetLegalSettings().TopupRefundPolicy)
 }
 
 func GetMidjourney(c *gin.Context) {

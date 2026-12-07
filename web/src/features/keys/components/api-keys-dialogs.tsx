@@ -37,15 +37,18 @@ import { ApiKeysMutateDrawer } from './api-keys-mutate-drawer'
 import { useApiKeys } from './api-keys-provider'
 import { CCSwitchDialog } from './dialogs/cc-switch-dialog'
 import { AIHelperImportDialog } from './dialogs/ai-helper-import-dialog'
+import { MagpieImportDialog } from './dialogs/magpie-import-dialog'
 
-export function ApiKeysDialogs() {
+export function ApiKeysDialogs({ onCreated }: { onCreated?: (secret: string, importToCcs: boolean, token: { id: number; name: string }) => void } = {}) {
   const { t } = useTranslation()
   const {
     open,
     showAIHelper,
+    showMagpie,
     setOpen,
     currentRow,
     resolvedKey,
+    setResolvedKey,
     expiredRevealTokenId,
     setExpiredRevealTokenId,
     rotatedSecret,
@@ -56,11 +59,18 @@ export function ApiKeysDialogs() {
   return (
     <>
       <ApiKeysMutateDrawer
+        onCreated={onCreated}
         open={open === 'create' || open === 'update'}
         onOpenChange={(isOpen) => !isOpen && setOpen(null)}
         currentRow={open === 'update' ? currentRow || undefined : undefined}
       />
       <ApiKeysDeleteDialog />
+      {showMagpie && open === 'magpie' && currentRow && resolvedKey && (
+        <MagpieImportDialog token={currentRow} secret={resolvedKey} onClose={() => {
+          setOpen(null)
+          setResolvedKey('')
+        }} />
+      )}
       <CCSwitchDialog
         open={open === 'cc-switch'}
         onOpenChange={(isOpen) => !isOpen && setOpen(null)}

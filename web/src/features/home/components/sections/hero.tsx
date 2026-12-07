@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import { useStatus } from '@/hooks/use-status'
+import downloads from '@/lib/client-downloads.json'
 
 import { HeroTerminalDemo } from '../hero-terminal-demo'
 
@@ -199,8 +200,8 @@ export function Hero(props: HeroProps) {
               </a>
 
               {/* CC Switch */}
-              <a
-                href='https://ccswitch.io'
+              {status?.show_client_downloads && <a
+                href={downloads.ccSwitch}
                 target='_blank'
                 rel='noopener noreferrer'
                 className='group border-border/40 bg-muted/15 text-foreground/80 hover:border-border hover:bg-muted/30 hover:text-foreground flex items-center gap-3 rounded-full border px-5 py-2.5 text-sm font-medium shadow-[0_1px_2.5px_rgba(0,0,0,0.01)] backdrop-blur-xs transition-all duration-300 hover:scale-[1.02]'
@@ -223,7 +224,7 @@ export function Hero(props: HeroProps) {
                   CC
                 </span>
                 <span>CC Switch</span>
-              </a>
+              </a>}
 
               {/* "更多" */}
               <div className='group border-border/40 bg-muted/15 text-foreground/55 hover:border-border hover:bg-muted/30 hover:text-foreground flex cursor-default items-center gap-2.5 rounded-full border px-5 py-2.5 text-sm font-medium shadow-[0_1px_2.5px_rgba(0,0,0,0.01)] backdrop-blur-xs transition-all duration-300 hover:scale-[1.02]'>

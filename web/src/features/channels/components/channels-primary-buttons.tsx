@@ -25,6 +25,7 @@ import {
   Tags,
   TestTube,
   DollarSign,
+  ScanSearch,
   ListChecks,
   SortAsc,
   RefreshCw,
@@ -64,6 +65,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import {
   handleDeleteAllDisabled,
   handleFixAbilities,
+  handleDetectBalanceMethods,
   handleTestAllChannels,
   handleUpdateAllBalances,
 } from '../lib'
@@ -84,6 +86,7 @@ export function ChannelsPrimaryButtons() {
     upstream,
   } = useChannels()
   const queryClient = useQueryClient()
+  const [detectingBalances, setDetectingBalances] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [showConsistencyDialog, setShowConsistencyDialog] = useState(false)
   const [isRepairingConsistency, setIsRepairingConsistency] = useState(false)
@@ -197,7 +200,7 @@ export function ChannelsPrimaryButtons() {
 
         {/* More Actions */}
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant='outline' size='sm' />}>
+          <DropdownMenuTrigger render={<Button variant='outline' size='sm' aria-label={t('More actions')} />}>
             <MoreHorizontal className='h-4 w-4' />
           </DropdownMenuTrigger>
           <DropdownMenuContent align='end' className='w-56'>
@@ -252,6 +255,23 @@ export function ChannelsPrimaryButtons() {
                 <DollarSign className='h-4 w-4' />
               </DropdownMenuShortcut>
             </DropdownMenuItem>
+
+            {canEditSensitive && (
+              <DropdownMenuItem
+                disabled={detectingBalances}
+                onClick={async () => {
+                  setDetectingBalances(true)
+                  try {
+                    await handleDetectBalanceMethods(queryClient)
+                  } finally {
+                    setDetectingBalances(false)
+                  }
+                }}
+              >
+                {t('Auto-detect balance query methods')}
+                <DropdownMenuShortcut><ScanSearch className='h-4 w-4' /></DropdownMenuShortcut>
+              </DropdownMenuItem>
+            )}
 
             <DropdownMenuSeparator />
 

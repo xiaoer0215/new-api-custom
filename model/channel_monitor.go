@@ -1774,6 +1774,9 @@ func RegisterChannelMonitorBalance403Failure(channelId, threshold, windowSeconds
 		info.ProbeFailures = 0
 		info.LongInterval = false
 		info.NextProbeAt = now
+		if channel.MonitorBalanceProtocol() != "" {
+			info.NextProbeAt += 60
+		}
 		info.FailureAt = nil
 		channel.SetMonitorBalance403Info(info)
 		if err := tx.Model(&Channel{}).Where("id = ?", channelId).Updates(map[string]interface{}{
@@ -1810,8 +1813,44 @@ func GetDueChannelMonitorBalance403Blocks(now int64) ([]*Channel, error) {
 		return nil, err
 	}
 	due := make([]*Channel, 0)
+	logBlocks := getChannelMonitorBalanceBlocks()
 	for _, channel := range channels {
+		if channel.Status != common.ChannelStatusEnabled || channel.IsMonitorManuallyBlocked() {
+			continue
+		}
 		info, ok := channel.GetMonitorBalance403Info()
+		if block, exists := logBlocks[channel.Id]; exists && (!ok || !info.Blocked) &&
+			block.LastAt > info.RecoveredAt && block.LastAt+60 <= now && block.IsBalanceRecoveryCandidate() &&
+			channel.MonitorBalanceProtocol() != "" {
+			// The dashboard also blocks dispatch from error logs before the
+			// configured threshold. Adopt that block without changing its weights.
+			if _, otherBlock := channel.GetMonitorTempBlockInfo(); otherBlock {
+				continue
+			}
+			info.Blocked = true
+			info.OriginalPriority = channel.GetPriority()
+			info.OriginalWeight = uint(channel.GetWeight())
+			info.NextProbeAt = block.LastAt + 60
+			info.ProbeFailures = 0
+			info.LongInterval = false
+			info.LastFailure = block.Sample
+			previous := channel.OtherInfo
+			channel.SetMonitorBalance403Info(info)
+			query := DB.Model(&Channel{}).Where("id = ? AND status = ?", channel.Id, common.ChannelStatusEnabled)
+			if previous == "" {
+				query = query.Where("(other_info IS NULL OR other_info = ?)", "")
+			} else {
+				query = query.Where("other_info = ?", previous)
+			}
+			result := query.UpdateColumn("other_info", channel.OtherInfo)
+			if result.Error != nil {
+				return nil, result.Error
+			}
+			if result.RowsAffected == 0 {
+				continue
+			}
+			ok = true
+		}
 		if ok && info.Blocked && info.NextProbeAt <= now {
 			due = append(due, channel)
 		}
@@ -1819,7 +1858,12 @@ func GetDueChannelMonitorBalance403Blocks(now int64) ([]*Channel, error) {
 	return due, nil
 }
 
-func RecordChannelMonitorBalance403Probe(channelId int, probeErr error, fastProbeLimit int) error {
+func (block channelMonitorBalanceBlockInfo) IsBalanceRecoveryCandidate() bool {
+	return block.Source == "balance" || block.Code == 403 ||
+		(block.Code != 429 && channelMonitorIsBalanceInsufficientError(block.Sample))
+}
+
+func RecordChannelMonitorBalance403Probe(channelId int, probeErr error, fastProbeLimit int, snapshots ...*Channel) error {
 	if channelId <= 0 {
 		return fmt.Errorf("invalid channel_id")
 	}
@@ -1836,7 +1880,17 @@ func RecordChannelMonitorBalance403Probe(channelId int, probeErr error, fastProb
 		return err
 	}
 	info, blocked := channel.GetMonitorBalance403Info()
-	if !blocked || !info.Blocked || channel.IsMonitorManuallyBlocked() {
+	if len(snapshots) > 0 {
+		prior := snapshots[0]
+		old, _ := prior.GetMonitorBalance403Info()
+		if old.NextProbeAt != info.NextProbeAt || old.ProbeFailures != info.ProbeFailures ||
+			prior.Key != channel.Key || prior.GetBaseURL() != channel.GetBaseURL() ||
+			prior.MonitorBalanceProtocol() != channel.MonitorBalanceProtocol() {
+			tx.Rollback()
+			return nil
+		}
+	}
+	if !blocked || !info.Blocked || channel.Status != common.ChannelStatusEnabled || channel.IsMonitorManuallyBlocked() {
 		tx.Rollback()
 		return nil
 	}
@@ -1869,6 +1923,8 @@ func RecordChannelMonitorBalance403Probe(channelId int, probeErr error, fastProb
 			return err
 		}
 		InitChannelCache()
+		ResetChannelDynamicPriorityCache()
+		ResetGroupMonitorCache()
 		NotifyChannelMonitorLogChanged(channelId)
 		common.SysLog(fmt.Sprintf("channel #%d recovered after successful balance-403 probe", channelId))
 		return nil
@@ -1879,6 +1935,9 @@ func RecordChannelMonitorBalance403Probe(channelId int, probeErr error, fastProb
 		info.LongInterval = true
 	}
 	interval := int64(5)
+	if channel.MonitorBalanceProtocol() != "" {
+		interval = 60
+	}
 	if info.LongInterval {
 		interval = 600
 	}

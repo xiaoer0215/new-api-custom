@@ -140,6 +140,7 @@ export interface SystemStatus {
     demo_site_enabled?: boolean
     user_agreement_enabled?: boolean
     privacy_policy_enabled?: boolean
+    topup_refund_policy_enabled?: boolean
     oauth_register_enabled?: boolean
     register_enabled?: boolean
     password_login_enabled?: boolean
@@ -230,6 +231,7 @@ export interface SystemStatus {
   demo_site_enabled?: boolean
   user_agreement_enabled?: boolean
   privacy_policy_enabled?: boolean
+  topup_refund_policy_enabled?: boolean
   oauth_register_enabled?: boolean
   register_enabled?: boolean
   password_login_enabled?: boolean
@@ -240,6 +242,8 @@ export interface SystemStatus {
   hide_language_switcher?: boolean
   show_profile_password_setup?: boolean
   show_ai_helper_import?: boolean
+  show_magpie_import?: boolean
+  show_client_downloads?: boolean
   hide_simplified_chinese_language?: boolean
   hide_language_from_user_id?: number | string
   hide_language_option?: string

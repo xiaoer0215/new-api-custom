@@ -6,8 +6,9 @@ function luminance(color: string) {
     !channels ||
     channels.length < 3 ||
     (channels[3] ?? 1) < 0.7
-  )
+  ) {
     return undefined
+  }
   const [r, g, b] = channels.slice(0, 3).map((value) => {
     const s = value / 255
     return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
@@ -15,52 +16,74 @@ function luminance(color: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
+export type HomeBackdrop = 'dark' | 'light'
+
+function backdropAtPoint(
+  root: ShadowRoot,
+  x: number,
+  y: number
+): HomeBackdrop | undefined {
+  for (const el of root.elementsFromPoint(x, y)) {
+    if (el.getRootNode() !== root) continue
+    const style = getComputedStyle(el)
+    const before = getComputedStyle(el, '::before')
+    // For gradients and artwork, use the section author's contrasting text.
+    if (
+      style.backgroundImage !== 'none' ||
+      (before.content !== 'none' && before.backgroundImage !== 'none')
+    ) {
+      const ink = luminance(style.color)
+      if (ink !== undefined) return ink > 0.179 ? 'dark' : 'light'
+    }
+    const lightness = luminance(style.backgroundColor)
+    if (lightness !== undefined) return lightness < 0.179 ? 'dark' : 'light'
+  }
+}
+
 export function watchHomeNavigationContrast(
   host: HTMLElement,
-  root: ShadowRoot
+  root: ShadowRoot,
+  onLogoBackdropChange?: (backdrop?: HomeBackdrop) => void
 ) {
   const bar = host
     .closest('.public-custom-home')
     ?.querySelector<HTMLElement>('.legacy-public-bar')
   if (!bar || typeof root.elementsFromPoint !== 'function') return
   let frame = 0
+  let lastLogoBackdrop: HomeBackdrop | undefined
   const update = () => {
     frame = 0
     const bounds = bar.getBoundingClientRect()
     const y = bounds.top + bounds.height / 2
     const votes = []
     for (const fraction of [0.15, 0.5, 0.85]) {
-      const elements = root.elementsFromPoint(
+      const backdrop = backdropAtPoint(
+        root,
         bounds.left + bounds.width * fraction,
         y
       )
-      for (const el of elements) {
-        if (el.getRootNode() !== root) continue
-        const style = getComputedStyle(el)
-        const before = getComputedStyle(el, '::before')
-        // Full-width section backdrops are often painted by a pseudo-element.
-        // For artwork and gradients use the section's own contrasting text.
-        if (
-          style.backgroundImage !== 'none' ||
-          (before.content !== 'none' && before.backgroundImage !== 'none')
-        ) {
-          const ink = luminance(style.color)
-          if (ink !== undefined) {
-            votes.push(ink > 0.179)
-            break
-          }
-        }
-        const lightness = luminance(style.backgroundColor)
-        if (lightness !== undefined) {
-          votes.push(lightness < 0.179)
-          break
-        }
-      }
+      if (backdrop) votes.push(backdrop === 'dark')
     }
-    if (!votes.length) delete bar.dataset.backdrop
-    else
+    if (!votes.length) {
+      delete bar.dataset.backdrop
+    } else {
       bar.dataset.backdrop =
         votes.filter(Boolean).length > votes.length / 2 ? 'dark' : 'light'
+    }
+    const logo = bar
+      .querySelector('[data-home-nav-logo]')
+      ?.getBoundingClientRect()
+    const logoBackdrop =
+      logo &&
+      backdropAtPoint(
+        root,
+        logo.left + logo.width / 2,
+        logo.top + logo.height / 2
+      )
+    if (lastLogoBackdrop !== logoBackdrop) {
+      lastLogoBackdrop = logoBackdrop
+      onLogoBackdropChange?.(logoBackdrop)
+    }
   }
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(update)
@@ -69,6 +92,7 @@ export function watchHomeNavigationContrast(
   const resize = new ResizeObserver(schedule)
   resize.observe(host)
   resize.observe(bar)
+  bar.parentElement?.addEventListener('transitionend', schedule)
   const theme = new MutationObserver(schedule)
   theme.observe(document.documentElement, {
     attributes: true,
@@ -79,9 +103,11 @@ export function watchHomeNavigationContrast(
   return () => {
     cancelAnimationFrame(frame)
     resize.disconnect()
+    bar.parentElement?.removeEventListener('transitionend', schedule)
     theme.disconnect()
     window.removeEventListener('scroll', schedule)
     window.removeEventListener('resize', schedule)
     delete bar.dataset.backdrop
+    onLogoBackdropChange?.(undefined)
   }
 }

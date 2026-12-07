@@ -6,7 +6,7 @@ import (
 
 func Cache() func(c *gin.Context) {
 	return func(c *gin.Context) {
-		if c.Request.RequestURI == "/" {
+		if c.Request.RequestURI == "/" || c.Request.URL.Path == "/sub2api-docs/guide.html" {
 			c.Header("Cache-Control", "no-cache")
 		} else {
 			c.Header("Cache-Control", "max-age=604800") // one week

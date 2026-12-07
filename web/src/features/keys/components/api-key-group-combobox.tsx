@@ -24,7 +24,7 @@ import {
   Shapes,
   Shuffle,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
@@ -51,6 +51,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useMediaQuery } from '@/hooks'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { resolveModelProvider } from '@/lib/model-provider'
@@ -85,7 +86,7 @@ type ApiKeyGroupComboboxProps = {
   onValueChange: (value: string) => void
   placeholder?: string
   disabled?: boolean
-  selectionMode?: 'popover' | 'dialog'
+  selectionMode?: 'popover' | 'dialog' | 'inline'
   compactTrigger?: boolean
   triggerAriaLabel?: string
 }
@@ -153,6 +154,7 @@ export function ApiKeyGroupCombobox({
 }: ApiKeyGroupComboboxProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const inlineTrigger = useRef<HTMLButtonElement>(null)
   const [searchValue, setSearchValue] = useState('')
   const [activeCategory, setActiveCategory] = useState('all')
   const [draftValue, setDraftValue] = useState(value)
@@ -236,6 +238,7 @@ export function ApiKeyGroupCombobox({
   }, [activeCategory, categorizedOptions, filteredOptions])
 
   const handleSelect = (selectedValue: string) => {
+    inlineTrigger.current?.focus()
     onValueChange(selectedValue)
     setOpen(false)
     setSearchValue('')
@@ -304,6 +307,7 @@ export function ApiKeyGroupCombobox({
         compactTrigger
           ? 'border-border hover:border-primary/60 hover:bg-primary/5 relative h-9 min-h-9 w-full max-w-full justify-between gap-1 rounded-md px-2 py-1 text-start shadow-none transition-colors'
           : 'border-input bg-muted/40 hover:bg-muted/55 hover:text-foreground active:bg-background data-popup-open:border-ring data-popup-open:bg-background data-popup-open:ring-ring/20 relative h-auto min-h-14 w-full justify-between gap-2 rounded-lg px-3 py-2 text-start shadow-none transition-[background-color,border-color,box-shadow] duration-150 data-popup-open:ring-[3px] sm:min-h-20 sm:gap-3 sm:px-4 sm:py-3',
+        selectionMode === 'inline' && 'min-h-9 rounded-md py-1.5 sm:min-h-9 sm:py-1.5',
         selectedOption?.value === 'auto' &&
           cn(
             AUTO_GROUP_FRAME_CLASS_NAME,
@@ -560,6 +564,147 @@ export function ApiKeyGroupCombobox({
     )
   }
 
+  const choices = (
+    <Command shouldFilter={false}>
+      <CommandInput
+        autoFocus={selectionMode === 'inline'}
+        placeholder={t('Search...')}
+        value={searchValue}
+        onValueChange={setSearchValue}
+      />
+      <div className='flex min-w-0 flex-wrap items-center gap-1.5 overflow-x-hidden border-b px-2 py-2'>
+        <span className='text-muted-foreground mr-0.5 shrink-0 text-xs font-medium'>
+          {t('Groups')}
+        </span>
+        <Button
+          type='button'
+          size='sm'
+          variant={activeCategory === 'all' ? 'default' : 'outline'}
+          className='h-7 rounded-md px-2.5 text-xs'
+          onClick={() => setActiveCategory('all')}
+        >
+          {t('All')}{' '}
+          <Badge variant='secondary' className='ml-1 px-1.5'>
+            {options.length}
+          </Badge>
+        </Button>
+        {categorizedOptions.map(([name, category]) => (
+          <Button
+            key={name}
+            type='button'
+            size='sm'
+            variant={activeCategory === name ? 'default' : 'outline'}
+            className='h-7 rounded-md px-2.5 text-xs'
+            onClick={() => setActiveCategory(name)}
+          >
+            {groupCategoryIcon(name, category.icon, 14)}
+            {category.label}
+            <Badge variant='secondary' className='ml-1 px-1.5'>
+              {category.options.length}
+            </Badge>
+          </Button>
+        ))}
+      </div>
+      <CommandList className='max-h-[360px]'>
+        <CommandEmpty>{t('No group found.')}</CommandEmpty>
+        {filteredSections.map((section) => (
+          <div key={section.name}>
+            {activeCategory === 'all' && (
+              <div className='flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium'>
+                {groupCategoryIcon(section.name, section.icon, 14)}
+                <span>{section.label}</span>
+                <Badge variant='secondary' className='px-1.5'>
+                  {section.options.length}
+                </Badge>
+              </div>
+            )}
+            <CommandGroup>
+              {section.options.map((option) => {
+                const provider = getOptionProvider(option, t('Blend'))
+                const isSelected = value === option.value
+
+                return (
+                  <CommandItem
+                    key={option.value}
+                    value={option.value}
+                    data-auto-group-effect={
+                      isSelected ? 'option' : undefined
+                    }
+                    onSelect={() => handleSelect(option.value)}
+                    className={cn(
+                      'data-[selected=true]:bg-muted relative items-center gap-2 rounded-lg px-3 py-3 transition-colors',
+                      isSelected &&
+                        cn(
+                          AUTO_GROUP_FRAME_CLASS_NAME,
+                          'selected-group-edge-glow',
+                          'border-primary/35 data-[selected=true]:border-primary/55'
+                        )
+                    )}
+                  >
+                    {option.value === 'auto' ? (
+                      <AutoGroupIcon />
+                    ) : (
+                      <span
+                        className='flex size-5 shrink-0 items-center justify-center self-center'
+                        role='img'
+                        aria-label={provider.label}
+                        title={provider.label}
+                      >
+                        {groupCategoryIcon(provider.name, provider.icon)}
+                      </span>
+                    )}
+                    <span className='min-w-0 flex-1'>
+                      <span className='block truncate font-medium'>
+                        {option.label}
+                      </span>
+                    </span>
+                    <GroupRatioBadge
+                      ratio={option.ratio}
+                      isAuto={false}
+                      shouldReduceMotion={shouldReduceMotion}
+                    />
+                    {isSelected && (
+                      <Check
+                        aria-hidden='true'
+                        className='text-primary size-4 shrink-0'
+                      />
+                    )}
+                  </CommandItem>
+                )
+              })}
+            </CommandGroup>
+          </div>
+        ))}
+      </CommandList>
+    </Command>
+  )
+
+  if (selectionMode === 'inline') {
+    return (
+      <Collapsible open={open} onOpenChange={handleOpenChange} className='grid min-w-0 gap-1'>
+        <CollapsibleTrigger
+          ref={inlineTrigger}
+          disabled={disabled}
+          render={triggerButton}
+        >
+          {triggerContent}
+        </CollapsibleTrigger>
+        <CollapsibleContent
+          className='overflow-hidden rounded-md border'
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return
+            event.preventDefault()
+            event.stopPropagation()
+            handleOpenChange(false)
+            inlineTrigger.current?.focus()
+          }}
+        >
+          {choices}
+        </CollapsibleContent>
+      </Collapsible>
+    )
+  }
+
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger render={triggerButton}>{triggerContent}</PopoverTrigger>
@@ -569,117 +714,7 @@ export function ApiKeyGroupCombobox({
         onTouchMove={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <Command shouldFilter={false}>
-          <CommandInput
-            placeholder={t('Search...')}
-            value={searchValue}
-            onValueChange={setSearchValue}
-          />
-          <div className='flex min-w-0 flex-wrap items-center gap-1.5 overflow-x-hidden border-b px-2 py-2'>
-            <span className='text-muted-foreground mr-0.5 shrink-0 text-xs font-medium'>
-              {t('Groups')}
-            </span>
-            <Button
-              type='button'
-              size='sm'
-              variant={activeCategory === 'all' ? 'default' : 'outline'}
-              className='h-7 rounded-md px-2.5 text-xs'
-              onClick={() => setActiveCategory('all')}
-            >
-              {t('All')}{' '}
-              <Badge variant='secondary' className='ml-1 px-1.5'>
-                {options.length}
-              </Badge>
-            </Button>
-            {categorizedOptions.map(([name, category]) => (
-              <Button
-                key={name}
-                type='button'
-                size='sm'
-                variant={activeCategory === name ? 'default' : 'outline'}
-                className='h-7 rounded-md px-2.5 text-xs'
-                onClick={() => setActiveCategory(name)}
-              >
-                {groupCategoryIcon(name, category.icon, 14)}
-                {category.label}
-                <Badge variant='secondary' className='ml-1 px-1.5'>
-                  {category.options.length}
-                </Badge>
-              </Button>
-            ))}
-          </div>
-          <CommandList className='max-h-[360px]'>
-            <CommandEmpty>{t('No group found.')}</CommandEmpty>
-            {filteredSections.map((section) => (
-              <div key={section.name}>
-                {activeCategory === 'all' && (
-                  <div className='flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium'>
-                    {groupCategoryIcon(section.name, section.icon, 14)}
-                    <span>{section.label}</span>
-                    <Badge variant='secondary' className='px-1.5'>
-                      {section.options.length}
-                    </Badge>
-                  </div>
-                )}
-                <CommandGroup>
-                  {section.options.map((option) => {
-                    const provider = getOptionProvider(option, t('Blend'))
-                    const isSelected = value === option.value
-
-                    return (
-                      <CommandItem
-                        key={option.value}
-                        value={option.value}
-                        data-auto-group-effect={
-                          isSelected ? 'option' : undefined
-                        }
-                        onSelect={() => handleSelect(option.value)}
-                        className={cn(
-                          'data-[selected=true]:bg-muted relative items-center gap-2 rounded-lg px-3 py-3 transition-colors',
-                          isSelected &&
-                            cn(
-                              AUTO_GROUP_FRAME_CLASS_NAME,
-                              'selected-group-edge-glow',
-                              'border-primary/35 data-[selected=true]:border-primary/55'
-                            )
-                        )}
-                      >
-                        {option.value === 'auto' ? (
-                          <AutoGroupIcon />
-                        ) : (
-                          <span
-                            className='flex size-5 shrink-0 items-center justify-center self-center'
-                            role='img'
-                            aria-label={provider.label}
-                            title={provider.label}
-                          >
-                            {groupCategoryIcon(provider.name, provider.icon)}
-                          </span>
-                        )}
-                        <span className='min-w-0 flex-1'>
-                          <span className='block truncate font-medium'>
-                            {option.label}
-                          </span>
-                        </span>
-                        <GroupRatioBadge
-                          ratio={option.ratio}
-                          isAuto={false}
-                          shouldReduceMotion={shouldReduceMotion}
-                        />
-                        {isSelected && (
-                          <Check
-                            aria-hidden='true'
-                            className='text-primary size-4 shrink-0'
-                          />
-                        )}
-                      </CommandItem>
-                    )
-                  })}
-                </CommandGroup>
-              </div>
-            ))}
-          </CommandList>
-        </Command>
+        {choices}
       </PopoverContent>
     </Popover>
   )

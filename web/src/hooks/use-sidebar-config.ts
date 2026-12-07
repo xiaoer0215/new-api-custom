@@ -42,6 +42,7 @@ const DEFAULT_SIDEBAR_MODULES: SidebarModulesAdminConfig = {
     enabled: true,
     playground: true,
     playground_admin_visible: false,
+    connection_guides: true,
     chat: true,
     drawing: true,
   },
@@ -105,6 +106,7 @@ const mergeWithDefaultSidebarModules = (
  */
 const URL_TO_CONFIG_MAP: Record<string, { section: string; module: string }> = {
   '/playground': { section: 'chat', module: 'playground' },
+  '/connect': { section: 'chat', module: 'connection_guides' },
   '/drawing': { section: 'chat', module: 'drawing' },
   '/dashboard': { section: 'console', module: 'detail' },
   '/dashboard/overview': { section: 'console', module: 'detail' },

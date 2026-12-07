@@ -1440,6 +1440,11 @@ func (channel *Channel) ValidateSettings() error {
 	if _, err := common.ParseProxyURLStrict(channelParams.Proxy); err != nil {
 		return fmt.Errorf("invalid channel proxy: %w", err)
 	}
+	switch channelParams.BalanceQueryMethod {
+	case "", "openai", "sub2api", "newapi":
+	default:
+		return fmt.Errorf("invalid balance_query_method")
+	}
 	if err := channelParams.ValidateHTTPTransport(); err != nil {
 		return err
 	}

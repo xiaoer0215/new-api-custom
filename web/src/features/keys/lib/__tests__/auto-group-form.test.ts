@@ -106,6 +106,10 @@ describe('API key Auto group form mapping', () => {
 
     assert.equal(defaults.auto_groups_mode, 'custom')
     assert.deepEqual(defaults.auto_groups, ['vip', 'default'])
+    assert.deepEqual(
+      transformFormDataToPayload({ ...defaults, name: 'renamed' }).auto_groups,
+      ['vip', 'default']
+    )
   })
 
   test('keeps a fully filtered snapshot custom and rejects it until resolved', () => {
@@ -128,14 +132,14 @@ describe('API key Auto group form mapping', () => {
     )
   })
 
-  test('always inherits global Auto and enables cross-group retry', () => {
+  test('preserves the custom group order and enables cross-group retry', () => {
     const custom = {
       ...getApiKeyFormDefaultValues(true),
       auto_groups_mode: 'custom' as const,
       auto_groups: ['vip', 'default'],
     }
 
-    assert.deepEqual(transformFormDataToPayload(custom).auto_groups, [])
+    assert.deepEqual(transformFormDataToPayload(custom).auto_groups, ['vip', 'default'])
     assert.equal(
       transformFormDataToPayload({ ...custom, cross_group_retry: false })
         .cross_group_retry,

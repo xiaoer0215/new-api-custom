@@ -60,6 +60,7 @@ export const SIDEBAR_MODULES_DEFAULT: SidebarModulesAdminConfig = {
     enabled: true,
     playground: true,
     playground_admin_visible: false,
+    connection_guides: true,
     chat: true,
   },
   console: {

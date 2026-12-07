@@ -116,15 +116,18 @@ import {
   type ApiKeyGroupOption,
 } from './api-key-group-combobox'
 import { useApiKeys } from './api-keys-provider'
+import { AutoGroupOrderEditor } from './auto-group-order-editor'
 import { KeyIPWhitelist } from './key-ip-whitelist'
 
 type ApiKeyMutateDrawerProps = {
+  onCreated?: (secret: string, importToCcs: boolean, token: Pick<ApiKey, 'id' | 'name'>) => void
   open: boolean
   onOpenChange: (open: boolean) => void
   currentRow?: ApiKey
 }
 
 export function ApiKeysMutateDrawer({
+  onCreated,
   open,
   onOpenChange,
   currentRow,
@@ -298,6 +301,13 @@ export function ApiKeysMutateDrawer({
     () => groups.filter((group) => group.value !== 'auto').map((g) => g.value),
     [groups]
   )
+  const globalAutoGroupOptions = useMemo(() => {
+    const options = new Map(groups.map((option) => [option.value, option]))
+    return (autoGroupsData?.data?.groups ?? []).flatMap((name) => {
+      const option = options.get(name)
+      return option && name !== 'auto' ? [option] : []
+    })
+  }, [autoGroupsData, groups])
   const maxAutoGroups =
     Number.isInteger(autoGroupsData?.data?.max_count) &&
     Number(autoGroupsData?.data?.max_count) > 0
@@ -376,6 +386,7 @@ export function ApiKeysMutateDrawer({
     isUpdate && currentRow ? `update:${currentRow.id}` : 'create'
   const isFormInitialized = initializedTarget === formTarget
   const selectedGroup = form.watch('group')
+  const autoGroupsMode = form.watch('auto_groups_mode')
   const models =
     groups.find((group) => group.value === selectedGroup)?.models ?? []
 
@@ -457,6 +468,7 @@ export function ApiKeysMutateDrawer({
           onOpenChange(false)
           triggerRefresh()
           setCreatedKeys(secrets)
+          if (secrets.length === 1) onCreated?.(secrets[0].key, false, secrets[0])
           setPasswordRevealEnabled(true)
           setPasswordRevealConfigured(false)
           setLoginPassword('')
@@ -594,6 +606,35 @@ export function ApiKeysMutateDrawer({
                     </FormItem>
                   )}
                 />
+
+                {selectedGroup === 'auto' && (
+                  <FormField
+                    control={form.control}
+                    name='auto_groups'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Auto group order')}</FormLabel>
+                        <FormDescription>
+                          {t('When a token uses the auto group, the system tries groups from top to bottom until it finds an available group.')}
+                        </FormDescription>
+                        <FormControl>
+                          <AutoGroupOrderEditor
+                            value={field.value}
+                            mode={autoGroupsMode}
+                            options={groups}
+                            globalOptions={globalAutoGroupOptions}
+                            maxCount={maxAutoGroups}
+                            onChange={({ groups, mode }) => {
+                              form.setValue('auto_groups_mode', mode, { shouldDirty: true })
+                              form.setValue('auto_groups', groups, { shouldDirty: true, shouldValidate: true })
+                            }}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
 
                 <FormField
                   control={form.control}
@@ -999,7 +1040,7 @@ export function ApiKeysMutateDrawer({
                     <Copy className='size-3.5' />
                     {t('Copy')}
                   </Button>
-                  {status?.show_ai_helper_import !== false && <Button
+                  {(onCreated || status?.show_ai_helper_import !== false) && <Button
                     type='button'
                     variant='outline'
                     size='sm'
@@ -1007,6 +1048,11 @@ export function ApiKeysMutateDrawer({
                     disabled={passwordRevealEnabled && !loginPassword.trim()}
                     onClick={async () => {
                       if (!(await enablePasswordRevealForCreatedKeys())) return
+                      if (onCreated) {
+                        dismissCreatedKeyDialog()
+                        onCreated(item.key, true, item)
+                        return
+                      }
                       const result = await getApiKey(item.id)
                       if (!result.success || !result.data) {
                         handleServerError(result, t(ERROR_MESSAGES.UNEXPECTED))
@@ -1030,7 +1076,7 @@ export function ApiKeysMutateDrawer({
                     }}
                   >
                     <ArrowRightLeft className='size-3.5' />
-                    {t('Import to AI Helper')}
+                    {onCreated ? t('Import to CC Switch') : t('Import to AI Helper')}
                   </Button>}
                 </div>
               </div>

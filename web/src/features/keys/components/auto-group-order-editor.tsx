@@ -124,6 +124,7 @@ export function AutoGroupOrderEditor(props: AutoGroupOrderEditorProps) {
       </div>
 
       <ApiKeyGroupCombobox
+        selectionMode='inline'
         options={candidates}
         value={undefined}
         onValueChange={handleAdd}

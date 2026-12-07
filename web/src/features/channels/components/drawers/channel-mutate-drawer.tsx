@@ -348,6 +348,7 @@ const SENSITIVE_FORM_FIELDS = [
   'aws_api_type',
   'azure_responses_version',
   'force_format',
+  'balance_query_method',
   'thinking_to_content',
   'proxy',
   'http_protocol',
@@ -651,6 +652,11 @@ export function ChannelMutateDrawer({
   // Watch values once for conditional fields and configuration indicators.
   const formValues = form.watch()
   const multiKeyMode = formValues.multi_key_mode
+  const balanceQueryOptions = [
+    { value: 'provider', label: t('Follow channel provider') },
+    { value: 'sub2api', label: 'Sub2API' },
+    { value: 'newapi', label: 'New API' },
+  ]
   const multiKeyType = formValues.multi_key_type
   const keyMode = formValues.key_mode
   const currentGroups = formValues.group
@@ -4772,6 +4778,35 @@ export function ChannelMutateDrawer({
               />
             )}
 
+            {currentType !== CHANNEL_TYPE_ADVANCED_CUSTOM &&
+              currentType !== CHANNEL_TYPE_TASK_PLUGIN &&
+              !isMultiKeyChannel && multiKeyMode !== 'multi_to_single' && (
+                <FormField
+                  control={form.control}
+                  name='balance_query_method'
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t('Balance query method')}</FormLabel>
+                      <Select
+                        disabled={sensitiveLocked}
+                        value={field.value || 'provider'}
+                        onValueChange={field.onChange}
+                        items={balanceQueryOptions}
+                      >
+                        <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                        <SelectContent alignItemWithTrigger={false}>
+                          <SelectGroup>
+                            {balanceQueryOptions.map((option) => (
+                              <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
             <ChannelAuthSection>
               {!isEditing && (
                 <FormField

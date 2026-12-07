@@ -259,37 +259,41 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
     return t('Missing or invalid evidence for {{criterion}}.', { criterion })
   }
   return (
-    <div className='mt-1 grid justify-items-start gap-1 text-xs'>
-      {thumb && (
-        <button
-          type='button'
-          className='overflow-hidden rounded border'
-          aria-label={t('SVG preview')}
-          onClick={() => {
-            setSelected(0)
-            setOpen(true)
-          }}
-        >
-          <img
-            loading='lazy'
-            src={thumb}
-            alt={t('SVG preview')}
-            className='h-16 w-28 object-contain'
-          />
-        </button>
-      )}
-      <Button
-        size='sm'
-        variant='outline'
-        className='h-auto max-w-full px-2 py-1 text-left text-xs whitespace-normal'
-        onClick={() => {
-          setSelected(0)
-          setOpen(true)
-        }}
-      >
-        {status}
-      </Button>
-      {thumbnail.data && <CandyResult candy={thumbnail.data.candy} />}
+    <div data-table-text='secondary' className='grid min-w-0 gap-1 text-left text-xs leading-tight whitespace-normal'>
+      <div className='flex items-center justify-between gap-2'>
+        <div className='grid min-w-0 justify-items-start gap-1 [overflow-wrap:anywhere]'>
+          <Button
+            size='sm'
+            variant='outline'
+            className='h-auto max-w-full justify-start px-2 py-0.5 text-left text-xs whitespace-normal'
+            onClick={() => {
+              setSelected(0)
+              setOpen(true)
+            }}
+          >
+            {status}
+          </Button>
+          {thumbnail.data && <CandyResult candy={thumbnail.data.candy} />}
+        </div>
+        {thumb && (
+          <button
+            type='button'
+            className='bg-muted/40 shrink-0 overflow-hidden rounded border'
+            aria-label={t('SVG preview')}
+            onClick={() => {
+              setSelected(0)
+              setOpen(true)
+            }}
+          >
+            <img
+              loading='lazy'
+              src={thumb}
+              alt=''
+              className='h-9 w-16 object-contain'
+            />
+          </button>
+        )}
+      </div>
       {blockedGroups.length > 0 && (
         <span className='text-muted-foreground break-words'>
           {t('Temporarily blocked groups: {{groups}}', {

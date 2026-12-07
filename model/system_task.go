@@ -28,6 +28,7 @@ const (
 	SystemTaskTypeMidjourneyPoll            = "midjourney_poll"
 	SystemTaskTypeAsyncTaskPoll             = "async_task_poll"
 	SystemTaskTypeChannelBalance            = "channel_balance"
+	SystemTaskTypeDetectBalanceMethod       = "detect_balance_method"
 	SystemTaskTypeCleanup                   = "system_task_cleanup"
 
 	systemTaskCleanupBatchSize = 500

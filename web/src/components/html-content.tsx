@@ -21,15 +21,17 @@ import { useEffect, useMemo, useRef } from 'react'
 
 import { cn } from '@/lib/utils'
 
-import { watchHomeNavigationContrast } from './home-navigation-contrast'
+import { watchHomeNavigationContrast, type HomeBackdrop } from './home-navigation-contrast'
 
 export type HtmlContentVariant = 'inline' | 'isolated'
 
 interface HtmlContentProps {
+  onLogoBackdropChange?: (backdrop?: HomeBackdrop) => void
   content: string
   className?: string
   variant?: HtmlContentVariant
   inheritTheme?: boolean
+  docsUrl?: string
   rewriteHref?: (href: string) => string
 }
 
@@ -61,7 +63,10 @@ const isolatedContentBaseStyles = `
     border: 0;
   }
 
-  :host(.custom-home-content) .uocode-landing .footer-bottom > a[href^="https://lmspeed.net/"] {
+  :host(.custom-home-content) :is(
+    .uocode-landing .footer-bottom > a[href^="https://lmspeed.net/"],
+    a[href="https://lmspeed.net/provider/yusr-ai"]:has(img)
+  ) {
     position: fixed;
     left: auto;
     right: 100%;
@@ -70,10 +75,18 @@ const isolatedContentBaseStyles = `
   }
 
   @media screen and (min-resolution: 0.249dppx) and (max-resolution: 0.251dppx) {
-    :host(.custom-home-content) .uocode-landing .footer-bottom > a[href^="https://lmspeed.net/"] {
+    :host(.custom-home-content) :is(
+      .uocode-landing .footer-bottom > a[href^="https://lmspeed.net/"],
+      a[href="https://lmspeed.net/provider/yusr-ai"]:has(img)
+    ) {
       left: 16px;
       right: auto;
     }
+  }
+
+  :host(.custom-home-content[data-quarter-zoom]) a[href="https://lmspeed.net/provider/yusr-ai"]:has(img) {
+    left: 16px;
+    right: auto;
   }
 </style>
 `
@@ -181,9 +194,11 @@ function syncDarkClass(wrapper: HTMLElement): void {
 }
 
 function IsolatedHtmlContent(props: {
+  onLogoBackdropChange?: (backdrop?: HomeBackdrop) => void
   className?: string
   html: string
   inheritTheme: boolean
+  docsUrl?: string
 }): React.ReactElement {
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -209,6 +224,23 @@ function IsolatedHtmlContent(props: {
         'color: #252c36; background: #fff; color-scheme: light; font-family: system-ui, sans-serif;'
     }
     wrapper.innerHTML = props.html
+    const docsUrl = props.docsUrl
+    if (docsUrl !== undefined) {
+      wrapper.querySelectorAll('span[data-site-origin]').forEach((element) => {
+        element.textContent = window.location.origin
+      })
+      wrapper.querySelectorAll<HTMLAnchorElement>('a[data-site-docs]').forEach((link) => {
+        let url = new URL(link.href)
+        try {
+          const docs = new URL(docsUrl, window.location.origin)
+          if (['http:', 'https:'].includes(docs.protocol) && props.docsUrl !== '/docs') url = docs
+        } catch {
+          // Keep the sanitized, localized documentation link.
+        }
+        link.href = url.href
+        if (link.hasAttribute('data-show-url')) link.textContent = url.href
+      })
+    }
 
     const contentTemplate = document.createElement('template')
     contentTemplate.innerHTML = isolatedContentBaseStyles
@@ -219,8 +251,24 @@ function IsolatedHtmlContent(props: {
       wrapper
     )
 
-    if (!props.inheritTheme)
-      return watchHomeNavigationContrast(container, shadowRoot)
+    if (!props.inheritTheme) {
+      const stopContrast = watchHomeNavigationContrast(
+        container, shadowRoot, props.onLogoBackdropChange
+      )
+      // Desktop page zoom changes the CSS viewport relative to the browser
+      // window even on high-DPI screens where resolution alone is ambiguous.
+      const syncZoom = () => {
+        const ratio = window.outerWidth / window.innerWidth
+        container.toggleAttribute('data-quarter-zoom', Math.abs(ratio - 0.25) < 0.01)
+      }
+      syncZoom()
+      window.addEventListener('resize', syncZoom)
+      return () => {
+        stopContrast?.()
+        window.removeEventListener('resize', syncZoom)
+        container.removeAttribute('data-quarter-zoom')
+      }
+    }
     const observer = new MutationObserver(() => syncDarkClass(wrapper))
     observer.observe(document.documentElement, {
       attributes: true,
@@ -232,7 +280,7 @@ function IsolatedHtmlContent(props: {
     })
 
     return () => observer.disconnect()
-  }, [props.html, props.inheritTheme])
+  }, [props.html, props.inheritTheme, props.docsUrl, props.onLogoBackdropChange])
 
   return (
     <div ref={containerRef} className={cn('block w-full', props.className)} />
@@ -249,9 +297,11 @@ export function HtmlContent(props: HtmlContentProps) {
   if (variant === 'isolated') {
     return (
       <IsolatedHtmlContent
+        onLogoBackdropChange={props.onLogoBackdropChange}
         className={props.className}
         html={html}
         inheritTheme={props.inheritTheme !== false}
+        docsUrl={props.docsUrl}
       />
     )
   }

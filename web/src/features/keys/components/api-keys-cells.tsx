@@ -46,6 +46,7 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
   const {
     setOpen,
     showAIHelper,
+    showMagpie,
     setCurrentRow,
     setResolvedKey,
     resolveRealKey,
@@ -84,7 +85,7 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
     t,
   ])
 
-  const handleCCSwitch = useCallback(async () => {
+  const handleImport = useCallback(async (target: 'cc-switch' | 'magpie') => {
     const cachedKey =
       apiKey.key_reveal_policy === 'password' ? undefined : resolvedFullKey
     const realKey =
@@ -92,7 +93,7 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
     if (!realKey) return
     setResolvedKey(realKey)
     setCurrentRow(apiKey)
-    setOpen('cc-switch')
+    setOpen(target)
   }, [
     apiKey,
     resolvedFullKey,
@@ -127,7 +128,7 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
   }
 
   return (
-    <div className='flex max-w-full min-w-0 items-center gap-0.5'>
+    <div className='flex max-w-full min-w-0 flex-wrap items-center gap-1'>
       <Tooltip>
         <TooltipTrigger
           render={
@@ -169,16 +170,24 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
               variant='outline'
               size='sm'
               className='h-7 shrink-0 rounded-[6px] px-1.5 text-xs'
-              onClick={handleCCSwitch}
+              onClick={() => handleImport('cc-switch')}
               disabled={isLoading}
             />
           }
         >
-          <ArrowRightLeft className='size-3.5' />
-          <span>{t('Import')}</span>
+          <img src='/sub2api-docs/agent-icons/cc-switch.png' alt='' className='size-3.5 object-contain' />
+          <span>{t('CC Switch')}</span>
         </TooltipTrigger>
         <TooltipContent>{t('Import to CC Switch')}</TooltipContent>
       </Tooltip>
+      {showMagpie && (
+        <Button variant='outline' size='sm' className='h-7 px-1.5 text-xs'
+          aria-label={t('Import to magpie')} title={t('Import to magpie')}
+          onClick={() => handleImport('magpie')} disabled={isLoading}>
+          <img src='/sub2api-docs/agent-icons/magpie.svg' alt='' className='size-3.5 dark:invert' />
+          magpie
+        </Button>
+      )}
     </div>
   )
 }

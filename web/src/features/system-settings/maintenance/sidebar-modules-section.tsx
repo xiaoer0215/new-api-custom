@@ -98,6 +98,10 @@ export function SidebarModulesSection({
           'Keep Playground visible and usable for administrators when it is disabled for users.'
         ),
       },
+      connection_guides: {
+        title: t('Connection guides'),
+        description: t('Show connection guides in the sidebar'),
+      },
       chat: {
         title: t('Chat'),
         description: t('Access previous conversations and start new ones.'),

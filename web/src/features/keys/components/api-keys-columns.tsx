@@ -38,6 +38,7 @@ import {
 } from '../api'
 import { API_KEY_STATUSES } from '../constants'
 import { apiKeyGroupOption } from '../lib/group-option'
+import { keyProtection } from '../lib/key-protection'
 import type { ApiKey } from '../types'
 import { ApiKeyGroupCell } from './api-key-group-cell'
 import { ApiKeyQuotaCell } from './api-key-quota-cell'
@@ -131,23 +132,18 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
         accessorKey: 'name',
         header: t('Name'),
         cell: ({ row }) => {
-          const hasGreenShield =
-            row.original.key_reveal_policy === 'password' ||
-            Boolean(row.original.allow_ips?.trim())
-          const usesRevealWindow =
-            row.original.key_reveal_policy === 'once' ||
-            row.original.key_reveal_once === true
+          const protection = keyProtection(row.original)
           let statusLabel = t('Needs attention')
           let statusIcon = <ShieldAlert className='size-3.5' aria-hidden />
           let statusColor = 'text-red-600 dark:text-red-400'
 
-          if (usesRevealWindow || hasGreenShield) {
+          if (protection !== 'red') {
             statusLabel = t('Protected')
             statusIcon = <ShieldCheck className='size-3.5' aria-hidden />
           }
-          if (hasGreenShield) {
+          if (protection === 'green') {
             statusColor = 'text-emerald-600 dark:text-emerald-400'
-          } else if (usesRevealWindow) {
+          } else if (protection === 'amber') {
             statusColor = 'text-amber-600 dark:text-amber-400'
           }
 
@@ -196,7 +192,7 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
         header: t('API Key'),
         cell: ({ row }) => <ApiKeyCell apiKey={row.original} />,
         enableSorting: false,
-        size: 190,
+        size: 280,
       },
       {
         id: 'quota',

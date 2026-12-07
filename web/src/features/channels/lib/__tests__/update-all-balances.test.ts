@@ -22,9 +22,22 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { api } from '@/lib/api'
 
-import { channelsQueryKeys, handleUpdateAllBalances } from '../channel-actions'
+import { channelsQueryKeys, handleDetectBalanceMethods, handleUpdateAllBalances } from '../channel-actions'
 
 const TASK_URL = '/api/channel/update_balance/task/systask_1'
+
+test('detection reports configured and unmatched channels separately', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({data: {success: true, data: {task_id: 'detect_1'}}})
+  vi.spyOn(api, 'get').mockResolvedValue({data: {success: true, data: {
+    status: 'succeeded', result: {configured: 2, unmatched: 1, skipped: 3, failed: 0},
+  }}})
+  const success = vi.spyOn(toast, 'success')
+  await handleDetectBalanceMethods(queryClient)
+  expect(post.mock.calls[0]?.[0]).toBe('/api/channel/balance/detect')
+  expect(success).toHaveBeenCalledWith('Balance detection complete', expect.objectContaining({
+    description: 'Configured 2 · Unmatched 1 · Skipped 3 · Failed 0',
+  }))
+})
 
 let queryClient: QueryClient
 

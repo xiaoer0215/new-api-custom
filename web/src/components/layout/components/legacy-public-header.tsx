@@ -22,6 +22,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
+import type { HomeBackdrop } from '@/components/home-navigation-contrast'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { NotificationPopover } from '@/components/notification-popover'
 import { ProfileDropdown } from '@/components/profile-dropdown'
@@ -50,6 +51,7 @@ type AuthPromptTarget = {
 }
 
 export interface PublicHeaderProps {
+  logoBackdrop?: HomeBackdrop
   navLinks?: TopNavLink[]
   mobileLinks?: TopNavLink[]
   navContent?: React.ReactNode
@@ -91,7 +93,10 @@ export function PublicHeader(props: PublicHeaderProps) {
   const {
     systemName,
     logo: systemLogo,
-    hasCustomLogo,
+    defaultLogo,
+    logoDark,
+    hasCustomDefaultLogo,
+    hasCustomLogo: hasThemeLogo,
     loading,
     logoLoaded,
   } = useSystemConfig()
@@ -105,11 +110,19 @@ export function PublicHeader(props: PublicHeaderProps) {
   const displaySiteName = customSiteName || systemName
   const links = dynamicLinks.length > 0 ? dynamicLinks : navLinks
 
+  let logoSrc = systemLogo
+  let hasCustomLogo = hasThemeLogo
+  if (!mobileOpen && !customLogo && props.logoBackdrop && logoDark) {
+    const useDarkLogo = props.logoBackdrop === 'dark'
+    logoSrc = useDarkLogo ? logoDark : defaultLogo
+    hasCustomLogo = useDarkLogo || hasCustomDefaultLogo
+  }
+
   let logoContent: ReactNode = (
     <HeaderLogo
-      src={systemLogo}
+      src={logoSrc}
       loading={loading}
-      logoLoaded={logoLoaded}
+      logoLoaded={logoSrc !== systemLogo || logoLoaded}
       custom={hasCustomLogo}
       className='size-full'
     />
@@ -230,6 +243,7 @@ export function PublicHeader(props: PublicHeaderProps) {
                 className='group flex min-w-0 items-center gap-2.5'
               >
                 <div
+                  data-home-nav-logo
                   className={cn(
                     'flex shrink-0 items-center justify-center transition-all duration-300 group-hover:scale-105',
                     hasCustomLogo ? 'h-10 w-28 sm:w-36' : 'size-7'

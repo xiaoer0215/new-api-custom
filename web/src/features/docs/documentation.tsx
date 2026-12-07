@@ -1,17 +1,21 @@
 import { useRouter, useRouterState } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { ThemeSwitch } from '@/components/theme-switch'
 import { useTheme } from '@/context/theme-provider'
+import type { PricingData } from '@/features/pricing/types'
 import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { normalizeInterfaceLanguage } from '@/i18n/languages'
+import { api } from '@/lib/api'
 import { normalizeSiteAssetUrl } from '@/lib/site-asset-url'
 import { useAuthStore } from '@/stores/auth-store'
 
-export function Documentation() {
+import { DocsTokenControls } from './docs-token-controls'
+
+export function Documentation({ connect = false }: { connect?: boolean } = {}) {
   const { t, i18n } = useTranslation()
   const router = useRouter()
   const location = useRouterState({ select: (state) => state.location })
@@ -20,7 +24,6 @@ export function Documentation() {
   const frame = useRef<HTMLIFrameElement>(null)
   const { systemName, logo } = useSystemConfig()
   const { resolvedTheme } = useTheme()
-  const [sidebarOpen, setSidebarOpen] = useState(false)
 
   useEffect(() => {
     const element = frame.current
@@ -32,11 +35,6 @@ export function Documentation() {
       entry.value = i18n.getResource(entry.locale, 'translation', entry.text)
     }
     element.addEventListener('docs-translate', translate)
-    function sidebarToggle(event: Event) {
-      const { open } = (event as CustomEvent<{ open: boolean }>).detail
-      setSidebarOpen(open)
-    }
-    element.addEventListener('docs-sidebar-toggle', sidebarToggle)
     function navigate(event: Event) {
       const { href, replace } = (
         event as CustomEvent<{ href: string; replace: boolean }>
@@ -45,46 +43,61 @@ export function Documentation() {
       void router.navigate({ href, replace, resetScroll: false })
     }
     element.addEventListener('docs-navigate', navigate)
+    async function pricing(event: Event) {
+      const { signal, done } = (
+        event as CustomEvent<{
+          signal: AbortSignal
+          done: (rows: PricingData['data']) => void
+        }>
+      ).detail
+      try {
+        const response = await api.get<PricingData>('/api/pricing', {
+          signal,
+          skipErrorHandler: true,
+        })
+        done(response.data.data ?? [])
+      } catch {
+        done([])
+      }
+    }
+    element.addEventListener('docs-pricing', pricing)
     return () => {
+      element.removeEventListener('docs-pricing', pricing)
       element.removeEventListener('docs-navigate', navigate)
       element.removeEventListener('docs-translate', translate)
-      element.removeEventListener('docs-sidebar-toggle', sidebarToggle)
     }
-  }, [router, i18n])
+  }, [router, i18n, user?.id])
 
   return (
     <>
-      <div
-        className={
-          sidebarOpen
-            ? 'pointer-events-none fixed top-14 left-4 z-20 flex h-10 w-[15rem] items-center justify-end gap-1 px-1 sm:hidden [&_button]:pointer-events-auto [&_button]:rounded-[0.4rem]'
-            : 'bg-background fixed top-0 right-3 z-20 flex h-14 items-center gap-1 px-1 sm:right-5 [&_button]:rounded-[0.4rem]'
-        }
+      {!connect && <div
+        className='fixed top-0 right-1 z-20 flex h-[3.25rem] items-center gap-1 px-1 lg:right-5 lg:h-14 [&_button]:rounded-[0.4rem]'
       >
         {!status?.hide_language_switcher && <LanguageSwitcher compact />}
         <ThemeSwitch />
-      </div>
+      </div>}
       {/* oxlint-disable-next-line react/iframe-missing-sandbox -- The first-party docs iframe requires same-origin router and theme integration. */}
       <iframe
+        key={`guide-${user?.id ?? 'guest'}`}
         ref={frame}
-        title={t('Docs')}
-        src='/sub2api-docs/document.html'
-        className='bg-background fixed inset-0 z-10 block h-dvh w-full border-0'
+        title={connect ? t('Connection guides') : t('Docs')}
+        src='/sub2api-docs/guide.html'
+        className={connect ? 'bg-background block h-full min-h-0 w-full flex-1 border-0' : 'bg-background fixed inset-0 z-10 block h-dvh w-full border-0'}
         allow='clipboard-write'
         data-route={location.href}
-        data-prefix={window.location.pathname.replace(/\/docs\/?$/, '')}
+        data-connect={connect ? 'true' : undefined}
+        data-prefix={window.location.pathname.replace(/\/(?:docs|connect\/[^/]+)\/?$/, '')}
         data-language={normalizeInterfaceLanguage(i18n.language)}
         data-theme={resolvedTheme}
         data-site-name={systemName}
         data-site-logo={normalizeSiteAssetUrl(logo)}
         data-authenticated={!!user}
         data-admin={(user?.role ?? 0) >= 10}
-        data-api-base={
-          typeof status?.server_address === 'string'
-            ? status.server_address
-            : ''
-        }
+        data-show-client-downloads={status?.show_client_downloads === true}
+        data-balance-empty={user?.quota === 0}
+        data-api-base={window.location.origin}
       />
+      {user && <DocsTokenControls key={user.id} frame={frame} />}
     </>
   )
 }

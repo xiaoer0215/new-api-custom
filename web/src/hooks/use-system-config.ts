@@ -115,6 +115,8 @@ export function useSystemConfig(options: UseSystemConfigOptions = {}) {
 
   return {
     ...config,
+    defaultLogo: config.logo,
+    hasCustomDefaultLogo: config.hasCustomLogo,
     logo,
     hasCustomLogo:
       config.hasCustomLogo ||

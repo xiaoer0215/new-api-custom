@@ -28,6 +28,9 @@ import type { UpdateOptionRequest, UpdatePasskeyDomainsRequest } from '../types'
 
 // Configuration keys that require status refresh
 const STATUS_RELATED_KEYS = new Set([
+  'legal.user_agreement',
+  'legal.privacy_policy',
+  'legal.topup_refund_policy',
   'AuthArtworkConfig',
   'SystemName',
   'SystemSubtitle',
@@ -37,6 +40,8 @@ const STATUS_RELATED_KEYS = new Set([
   'HideLanguageSwitcher',
   'ShowProfilePasswordSetup',
   'ShowAIHelperImport',
+  'ShowMagpieImport',
+  'ShowClientDownloads',
   'ForceLanguageEnabled',
   'ForcedLanguage',
   'HideSimplifiedChineseLanguage',
@@ -106,6 +111,12 @@ export function useUpdateOption() {
       if (data.success) {
         // Always refresh system-options
         queryClient.invalidateQueries({ queryKey: ['system-options'] })
+        if (variables.key.startsWith('legal.')) {
+          const documentKey = variables.key
+            .slice('legal.'.length)
+            .replaceAll('_', '-')
+          queryClient.invalidateQueries({ queryKey: [documentKey] })
+        }
 
         // If updating frontend-display-related config, also refresh status
         if (STATUS_RELATED_KEYS.has(variables.key)) {

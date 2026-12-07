@@ -157,6 +157,7 @@ export type SiteSettings = {
   'general_setting.docs_link': string
   'legal.user_agreement': string
   'legal.privacy_policy': string
+  'legal.topup_refund_policy': string
   HeaderNavModules: string
   SidebarModulesAdmin: string
   SeoTitle: string
@@ -266,6 +267,8 @@ export type ContentSettings = {
   DataExportDefaultTime: string
   DataExportInterval: number
   ShowAIHelperImport: boolean
+  ShowMagpieImport: boolean
+  ShowClientDownloads: boolean
   Chats: string
   DrawingEnabled: boolean
   DrawingTokenGroup: string

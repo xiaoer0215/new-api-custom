@@ -16,6 +16,7 @@ import { Route as DocsRouteImport } from './routes/docs'
 import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
 import { Route as RegionBlockedRouteImport } from './routes/region-blocked'
 import { Route as StatusBoardRouteImport } from './routes/status-board'
+import { Route as TopupRefundPolicyRouteImport } from './routes/topup-refund-policy'
 import { Route as UserAgreementRouteImport } from './routes/user-agreement'
 import { Route as authForgotPasswordRouteImport } from './routes/(auth)/forgot-password'
 import { Route as authOauthRouteImport } from './routes/(auth)/oauth'
@@ -48,6 +49,8 @@ import { Route as AuthenticatedAffiliateIndexRouteImport } from './routes/_authe
 import { Route as AuthenticatedAffiliateSectionRouteImport } from './routes/_authenticated/affiliate/$section'
 import { Route as AuthenticatedChannelsIndexRouteImport } from './routes/_authenticated/channels/index'
 import { Route as AuthenticatedChatChatIdRouteImport } from './routes/_authenticated/chat/$chatId'
+import { Route as AuthenticatedConnectIndexRouteImport } from './routes/_authenticated/connect/index'
+import { Route as AuthenticatedConnectAgentRouteImport } from './routes/_authenticated/connect/$agent'
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
 import { Route as AuthenticatedDashboardSectionRouteImport } from './routes/_authenticated/dashboard/$section'
 import { Route as AuthenticatedDrawingIndexRouteImport } from './routes/_authenticated/drawing/index'
@@ -134,6 +137,11 @@ const RegionBlockedRoute = RegionBlockedRouteImport.update({
 const StatusBoardRoute = StatusBoardRouteImport.update({
   id: '/status-board',
   path: '/status-board',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TopupRefundPolicyRoute = TopupRefundPolicyRouteImport.update({
+  id: '/topup-refund-policy',
+  path: '/topup-refund-policy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UserAgreementRoute = UserAgreementRouteImport.update({
@@ -303,6 +311,18 @@ const AuthenticatedChatChatIdRoute = AuthenticatedChatChatIdRouteImport.update({
   path: '/chat/$chatId',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedConnectIndexRoute =
+  AuthenticatedConnectIndexRouteImport.update({
+    id: '/connect/',
+    path: '/connect/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedConnectAgentRoute =
+  AuthenticatedConnectAgentRouteImport.update({
+    id: '/connect/$agent',
+    path: '/connect/$agent',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDashboardIndexRoute =
   AuthenticatedDashboardIndexRouteImport.update({
     id: '/dashboard/',
@@ -631,6 +651,7 @@ export interface FileRoutesByFullPath {
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/region-blocked': typeof RegionBlockedRoute
   '/status-board': typeof StatusBoardRouteWithChildren
+  '/topup-refund-policy': typeof TopupRefundPolicyRoute
   '/user-agreement': typeof UserAgreementRoute
   '/system-settings': typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   '/forgot-password': typeof authForgotPasswordRoute
@@ -661,6 +682,7 @@ export interface FileRoutesByFullPath {
   '/admin/risk-control': typeof AuthenticatedAdminRiskControlRoute
   '/affiliate/$section': typeof AuthenticatedAffiliateSectionRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
+  '/connect/$agent': typeof AuthenticatedConnectAgentRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
@@ -670,6 +692,7 @@ export interface FileRoutesByFullPath {
   '/usage-logs/audit': typeof AuthenticatedUsageLogsAuditRoute
   '/affiliate/': typeof AuthenticatedAffiliateIndexRoute
   '/channels/': typeof AuthenticatedChannelsIndexRoute
+  '/connect/': typeof AuthenticatedConnectIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/drawing/': typeof AuthenticatedDrawingIndexRoute
   '/group-monitor/': typeof AuthenticatedGroupMonitorIndexRoute
@@ -723,6 +746,7 @@ export interface FileRoutesByTo {
   '/docs': typeof DocsRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/region-blocked': typeof RegionBlockedRoute
+  '/topup-refund-policy': typeof TopupRefundPolicyRoute
   '/user-agreement': typeof UserAgreementRoute
   '/forgot-password': typeof authForgotPasswordRoute
   '/oauth': typeof authOauthRoute
@@ -750,6 +774,7 @@ export interface FileRoutesByTo {
   '/admin/risk-control': typeof AuthenticatedAdminRiskControlRoute
   '/affiliate/$section': typeof AuthenticatedAffiliateSectionRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
+  '/connect/$agent': typeof AuthenticatedConnectAgentRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
@@ -759,6 +784,7 @@ export interface FileRoutesByTo {
   '/usage-logs/audit': typeof AuthenticatedUsageLogsAuditRoute
   '/affiliate': typeof AuthenticatedAffiliateIndexRoute
   '/channels': typeof AuthenticatedChannelsIndexRoute
+  '/connect': typeof AuthenticatedConnectIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
   '/drawing': typeof AuthenticatedDrawingIndexRoute
   '/group-monitor': typeof AuthenticatedGroupMonitorIndexRoute
@@ -816,6 +842,7 @@ export interface FileRoutesById {
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/region-blocked': typeof RegionBlockedRoute
   '/status-board': typeof StatusBoardRouteWithChildren
+  '/topup-refund-policy': typeof TopupRefundPolicyRoute
   '/user-agreement': typeof UserAgreementRoute
   '/_authenticated/system-settings': typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   '/(auth)/forgot-password': typeof authForgotPasswordRoute
@@ -846,6 +873,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/risk-control': typeof AuthenticatedAdminRiskControlRoute
   '/_authenticated/affiliate/$section': typeof AuthenticatedAffiliateSectionRoute
   '/_authenticated/chat/$chatId': typeof AuthenticatedChatChatIdRoute
+  '/_authenticated/connect/$agent': typeof AuthenticatedConnectAgentRoute
   '/_authenticated/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/_authenticated/models/$section': typeof AuthenticatedModelsSectionRoute
@@ -855,6 +883,7 @@ export interface FileRoutesById {
   '/_authenticated/usage-logs/audit': typeof AuthenticatedUsageLogsAuditRoute
   '/_authenticated/affiliate/': typeof AuthenticatedAffiliateIndexRoute
   '/_authenticated/channels/': typeof AuthenticatedChannelsIndexRoute
+  '/_authenticated/connect/': typeof AuthenticatedConnectIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/_authenticated/drawing/': typeof AuthenticatedDrawingIndexRoute
   '/_authenticated/group-monitor/': typeof AuthenticatedGroupMonitorIndexRoute
@@ -911,6 +940,7 @@ export interface FileRouteTypes {
     | '/privacy-policy'
     | '/region-blocked'
     | '/status-board'
+    | '/topup-refund-policy'
     | '/user-agreement'
     | '/system-settings'
     | '/forgot-password'
@@ -941,6 +971,7 @@ export interface FileRouteTypes {
     | '/admin/risk-control'
     | '/affiliate/$section'
     | '/chat/$chatId'
+    | '/connect/$agent'
     | '/dashboard/$section'
     | '/errors/$error'
     | '/models/$section'
@@ -950,6 +981,7 @@ export interface FileRouteTypes {
     | '/usage-logs/audit'
     | '/affiliate/'
     | '/channels/'
+    | '/connect/'
     | '/dashboard/'
     | '/drawing/'
     | '/group-monitor/'
@@ -1003,6 +1035,7 @@ export interface FileRouteTypes {
     | '/docs'
     | '/privacy-policy'
     | '/region-blocked'
+    | '/topup-refund-policy'
     | '/user-agreement'
     | '/forgot-password'
     | '/oauth'
@@ -1030,6 +1063,7 @@ export interface FileRouteTypes {
     | '/admin/risk-control'
     | '/affiliate/$section'
     | '/chat/$chatId'
+    | '/connect/$agent'
     | '/dashboard/$section'
     | '/errors/$error'
     | '/models/$section'
@@ -1039,6 +1073,7 @@ export interface FileRouteTypes {
     | '/usage-logs/audit'
     | '/affiliate'
     | '/channels'
+    | '/connect'
     | '/dashboard'
     | '/drawing'
     | '/group-monitor'
@@ -1095,6 +1130,7 @@ export interface FileRouteTypes {
     | '/privacy-policy'
     | '/region-blocked'
     | '/status-board'
+    | '/topup-refund-policy'
     | '/user-agreement'
     | '/_authenticated/system-settings'
     | '/(auth)/forgot-password'
@@ -1125,6 +1161,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/risk-control'
     | '/_authenticated/affiliate/$section'
     | '/_authenticated/chat/$chatId'
+    | '/_authenticated/connect/$agent'
     | '/_authenticated/dashboard/$section'
     | '/_authenticated/errors/$error'
     | '/_authenticated/models/$section'
@@ -1134,6 +1171,7 @@ export interface FileRouteTypes {
     | '/_authenticated/usage-logs/audit'
     | '/_authenticated/affiliate/'
     | '/_authenticated/channels/'
+    | '/_authenticated/connect/'
     | '/_authenticated/dashboard/'
     | '/_authenticated/drawing/'
     | '/_authenticated/group-monitor/'
@@ -1191,6 +1229,7 @@ export interface RootRouteChildren {
   PrivacyPolicyRoute: typeof PrivacyPolicyRoute
   RegionBlockedRoute: typeof RegionBlockedRoute
   StatusBoardRoute: typeof StatusBoardRouteWithChildren
+  TopupRefundPolicyRoute: typeof TopupRefundPolicyRoute
   UserAgreementRoute: typeof UserAgreementRoute
   errors401Route: typeof errors401Route
   errors403Route: typeof errors403Route
@@ -1255,6 +1294,13 @@ declare module '@tanstack/react-router' {
       path: '/status-board'
       fullPath: '/status-board'
       preLoaderRoute: typeof StatusBoardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/topup-refund-policy': {
+      id: '/topup-refund-policy'
+      path: '/topup-refund-policy'
+      fullPath: '/topup-refund-policy'
+      preLoaderRoute: typeof TopupRefundPolicyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/user-agreement': {
@@ -1479,6 +1525,20 @@ declare module '@tanstack/react-router' {
       path: '/chat/$chatId'
       fullPath: '/chat/$chatId'
       preLoaderRoute: typeof AuthenticatedChatChatIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/connect/': {
+      id: '/_authenticated/connect/'
+      path: '/connect'
+      fullPath: '/connect/'
+      preLoaderRoute: typeof AuthenticatedConnectIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/connect/$agent': {
+      id: '/_authenticated/connect/$agent'
+      path: '/connect/$agent'
+      fullPath: '/connect/$agent'
+      preLoaderRoute: typeof AuthenticatedConnectAgentRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/dashboard/': {
@@ -1987,6 +2047,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRiskControlRoute: typeof AuthenticatedAdminRiskControlRoute
   AuthenticatedAffiliateSectionRoute: typeof AuthenticatedAffiliateSectionRoute
   AuthenticatedChatChatIdRoute: typeof AuthenticatedChatChatIdRoute
+  AuthenticatedConnectAgentRoute: typeof AuthenticatedConnectAgentRoute
   AuthenticatedDashboardSectionRoute: typeof AuthenticatedDashboardSectionRoute
   AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
   AuthenticatedModelsSectionRoute: typeof AuthenticatedModelsSectionRoute
@@ -1995,6 +2056,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedUsageLogsAuditRoute: typeof AuthenticatedUsageLogsAuditRoute
   AuthenticatedAffiliateIndexRoute: typeof AuthenticatedAffiliateIndexRoute
   AuthenticatedChannelsIndexRoute: typeof AuthenticatedChannelsIndexRoute
+  AuthenticatedConnectIndexRoute: typeof AuthenticatedConnectIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
   AuthenticatedDrawingIndexRoute: typeof AuthenticatedDrawingIndexRoute
   AuthenticatedKeysIndexRoute: typeof AuthenticatedKeysIndexRoute
@@ -2034,6 +2096,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminRiskControlRoute: AuthenticatedAdminRiskControlRoute,
   AuthenticatedAffiliateSectionRoute: AuthenticatedAffiliateSectionRoute,
   AuthenticatedChatChatIdRoute: AuthenticatedChatChatIdRoute,
+  AuthenticatedConnectAgentRoute: AuthenticatedConnectAgentRoute,
   AuthenticatedDashboardSectionRoute: AuthenticatedDashboardSectionRoute,
   AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
   AuthenticatedModelsSectionRoute: AuthenticatedModelsSectionRoute,
@@ -2042,6 +2105,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedUsageLogsAuditRoute: AuthenticatedUsageLogsAuditRoute,
   AuthenticatedAffiliateIndexRoute: AuthenticatedAffiliateIndexRoute,
   AuthenticatedChannelsIndexRoute: AuthenticatedChannelsIndexRoute,
+  AuthenticatedConnectIndexRoute: AuthenticatedConnectIndexRoute,
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,
   AuthenticatedDrawingIndexRoute: AuthenticatedDrawingIndexRoute,
   AuthenticatedKeysIndexRoute: AuthenticatedKeysIndexRoute,
@@ -2107,6 +2171,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyPolicyRoute: PrivacyPolicyRoute,
   RegionBlockedRoute: RegionBlockedRoute,
   StatusBoardRoute: StatusBoardRouteWithChildren,
+  TopupRefundPolicyRoute: TopupRefundPolicyRoute,
   UserAgreementRoute: UserAgreementRoute,
   errors401Route: errors401Route,
   errors403Route: errors403Route,

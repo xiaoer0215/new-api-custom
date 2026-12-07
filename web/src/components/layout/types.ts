@@ -50,6 +50,7 @@ export type NavLink = BaseNavItem & {
  * Navigation collapsible type - collapsible navigation with sub-items
  */
 export type NavCollapsible = BaseNavItem & {
+  keepGroupedWhenCollapsed?: boolean
   items: (BaseNavItem & { url: LinkProps['to'] | (string & {}) })[]
   url?: never
   type?: never

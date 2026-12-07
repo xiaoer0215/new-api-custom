@@ -29,6 +29,7 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useStatus } from '@/hooks/use-status'
 import { getUserGroups, getUserModels } from '@/lib/api'
+import downloads from '@/lib/client-downloads.json'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import type { ApiKey } from '../../types'
@@ -227,6 +228,9 @@ export function CCSwitchDialog(props: Props) {
       bodyClassName='space-y-4'
       footer={
         <>
+          {status?.show_client_downloads && <Button variant='ghost' render={<a href={downloads.ccSwitch} target='_blank' rel='noopener noreferrer' />}>
+            {t('Download')} CC Switch
+          </Button>}
           <Button variant='outline' onClick={() => props.onOpenChange(false)}>
             {t('Cancel')}
           </Button>

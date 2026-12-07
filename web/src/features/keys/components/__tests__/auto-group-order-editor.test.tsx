@@ -253,7 +253,7 @@ describe('Auto group order editor', () => {
 
     await act(async () => addButton.click())
     const teamOption = [
-      ...document.querySelectorAll<HTMLElement>('[data-slot="command-item"]'),
+      ...container.querySelectorAll<HTMLElement>('[data-slot="command-item"]'),
     ].find((option) => option.textContent?.includes('team'))
     assert.ok(teamOption)
     await act(async () => teamOption.click())

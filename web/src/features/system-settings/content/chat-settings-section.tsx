@@ -45,6 +45,8 @@ import { formatJsonForEditor, normalizeJsonString } from './utils'
 const createChatSchema = (t: (key: string) => string) =>
   z.object({
     ShowAIHelperImport: z.boolean(),
+    ShowMagpieImport: z.boolean(),
+    ShowClientDownloads: z.boolean(),
     Chats: z.string().superRefine((value, ctx) => {
       try {
         const parsed = JSON.parse(value || '[]')
@@ -92,11 +94,15 @@ type ChatSettingsFormValues = z.infer<ReturnType<typeof createChatSchema>>
 type ChatSettingsSectionProps = {
   defaultValue: string
   showAIHelper?: boolean
+  showMagpie?: boolean
+  showDownloads?: boolean
 }
 
 export function ChatSettingsSection({
   defaultValue,
   showAIHelper = true,
+  showMagpie = true,
+  showDownloads = false,
 }: ChatSettingsSectionProps) {
   const { t } = useTranslation()
   const updateOption = useUpdateOption()
@@ -110,20 +116,28 @@ export function ChatSettingsSection({
     defaultValues: {
       Chats: formatted,
       ShowAIHelperImport: showAIHelper,
+      ShowMagpieImport: showMagpie,
+      ShowClientDownloads: showDownloads,
     },
   })
 
   const initialNormalizedRef = useRef(normalizeJsonString(defaultValue, '[]'))
 
   useEffect(() => {
-    form.reset({ Chats: formatJsonForEditor(defaultValue, '[]'), ShowAIHelperImport: showAIHelper })
+    form.reset({ Chats: formatJsonForEditor(defaultValue, '[]'), ShowAIHelperImport: showAIHelper, ShowMagpieImport: showMagpie, ShowClientDownloads: showDownloads })
     initialNormalizedRef.current = normalizeJsonString(defaultValue, '[]')
-  }, [defaultValue, showAIHelper, form])
+  }, [defaultValue, showAIHelper, showMagpie, showDownloads, form])
 
   const onSubmit = async (values: ChatSettingsFormValues) => {
     const normalized = normalizeJsonString(values.Chats, '[]')
     if (values.ShowAIHelperImport !== showAIHelper) {
       await updateOption.mutateAsync({ key: 'ShowAIHelperImport', value: values.ShowAIHelperImport })
+    }
+    if (values.ShowMagpieImport !== showMagpie) {
+      await updateOption.mutateAsync({ key: 'ShowMagpieImport', value: values.ShowMagpieImport })
+    }
+    if (values.ShowClientDownloads !== showDownloads) {
+      await updateOption.mutateAsync({ key: 'ShowClientDownloads', value: values.ShowClientDownloads })
     }
     if (normalized === initialNormalizedRef.current) {
       return
@@ -148,6 +162,18 @@ export function ChatSettingsSection({
           <FormField control={form.control} name='ShowAIHelperImport' render={({ field }) => (
             <FormItem className='flex items-center justify-between gap-4'>
               <FormLabel>{t('Show AI Helper in API keys')}</FormLabel>
+              <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
+            </FormItem>
+          )} />
+          <FormField control={form.control} name='ShowMagpieImport' render={({ field }) => (
+            <FormItem className='flex items-center justify-between gap-4'>
+              <FormLabel>{t('Show magpie import in API keys')}</FormLabel>
+              <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
+            </FormItem>
+          )} />
+          <FormField control={form.control} name='ShowClientDownloads' render={({ field }) => (
+            <FormItem className='flex items-center justify-between gap-4'>
+              <FormLabel>{t('Show CC Switch and magpie download buttons')}</FormLabel>
               <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
             </FormItem>
           )} />

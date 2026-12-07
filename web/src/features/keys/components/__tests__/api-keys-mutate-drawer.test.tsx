@@ -570,7 +570,7 @@ describe('API keys mutate drawer Auto group integration', () => {
 
     const groupTrigger = getControlByLabel<HTMLButtonElement>('Group')
     assert.equal(groupTrigger.textContent?.includes('Automatic routing'), true)
-    assert.equal(document.body.textContent?.includes('Add Auto group'), false)
+    assert.ok(findButton('Add Auto group', true))
     assert.equal(
       document.body.textContent?.includes('Cross-group retry'),
       false
@@ -595,7 +595,7 @@ describe('API keys mutate drawer Auto group integration', () => {
     }
   })
 
-  test('always inherits global Auto after switching groups', async () => {
+  test('inherits global Auto when switching back without a custom order', async () => {
     const createdPayloads: Array<Record<string, unknown>> = []
     installApiFixtures(createdPayloads)
     await renderCreateDrawer()

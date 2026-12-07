@@ -93,6 +93,30 @@ func TestChannelMonitorBalance403ThresholdAndRecoveryBackoff(t *testing.T) {
 	assert.NotNil(t, selected, "a successful balance probe must immediately restore dispatch")
 }
 
+func TestLogOnlyBalanceBlockIsRecheckedAfterOneMinute(t *testing.T) {
+	truncateTables(t)
+	original := *operation_setting.GetChannelMonitorSetting()
+	setting := original
+	setting.BalanceInsufficientBlockEnabled = true
+	operation_setting.UpdateChannelMonitorSetting(setting)
+	t.Cleanup(func() { operation_setting.UpdateChannelMonitorSetting(original); ResetChannelDynamicPriorityCache() })
+	settings := `{"balance_query_method":"sub2api"}`
+	channel := &Channel{Name: "log-only", Key: "test", Status: common.ChannelStatusEnabled, Setting: &settings}
+	require.NoError(t, DB.Create(channel).Error)
+	at := time.Now().Unix() - 60
+	require.NoError(t, LOG_DB.Create(&Log{CreatedAt: at, Type: LogTypeError, ChannelId: channel.Id, Content: "HTTP 403 insufficient balance"}).Error)
+	ResetChannelDynamicPriorityCache()
+	early, err := GetDueChannelMonitorBalance403Blocks(at + 59)
+	require.NoError(t, err)
+	require.Empty(t, early)
+	due, err := GetDueChannelMonitorBalance403Blocks(at + 60)
+	require.NoError(t, err)
+	require.Len(t, due, 1)
+	require.Equal(t, channel.Id, due[0].Id)
+	require.NoError(t, RecordChannelMonitorBalance403Probe(channel.Id, nil, 3, due[0]))
+	require.False(t, IsChannelMonitorBalanceBlocked(channel.Id))
+}
+
 func TestBuildChannelMonitorStatusKeepsWindowAndTrendCountsConsistent(t *testing.T) {
 	truncateTables(t)
 

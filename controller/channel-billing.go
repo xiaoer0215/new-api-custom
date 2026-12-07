@@ -427,12 +427,11 @@ func updateChannelMoonshotBalance(channel *model.Channel) (float64, error) {
 }
 
 func updateChannelSub2APIBalance(channel *model.Channel) (float64, error) {
-	baseURL := channel.GetBaseURL()
-	if baseURL == "" {
-		return 0, errors.New("Sub2API channel is missing base_url")
-	}
-	url := fmt.Sprintf("%s/v1/usage", strings.TrimRight(baseURL, "/"))
-	body, err := GetResponseBody("GET", url, channel, GetAuthHeader(channel.Key))
+	return updateBalanceUsingProtocol(channel, readSub2APIBalance)
+}
+
+func readSub2APIBalance(get balanceGET) (float64, error) {
+	body, err := get("/v1/usage", true)
 	if err != nil {
 		return 0, err
 	}
@@ -469,7 +468,6 @@ func updateChannelSub2APIBalance(channel *model.Channel) (float64, error) {
 	if subscription != nil && subscription.DailyLimitUSD == nil && subscription.WeeklyLimitUSD == nil && subscription.MonthlyLimitUSD == nil {
 		return 0, errors.New("Sub2API /v1/usage reports an unlimited subscription without a finite balance")
 	}
-	channel.UpdateBalance(*balance)
 	return *balance, nil
 }
 
@@ -477,11 +475,11 @@ func updateChannelSub2APIBalance(channel *model.Channel) (float64, error) {
 // upstream also returns its owner's quota, the smaller of the two is what the
 // key can still spend. Quota converts to USD with the upstream's quota_per_unit.
 func updateChannelNewAPIBalance(channel *model.Channel) (float64, error) {
-	baseURL := strings.TrimRight(channel.GetBaseURL(), "/")
-	if baseURL == "" {
-		return 0, errors.New("New API channel is missing base_url")
-	}
-	body, err := GetResponseBody("GET", baseURL+"/api/usage/token/", channel, GetAuthHeader(channel.Key))
+	return updateBalanceUsingProtocol(channel, readNewAPIBalance)
+}
+
+func readNewAPIBalance(get balanceGET) (float64, error) {
+	body, err := get("/api/usage/token/", true)
 	if err != nil {
 		return 0, err
 	}
@@ -489,10 +487,10 @@ func updateChannelNewAPIBalance(channel *model.Channel) (float64, error) {
 		Code    bool   `json:"code"`
 		Message string `json:"message"`
 		Data    struct {
-			TotalAvailable float64 `json:"total_available"`
-			UnlimitedQuota bool    `json:"unlimited_quota"`
+			TotalAvailable *float64 `json:"total_available"`
+			UnlimitedQuota bool     `json:"unlimited_quota"`
 			UserQuota      *struct {
-				TotalAvailable float64 `json:"total_available"`
+				TotalAvailable *float64 `json:"total_available"`
 			} `json:"user_quota"`
 		} `json:"data"`
 	}
@@ -502,18 +500,24 @@ func updateChannelNewAPIBalance(channel *model.Channel) (float64, error) {
 	if !usage.Code {
 		return 0, fmt.Errorf("New API usage query failed: %s", usage.Message)
 	}
-	remaining := usage.Data.TotalAvailable
-	if usage.Data.UnlimitedQuota {
-		remaining = math.Inf(1)
+	remaining := math.Inf(1)
+	if !usage.Data.UnlimitedQuota {
+		if usage.Data.TotalAvailable == nil {
+			return 0, errors.New("missing total_available")
+		}
+		remaining = *usage.Data.TotalAvailable
 	}
 	if userQuota := usage.Data.UserQuota; userQuota != nil {
-		remaining = min(remaining, userQuota.TotalAvailable)
+		if userQuota.TotalAvailable == nil {
+			return 0, errors.New("missing user_quota.total_available")
+		}
+		remaining = min(remaining, *userQuota.TotalAvailable)
 	}
 	if math.IsInf(remaining, 1) {
 		return 0, common.NewMessage(`The upstream key has unlimited quota. Turn on "Allow querying user quota" for this key on the upstream to see the real balance.`)
 	}
 
-	body, err = GetResponseBody("GET", baseURL+"/api/status", channel, nil)
+	body, err = get("/api/status", false)
 	if err != nil {
 		return 0, err
 	}
@@ -529,7 +533,6 @@ func updateChannelNewAPIBalance(channel *model.Channel) (float64, error) {
 		return 0, errors.New("New API /api/status response is missing quota_per_unit")
 	}
 	balance := remaining / status.Data.QuotaPerUnit
-	channel.UpdateBalance(balance)
 	return balance, nil
 }
 
@@ -639,15 +642,21 @@ func updateStandardChannelBalance(channel *model.Channel) (float64, error) {
 	if channel.GetBaseURL() == "" {
 		channel.BaseURL = &baseURL
 	}
-	switch channel.Type {
-	case constant.ChannelTypeOpenAI:
-		if channel.GetBaseURL() != "" {
-			baseURL = channel.GetBaseURL()
-		}
+	balanceType := channel.Type
+	switch channel.GetSetting().BalanceQueryMethod {
+	case "", "openai": // Older saved overrides fall back to the provider.
+	case "sub2api":
+		balanceType = constant.ChannelTypeSub2API
+	case "newapi":
+		balanceType = constant.ChannelTypeNewAPI
+	default:
+		return 0, errors.New("invalid balance_query_method")
+	}
+	switch balanceType {
+	case constant.ChannelTypeOpenAI, constant.ChannelTypeCustom:
+		return updateBalanceUsingProtocol(channel, readOpenAIBalance)
 	case constant.ChannelTypeAzure:
 		return 0, errors.New("尚未实现")
-	case constant.ChannelTypeCustom:
-		baseURL = channel.GetBaseURL()
 	//case common.ChannelTypeOpenAISB:
 	//	return updateChannelOpenAISBBalance(channel)
 	case constant.ChannelTypeAIProxy:
@@ -671,16 +680,43 @@ func updateStandardChannelBalance(channel *model.Channel) (float64, error) {
 	default:
 		return 0, errors.New("尚未实现")
 	}
-	url := fmt.Sprintf("%s/v1/dashboard/billing/subscription", baseURL)
+}
 
-	body, err := GetResponseBody("GET", url, channel, GetAuthHeader(channel.Key))
+type balanceGET func(path string, authenticated bool) ([]byte, error)
+
+func updateBalanceUsingProtocol(channel *model.Channel, read func(balanceGET) (float64, error)) (float64, error) {
+	baseURL := strings.TrimRight(channel.GetBaseURL(), "/")
+	if baseURL == "" {
+		return 0, errors.New("missing balance base_url")
+	}
+	balance, err := read(func(path string, authenticated bool) ([]byte, error) {
+		var headers http.Header
+		if authenticated {
+			headers = GetAuthHeader(channel.Key)
+		}
+		return GetResponseBody(http.MethodGet, baseURL+path, channel, headers)
+	})
+	if err == nil {
+		channel.UpdateBalance(balance)
+	}
+	return balance, err
+}
+
+func readOpenAIBalance(get balanceGET) (float64, error) {
+	body, err := get("/v1/dashboard/billing/subscription", true)
 	if err != nil {
 		return 0, err
 	}
-	subscription := OpenAISubscriptionResponse{}
-	err = json.Unmarshal(body, &subscription)
+	var subscription struct {
+		HardLimitUSD     *float64 `json:"hard_limit_usd"`
+		HasPaymentMethod bool     `json:"has_payment_method"`
+	}
+	err = common.Unmarshal(body, &subscription)
 	if err != nil {
 		return 0, err
+	}
+	if subscription.HardLimitUSD == nil {
+		return 0, errors.New("missing hard_limit_usd")
 	}
 	now := time.Now()
 	startDate := fmt.Sprintf("%s-01", now.Format("2006-01"))
@@ -688,19 +724,21 @@ func updateStandardChannelBalance(channel *model.Channel) (float64, error) {
 	if !subscription.HasPaymentMethod {
 		startDate = now.AddDate(0, 0, -100).Format("2006-01-02")
 	}
-	url = fmt.Sprintf("%s/v1/dashboard/billing/usage?start_date=%s&end_date=%s", baseURL, startDate, endDate)
-	body, err = GetResponseBody("GET", url, channel, GetAuthHeader(channel.Key))
+	body, err = get(fmt.Sprintf("/v1/dashboard/billing/usage?start_date=%s&end_date=%s", startDate, endDate), true)
 	if err != nil {
 		return 0, err
 	}
-	usage := OpenAIUsageResponse{}
-	err = json.Unmarshal(body, &usage)
+	var usage struct {
+		TotalUsage *float64 `json:"total_usage"`
+	}
+	err = common.Unmarshal(body, &usage)
 	if err != nil {
 		return 0, err
 	}
-	balance := subscription.HardLimitUSD - usage.TotalUsage/100
-	channel.UpdateBalance(balance)
-	return balance, nil
+	if usage.TotalUsage == nil {
+		return 0, errors.New("missing total_usage")
+	}
+	return *subscription.HardLimitUSD - *usage.TotalUsage/100, nil
 }
 
 func UpdateChannelBalance(c *gin.Context) {
@@ -840,20 +878,32 @@ func UpdateAllChannelsBalance(c *gin.Context) {
 // channels it has queried of how many, and its failure. It reads no other
 // kind of system task.
 func GetChannelBalanceTask(c *gin.Context) {
+	getBalanceTask(c, model.SystemTaskTypeChannelBalance)
+}
+
+func GetBalanceDetectionTask(c *gin.Context) {
+	getBalanceTask(c, model.SystemTaskTypeDetectBalanceMethod)
+}
+
+func getBalanceTask(c *gin.Context, taskType string) {
 	task, err := model.GetSystemTaskByTaskID(c.Param("task_id"))
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	if task == nil || task.Type != model.SystemTaskTypeChannelBalance {
+	if task == nil || task.Type != taskType {
 		common.ApiErrorT(c, "Balance update task not found")
 		return
 	}
 	response := task.ToResponse()
-	common.ApiSuccess(c, gin.H{
+	data := gin.H{
 		"task_id": response.TaskID,
 		"status":  response.Status,
 		"state":   response.State,
 		"error":   response.Error,
-	})
+	}
+	if taskType == model.SystemTaskTypeDetectBalanceMethod {
+		data["result"] = response.Result
+	}
+	common.ApiSuccess(c, data)
 }

@@ -115,6 +115,7 @@ export interface ChannelSettings {
   /** Request processing instance ids, in the order they run. */
   request_plugins?: string[]
   force_format?: boolean
+  balance_query_method?: 'sub2api' | 'newapi'
   thinking_to_content?: boolean
   proxy?: string
   pass_through_body_enabled?: boolean

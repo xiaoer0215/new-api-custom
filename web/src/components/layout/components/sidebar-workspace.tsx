@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Settings2 } from 'lucide-react'
+import { Plug, Settings2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -13,10 +13,27 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { SidebarMenuButton, useSidebar } from '@/components/ui/sidebar'
 import { localizedNavigationHref } from '@/i18n/language-routing'
+import { useIsSidebarModuleVisible } from '@/hooks/use-sidebar-config'
 
 import type { arrangeSidebarItems } from '../lib/sidebar-sections'
 import type { NavItem, NavLink } from '../types'
 import { NavGroup } from './nav-group'
+
+const connectionGuides = [
+  ['CC Switch', 'cc-switch'],
+  ['magpie', 'magpie'],
+  ['Claude Code/Desktop', 'claude-code'],
+  ['Codex', 'codex'],
+  ['DeepSeek Harness', 'deepseek-harness'],
+  ['pi', 'pi'],
+].map(([title, slug]) => ({
+  title,
+  url: '/connect/' + slug,
+  icon: ({ className }: { className?: string }) => (
+    <img className={`guide-nav-icon ${className ?? ''}`} width='18' height='18' alt=''
+      src={`/sub2api-docs/agent-icons/${slug}.${slug === 'cc-switch' ? 'png' : 'svg'}`} />
+  ),
+}))
 
 function WorkspaceSection(props: {
   title: string
@@ -39,6 +56,7 @@ export function SidebarWorkspace(props: {
 }) {
   const { t } = useTranslation()
   const build = props.sections.build
+  const showGuides = useIsSidebarModuleVisible('/connect')
   const dashboard = props.sections.overview.find(
     (item) => 'url' in item && item.url === '/dashboard/overview'
   ) as NavLink | undefined
@@ -59,7 +77,12 @@ export function SidebarWorkspace(props: {
       <WorkspaceSection
         section='build'
         title={t('Create & integrate')}
-        items={build}
+        items={showGuides ? [...build, {
+          title: t('Connection guides'),
+          icon: Plug,
+          keepGroupedWhenCollapsed: true,
+          items: connectionGuides,
+        }] : build}
       />
       <WorkspaceSection
         section='monitor'

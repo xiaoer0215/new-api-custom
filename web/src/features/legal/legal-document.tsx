@@ -17,21 +17,62 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { FileWarning } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { FileText, Receipt, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { PublicLayout } from '@/components/layout/components/public-layout'
-import { RichContent } from '@/components/rich-content'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { isHttpUrl, isLikelyHtml } from '@/lib/content-format'
+import { useStatus } from '@/hooks/use-status'
+import { isHttpUrl } from '@/lib/content-format'
+import { cn } from '@/lib/utils'
 
+import './legal-header.css'
+
+import { LegalArticle } from './legal-article'
 import type { LegalDocumentResponse } from './types'
+
+const links = [
+  {
+    key: 'user-agreement',
+    enabled: 'user_agreement_enabled',
+    to: '/user-agreement',
+    label: 'User Agreement',
+    icon: FileText,
+  },
+  {
+    key: 'privacy-policy',
+    enabled: 'privacy_policy_enabled',
+    to: '/privacy-policy',
+    label: 'Privacy Policy',
+    icon: ShieldCheck,
+  },
+  {
+    key: 'topup-refund-policy',
+    enabled: 'topup_refund_policy_enabled',
+    to: '/topup-refund-policy',
+    label: 'Top-up and Refund Policy',
+    icon: Receipt,
+  },
+] as const
+
+// Keep the decorative pattern stable while switching documents and themes.
+const lights = Array.from({ length: 78 }, (_, index) => {
+  const x = (index * 61) % 101
+  const y = (index * index * 11 + index * 23) % 99
+  return {
+    left: `${x}%`,
+    top: `${y}%`,
+    width: 2 + (index % 4),
+    animationDelay: `${-(index % 13)}s`,
+    animationDuration: `${4 + (index % 5)}s`,
+  }
+})
 
 type LegalDocumentProps = {
   title: string
-  queryKey: string
+  queryKey: (typeof links)[number]['key']
   fetchDocument: () => Promise<LegalDocumentResponse>
   emptyMessage: string
 }
@@ -43,108 +84,101 @@ export function LegalDocument({
   emptyMessage,
 }: LegalDocumentProps) {
   const { t } = useTranslation()
-  const { data, isLoading } = useQuery({
+  const { status } = useStatus()
+  const visibleLinks = links.filter((link) => status?.[link.enabled])
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: [queryKey],
     queryFn: fetchDocument,
     staleTime: 10 * 60 * 1000,
   })
-
-  const rawContent = data?.data?.trim() ?? ''
-  const hasContent = rawContent.length > 0
-  const isUrl = hasContent && isHttpUrl(rawContent)
-  const contentIsHtml = hasContent && isLikelyHtml(rawContent)
-  const success = data?.success ?? false
-
+  const content = data?.data?.trim() ?? ''
+  let body
   if (isLoading) {
-    return (
-      <PublicLayout>
-        <div className='mx-auto flex max-w-4xl flex-col gap-4 py-12'>
-          <Skeleton className='h-8 w-[45%]' />
-          <Skeleton className='h-4 w-full' />
-          <Skeleton className='h-4 w-[90%]' />
-          <Skeleton className='h-4 w-[80%]' />
-        </div>
-      </PublicLayout>
+    body = (
+      <div aria-busy className='space-y-4'>
+        <Skeleton className='h-5 w-2/3' />
+        <Skeleton className='h-4 w-full' />
+      </div>
     )
-  }
-
-  if (!success || !hasContent) {
-    return (
-      <PublicLayout>
-        <div className='mx-auto max-w-2xl py-12'>
-          <Card className='border-dashed'>
-            <CardHeader className='flex flex-row items-center gap-4'>
-              <div className='bg-muted rounded-lg p-2'>
-                <FileWarning className='text-muted-foreground h-5 w-5' />
-              </div>
-              <div className='space-y-1'>
-                <CardTitle className='text-lg font-semibold'>{title}</CardTitle>
-                <p className='text-muted-foreground text-sm'>
-                  {data?.message || emptyMessage}
-                </p>
-              </div>
-            </CardHeader>
-          </Card>
-        </div>
-      </PublicLayout>
+  } else if (isError || data?.success === false) {
+    body = (
+      <div className='space-y-4'>
+        <p>{data?.message || t('Request failed')}</p>
+        <Button variant='outline' onClick={() => void refetch()}>
+          {t('Retry')}
+        </Button>
+      </div>
     )
-  }
-
-  if (isUrl) {
-    return (
-      <PublicLayout>
-        <div className='mx-auto max-w-2xl py-12'>
-          <Card>
-            <CardHeader>
-              <CardTitle>{title}</CardTitle>
-            </CardHeader>
-            <CardContent className='space-y-4'>
-              <p className='text-muted-foreground text-sm'>
-                {t(
-                  'The administrator configured an external link for this document.'
-                )}
-              </p>
-              <Button
-                render={
-                  <a
-                    href={rawContent}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                  />
-                }
-              >
-                {t('View document')}
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      </PublicLayout>
+  } else if (!content) {
+    body = <p className='text-muted-foreground'>{emptyMessage}</p>
+  } else if (isHttpUrl(content)) {
+    body = (
+      <div className='space-y-4'>
+        <p>
+          {t(
+            'The administrator configured an external link for this document.'
+          )}
+        </p>
+        <Button
+          render={
+            <a href={content} target='_blank' rel='noopener noreferrer' />
+          }
+        >
+          {t('View document')}
+        </Button>
+      </div>
     )
+  } else {
+    body = <LegalArticle key={queryKey} content={content} title={title} />
   }
 
   return (
     <PublicLayout>
-      <article className='legal-document-surface bg-card mx-auto my-6 max-w-4xl space-y-6 rounded-md border p-5 shadow-sm sm:my-10 sm:p-10'>
-        {contentIsHtml ? (
-          <RichContent
-            mode='html'
-            htmlVariant='isolated'
-            content={rawContent}
-          />
-        ) : (
-          <>
-            <div className='space-y-2'>
-              <h1 className='text-3xl font-semibold tracking-tight'>{title}</h1>
-            </div>
-
-            <RichContent
-              mode='markdown'
-              content={rawContent}
-              className='prose-neutral dark:prose-invert max-w-none'
-            />
-          </>
+      <header className='legal-header relative isolate mx-auto max-w-6xl overflow-hidden px-4 py-14 text-center sm:py-20'>
+        <div aria-hidden='true' className='legal-header-lights'>
+          {lights.map((style) => (
+            <i key={style.left} style={style} />
+          ))}
+        </div>
+        <h1 className='relative text-3xl font-semibold tracking-tight sm:text-5xl'>
+          {title}
+        </h1>
+      </header>
+      <div
+        className={cn(
+          'mx-auto max-w-6xl items-start gap-6 px-1 py-4 md:gap-10 md:py-10',
+          visibleLinks.length > 0 && 'grid md:grid-cols-[11rem_minmax(0,1fr)]'
         )}
-      </article>
+      >
+        {visibleLinks.length > 0 && (
+          <nav
+            aria-label={t('Legal')}
+            className='bg-background sticky top-16 z-10 border-b py-2 md:border-0 md:py-0'
+          >
+            <h2 className='text-muted-foreground mb-3 hidden px-3 text-sm font-semibold md:block'>
+              {t('Legal')}
+            </h2>
+            <div className='flex flex-wrap gap-1 md:flex-col'>
+              {visibleLinks.map(({ key, to, label, icon: Icon }) => (
+                <Link
+                  key={key}
+                  to={to}
+                  aria-current={key === queryKey ? 'page' : undefined}
+                  className={cn(
+                    buttonVariants({ variant: 'ghost' }),
+                    'h-10 justify-start gap-2 px-3',
+                    key === queryKey && 'bg-muted text-foreground'
+                  )}
+                >
+                  <Icon aria-hidden />
+                  {t(label)}
+                </Link>
+              ))}
+            </div>
+          </nav>
+        )}
+        <div className='min-w-0'>{body}</div>
+      </div>
     </PublicLayout>
   )
 }

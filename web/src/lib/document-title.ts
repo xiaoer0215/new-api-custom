@@ -16,6 +16,7 @@ const EXACT_ROUTE_TITLES: Record<string, string> = {
   '/rankings': 'Rankings',
   '/setup': 'Setup',
   '/privacy-policy': 'Privacy Policy',
+  '/topup-refund-policy': 'Top-up and Refund Policy',
   '/user-agreement': 'User Agreement',
   '/sign-in': 'Sign In',
   '/sign-up': 'Sign Up',

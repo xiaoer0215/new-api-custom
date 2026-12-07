@@ -42,6 +42,8 @@ import {
   updateAllChannelsBalance,
   updateChannelBalance,
   getChannelBalanceTask,
+  startBalanceDetection,
+  getBalanceDetection,
   type ChannelBalanceTask,
 } from '../api'
 import { CHANNEL_STATUS, ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants'
@@ -699,6 +701,38 @@ export async function handleTestAllChannels(
 
 /** How often the progress of a balance update is checked. */
 const BALANCE_UPDATE_POLL_MS = 5_000
+
+export async function handleDetectBalanceMethods(queryClient: QueryClient) {
+  const id = 'channel-balance-detection'
+  const title = i18next.t('Detecting balance query methods')
+  toast.loading(title, { id })
+  try {
+    const { task_id } = await startBalanceDetection()
+    for (;;) {
+      const task = await getBalanceDetection(task_id)
+      if (task.status === 'failed') throw new Error(task.error)
+      if (task.status === 'succeeded' && task.result) {
+        await queryClient.invalidateQueries({ queryKey: channelsQueryKeys.all })
+        toast.success(i18next.t('Balance detection complete'), {
+          id,
+          description: i18next.t(
+            'Configured {{configured}} · Unmatched {{unmatched}} · Skipped {{skipped}} · Failed {{failed}}',
+            task.result
+          ),
+        })
+        return
+      }
+      toast.loading(title, {
+        id,
+        description: task.state ? `${task.state.processed ?? 0} / ${task.state.total ?? 0}` : undefined,
+      })
+      await new Promise((resolve) => setTimeout(resolve, BALANCE_UPDATE_POLL_MS))
+    }
+  } catch (error) {
+    toast.dismiss(id)
+    handleServerError(error, i18next.t('Balance detection failed'))
+  }
+}
 
 /** Balance updates this page follows, so a second click adds no follower. */
 const followedBalanceUpdates = new Set<string>()

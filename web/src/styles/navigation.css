@@ -557,3 +557,11 @@
     min-height: 0;
   }
 }
+.guide-nav-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+.dark .guide-nav-icon:is([src$='/magpie.svg'], [src$='/pi.svg']) {
+  filter: invert(1);
+}

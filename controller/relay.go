@@ -565,7 +565,7 @@ func applyUpstreamErrorMatchRule(c *gin.Context, channelError types.ChannelError
 					common.SysError(fmt.Sprintf("failed to set channel #%d priority to -1 after upstream rule matched: %v", channelError.ChannelId, updateErr))
 				}
 			}
-		} else if err.StatusCode == http.StatusForbidden && model.IsChannelMonitorBalanceInsufficientError(err.ErrorWithStatusCode()) {
+		} else if isBalanceInsufficientDispatchError(err) || (err.StatusCode == http.StatusForbidden && channelSupportsBalanceRecovery(channelError.ChannelId)) {
 			if c != nil {
 				c.Set("channel_monitor_balance_403_observed", true)
 				c.Set("upstream_error_rule_dispatch_action", "balance_403_observed")
@@ -629,8 +629,13 @@ func applyBalanceInsufficientDispatchBlock(c *gin.Context, channelError types.Ch
 
 func isBalanceInsufficientDispatchError(err *types.NewAPIError) bool {
 	return err != nil &&
-		err.StatusCode == http.StatusForbidden &&
+		(err.StatusCode == http.StatusForbidden || err.StatusCode == http.StatusPaymentRequired) &&
 		model.IsChannelMonitorBalanceInsufficientError(err.ErrorWithStatusCode())
+}
+
+func channelSupportsBalanceRecovery(id int) bool {
+	channel, err := model.CacheGetChannel(id)
+	return err == nil && channel.MonitorBalanceProtocol() != ""
 }
 
 func processChannelError(c *gin.Context, channelError types.ChannelError, err *types.NewAPIError, relayInfos ...*relaycommon.RelayInfo) {

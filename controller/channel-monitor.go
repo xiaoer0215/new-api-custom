@@ -161,6 +161,17 @@ func testBlockedChannelForRecovery(ctx context.Context, channel *model.Channel, 
 	if dispatchMode == "rate_limit_429" {
 		return testOneChannelFor429Recovery(ctx, channel, testUserID)
 	}
+	if block, ok := model.GetChannelMonitorBalanceBlockInfo(channel.Id); ok && block.IsBalanceRecoveryCandidate() && channel.MonitorBalanceProtocol() != "" {
+		if err := probeBalanceBlockedChannel(ctx, channel); err != nil {
+			return false, err
+		}
+		if info, _ := channel.GetMonitorBalance403Info(); info.Blocked {
+			err := model.RecordChannelMonitorBalance403Probe(channel.Id, nil, operation_setting.GetChannelMonitorSetting().Balance403FastProbeLimit, channel)
+			return err == nil, err
+		}
+		err := restoreChannelMonitorAutoBlockedChannel(channel.Id)
+		return err == nil, err
+	}
 	isStream := shouldUseStreamForAutomaticChannelTest(channel)
 	execution := testChannelWithFallback(ctx, channel, testUserID, "", "", isStream)
 	if execution.result.newAPIError != nil {
@@ -435,7 +446,8 @@ func restoreChannelMonitorBlockAfterSuccessfulTest(channel *model.Channel) {
 	if channel == nil || channel.Id <= 0 {
 		return
 	}
-	if _, blocked := model.GetChannelMonitorBalanceBlockInfo(channel.Id); !blocked {
+	if block, blocked := model.GetChannelMonitorBalanceBlockInfo(channel.Id); !blocked ||
+		(block.IsBalanceRecoveryCandidate() && channel.MonitorBalanceProtocol() != "") {
 		return
 	}
 	if err := restoreChannelMonitorAutoBlockedChannel(channel.Id); err != nil {

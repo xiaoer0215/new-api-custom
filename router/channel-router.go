@@ -96,6 +96,8 @@ var channelPermissionRoutes = []permissionRoute{
 	{method: http.MethodGet, path: "/test/:id", permission: authz.ChannelOperate, handler: controller.TestChannel},
 	{method: http.MethodPost, path: "/:id/models/probe", permission: authz.ChannelOperate, handler: controller.ProbeChannelModels},
 	{method: http.MethodGet, path: "/update_balance", permission: authz.ChannelOperate, handler: controller.UpdateAllChannelsBalance},
+	{method: http.MethodPost, path: "/balance/detect", permission: authz.ChannelSensitiveWrite, handler: controller.DetectChannelBalanceMethods},
+	{method: http.MethodGet, path: "/balance/detect/task/:task_id", permission: authz.ChannelSensitiveWrite, handler: controller.GetBalanceDetectionTask},
 	{method: http.MethodGet, path: "/update_balance/:id", permission: authz.ChannelOperate, handler: controller.UpdateChannelBalance},
 	{method: http.MethodGet, path: "/update_balance/task/:task_id", permission: authz.ChannelOperate, handler: controller.GetChannelBalanceTask},
 	{method: http.MethodPost, path: "/", permission: authz.ChannelSensitiveWrite, handler: controller.AddChannel},

@@ -232,13 +232,13 @@ export function ChatPresetsItem({ item }: { item: NavChatPresets }) {
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger
+            data-slot='sidebar-menu-button'
+            aria-label={item.title}
             render={<SidebarMenuButton tooltip={item.title} />}
           >
             {item.icon && <item.icon className='h-4 w-4 shrink-0' />}
-            <span className='min-w-0 flex-1 truncate'>{item.title}</span>
-            <ChevronRight className='ms-auto h-4 w-4 shrink-0 opacity-70' />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align='start'>
+          <DropdownMenuContent side='right' align='start' sideOffset={4}>
             {visiblePresets.map((preset) => (
               <DropdownPresetItem
                 key={preset.id}
@@ -261,6 +261,7 @@ export function ChatPresetsItem({ item }: { item: NavChatPresets }) {
       render={<SidebarMenuItem />}
     >
       <CollapsibleTrigger
+        data-slot='sidebar-menu-button'
         className='group/collapsible-trigger'
         render={<SidebarMenuButton />}
       >

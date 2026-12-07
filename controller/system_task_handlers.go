@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -23,6 +24,7 @@ func RegisterScheduledSystemTasks() {
 	service.RegisterSystemTaskHandler(channel429RecoveryHandler{})
 	service.RegisterSystemTaskHandler(channelBalance403RecoveryHandler{})
 	service.RegisterSystemTaskHandler(channelBalanceHandler{})
+	service.RegisterSystemTaskHandler(detectBalanceMethodHandler{})
 	service.RegisterSystemTaskHandler(modelUpdateHandler{})
 	service.RegisterSystemTaskHandler(midjourneyPollHandler{})
 	service.RegisterSystemTaskHandler(asyncTaskPollHandler{})
@@ -67,28 +69,54 @@ func (channelBalance403RecoveryHandler) Run(ctx context.Context, task *model.Sys
 		finishSystemTaskHandler(task, runnerID, model.SystemTaskStatusFailed, nil, err)
 		return
 	}
-	testUserID, err := resolveChannelTestUserID(nil)
-	if err != nil {
-		finishSystemTaskHandler(task, runnerID, model.SystemTaskStatusFailed, nil, err)
-		return
-	}
 	for _, channel := range channels {
 		if ctx.Err() != nil {
 			return
 		}
-		execution := testChannelWithFallback(ctx, channel, testUserID, "", "", shouldUseStreamForAutomaticChannelTest(channel))
-		var probeErr error
-		if execution.result.newAPIError != nil {
-			probeErr = execution.result.newAPIError
+		probeErr := probeBalanceBlockedChannel(ctx, channel)
+		if ctx.Err() != nil {
+			return
 		}
-		if execution.result.localErr != nil {
-			probeErr = execution.result.localErr
-		}
-		if err := model.RecordChannelMonitorBalance403Probe(channel.Id, probeErr, operation_setting.GetChannelMonitorSetting().Balance403FastProbeLimit); err != nil {
+		if err := model.RecordChannelMonitorBalance403Probe(channel.Id, probeErr, operation_setting.GetChannelMonitorSetting().Balance403FastProbeLimit, channel); err != nil {
 			common.SysError(fmt.Sprintf("balance-403 recovery probe failed: channel_id=%d error=%v", channel.Id, err))
 		}
 	}
 	finishSystemTaskHandler(task, runnerID, model.SystemTaskStatusSucceeded, map[string]int{"tested": len(channels)}, nil)
+}
+
+func probeBalanceBlockedChannel(ctx context.Context, channel *model.Channel) error {
+	if protocol := channel.MonitorBalanceProtocol(); protocol != "" {
+		get, err := newBalanceProbe(ctx, channel, channel.GetSetting())
+		if err != nil {
+			return fmt.Errorf("balance query unavailable")
+		}
+		read := readSub2APIBalance
+		if protocol == "newapi" {
+			read = readNewAPIBalance
+		}
+		balance, err := read(get)
+		if err != nil || math.IsNaN(balance) || math.IsInf(balance, 0) {
+			return fmt.Errorf("upstream balance query failed")
+		}
+		channel.UpdateBalance(balance)
+		recordBuiltinBalance(channel, channelBalanceResult{Balance: balance}, nil)
+		if balance <= 0 {
+			return fmt.Errorf("upstream balance is not positive")
+		}
+		return nil
+	}
+	testUserID, err := resolveChannelTestUserID(nil)
+	if err != nil {
+		return err
+	}
+	execution := testChannelWithFallback(ctx, channel, testUserID, "", "", shouldUseStreamForAutomaticChannelTest(channel))
+	if execution.result.localErr != nil {
+		return execution.result.localErr
+	}
+	if execution.result.newAPIError != nil {
+		return execution.result.newAPIError
+	}
+	return nil
 }
 
 type channel429RecoveryHandler struct{}

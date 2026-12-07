@@ -1,15 +1,17 @@
-This directory includes the documentation view, guides, translations, styles,
-fonts and image assets distributed with Sub2API (Wei-Shaw/sub2api).
-The upstream distribution's license is included in LICENSE. Bundled third-party
-components retain their own licenses and notices.
+The documentation pages, client guides, translations, styles, fonts and demo
+assets are derived from Sub2API (Wei-Shaw/sub2api). See LICENSE. Bundled
+third-party components and assets retain their respective licenses.
 
-The tool directory includes product marks for Claude Code, Codex, OpenCode,
-Kilo Code, Hermes Agent, Pi, Cursor, Cline and Cherry Studio from
-@lobehub/icons (MIT; license in tool-icons/LOBEHUB-LICENSE.txt), and the
-CC Switch application icon from the CC Switch project (MIT; source:
-github.com/farion1231/cc-switch, license: github.com/farion1231/cc-switch/blob/main/LICENSE).
+The current public DocsView and its desktop and mobile guides are built from
+frontend/src/views/public/DocsView.vue in the supplied Sub2API checkout.
+The integration source in web/scripts/sub2api-docs connects navigation,
+branding, language, theme and API key controls to new-api.
 
-The new-api integration uses the original compiled DocsView-TiRYX_gR.js and
-agentSetupGuides-DSdXRL6A.js. Local asset URLs and imports of host services
-were adjusted for this directory. document.js and adapter.js connect the view
-to the host router, session state, API address, locale, theme and clipboard.
+The Agent cards use marks from @lobehub/icons 5.22.0 and the VS Code mark from
+devicons/devicon v2.16.0. Their MIT licenses are included in agent-icons/.
+
+Mobile launcher icons are resized from the following original app assets.
+Chatbox (GPL-3.0), https://github.com/chatboxai/chatbox/blob/f88d14be8a72c2b93b2dfcf96b281c7e3e691f2a/assets/icon.png
+Kelivo (AGPL-3.0), https://github.com/Chevey339/kelivo/blob/c6ebb3942debe8c043b79cd4b8720d718d47d087/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png
+RikkaHub (AGPL-3.0), https://github.com/rikkahub/rikkahub/blob/8dd1d582419857d843b854947981d0a1707e77d8/app/src/main/res/mipmap-xhdpi/ic_launcher.png
+Cherry Studio Mobile (AGPL-3.0), https://github.com/CherryHQ/cherry-studio-app/blob/2fa8759fd6473e806756f256cfb9b0405afff79c/assets/icon.png

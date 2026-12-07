@@ -114,6 +114,9 @@ func serveSiteDiscovery() gin.HandlerFunc {
 			if strings.TrimSpace(legal.PrivacyPolicy) != "" {
 				paths = append(paths, "/privacy-policy")
 			}
+			if strings.TrimSpace(legal.TopupRefundPolicy) != "" {
+				paths = append(paths, "/topup-refund-policy")
+			}
 			paths = append(paths, "/status-board", "/status-board/history")
 			document := sitemapDocument{XMLNS: "http://www.sitemaps.org/schemas/sitemap/0.9"}
 			for _, route := range paths {

@@ -41,6 +41,7 @@ import type { ApiKey, ApiKeysDialogType } from '../types'
 
 type ApiKeysContextType = {
   showAIHelper: boolean
+  showMagpie: boolean
   open: ApiKeysDialogType | null
   setOpen: (str: ApiKeysDialogType | null) => void
   currentRow: ApiKey | null
@@ -253,6 +254,7 @@ export function ApiKeysProvider({ children }: { children: React.ReactNode }) {
     <ApiKeysContext
       value={{
         showAIHelper: status?.show_ai_helper_import !== false,
+        showMagpie: status?.show_magpie_import !== false,
         open,
         setOpen,
         currentRow,

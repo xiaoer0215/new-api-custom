@@ -63,6 +63,7 @@ const SITE_SECTIONS = [
           legal: {
             user_agreement: settings['legal.user_agreement'],
             privacy_policy: settings['legal.privacy_policy'],
+            topup_refund_policy: settings['legal.topup_refund_policy'],
           },
         }}
       />

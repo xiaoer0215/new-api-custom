@@ -68,11 +68,13 @@ export function NavGroup({ title, items }: NavGroupProps) {
   const visibleItems =
     state === 'collapsed' && !isMobile
       ? items.flatMap<NavItem>(
-          (item) =>
-            item.items?.map((child) => ({
+          (item) => {
+            if (!item.items || item.keepGroupedWhenCollapsed) return [item]
+            return item.items.map((child) => ({
               ...child,
               icon: child.icon ?? item.icon,
-            })) ?? [item]
+            }))
+          }
         )
       : items
 
@@ -199,6 +201,7 @@ function SidebarMenuCollapsible({
       render={<SidebarMenuItem />}
     >
       <CollapsibleTrigger
+        data-slot='sidebar-menu-button'
         className='group/collapsible-trigger'
         render={<SidebarMenuButton tooltip={item.title} />}
       >
@@ -247,7 +250,9 @@ function SidebarMenuCollapsedDropdown({
     <SidebarMenuItem>
       <DropdownMenu>
         <DropdownMenuTrigger
+          data-slot='sidebar-menu-button'
           className='group/dropdown-trigger'
+          aria-label={item.title}
           render={
             <SidebarMenuButton
               tooltip={item.title}
@@ -256,9 +261,6 @@ function SidebarMenuCollapsedDropdown({
           }
         >
           {item.icon && <item.icon className='shrink-0' />}
-          <span className='min-w-0 flex-1 truncate'>{item.title}</span>
-          {item.badge && <NavBadge>{item.badge}</NavBadge>}
-          <ChevronRight className='ms-auto size-4 shrink-0 transition-transform duration-200 group-data-[popup-open]/dropdown-trigger:rotate-90' />
         </DropdownMenuTrigger>
         <DropdownMenuContent side='right' align='start' sideOffset={4}>
           <DropdownMenuGroup>

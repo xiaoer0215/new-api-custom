@@ -155,7 +155,10 @@ export function transformFormDataToPayload(
     allow_ips: data.allow_ips || '',
     allow_user_quota_query: data.allow_user_quota_query,
     group: data.group || '',
-    auto_groups: [],
+    auto_groups:
+      data.group === 'auto' && data.auto_groups_mode === 'custom'
+        ? data.auto_groups
+        : [],
     cross_group_retry: data.group === 'auto',
   }
 }

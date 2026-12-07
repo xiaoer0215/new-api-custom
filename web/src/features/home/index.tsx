@@ -16,16 +16,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { HtmlContent } from '@/components/html-content'
+import type { HomeBackdrop } from '@/components/home-navigation-contrast'
 import { Footer } from '@/components/layout/components/footer'
 import { PublicLayout } from '@/components/layout/components/public-layout'
 import { RichContent } from '@/components/rich-content'
 import { useStatus } from '@/hooks/use-status'
 import { getDefaultUrlLanguage, localizeHref } from '@/i18n/localized-urls'
 import { isLikelyHtml } from '@/lib/content-format'
+import { getDocsUrl } from '@/lib/docs-url'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { CTA, Features, Hero, HowItWorks, Stats } from './components'
@@ -34,6 +36,7 @@ import { useHomePageContent } from './hooks'
 export function Home() {
   const { i18n, t } = useTranslation()
   const iframeRef = useRef<HTMLIFrameElement>(null)
+  const [logoBackdrop, setLogoBackdrop] = useState<HomeBackdrop>()
   const { auth } = useAuthStore()
   const isAuthenticated = !!auth.user
   const { content, isLoaded, isUrl } = useHomePageContent()
@@ -110,11 +113,13 @@ export function Home() {
         <PublicLayout
           showMainContainer={false}
           customHomepage
-          headerProps={{ showLanguageSwitcher: true }}
+          headerProps={{ showLanguageSwitcher: true, logoBackdrop }}
         >
           <HtmlContent
+            onLogoBackdropChange={setLogoBackdrop}
             variant='isolated'
             inheritTheme={false}
+            docsUrl={getDocsUrl(status?.docs_link)}
             rewriteHref={rewriteHref}
             content={content}
             className='custom-home-content'

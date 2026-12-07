@@ -13,6 +13,7 @@ import (
 )
 
 type ChannelSettings struct {
+	BalanceQueryMethod        string `json:"balance_query_method,omitempty"`
 	TaskPluginKey             string `json:"task_plugin_key,omitempty"`
 	ForceFormat               bool   `json:"force_format,omitempty"`
 	ThinkingToContent         bool   `json:"thinking_to_content,omitempty"`

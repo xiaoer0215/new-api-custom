@@ -1037,6 +1037,21 @@ export async function updateAllChannelsBalance(): Promise<{
 }
 
 /** Progress of an update of all balances. */
+export async function startBalanceDetection(): Promise<{ task_id: string }> {
+  const res = await api.post('/api/channel/balance/detect', {}, channelActionConfig())
+  return requireServerSuccess(res.data).data
+}
+
+export async function getBalanceDetection(taskId: string): Promise<ChannelBalanceTask & {
+  result?: { configured: number; unmatched: number; skipped: number; failed: number }
+}> {
+  const res = await api.get(
+    `/api/channel/balance/detect/task/${encodeURIComponent(taskId)}`,
+    channelActionConfig({ disableDuplicate: true })
+  )
+  return requireServerSuccess(res.data).data
+}
+
 export type ChannelBalanceTask = {
   task_id: string
   status: 'pending' | 'running' | 'succeeded' | 'failed'

@@ -85,6 +85,7 @@ export function DataTableRowActions<TData>({
   const {
     setOpen,
     showAIHelper,
+    showMagpie,
     setCurrentRow,
     triggerRefresh,
     setResolvedKey,
@@ -100,6 +101,14 @@ export function DataTableRowActions<TData>({
 
   const hasChatPresets = chatPresets.length > 0
   const toggleLabel = isEnabled ? t('Disable') : t('Enable')
+
+  async function openImport(target: 'cc-switch' | 'magpie' | 'ai-helper') {
+    const realKey = await resolveRealKey(apiKey.id, apiKey.key_reveal_policy)
+    if (!realKey) return
+    setResolvedKey(realKey)
+    setCurrentRow(apiKey)
+    setOpen(target)
+  }
 
   const handleOpenChatPreset = useCallback(
     async (preset: ChatPreset) => {
@@ -244,13 +253,7 @@ export function DataTableRowActions<TData>({
         </DropdownMenuItem>
         {showAIHelper && <DropdownMenuItem
           disabled={isRealKeyLoading}
-          onClick={async () => {
-            const realKey = await resolveRealKey(apiKey.id, apiKey.key_reveal_policy)
-            if (!realKey) return
-            setResolvedKey(realKey)
-            setCurrentRow(apiKey)
-            setOpen('ai-helper')
-          }}
+          onClick={() => openImport('ai-helper')}
         >
           {t('Import to AI Helper')}
           <DropdownMenuShortcut>
@@ -308,22 +311,24 @@ export function DataTableRowActions<TData>({
         <DropdownMenuSeparator />
         <DropdownMenuItem
           disabled={isRealKeyLoading}
-          onClick={async () => {
-            const realKey = await resolveRealKey(
-              apiKey.id,
-              apiKey.key_reveal_policy
-            )
-            if (!realKey) return
-            setResolvedKey(realKey)
-            setCurrentRow(apiKey)
-            setOpen('cc-switch')
-          }}
+          onClick={() => openImport('cc-switch')}
         >
           {t('CC Switch')}
           <DropdownMenuShortcut>
-            <ArrowRightLeft size={16} />
+            <img src='/sub2api-docs/agent-icons/cc-switch.png' alt='' className='size-4 object-contain' />
           </DropdownMenuShortcut>
         </DropdownMenuItem>
+        {showMagpie && (
+          <DropdownMenuItem
+            disabled={isRealKeyLoading}
+            onClick={() => openImport('magpie')}
+          >
+            {t('Import to magpie')}
+            <DropdownMenuShortcut>
+              <img src='/sub2api-docs/agent-icons/magpie.svg' alt='' className='size-4 dark:invert' />
+            </DropdownMenuShortcut>
+          </DropdownMenuItem>
+        )}
         {hasChatPresets && (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>{t('Chat')}</DropdownMenuSubTrigger>
