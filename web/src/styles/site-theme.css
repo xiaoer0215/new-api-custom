@@ -282,6 +282,13 @@ body .status-group-dialog.status-group-dialog {
 .public-custom-home .legacy-public-header {
   background: transparent;
 }
+/* At the edge of two sections, the same wordmark can straddle both tones. */
+.public-custom-home [data-logo-ink='dark'] img {
+  filter: drop-shadow(0 0 1px #fffe) drop-shadow(0 0 1px #fffa);
+}
+.public-custom-home [data-logo-ink='light'] img {
+  filter: drop-shadow(0 0 1px #111c) drop-shadow(0 0 1px #1118);
+}
 .public-custom-home .legacy-public-bar[data-backdrop] {
   background: transparent;
   color: var(--foreground);
@@ -302,6 +309,21 @@ body .status-group-dialog.status-group-dialog {
 }
 .public-custom-home iframe.custom-home-content {
   min-height: 100svh;
+}
+
+.home-partner-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.home-partner-links a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .status-board-shell {

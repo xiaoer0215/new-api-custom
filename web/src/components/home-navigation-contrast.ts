@@ -18,6 +18,23 @@ function luminance(color: string) {
 
 export type HomeBackdrop = 'dark' | 'light'
 
+// When every visible stop is dark (or light), the author's text color
+// doesn't need to be a proxy for the gradient. Mixed artwork still uses it.
+function gradientBackdrop(image: string): HomeBackdrop | undefined {
+  if (!image.startsWith('linear-gradient(') && !image.startsWith('radial-gradient(')) return
+  if (image.includes('url(') || /(?:oklch|oklab|color|lab|lch|hsl)\(/.test(image)) return
+  const colors = image.match(/rgba?\([^)]*\)/g) ?? []
+  let backdrop: HomeBackdrop | undefined
+  for (const color of colors) {
+    const value = luminance(color)
+    if (value === undefined) return
+    const stop = value < 0.179 ? 'dark' : 'light'
+    if (backdrop && backdrop !== stop) return
+    backdrop = stop
+  }
+  return backdrop
+}
+
 function backdropAtPoint(
   root: ShadowRoot,
   x: number,
@@ -27,13 +44,18 @@ function backdropAtPoint(
     if (el.getRootNode() !== root) continue
     const style = getComputedStyle(el)
     const before = getComputedStyle(el, '::before')
-    // For gradients and artwork, use the section author's contrasting text.
-    if (
-      style.backgroundImage !== 'none' ||
-      (before.content !== 'none' && before.backgroundImage !== 'none')
-    ) {
+    const image = before.content !== 'none' && before.backgroundImage !== 'none'
+      ? before.backgroundImage
+      : style.backgroundImage
+    if (image !== 'none') {
+      const gradient = gradientBackdrop(image)
+      if (gradient) return gradient
       const ink = luminance(style.color)
       if (ink !== undefined) return ink > 0.179 ? 'dark' : 'light'
+    }
+    if (before.content !== 'none') {
+      const value = luminance(before.backgroundColor)
+      if (value !== undefined) return value < 0.179 ? 'dark' : 'light'
     }
     const lightness = luminance(style.backgroundColor)
     if (lightness !== undefined) return lightness < 0.179 ? 'dark' : 'light'
@@ -77,7 +99,7 @@ export function watchHomeNavigationContrast(
       logo &&
       backdropAtPoint(
         root,
-        logo.left + logo.width / 2,
+        logo.left + logo.width * 0.65,
         logo.top + logo.height / 2
       )
     if (lastLogoBackdrop !== logoBackdrop) {

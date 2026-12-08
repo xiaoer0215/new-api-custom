@@ -8,8 +8,9 @@ import (
 	nethtml "golang.org/x/net/html"
 )
 
-// Readers without JavaScript can follow external links from the configured home page.
-func homePageLinkFallback(content string) string {
+// The initial homepage includes configured LMSpeed links in its visible footer.
+// Other external links remain available to readers without JavaScript.
+func initialHomeLinks(content string) string {
 	if !strings.Contains(content, "<") {
 		return ""
 	}
@@ -17,7 +18,7 @@ func homePageLinkFallback(content string) string {
 	if err != nil {
 		return ""
 	}
-	var links strings.Builder
+	var links, lmspeed strings.Builder
 	seen := make(map[string]bool)
 	var visit func(*nethtml.Node)
 	visit = func(node *nethtml.Node) {
@@ -40,11 +41,15 @@ func homePageLinkFallback(content string) string {
 					return
 				}
 				seen[href] = true
-				links.WriteString(`<a href="` + html.EscapeString(href) + `"`)
-				if rel != "" {
-					links.WriteString(` rel="` + html.EscapeString(rel) + `"`)
+				target, label := &links, dest.Hostname()
+				if strings.EqualFold(dest.Hostname(), "lmspeed.net") || strings.EqualFold(dest.Hostname(), "www.lmspeed.net") {
+					target, label = &lmspeed, "LMSpeed"
 				}
-				links.WriteString(">" + html.EscapeString(dest.Hostname()) + "</a>\n")
+				target.WriteString(`<a href="` + html.EscapeString(href) + `"`)
+				if rel != "" {
+					target.WriteString(` rel="` + html.EscapeString(rel) + `"`)
+				}
+				target.WriteString(">" + html.EscapeString(label) + "</a>\n")
 				return
 			}
 		}
@@ -53,5 +58,12 @@ func homePageLinkFallback(content string) string {
 		}
 	}
 	visit(doc)
-	return links.String()
+	var footer string
+	if lmspeed.Len() > 0 {
+		footer = `<footer id="initial-home-links" class="home-partner-links">` + lmspeed.String() + `</footer>`
+	}
+	if links.Len() > 0 {
+		footer += `<noscript>` + links.String() + `</noscript>`
+	}
+	return footer
 }

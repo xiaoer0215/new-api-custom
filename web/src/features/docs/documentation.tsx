@@ -22,7 +22,7 @@ export function Documentation({ connect = false }: { connect?: boolean } = {}) {
   const { status } = useStatus()
   const user = useAuthStore((state) => state.auth.user)
   const frame = useRef<HTMLIFrameElement>(null)
-  const { systemName, logo } = useSystemConfig()
+  const { systemName, logo, hasCustomLogo } = useSystemConfig()
   const { resolvedTheme } = useTheme()
 
   useEffect(() => {
@@ -91,6 +91,7 @@ export function Documentation({ connect = false }: { connect?: boolean } = {}) {
         data-theme={resolvedTheme}
         data-site-name={systemName}
         data-site-logo={normalizeSiteAssetUrl(logo)}
+        data-site-custom-logo={hasCustomLogo}
         data-authenticated={!!user}
         data-admin={(user?.role ?? 0) >= 10}
         data-show-client-downloads={status?.show_client_downloads === true}

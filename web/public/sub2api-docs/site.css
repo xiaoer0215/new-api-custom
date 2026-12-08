@@ -17,6 +17,19 @@
 .docs-header > div:first-child > a {
   max-width: 14rem;
 }
+.docs-site-logo {
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  object-fit: contain;
+  object-position: left center;
+}
+.docs-site-logo-custom {
+  width: auto;
+  max-width: min(100%, clamp(6.75rem, 22vw, 11rem));
+  height: clamp(2.25rem, 4vw, 2.75rem);
+  flex-shrink: 1;
+}
 .docs-header > div:first-child > nav {
   display: none;
 }

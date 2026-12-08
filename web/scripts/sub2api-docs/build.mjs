@@ -89,7 +89,9 @@ await build({
         }
         if (file.endsWith('/views/public/DocsView.vue')) {
           const button = /<UButton\s+v-if="showBackToTop"[\s\S]*?<\/UButton>/
+          const brand = /<router-link to="\/home"[^>]*>\s*<img :src="siteLogo[^>]*\/>\s*<span class="truncate">{{ siteName }}<\/span>\s*<\/router-link>/
           if (!button.test(code)) throw new Error('Back-to-top template changed')
+          if (!brand.test(code)) throw new Error('Docs brand template changed')
           return code.replace(button, `<Teleport to="body">
             <button v-if="showBackToTop" type="button" class="docs-back-to-top"
               data-testid="docs-back-to-top" :aria-label="t('docs.backToTop')" :title="t('docs.backToTop')" @click="scrollToTop">
@@ -97,6 +99,25 @@ await build({
               <span>{{ t('docs.backToTop') }}</span>
             </button>
           </Teleport>`)
+            .replace(brand, `<router-link to="/home" class="docs-site-brand flex min-w-0 items-center gap-2 font-semibold tracking-tight text-highlighted" :aria-label="siteName">
+              <img :src="displayedSiteLogo" alt="" class="docs-site-logo" :class="{ 'docs-site-logo-custom': appStore.hasCustomLogo }" @load="fitSiteLogo" />
+              <span v-if="!appStore.hasCustomLogo" class="truncate">{{ siteName }}</span>
+            </router-link>`)
+            .replace('<script setup lang="ts">', `<script setup lang="ts">
+import { cropSiteLogo } from 'docs-site-logo'`)
+            .replace(/const siteLogo = computed\([^\n]+\)/, `$&
+const croppedSiteLogo = ref<{ source: string; url: string }>()
+const displayedSiteLogo = computed(() => {
+  const cropped = croppedSiteLogo.value
+  if (appStore.hasCustomLogo && cropped?.source === siteLogo.value) return cropped.url
+  return siteLogo.value || '/logo.png'
+})
+function fitSiteLogo(event: Event) {
+  const image = event.currentTarget as HTMLImageElement
+  if (!appStore.hasCustomLogo || image.getAttribute('src') !== siteLogo.value) return
+  const url = cropSiteLogo(image)
+  if (url) croppedSiteLogo.value = { source: siteLogo.value, url }
+}`)
             .replace(/<button\s+type="button"\s+data-testid="docs-search-trigger"[\s\S]*?<\/button>/, '')
             .replace(/<nav\b[^>]*:aria-label="t\('docs.title'\)"[\s\S]*?<\/nav>/, '')
             .replace("'integrations', 'account', 'reference'", "'integrations', 'reference'")
@@ -168,6 +189,7 @@ await build({
         '@/composables/useSiteTheme',
       ].map((find) => ({ find, replacement: adapter })),
       { find: '@/api/modelPlaza', replacement: path.join(here, 'plaza.js') },
+      { find: 'docs-site-logo', replacement: path.resolve(here, '../../src/lib/crop-site-logo.ts') },
       {
         find: '@/components/common/LocaleSwitcher.vue',
         replacement: path.join(here, 'locale-switcher.js'),

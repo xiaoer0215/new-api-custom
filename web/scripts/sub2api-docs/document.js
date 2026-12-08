@@ -93,6 +93,7 @@ async function mount() {
     settings.siteName = frame.dataset.siteName
     settings.balanceEmpty = frame.dataset.balanceEmpty === 'true'
     settings.siteLogo = frame.dataset.siteLogo
+    settings.hasCustomLogo = frame.dataset.siteCustomLogo === 'true'
     setDark(frame.dataset.theme === 'dark')
     const route = routeFromHost()
     if (route && router.currentRoute.value.fullPath !== route) {
@@ -150,6 +151,7 @@ async function mount() {
       'data-language',
       'data-site-name',
       'data-site-logo',
+      'data-site-custom-logo',
       'data-theme',
     ],
   })

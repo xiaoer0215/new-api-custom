@@ -51,6 +51,8 @@ export function useHomePageContent(): HomePageContentResult {
 
         if (!mounted) return
 
+        // The current configuration now takes over from the initial HTML footer.
+        if (success) document.querySelector('#initial-home-links')?.remove()
         if (success && data) {
           setContent(data)
           localStorage.setItem(STORAGE_KEY, data)

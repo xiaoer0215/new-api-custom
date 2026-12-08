@@ -117,6 +117,7 @@ export function PublicHeader(props: PublicHeaderProps) {
     logoSrc = useDarkLogo ? logoDark : defaultLogo
     hasCustomLogo = useDarkLogo || hasCustomDefaultLogo
   }
+  const logoInk = logoSrc === logoDark ? 'light' : 'dark'
 
   let logoContent: ReactNode = (
     <HeaderLogo
@@ -244,6 +245,7 @@ export function PublicHeader(props: PublicHeaderProps) {
               >
                 <div
                   data-home-nav-logo
+                  data-logo-ink={hasCustomLogo && !customLogo ? logoInk : undefined}
                   className={cn(
                     'flex shrink-0 items-center justify-center transition-all duration-300 group-hover:scale-105',
                     hasCustomLogo ? 'h-10 w-28 sm:w-36' : 'size-7'

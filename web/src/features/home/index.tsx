@@ -31,6 +31,7 @@ import { getDocsUrl } from '@/lib/docs-url'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { CTA, Features, Hero, HowItWorks, Stats } from './components'
+import { HomePartnerLinks } from './components/home-partner-links'
 import { useHomePageContent } from './hooks'
 
 export function Home() {
@@ -124,6 +125,7 @@ export function Home() {
             content={content}
             className='custom-home-content'
           />
+          <HomePartnerLinks content={content} />
         </PublicLayout>
       )
     }

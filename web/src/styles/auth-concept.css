@@ -76,7 +76,7 @@ For commercial licensing, please contact support@quantumnous.com
   min-width: 0;
   color: #fffdf1;
   font-size: 23px;
-  font-weight: 650;
+  font-weight: 700;
   letter-spacing: -1px;
 }
 .auth-brand > span:last-child {
@@ -86,18 +86,21 @@ For commercial licensing, please contact support@quantumnous.com
   white-space: nowrap;
 }
 .auth-logo {
-  width: 29px;
-  height: 29px;
+  width: clamp(32px, 4vw, 36px);
+  height: clamp(32px, 4vw, 36px);
   flex: none;
 }
 .auth-logo-custom {
-  width: 160px;
-  height: 44px;
+  width: clamp(128px, 17vw, 188px);
+  max-width: 100%;
+  height: clamp(38px, 5vw, 50px);
+  flex-shrink: 1;
 }
 .auth-logo img {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  object-position: left center;
 }
 .auth-top-right {
   display: flex;
@@ -758,9 +761,6 @@ For commercial licensing, please contact support@quantumnous.com
   }
   .auth-brand > span:last-child {
     max-width: 180px;
-  }
-  .auth-logo-custom {
-    width: 130px;
   }
   .auth-back {
     grid-column: 1;

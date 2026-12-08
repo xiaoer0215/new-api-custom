@@ -22,6 +22,7 @@ import { StrictMode } from 'react'
 import ReactDOM from 'react-dom/client'
 
 import { languageRewrite } from '@/i18n/language-routing'
+import { parseLocalizedPath } from '@/i18n/localized-urls'
 import { installBuildMetadata } from '@/lib/build-metadata'
 import {
   getResolvedDocumentTitle,
@@ -180,10 +181,13 @@ if (!rootElement) {
   }
 })()
 if (!rootElement.innerHTML) {
-  const initialLinks = document.getElementById('initial-home-links')
+  const initialLinks = document.querySelector('#initial-home-links')
   if (initialLinks) {
     const unsubscribe = router.subscribe('onResolved', ({ toLocation }) => {
-      if (toLocation.pathname !== '/' || !initialLinks.isConnected) {
+      if (
+        parseLocalizedPath(toLocation.pathname).pathname !== '/' ||
+        !initialLinks.isConnected
+      ) {
         initialLinks.remove()
         unsubscribe()
       }

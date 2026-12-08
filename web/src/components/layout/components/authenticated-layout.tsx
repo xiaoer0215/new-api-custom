@@ -54,7 +54,7 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
             className='navigation-shell min-h-0 flex-1 flex-row overflow-hidden'
             style={
               {
-                '--sidebar-width': '16rem',
+                '--sidebar-width': 'clamp(13rem, 18vw, 16rem)',
                 '--sidebar-width-icon': '4.5rem',
               } as React.CSSProperties
             }

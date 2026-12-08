@@ -26,7 +26,7 @@ afterEach(() => {
     .forEach((link) => link.remove())
 })
 
-it('uses favicon.ico and changes the version when the configured icon changes', () => {
+it('uses the configured upload and changes the version when the icon changes', () => {
   const old = document.createElement('link')
   old.rel = 'shortcut icon'
   old.href = '/old.ico'
@@ -37,10 +37,8 @@ it('uses favicon.ico and changes the version when the configured icon changes', 
   let icons = document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')
   expect(icons).toHaveLength(1)
   const first = icons[0]
-  expect(new URL(first.href).pathname).toBe('/favicon.ico')
-  expect(new URL(first.href).searchParams.get('v')).toBe(
-    '/uploads/favicon/favicon.png?v=1'
-  )
+  expect(new URL(first.href).pathname).toBe('/uploads/favicon/favicon.png')
+  expect(new URL(first.href).searchParams.get('v')).toBe('1')
   expect(first.type).toBe('')
 
   applyFaviconToDom('/uploads/favicon/favicon.png?v=1')
@@ -49,7 +47,11 @@ it('uses favicon.ico and changes the version when the configured icon changes', 
   applyFaviconToDom('/uploads/favicon/favicon.png?v=2')
   icons = document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')
   expect(icons).toHaveLength(1)
-  expect(new URL(icons[0].href).searchParams.get('v')).toBe(
-    '/uploads/favicon/favicon.png?v=2'
-  )
+  expect(new URL(icons[0].href).searchParams.get('v')).toBe('2')
+})
+
+it('resolves a localized upload path at the site root', () => {
+  applyFaviconToDom(' /zh/uploads/favicon/site.png ')
+  expect(document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href)
+    .toBe(new URL('/uploads/favicon/site.png', window.location.origin).href)
 })

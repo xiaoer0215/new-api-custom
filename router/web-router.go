@@ -149,7 +149,13 @@ func serveLocalizedUploadRedirect() gin.HandlerFunc {
 
 func serveSiteIndex(indexPage []byte) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if c.Request.URL.Path != "/" || (c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead) {
+		switch strings.ToLower(strings.TrimSuffix(c.Request.URL.Path, "/")) {
+		case "", "/en", "/zh", "/zh-tw", "/ru", "/fr", "/ja", "/vi":
+		default:
+			c.Next()
+			return
+		}
+		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
 			c.Next()
 			return
 		}
@@ -162,8 +168,8 @@ func serveSiteIndex(indexPage []byte) gin.HandlerFunc {
 		common.OptionMapRWMutex.RLock()
 		content := common.OptionMap["HomePageContent"]
 		common.OptionMapRWMutex.RUnlock()
-		if links := homePageLinkFallback(content); links != "" {
-			page = bytes.Replace(page, []byte("</body>"), []byte(`<noscript>`+links+`</noscript></body>`), 1)
+		if links := initialHomeLinks(content); links != "" {
+			page = bytes.Replace(page, []byte("</body>"), []byte(links+"</body>"), 1)
 		}
 		c.Data(http.StatusOK, "text/html; charset=utf-8", page)
 		c.Abort()

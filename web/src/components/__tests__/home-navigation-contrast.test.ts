@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 
 import { watchHomeNavigationContrast } from '../home-navigation-contrast'
 
-it('follows the background under the logo when the rest of the bar has the opposite color', async () => {
+it.each(['solid', 'gradient', 'pseudo-element'])('follows the %s background under the wordmark even when the rest of the bar has the opposite color', async (surface) => {
   const page = document.createElement('div')
   page.className = 'public-custom-home'
   const bar = document.createElement('header')
@@ -21,14 +21,21 @@ it('follows the background under the logo when the rest of the bar has the oppos
     DOMRect.fromRect({ width: 1000, height: 48 })
   logo.getBoundingClientRect = () =>
     DOMRect.fromRect({ width: 100, height: 40 })
-  root.elementsFromPoint = (x) => [x < 100 ? left : rest]
+  root.elementsFromPoint = (x) => [x > 60 && x < 100 ? left : rest]
   let darkOnLeft = true
-  vi.stubGlobal('getComputedStyle', (el: Element) => ({
-    backgroundColor:
-      (el === left) === darkOnLeft ? 'rgb(0,0,0)' : 'rgb(255,255,255)',
-    backgroundImage: 'none',
-    content: 'none',
-  }))
+  vi.stubGlobal('getComputedStyle', (el: Element, pseudo?: string) => {
+    const dark = (el === left) === darkOnLeft
+    const fill = dark ? 'rgb(30,20,65)' : 'rgb(255,255,255)'
+    const painted = surface === 'pseudo-element' ? Boolean(pseudo) : !pseudo
+    return {
+      backgroundColor: painted && surface !== 'gradient' ? fill : 'rgba(0,0,0,0)',
+      backgroundImage: painted && surface === 'gradient'
+        ? `linear-gradient(${fill}, ${dark ? 'rgb(83,67,122)' : 'rgb(230,230,230)'})`
+        : 'none',
+      color: 'rgb(0,0,0)',
+      content: surface === 'pseudo-element' && pseudo ? '""' : 'none',
+    }
+  })
   vi.stubGlobal(
     'ResizeObserver',
     class {

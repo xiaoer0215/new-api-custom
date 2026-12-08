@@ -16,17 +16,19 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { normalizeSiteAssetUrl } from './site-asset-url'
+
 export function applyFaviconToDom(url: string) {
   if (typeof document === 'undefined' || !url) return
   try {
-    const faviconPath = `/favicon.ico?v=${encodeURIComponent(url)}`
-    const next = new URL(faviconPath, window.location.href).href
+    const icon = new URL(normalizeSiteAssetUrl(url), window.location.origin)
+    if (!['http:', 'https:'].includes(icon.protocol)) return
     const existing =
       document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')
-    if (existing.length === 1 && existing[0].href === next) return
+    if (existing.length === 1 && existing[0].href === icon.href) return
     const link = document.createElement('link')
     link.rel = 'icon'
-    link.href = faviconPath
+    link.href = icon.href
     existing.forEach((l) => l.remove())
     document.head.appendChild(link)
   } catch {

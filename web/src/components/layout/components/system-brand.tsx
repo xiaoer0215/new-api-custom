@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
+import { ConsoleVersionPopover } from '@/features/system-update/console-version-popover'
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -55,36 +56,53 @@ export function SystemBrand(props: SystemBrandProps) {
 
   const variant = props.variant ?? 'sidebar'
   const name = status?.system_name || props.defaultName || 'New API'
+  const statusVersion = status?.version
+  const version =
+    typeof statusVersion === 'string' && statusVersion.trim()
+      ? statusVersion.trim()
+      : props.defaultVersion?.trim() || ''
   const inlineLogoClass =
-    props.collapsed || !hasCustomLogo ? 'size-7' : 'h-9 w-28 sm:w-36'
+    props.collapsed || !hasCustomLogo
+      ? cn('size-8', !props.collapsed && 'md:size-9')
+      : 'h-9 max-w-36'
 
   if (variant === 'inline') {
     return (
-      <Link
-        to='/'
-        aria-label={t('Go to home')}
-        className={cn(
-          'text-foreground inline-flex h-10 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium transition-colors outline-none select-none',
-          'hover:bg-accent focus-visible:ring-ring/40 focus-visible:ring-2'
-        )}
-      >
-        <div
+      <div className='inline-flex min-w-0 max-w-full items-center gap-3'>
+        <Link
+          to='/'
+          aria-label={t('Go to home')}
           className={cn(
-            'flex shrink-0 items-center justify-center',
-            inlineLogoClass
+            'text-foreground inline-flex h-10 min-w-0 items-center gap-1 rounded-md px-0 text-sm font-medium transition-colors outline-none select-none',
+            'hover:bg-transparent focus-visible:ring-ring/40 focus-visible:ring-2'
           )}
         >
-          <SiteLogo
-            src={props.collapsed ? favicon : logo}
-            alt={t('Logo')}
-            custom={props.collapsed ? false : hasCustomLogo}
-            className='size-full'
-          />
-        </div>
-        {!hasCustomLogo && !props.collapsed && (
-          <span className='max-w-[12rem] truncate'>{name}</span>
+          <div
+            className={cn(
+              'flex w-fit max-w-full shrink-0 items-center justify-start',
+              inlineLogoClass
+            )}
+          >
+            <SiteLogo
+              src={props.collapsed ? favicon : logo}
+              alt={t('Logo')}
+              custom={props.collapsed ? false : hasCustomLogo}
+              className={cn(
+                'h-full max-w-full',
+                hasCustomLogo && !props.collapsed ? 'w-auto' : 'w-full'
+              )}
+            />
+          </div>
+          {!hasCustomLogo && !props.collapsed && (
+            <span className='max-w-[12rem] truncate text-[16px] leading-tight font-semibold md:text-[18px]'>
+              {name}
+            </span>
+          )}
+        </Link>
+        {!props.collapsed && version && (
+          <ConsoleVersionPopover version={version} />
         )}
-      </Link>
+      </div>
     )
   }
 
