@@ -23,6 +23,7 @@ var forkRepo = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0
 var forkTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$`)
 var ErrCustomUpdateConflict = errors.New("release selection or deployment state changed")
 var errCustomReleaseAccess = errors.New("GitHub release access denied")
+var errCustomReleaseRateLimit = errors.New("GitHub release rate limit reached")
 
 type CustomUpdateStatus struct {
 	Repository          string           `json:"repository"`
@@ -37,6 +38,7 @@ type CustomUpdateStatus struct {
 	WorkerReady         bool             `json:"worker_ready"`
 	UpdateAvailable     bool             `json:"update_available"`
 	CheckFailed         bool             `json:"check_failed,omitempty"`
+	CheckError          string           `json:"check_error,omitempty"`
 	ReleaseAccessDenied bool             `json:"release_access_denied,omitempty"`
 	RollbackAvailable   bool             `json:"rollback_available"`
 	Updating            bool             `json:"updating"`
@@ -110,6 +112,13 @@ func CustomUpdateStatusSnapshot(ctx context.Context, check bool) CustomUpdateSta
 		status.ReleaseNotes = release.Notes
 		status.CheckFailed = err != nil
 		status.ReleaseAccessDenied = errors.Is(err, errCustomReleaseAccess)
+		if errors.Is(err, errCustomReleaseRateLimit) {
+			status.CheckError = "rate_limited"
+		} else if status.ReleaseAccessDenied {
+			status.CheckError = "access_denied"
+		} else if err != nil {
+			status.CheckError = "unavailable"
+		}
 		status.UpdateAvailable = newerRelease(release.Tag, status.CurrentVersion)
 	}
 	return status
@@ -166,6 +175,13 @@ func latestCustomRelease(ctx context.Context, repo string) (customRelease, error
 	}
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusNotFound {
+		return customRelease{}, errCustomReleaseAccess
+	}
+	if res.StatusCode == http.StatusTooManyRequests ||
+		(res.StatusCode == http.StatusForbidden && res.Header.Get("X-RateLimit-Remaining") == "0") {
+		return customRelease{}, errCustomReleaseRateLimit
+	}
+	if res.StatusCode == http.StatusForbidden {
 		return customRelease{}, errCustomReleaseAccess
 	}
 	if res.StatusCode != http.StatusOK {

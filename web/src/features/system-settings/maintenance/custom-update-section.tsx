@@ -19,30 +19,13 @@ import { Button } from '@/components/ui/button'
 import { Markdown } from '@/components/ui/markdown'
 import { Progress } from '@/components/ui/progress'
 import { toIntlLocale } from '@/i18n/languages'
-import { api } from '@/lib/http-client'
+import {
+  changeCustomVersion,
+  fetchCustomUpdateStatus,
+  type CustomUpdateSelection,
+} from '@/features/system-update/custom-update-api'
 
 import { SettingsSection } from '../components/settings-section'
-
-type Status = {
-  configured: boolean
-  worker_ready: boolean
-  repository: string
-  current_version: string
-  latest_version?: string
-  release_notes?: string
-  previous_version?: string
-  backup_storage?: { path?: string; bytes?: number; image?: string }
-  rollback_available: boolean
-  update_available: boolean
-  check_failed?: boolean
-  release_access_denied?: boolean
-  updating: boolean
-  phase: string
-  update_stage?: string
-}
-
-type Response = { success: boolean; data: Status; message?: string }
-type Selection = { action: 'apply' | 'rollback'; version: string }
 
 const progressByStage: Record<string, number> = {
   preparing: 0,
@@ -50,20 +33,12 @@ const progressByStage: Record<string, number> = {
   switching: 2,
 }
 
-async function fetchStatus(check: boolean) {
-  const result = check
-    ? await api.post<Response>('/api/custom-update/check')
-    : await api.get<Response>('/api/custom-update/')
-  if (!result.data.success) throw new Error(result.data.message)
-  return result.data.data
-}
-
 export function CustomUpdateSection() {
   const { t, i18n } = useTranslation()
-  const [selection, select] = useState<Selection | null>(null)
+  const [selection, select] = useState<CustomUpdateSelection | null>(null)
   const local = useQuery({
     queryKey: ['custom-update', 'status'],
-    queryFn: () => fetchStatus(false),
+    queryFn: () => fetchCustomUpdateStatus(false),
     refetchInterval: (query) => (query.state.data?.updating ? 1000 : 10000),
     retry: false,
   })
@@ -76,17 +51,12 @@ export function CustomUpdateSection() {
       status?.repository,
       status?.current_version,
     ],
-    queryFn: () => fetchStatus(true),
+    queryFn: () => fetchCustomUpdateStatus(true),
     enabled: Boolean(status?.configured),
     staleTime: 60000,
   })
   const change = useMutation({
-    mutationFn: async ({ action, version }: Selection) => {
-      const result = await api.post<Response>(`/api/custom-update/${action}`, {
-        version,
-      })
-      if (!result.data.success) throw new Error(result.data.message)
-    },
+    mutationFn: changeCustomVersion,
     onSettled: async () => {
       await local.refetch()
     },
