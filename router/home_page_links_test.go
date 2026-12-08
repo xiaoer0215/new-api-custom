@@ -36,7 +36,7 @@ func TestCustomHTMLLinksInInitialHomeResponse(t *testing.T) {
 			engine.ServeHTTP(w, httptest.NewRequest(http.MethodGet, pathname, nil))
 			require.Equal(t, http.StatusOK, w.Code)
 			page := w.Body.String()
-			assert.Contains(t, page, `<div id="root"></div><footer id="initial-home-links" class="home-partner-links"><a href="https://lmspeed.net/provider/yusr-ai" rel="noopener">LMSpeed</a>`)
+			assert.Contains(t, page, `<div id="root"></div><div id="initial-home-links" class="home-partner-links-initial" aria-hidden="true"><a href="https://lmspeed.net/provider/yusr-ai" rel="noopener">LMSpeed</a>`)
 			assert.Contains(t, page, `<noscript><a href="https://example.com/docs">example.com</a>`)
 			assert.NotContains(t, page, "in-script")
 			assert.Equal(t, 1, strings.Count(page, "https://lmspeed.net/provider/yusr-ai"))

@@ -114,7 +114,10 @@ export function Home() {
         <PublicLayout
           showMainContainer={false}
           customHomepage
-          headerProps={{ showLanguageSwitcher: true, logoBackdrop }}
+          headerProps={{
+            showLanguageSwitcher: true,
+            logoBackdrop,
+          }}
         >
           <HtmlContent
             onLogoBackdropChange={setLogoBackdrop}

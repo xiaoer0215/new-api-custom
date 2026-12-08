@@ -8,7 +8,7 @@ import (
 	nethtml "golang.org/x/net/html"
 )
 
-// The initial homepage includes configured LMSpeed links in its visible footer.
+// The initial homepage includes configured LMSpeed links until the app mounts.
 // Other external links remain available to readers without JavaScript.
 func initialHomeLinks(content string) string {
 	if !strings.Contains(content, "<") {
@@ -60,7 +60,7 @@ func initialHomeLinks(content string) string {
 	visit(doc)
 	var footer string
 	if lmspeed.Len() > 0 {
-		footer = `<footer id="initial-home-links" class="home-partner-links">` + lmspeed.String() + `</footer>`
+		footer = `<div id="initial-home-links" class="home-partner-links-initial" aria-hidden="true">` + lmspeed.String() + `</div>`
 	}
 	if links.Len() > 0 {
 		footer += `<noscript>` + links.String() + `</noscript>`

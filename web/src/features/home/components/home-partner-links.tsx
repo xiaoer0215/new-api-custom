@@ -18,12 +18,16 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useMemo } from 'react'
 
-/** Expose configured badge destinations outside the custom homepage's shadow tree. */
-export function HomePartnerLinks({ content }: { content: string }) {
+type HomePartnerLinksProps = {
+  content: string
+}
+
+/** Keep the configured partner backlink at the compact viewport badge position. */
+export function HomePartnerLinks(props: HomePartnerLinksProps) {
   const links = useMemo(() => {
     const template = document.createElement('template')
-    template.innerHTML = content
-    const partners = new Map<string, string | undefined>()
+    template.innerHTML = props.content
+    const partners = new Set<string>()
     const anchors = template.content.querySelectorAll<HTMLAnchorElement>('a[href]')
     for (const anchor of anchors) {
       const href = anchor.getAttribute('href')?.trim()
@@ -33,22 +37,27 @@ export function HomePartnerLinks({ content }: { content: string }) {
         anchor.hostname === 'lmspeed.net' ||
         anchor.hostname === 'www.lmspeed.net'
       ) {
-        partners.set(href, anchor.getAttribute('rel') ?? undefined)
+        partners.add(href)
       }
     }
     return [...partners]
-  }, [content])
+  }, [props.content])
 
-  if (!links.length || document.querySelector('#initial-home-links')) {
+  if (!links.length) {
     return null
   }
   return (
-    <footer className='home-partner-links'>
-      {links.map(([href, rel]) => (
-        <a key={href} href={href} rel={rel}>
+    <span className='home-partner-links-brand'>
+      {links.map((href) => (
+        <a
+          key={href}
+          href={href}
+          rel='noopener noreferrer'
+          target='_blank'
+        >
           LMSpeed
         </a>
       ))}
-    </footer>
+    </span>
   )
 }

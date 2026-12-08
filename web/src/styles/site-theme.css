@@ -311,19 +311,45 @@ body .status-group-dialog.status-group-dialog {
   min-height: 100svh;
 }
 
-.home-partner-links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 1rem;
-  padding: 0.75rem 1rem;
-  background: var(--background);
+.home-partner-links-brand {
+  position: fixed;
+  z-index: 50;
+  inset-inline-start: 16px;
+  bottom: 16px;
+  display: none;
+  max-width: min(9rem, calc(100vw - 32px));
+  align-items: center;
+  transform: scale(0.75);
+  transform-origin: left bottom;
   color: var(--muted-foreground);
-  font-size: 0.875rem;
+  font-size: 1rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
 }
-.home-partner-links a {
+.public-custom-home:has(.custom-home-content[data-quarter-zoom])
+  .home-partner-links-brand {
+  display: inline-flex;
+}
+.home-partner-links-brand a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 2px;
+  background: var(--background);
+  padding: 2px 4px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
   text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+.home-partner-links-initial {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+  padding: 0;
 }
 
 .status-board-shell {
