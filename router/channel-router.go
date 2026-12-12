@@ -42,8 +42,20 @@ func registerChannelRoutes(apiRouter *gin.RouterGroup) {
 	channelRoute.Use(middleware.AdminAuth())
 
 	handlePermissionRoute(channelRoute, http.MethodGet, "", authz.ChannelRead, controller.GetAllChannels)
+	handlePermissionRoute(channelRoute, http.MethodGet, "/upstream-monitor/:id/rate", authz.ChannelRead, middleware.DisableCache(), controller.GetUpstreamKeyRate)
+	handlePermissionRoute(channelRoute, http.MethodGet, "/upstream-monitor/:id/groups", authz.ChannelRead, middleware.DisableCache(), controller.GetUpstreamKeyRate)
 	handlePermissionRoute(channelRoute, http.MethodPost, "", authz.ChannelSensitiveWrite, controller.AddChannel)
 	handlePermissionRoute(channelRoute, http.MethodPut, "", authz.ChannelWrite, controller.UpdateChannel)
+	handlePermissionRoute(channelRoute, http.MethodPost, "/upstream-monitor/:id/:operation", authz.ChannelSensitiveWrite, middleware.CriticalRateLimit(), middleware.DisableCache(), controller.ManageUpstreamSite)
+	handlePermissionRoute(channelRoute, http.MethodGet, "/upstream-sites", authz.ChannelSensitiveWrite, middleware.DisableCache(), controller.ListUpstreamSites)
+	handlePermissionRoute(channelRoute, http.MethodGet, "/upstream-site-preferences", authz.ChannelSensitiveWrite, middleware.DisableCache(), controller.ListUpstreamSitePreferences)
+	handlePermissionRoute(channelRoute, http.MethodPost, "/upstream-sites", authz.ChannelSensitiveWrite, middleware.CriticalRateLimit(), middleware.DisableCache(), controller.CreateUpstreamSite)
+	handlePermissionRoute(channelRoute, http.MethodPost, "/quality/chanshui/:id", authz.ChannelSensitiveWrite, middleware.CriticalRateLimit(), controller.StartChanshuiAudit)
+	handlePermissionRoute(channelRoute, http.MethodGet, "/quality/chanshui-history", authz.ChannelRead, middleware.DisableCache(), controller.ChanshuiHistory)
+	handlePermissionRoute(channelRoute, http.MethodGet, "/quality/chanshui-plans", authz.ChannelRead, middleware.DisableCache(), controller.ChanshuiPlans)
+	handlePermissionRoute(channelRoute, http.MethodPut, "/quality/chanshui-plans/schedule", authz.ChannelSensitiveWrite, middleware.DisableCache(), controller.SetChanshuiSchedule)
+	handlePermissionRoute(channelRoute, http.MethodGet, "/quality/chanshui/:id/config", authz.ChannelRead, middleware.DisableCache(), controller.ChanshuiConfiguration)
+	handlePermissionRoute(channelRoute, http.MethodPut, "/quality/chanshui/:id/config", authz.ChannelSensitiveWrite, middleware.DisableCache(), controller.ChanshuiConfiguration)
 
 	channelRoute.POST("/:id/key",
 		middleware.RootAuth(),
@@ -59,6 +71,19 @@ func registerChannelRoutes(apiRouter *gin.RouterGroup) {
 }
 
 var channelPermissionRoutes = []permissionRoute{
+	{method: http.MethodGet, path: "/excel-grants", permission: authz.ChannelRead, handler: controller.GetExcelGrantSettings},
+	{method: http.MethodPut, path: "/excel-grants", permission: authz.ChannelSensitiveWrite, handler: controller.SaveExcelGrantSettings},
+	{method: http.MethodGet, path: "/account-ops", permission: authz.ChannelRead, handler: controller.GetAccountNotifications},
+	{method: http.MethodPut, path: "/account-ops", permission: authz.ChannelSensitiveWrite, handler: controller.SaveAccountNotifications},
+	{method: http.MethodGet, path: "/ops-automation", permission: authz.ChannelRead, handler: controller.AccountAutomation},
+	{method: http.MethodPut, path: "/ops-automation", permission: authz.ChannelSensitiveWrite, handler: controller.SaveAccountAutomation},
+	{method: http.MethodGet, path: "/credential-guard", permission: authz.ChannelRead, handler: controller.GetCredentialInspections},
+	{method: http.MethodPut, path: "/credential-guard", permission: authz.ChannelSensitiveWrite, handler: controller.SaveCredentialInspection},
+	{method: http.MethodPost, path: "/credential-guard/:id/probe", permission: authz.ChannelOperate, handler: controller.ProbeAccountCredential},
+	{method: http.MethodGet, path: "/upstream-monitor", permission: authz.ChannelRead, handler: controller.GetUpstreamMonitor},
+	{method: http.MethodPost, path: "/upstream-monitor/sample", permission: authz.ChannelOperate, handler: controller.SampleUpstreamMonitor},
+	{method: http.MethodPut, path: "/upstream-monitor/alerts/:action", permission: authz.ChannelOperate, handler: controller.UpdateUpstreamAlert},
+	{method: http.MethodGet, path: "/quality/chanshui", permission: authz.ChannelRead, handler: controller.ChanshuiAuditResults},
 	{method: http.MethodGet, path: "/quality/settings", permission: authz.ChannelSensitiveWrite, handler: controller.ChannelQualitySettings},
 	{method: http.MethodPut, path: "/quality/settings", permission: authz.ChannelSensitiveWrite, handler: controller.SaveChannelQualitySettings},
 	{method: http.MethodGet, path: "/quality/status", permission: authz.ChannelRead, handler: controller.ChannelQualityStatus},

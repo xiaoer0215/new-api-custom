@@ -159,13 +159,11 @@ export function TopNoticeSection({ enabled, data, rotationSeconds }: Props) {
           contentZh: z
             .string()
             .trim()
-            .min(1, t('Top notice content is required'))
-            .max(240, t('Top notice content must be less than 240 characters')),
+            .min(1, t('Top notice content is required')),
           contentEn: z
             .string()
             .trim()
-            .min(1, t('Top notice content is required'))
-            .max(240, t('Top notice content must be less than 240 characters')),
+            .min(1, t('Top notice content is required')),
           type: z.enum(['info', 'notice', 'warning']),
           routes: z
             .array(z.string())

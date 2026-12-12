@@ -39,12 +39,33 @@ func ParseExprVersion(exprStr string) (version int, body string) {
 // wrappers are traversed automatically; dynamic or compound coefficients are
 // omitted instead of being guessed.
 func ExtractPricing(exprStr string) map[string]float64 {
+	return extractPricing(exprStr, false)
+}
+
+// ExtractMinimumPricing collects the lowest explicit price for each unit
+// across tiers. Missing dimensions do not count as free.
+func ExtractMinimumPricing(exprStr string) map[string]float64 {
+	return extractPricing(exprStr, true)
+}
+
+func extractPricing(exprStr string, minimum bool) map[string]float64 {
 	_, body := ParseExprVersion(exprStr)
 	tree, err := parser.Parse(body)
 	if err != nil {
 		return nil
 	}
 	prices := make(map[string]float64)
+	record := func(field string, amount float64) {
+		if minimum {
+			if amount < 0 || math.IsNaN(amount) || math.IsInf(amount, 0) {
+				return
+			}
+			if prior, ok := prices[field]; ok && prior <= amount {
+				return
+			}
+		}
+		prices[field] = amount
+	}
 	var numeric func(ast.Node) (float64, bool)
 	numeric = func(node ast.Node) (float64, bool) {
 		switch value := node.(type) {
@@ -66,7 +87,7 @@ func ExtractPricing(exprStr string) map[string]float64 {
 			callee, ok := call.Callee.(*ast.IdentifierNode)
 			if ok && callee.Value == "fixed" && len(call.Arguments) == 1 {
 				if amount, ok := numeric(call.Arguments[0]); ok {
-					prices["request"] = amount
+					record("request", amount)
 				}
 			}
 			return false
@@ -93,7 +114,7 @@ func ExtractPricing(exprStr string) map[string]float64 {
 		}
 		switch variable {
 		case "p", "c", "cr", "cc", "cc1h", "img", "img_cr", "img_o", "ai", "ao":
-			prices[variable] = coefficient
+			record(variable, coefficient)
 		}
 		return false
 	})

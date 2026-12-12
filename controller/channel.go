@@ -889,6 +889,16 @@ func AddChannel(c *gin.Context) {
 	baseURLFromPluginDefault := addChannelRequest.Channel != nil &&
 		addChannelRequest.Channel.Type == constant.ChannelTypeTaskPlugin &&
 		(addChannelRequest.Channel.BaseURL == nil || strings.TrimSpace(*addChannelRequest.Channel.BaseURL) == "")
+	if ch := addChannelRequest.Channel; ch != nil && ch.Type == constant.ChannelTypeCodex && addChannelRequest.Mode != "multi_to_single" {
+		template, err := model.GetAccountOAuthTemplate(c.Request.Context())
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		if template.Enabled {
+			ch.Priority, ch.Weight, ch.Group = &template.Priority, &template.Weight, template.Groups
+		}
+	}
 	// 使用统一的校验函数
 	if err := validateChannel(addChannelRequest.Channel, true); err != nil {
 		common.ApiError(c, err)

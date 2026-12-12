@@ -167,8 +167,8 @@ func modelPricingHistoryEntries(before, after *model.ModelPricingSnapshot, chang
 }
 
 func expressionPricingHistoryDiffEntries(name string, at time.Time, before, after string) []PricingHistoryEntry {
-	oldPrices := billingexpr.ExtractPricing(before)
-	newPrices := billingexpr.ExtractPricing(after)
+	oldPrices := billingexpr.ExtractMinimumPricing(before)
+	newPrices := billingexpr.ExtractMinimumPricing(after)
 	fields := []struct {
 		variable string
 		label    string
@@ -210,7 +210,10 @@ func expressionPricingHistoryDiffEntries(name string, at time.Time, before, afte
 }
 
 func expressionPricingHistoryEntries(name string, at time.Time, expression string) []PricingHistoryEntry {
-	tokenPricing := billingexpr.ExtractPricing(expression)
+	return literalPricingHistoryEntries(name, at, billingexpr.ExtractMinimumPricing(expression))
+}
+
+func literalPricingHistoryEntries(name string, at time.Time, tokenPricing map[string]float64) []PricingHistoryEntry {
 	fields := []struct {
 		variable string
 		label    string

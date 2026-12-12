@@ -9,6 +9,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestValidateLongBilingualTopNotice(t *testing.T) {
+	content := strings.Repeat("服务更新。", 100)
+	encoded, err := common.Marshal([]map[string]string{{
+		"content":   content,
+		"contentZh": content,
+		"contentEn": strings.Repeat("Service update.\n", 40),
+		"startAt":   "2026-12-12T00:00:00Z",
+	}})
+	require.NoError(t, err)
+	require.NoError(t, ValidateConsoleSettings(string(encoded), "TopNoticeItems"))
+}
+
 func TestValidateAnnouncementFormattedContent(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

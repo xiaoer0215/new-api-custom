@@ -122,11 +122,11 @@ test('publishing checks show each result and start the next channel without wait
   client.clear()
 })
 
-test('publishing keeps every original group on an enabled channel', async () => {
+test('custom publishing confirms the test range and selects only passing channels with their groups', async () => {
   const onOpenBatch = vi.fn()
   const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url === '/api/channel/models/publish/targets') {
-      return { data: { success: true, data: [11] } }
+      return { data: { success: true, data: [11, 12] } }
     }
     if (url === '/api/channel/groups') {
       return { data: { success: true, data: ['default', 'vip'] } }
@@ -147,11 +147,22 @@ test('publishing keeps every original group on an enabled channel', async () => 
                 status: 1,
                 tag: null,
               },
+              {
+                id: 12,
+                name: 'Missing model',
+                type: 1,
+                group: 'default',
+                models: '',
+                status: 1,
+                tag: null,
+              },
             ],
           },
         },
       }
     }
+    if (url === '/api/channel/fetch_models/12')
+      return { data: { success: true, data: [] } }
     return { data: { success: true, data: ['gpt-target'] } }
   })
   vi.spyOn(api, 'post').mockResolvedValue({
@@ -171,11 +182,30 @@ test('publishing keeps every original group on an enabled channel', async () => 
   )
   await user.click(screen.getByRole('button', { name: 'Custom model' }))
   await user.type(screen.getByLabelText('Enter model names'), 'gpt-target')
-  await user.click(
-    await screen.findByRole('checkbox', {
-      name: /Select channel Multi-group channel/,
-    })
+  const fetchButton = screen.getByRole('button', {
+    name: 'Fetch and test upstream',
+  })
+  await user.click(fetchButton)
+  expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+    'Multi-group channel'
   )
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(get).not.toHaveBeenCalledWith(
+    '/api/channel/fetch_models/11',
+    expect.anything()
+  )
+  await user.click(fetchButton)
+  await user.click(await screen.findByRole('button', { name: 'Start testing' }))
+  await waitFor(() =>
+    expect(
+      screen.getByRole('checkbox', {
+        name: /Select channel Multi-group channel/,
+      })
+    ).toBeChecked()
+  )
+  expect(
+    screen.getByRole('checkbox', { name: /Select channel Missing model/ })
+  ).not.toBeChecked()
   await user.click(
     screen.getByRole('button', { name: 'Fetch and test upstream' })
   )

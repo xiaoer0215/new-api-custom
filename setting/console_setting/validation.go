@@ -331,9 +331,6 @@ func validateTopNoticeItems(topNoticeItemsStr string) error {
 		if !ok || strings.TrimSpace(content) == "" {
 			return fmt.Errorf("top notice %d content is required", i+1)
 		}
-		if utf8.RuneCountInString(content) > 240 {
-			return fmt.Errorf("top notice %d content cannot exceed 240 characters", i+1)
-		}
 		if err := checkDangerousContent(content, i+1, "top notice"); err != nil {
 			return err
 		}

@@ -72,12 +72,18 @@ export function useSidebarView(): ResolvedSidebarView {
   }, [configFilteredRoot, userRole])
 
   const view = resolveSidebarView(pathname)
+  const operationsGroups = useSidebarConfig(
+    view?.id === 'operations' ? view.getNavGroups(t, badges) : []
+  )
 
   if (view) {
     return {
       key: view.id,
       view,
-      navGroups: view.getNavGroups(t, badges),
+      navGroups:
+        view.id === 'operations'
+          ? operationsGroups
+          : view.getNavGroups(t, badges),
     }
   }
 

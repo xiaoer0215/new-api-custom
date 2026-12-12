@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -72,6 +72,7 @@ export function ModelPublishPresetDialog(props: {
   const [existingModel, setExistingModel] = useState('')
   const [modelText, setModelText] = useState('')
   const [selectedChannels, setSelectedChannels] = useState<number[]>([])
+  const [confirmTest, setConfirmTest] = useState(false)
   const [targetGroupsByChannel, setTargetGroupsByChannel] = useState<
     Record<number, string[]>
   >({})
@@ -125,11 +126,12 @@ export function ModelPublishPresetDialog(props: {
         .includes(search)
     )
   }, [channelSearch, channels])
+  const autoMatch = modelMode === 'custom' && selectedChannels.length === 0
   const channelsToTest = useMemo(
     () =>
       filteredChannels.filter(
         (channel) =>
-          selectedChannels.includes(channel.id) &&
+          (autoMatch || selectedChannels.includes(channel.id)) &&
           (
             targetGroupsByChannel[channel.id] ??
             channel.group
@@ -138,14 +140,14 @@ export function ModelPublishPresetDialog(props: {
               .filter(Boolean)
           ).length > 0
       ),
-    [filteredChannels, selectedChannels, targetGroupsByChannel]
+    [autoMatch, filteredChannels, selectedChannels, targetGroupsByChannel]
   )
   const run = useMutation({
     mutationFn: async () => {
       if (!names.length || names.length > 50) {
         throw new Error(t('Enter between 1 and 50 model names'))
       }
-      if (names.some((name) => name.length > 255)) {
+      if (names.some((name) => new TextEncoder().encode(name).length > 255)) {
         throw new Error(t('Model names must be 255 bytes or fewer'))
       }
       checks.current?.abort()
@@ -154,6 +156,7 @@ export function ModelPublishPresetDialog(props: {
       setResults({})
       setFailure('')
       const successfulModels = new Set<string>()
+      const passed = new Set<number>()
       await runModelAvailabilityChecks(
         channelsToTest,
         async (channel) => {
@@ -193,6 +196,14 @@ export function ModelPublishPresetDialog(props: {
                 .filter((item) => item.available)
                 .forEach((item) => successfulModels.add(item.model))
             }
+            if (
+              upstreamMatch &&
+              names.every((name) =>
+                probe.some((item) => item.model === name && item.available)
+              )
+            ) {
+              passed.add(channel.id)
+            }
             update({
               status: 'complete',
               upstream: upstreamMatch,
@@ -209,6 +220,14 @@ export function ModelPublishPresetDialog(props: {
         },
         controller.signal
       )
+      if (controller.signal.aborted) return
+      if (autoMatch) {
+        setSelectedChannels(
+          channelsToTest
+            .filter((channel) => passed.has(channel.id))
+            .map((channel) => channel.id)
+        )
+      }
       if (modelMode === 'custom') {
         for (const name of successfulModels) {
           const response = await ensureTestedModelMetadata(name)
@@ -230,12 +249,14 @@ export function ModelPublishPresetDialog(props: {
     },
     onError: (error) => setFailure(getServerErrorMessage(error)),
   })
-  const usable = channelsToTest.filter(
-    (channel) =>
-      !results[channel.id]?.missing?.length &&
-      results[channel.id]?.probe?.length === names.length &&
-      results[channel.id]?.probe?.every((item) => item.available)
-  )
+  const usable = autoMatch
+    ? []
+    : channelsToTest.filter(
+        (channel) =>
+          !results[channel.id]?.missing?.length &&
+          results[channel.id]?.probe?.length === names.length &&
+          results[channel.id]?.probe?.every((item) => item.available)
+      )
   const targetGroups = Object.fromEntries(
     usable.map((channel) => [
       channel.id,
@@ -250,6 +271,27 @@ export function ModelPublishPresetDialog(props: {
     (count, groups) => count + groups.length,
     0
   )
+  let selectionStatus = `${t('Selected')} · ${t('{{count}} channels', { count: channelsToTest.length })}`
+  if (inventory.isError || eligibleTargets.isError) {
+    selectionStatus = getServerErrorMessage(
+      inventory.error ?? eligibleTargets.error
+    )
+  } else if (!names.length) {
+    selectionStatus =
+      modelMode === 'custom' ? t('Enter model names') : t('Select a model')
+  } else if (names.length > 50) {
+    selectionStatus = t('Enter between 1 and 50 model names')
+  } else if (autoMatch) {
+    selectionStatus = channelsToTest.length
+      ? t('Test range: {{count}} channels', { count: channelsToTest.length })
+      : t('No matching channels')
+  } else if (!channelsToTest.length) {
+    selectionStatus = filteredChannels.some((c) =>
+      selectedChannels.includes(c.id)
+    )
+      ? t('No target groups')
+      : t('Please select at least one channel')
+  }
   const model = names.join(', ')
   const selectModel = (value: string) => {
     setExistingModel(value)
@@ -318,7 +360,20 @@ export function ModelPublishPresetDialog(props: {
         }
       >
         <DialogHeader>
-          <DialogTitle>{t('Model publishing preset')}</DialogTitle>
+          <div className='flex flex-wrap items-center justify-between gap-2 pe-6'>
+            <DialogTitle>{t('Model publishing preset')}</DialogTitle>
+            {props.onOpenReview && (
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                disabled={run.isPending}
+                onClick={props.onOpenReview}
+              >
+                {t('Batch test configured channel models')}
+              </Button>
+            )}
+          </div>
           <DialogDescription>
             {t(
               'Select a model and channel groups, then fetch and test upstream support before publishing.'
@@ -326,7 +381,7 @@ export function ModelPublishPresetDialog(props: {
           </DialogDescription>
         </DialogHeader>
         <div className='min-h-0 flex-1 space-y-4 overflow-y-auto'>
-          <div className='grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)_auto] sm:items-end'>
+          <div className='grid gap-3 pt-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-end'>
             <div className='space-y-2'>
               <Label>{t('Model source')}</Label>
               <div className='flex gap-1 rounded-md border p-1'>
@@ -396,6 +451,7 @@ export function ModelPublishPresetDialog(props: {
                   id='publish-models'
                   value={modelText}
                   onChange={(event) => {
+                    setFailure('')
                     setModelText(event.target.value)
                     setResults({})
                   }}
@@ -405,20 +461,10 @@ export function ModelPublishPresetDialog(props: {
                 />
               </div>
             )}
-            {props.onOpenReview && (
-              <Button
-                type='button'
-                variant='outline'
-                disabled={run.isPending}
-                onClick={props.onOpenReview}
-              >
-                {t('Batch test configured channel models')}
-              </Button>
-            )}
           </div>
           {model && (
             <div className='bg-muted/20 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm'>
-              <span className='font-medium'>{model}</span>
+              <span className='min-w-0 font-medium break-all'>{model}</span>
               {modelMode === 'existing' ? (
                 <Badge variant='outline'>
                   {t('{{count}} associated channels', {
@@ -432,11 +478,13 @@ export function ModelPublishPresetDialog(props: {
               ) : (
                 <Badge variant='outline'>{t('New model')}</Badge>
               )}
-              <span className='text-muted-foreground text-xs'>
-                {t(
-                  'Select target channels and groups separately for each channel.'
-                )}
-              </span>
+              {!autoMatch && (
+                <span className='text-muted-foreground text-xs'>
+                  {t(
+                    'Select target channels and groups separately for each channel.'
+                  )}
+                </span>
+              )}
             </div>
           )}
           <div className='space-y-2'>
@@ -494,7 +542,9 @@ export function ModelPublishPresetDialog(props: {
                   .split(',')
                   .map((name) => name.trim())
                   .filter(Boolean)
-                const linked = !!model && configuredModels.includes(model)
+                const linked =
+                  names.length > 0 &&
+                  names.every((name) => configuredModels.includes(name))
                 const availableGroups = channel.group
                   .split(',')
                   .map((group) => group.trim())
@@ -503,7 +553,11 @@ export function ModelPublishPresetDialog(props: {
                   targetGroupsByChannel[channel.id] ?? availableGroups
                 const result = results[channel.id]
                 let resultLabel = t('Unavailable')
-                if (result?.missing?.length) {
+                if (result?.status === 'fetching') {
+                  resultLabel = t('Fetching models...')
+                } else if (result?.status === 'testing') {
+                  resultLabel = t('Testing model availability...')
+                } else if (result?.missing?.length) {
                   resultLabel = t('Not returned by upstream')
                 } else if (result?.status === 'error') {
                   resultLabel = result.upstream
@@ -520,7 +574,8 @@ export function ModelPublishPresetDialog(props: {
                 return (
                   <div
                     key={channel.id}
-                    className='grid gap-3 rounded-md border p-3 sm:grid-cols-[minmax(200px,1.1fr)_minmax(180px,1fr)_minmax(200px,1fr)_auto] sm:items-center'
+                    data-selected={selectedChannels.includes(channel.id)}
+                    className='data-[selected=true]:border-primary/50 data-[selected=true]:bg-primary/5 grid min-w-0 gap-3 rounded-md border p-3 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)] md:items-center'
                   >
                     <label className='flex min-w-0 items-start gap-2'>
                       <Checkbox
@@ -544,19 +599,34 @@ export function ModelPublishPresetDialog(props: {
                         </span>
                       </span>
                     </label>
-                    <div className='text-xs'>
+                    <div className='flex flex-wrap items-center gap-1 text-xs'>
                       <span className='text-muted-foreground'>
                         {t('Selected models status')}:{' '}
                       </span>
                       <Badge variant={linked ? 'secondary' : 'outline'}>
                         {linked ? t('Already associated') : t('Not associated')}
                       </Badge>
+                      {result && (
+                        <Badge
+                          variant={
+                            result.status === 'error' ||
+                            result.missing?.length ||
+                            result.probe?.some((item) => !item.available)
+                              ? 'destructive'
+                              : 'secondary'
+                          }
+                          title={result.error ?? result.missing?.join(', ')}
+                          className='max-w-full break-all whitespace-normal'
+                        >
+                          {resultLabel}
+                        </Badge>
+                      )}
                     </div>
-                    <div className='flex flex-wrap gap-x-3 gap-y-1'>
+                    <div className='flex min-w-0 flex-wrap gap-x-3 gap-y-1'>
                       {availableGroups.map((group) => (
                         <label
                           key={group}
-                          className='flex items-center gap-1.5 text-xs'
+                          className='flex min-w-0 items-center gap-1.5 text-xs break-all'
                         >
                           <Checkbox
                             aria-label={t('{{channel}}: {{group}}', {
@@ -583,16 +653,6 @@ export function ModelPublishPresetDialog(props: {
                         </span>
                       )}
                     </div>
-                    {result && (
-                      <Badge
-                        variant={
-                          result.status === 'error' ? 'destructive' : 'outline'
-                        }
-                        title={result.error}
-                      >
-                        {resultLabel}
-                      </Badge>
-                    )}
                   </div>
                 )
               })}
@@ -603,93 +663,35 @@ export function ModelPublishPresetDialog(props: {
               )}
             </div>
           </div>
-          <div className='flex items-center justify-between gap-2'>
-            <span className='text-muted-foreground text-xs'>
-              {t('{{count}} matching channels', {
-                count: filteredChannels.length,
-              })}
-            </span>
-            <Button
-              variant='outline'
-              onClick={() => run.mutate()}
-              disabled={
-                run.isPending ||
-                !names.length ||
-                names.length > 50 ||
-                !channelsToTest.length
-              }
-            >
-              <RefreshCw className={run.isPending ? 'animate-spin' : ''} />
-              {run.isPending
-                ? t('Fetching and testing...')
-                : t('Fetch and test upstream')}
-            </Button>
-          </div>
-          {failure && (
-            <Alert variant='destructive'>
-              <AlertDescription>{failure}</AlertDescription>
-            </Alert>
-          )}
-          <div className='space-y-2'>
-            {channelsToTest.map((channel) => {
-              const result = results[channel.id]
-              const available =
-                !result?.missing?.length &&
-                result?.probe?.length === names.length &&
-                result.probe.every((item) => item.available)
-              return (
-                <div
-                  key={channel.id}
-                  className='flex items-center justify-between gap-3 rounded border p-2 text-sm'
-                >
-                  <span className='min-w-0 truncate'>
-                    #{channel.id} {channel.name}{' '}
-                    <span className='text-muted-foreground'>
-                      ({channel.group || t('Unassigned')})
-                    </span>
-                  </span>
-                  {(() => {
-                    if (!result) {
-                      return <Badge variant='outline'>{t('Not tested')}</Badge>
-                    }
-                    if (
-                      result.status === 'fetching' ||
-                      result.status === 'testing'
-                    ) {
-                      return (
-                        <Badge variant='outline'>
-                          {result.status === 'fetching'
-                            ? t('Fetching models...')
-                            : t('Testing model availability...')}
-                        </Badge>
-                      )
-                    }
-                    if (result.status === 'error') {
-                      return (
-                        <Badge variant='destructive' title={result.error}>
-                          {result.upstream
-                            ? probeFailureLabel(result)
-                            : t('Website access failed')}
-                        </Badge>
-                      )
-                    }
-                    if (available) {
-                      return <Badge variant='secondary'>{t('Available')}</Badge>
-                    }
-                    return (
-                      <Badge variant='destructive'>
-                        {result.upstream
-                          ? t('Unavailable')
-                          : t('Not returned by upstream')}
-                      </Badge>
-                    )
-                  })()}
-                </div>
-              )
-            })}
-          </div>
         </div>
-        <DialogFooter>
+        <DialogFooter
+          className={
+            props.embedded
+              ? 'm-0 mt-3 shrink-0 flex-col flex-wrap items-stretch rounded-none bg-transparent px-0 pt-3 pb-0 sm:items-center'
+              : 'flex-col flex-wrap sm:items-center'
+          }
+        >
+          <div
+            role='status'
+            className='text-muted-foreground min-w-0 text-xs sm:me-auto sm:flex-1'
+          >
+            {failure || selectionStatus}
+          </div>
+          <Button
+            variant={usable.length ? 'outline' : 'default'}
+            onClick={() => (autoMatch ? setConfirmTest(true) : run.mutate())}
+            disabled={
+              run.isPending ||
+              !names.length ||
+              names.length > 50 ||
+              !channelsToTest.length
+            }
+          >
+            <RefreshCw className={run.isPending ? 'animate-spin' : ''} />
+            {run.isPending
+              ? t('Fetching and testing...')
+              : t('Fetch and test upstream')}
+          </Button>
           {!props.embedded && (
             <Button
               variant='outline'
@@ -704,6 +706,7 @@ export function ModelPublishPresetDialog(props: {
               run.isPending ||
               !names.length ||
               names.length > 50 ||
+              !!failure ||
               targetGroupCount === 0 ||
               !usable.length
             }
@@ -720,6 +723,31 @@ export function ModelPublishPresetDialog(props: {
             })}
           </Button>
         </DialogFooter>
+        <ConfirmDialog
+          open={confirmTest}
+          onOpenChange={setConfirmTest}
+          title={t('Test range: {{count}} channels', {
+            count: channelsToTest.length,
+          })}
+          desc={t('Only channels that pass all model tests will be selected.')}
+          confirmText={t('Start testing')}
+          disabled={run.isPending || !channelsToTest.length}
+          handleConfirm={() => {
+            setConfirmTest(false)
+            run.mutate()
+          }}
+        >
+          <div className='max-h-[45dvh] space-y-2 overflow-y-auto text-sm break-all'>
+            <p className='font-medium'>{model}</p>
+            <ul className='divide-y'>
+              {channelsToTest.map((channel) => (
+                <li className='py-1.5' key={channel.id}>
+                  #{channel.id} {channel.name}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </ConfirmDialog>
       </Panel>
     </Dialog>
   )

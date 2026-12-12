@@ -31,7 +31,6 @@ import {
   Mail,
   MessageSquare,
   Share2,
-  Radio,
   ServerCog,
   Settings,
   ShieldCheck,
@@ -40,6 +39,7 @@ import {
   Wallet,
   Sparkles,
   PlugZap,
+  RadioTower,
   Workflow,
 } from 'lucide-react'
 import { useEffect } from 'react'
@@ -223,11 +223,6 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
         title: t('Admin'),
         items: [
           {
-            title: t('Channels'),
-            url: '/channels',
-            icon: Radio,
-          },
-          {
             title: t('Security audit'),
             url: '/admin/risk-control',
             activeUrls: ['/admin/risk-control', '/admin/prompt-audit'],
@@ -235,9 +230,10 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             requiredRole: ROLE.ADMIN,
           },
           {
-            title: t('Channel Monitor'),
-            url: '/console/channel_monitor',
-            icon: Activity,
+            title: t('Operations center'),
+            url: '/admin/channel-operations',
+            icon: RadioTower,
+            requiredRole: ROLE.ADMIN,
           },
           {
             title: t('Mail Broadcast'),

@@ -1,3 +1,6 @@
+import { useRouterState } from '@tanstack/react-router'
+import { useTranslation } from 'react-i18next'
+
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -22,6 +25,7 @@ import { NotificationPopover } from '@/components/notification-popover'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { TelegramGroupButton } from '@/components/telegram-group-button'
+import { currentAccountPage } from '@/features/operations/account-pages'
 import { useNotifications } from '@/hooks/use-notifications'
 import { useTopNavLinks } from '@/hooks/use-top-nav-links'
 
@@ -106,10 +110,28 @@ export function AppHeader({
 }: AppHeaderProps) {
   // Prioritize dynamically generated links from backend
   const dynamicLinks = useTopNavLinks()
+  const { t } = useTranslation()
+  const accountPage = useRouterState({
+    select: (state) => currentAccountPage(state.location.pathname),
+  })
   const links = dynamicLinks.length > 0 ? dynamicLinks : navLinks
 
   // Notifications hook
   const notifications = useNotifications()
+
+  if (accountPage) {
+    return (
+      <Header className='account-operations-header'>
+        <h1 className='min-w-0 truncate text-base font-semibold'>
+          {t(accountPage.label)}
+        </h1>
+        <div
+          id='account-area-actions'
+          className='ms-auto hidden shrink-0 items-center gap-2 xl:flex'
+        />
+      </Header>
+    )
+  }
 
   const leftSection = leftContent ? (
     <div className='ms-2 flex items-center'>{leftContent}</div>

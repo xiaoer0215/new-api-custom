@@ -9,6 +9,44 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestPricingHistoryMinimumByDimension(t *testing.T) {
+	at := time.Date(2026, 11, 26, 5, 7, 54, 0, time.UTC)
+	before := `len < 2700000 ? tier("base", p * 4 + c * 8 + cr * 0.4) : tier("base", p * 8 + c * 16 + cr * 0.4)`
+	after := `len >= 2700000 ? tier("long", p * 9 + c * 7 + cr * 0) : tier("base", 4 * p + c * 8 + cr * 0.4)`
+	entries := expressionPricingHistoryDiffEntries("opus", at, before, after)
+	require.Len(t, entries, 2)
+	assert.Equal(t, "Output", entries[0].Field)
+	assert.Equal(t, 8.0, entries[0].Previous)
+	assert.Equal(t, 7.0, entries[0].Current)
+	assert.Equal(t, "Cache", entries[1].Field)
+	assert.Equal(t, 0.0, entries[1].Current)
+	fixed := expressionPricingHistoryEntries("fixed", at, `len < 100 ? tier("short", fixed(0.01)) : tier("long", fixed(0.12))`)
+	require.Len(t, fixed, 1)
+	assert.Equal(t, 0.01, fixed[0].Current)
+}
+
+func TestPricingHistoryLegacyTierSnapshot(t *testing.T) {
+	at := time.Date(2026, 11, 26, 5, 7, 54, 0, time.UTC)
+	expressions := map[string]string{"opus": `len < 2700000 ? tier("base", p * 4 + c * 8 + cr * 0.4) : tier("base", p * 8 + c * 16 + cr * 0.4)`}
+	history := []PricingHistoryEntry{
+		{At: at, Kind: "model", Name: "opus", Field: "Model", Current: true},
+		{At: at, Kind: "model", Name: "opus", Field: "Input", Current: 8.0},
+		{At: at, Kind: "model", Name: "opus", Field: "Output", Current: 16.0},
+		{At: at, Kind: "model", Name: "opus", Field: "Cache", Current: 0.4},
+	}
+	for _, size := range []int{1, 4} {
+		rows := resolvePricingHistoryTiers(append([]PricingHistoryEntry(nil), history[:size]...), expressions)
+		require.Len(t, rows, 4)
+		assert.Equal(t, 4.0, rows[1].Current)
+		assert.Equal(t, 8.0, rows[2].Current)
+		assert.Equal(t, 0.4, rows[3].Current)
+	}
+	history = append(history, PricingHistoryEntry{At: at.Add(time.Hour), Kind: "model", Name: "opus", Field: "Input", Previous: 8.0, Current: 4.0})
+	rows := resolvePricingHistoryTiers(history, expressions)
+	assert.Equal(t, 8.0, rows[1].Current)
+	assert.Equal(t, 8.0, rows[4].Previous)
+}
+
 func TestModelPricingHistoryEntriesOnlyIncludesConfiguredPrices(t *testing.T) {
 	at := time.Date(2026, time.September, 30, 12, 0, 0, 0, time.UTC)
 	before := &model.ModelPricingSnapshot{}

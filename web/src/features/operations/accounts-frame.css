@@ -1,0 +1,32 @@
+.account-operations-frame,
+.account-operations-header {
+  --background: #fcfcfc;
+  --card: #fcfcfc;
+  --foreground: #292929;
+  --card-foreground: #292929;
+  --muted: #f4f4f4;
+  --muted-foreground: #676767;
+  --border: #e8e8e8;
+  --input: #d8d8d8;
+  color: var(--foreground);
+  background: #f6f6f6;
+  font-family: system-ui, sans-serif;
+}
+.dark .account-operations-frame,
+.dark .account-operations-header {
+  --background: #1c1c1c;
+  --card: #202020;
+  --foreground: #ededed;
+  --card-foreground: #ededed;
+  --muted: #252525;
+  --muted-foreground: #aaa;
+  --border: #363636;
+  --input: #484848;
+  background: #181818;
+}
+.account-operations-frame [data-slot='tabs-list'] {
+  background: transparent;
+}
+.account-operations-frame [data-slot='card'] {
+  border-radius: 6px;
+}

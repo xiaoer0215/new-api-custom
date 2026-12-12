@@ -4,6 +4,26 @@ import type { NavGroup } from '../../types'
 import { arrangeSidebarItems } from '../sidebar-sections'
 
 describe('sidebar workspace arrangement', () => {
+  it('keeps channel operations in the admin console links', () => {
+    const sections = arrangeSidebarItems([
+      {
+        id: 'admin',
+        title: 'Admin',
+        items: [
+          {
+            title: 'Channel operations',
+            url: '/admin/channel-operations',
+            requiredRole: 10,
+          },
+        ],
+      },
+    ])
+
+    expect(sections.admin.map((item) => item.url)).toEqual([
+      '/admin/channel-operations',
+    ])
+  })
+
   it('pins dashboards, nests creation and service tools, and moves admin routes to their own entry', () => {
     const groups: NavGroup[] = [
       {

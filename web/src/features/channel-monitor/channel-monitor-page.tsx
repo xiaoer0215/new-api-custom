@@ -1,7 +1,4 @@
 import { useQuery } from '@tanstack/react-query'
-import { QualityResult, useQualityResults } from './quality-result'
-import { EditableChannelName, RenameChannelDialog } from './editable-channel-name'
-import { ChannelGroups } from './channel-groups'
 import { useNavigate } from '@tanstack/react-router'
 import {
   Activity,
@@ -29,7 +26,13 @@ import { toast } from 'sonner'
 import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
@@ -82,6 +85,12 @@ import {
   updateChannelPriority,
   updateChannelName,
 } from './api'
+import { ChannelGroups } from './channel-groups'
+import {
+  EditableChannelName,
+  RenameChannelDialog,
+} from './editable-channel-name'
+import { QualityResult, useQualityResults } from './quality-result'
 import type { ChannelMonitorTabKey } from './section-registry'
 import type {
   ChannelMonitorChannelStats,
@@ -119,9 +128,13 @@ const HIDDEN_COLUMNS_KEY = 'channel-monitor.stability.hidden-columns'
 
 function loadHiddenColumns(): StabilityColumn[] {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(HIDDEN_COLUMNS_KEY) || '[]')
+    const saved: unknown = JSON.parse(
+      localStorage.getItem(HIDDEN_COLUMNS_KEY) || '[]'
+    )
     if (Array.isArray(saved)) {
-      return STABILITY_COLUMNS.filter(({ label }) => label !== 'Channel name' && saved.includes(label)).map(({ label }) => label)
+      return STABILITY_COLUMNS.filter(
+        ({ label }) => label !== 'Channel name' && saved.includes(label)
+      ).map(({ label }) => label)
     }
   } catch {
     // Browser storage may be unavailable.
@@ -909,7 +922,9 @@ export function ChannelMonitorPage({
   const [tab, setTab] = useState<ChannelMonitorTabKey>(initialTab)
   const [hiddenColumns, setHiddenColumns] = useState(loadHiddenColumns)
   const isVisible = (label: StabilityColumn) => !hiddenColumns.includes(label)
-  const visibleColumns = STABILITY_COLUMNS.filter(({ label }) => isVisible(label))
+  const visibleColumns = STABILITY_COLUMNS.filter(({ label }) =>
+    isVisible(label)
+  )
   useEffect(() => {
     try {
       localStorage.setItem(HIDDEN_COLUMNS_KEY, JSON.stringify(hiddenColumns))
@@ -917,7 +932,9 @@ export function ChannelMonitorPage({
       // Keep the current selection in memory when storage is unavailable.
     }
   }, [hiddenColumns])
-  const quality = useQualityResults(tab === 'stability' && isVisible('Quality tests'))
+  const quality = useQualityResults(
+    tab === 'stability' && isVisible('Quality tests')
+  )
   const [userTab, setUserTab] = useState('all')
   const [settings, setSettings] =
     useState<ChannelMonitorSettings>(EMPTY_SETTINGS)
@@ -926,7 +943,8 @@ export function ChannelMonitorPage({
   >({})
   const [settingsReady, setSettingsReady] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [renameTarget, editChannelName] = useState<ChannelMonitorChannelStats | null>(null)
+  const [renameTarget, editChannelName] =
+    useState<ChannelMonitorChannelStats | null>(null)
   const [testingAll, setTestingAll] = useState(false)
   const [rowTesting, setRowTesting] = useState<Record<number, boolean>>({})
   const [testAllProgress, setTestAllProgress] = useState({
@@ -1555,10 +1573,7 @@ export function ChannelMonitorPage({
         )}
       </SectionPageLayout.Description>
       <SectionPageLayout.Actions>
-        <Button
-          onClick={refreshAll}
-          disabled={monitorQuery.isFetching || busy}
-        >
+        <Button onClick={refreshAll} disabled={monitorQuery.isFetching || busy}>
           <RefreshCw className='size-4' />
           {t('Refresh Data')}
         </Button>
@@ -1575,7 +1590,15 @@ export function ChannelMonitorPage({
           {testAllButtonLabel}
         </Button>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant='outline' size='icon' aria-label={t('More actions')} />}>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant='outline'
+                size='icon'
+                aria-label={t('More actions')}
+              />
+            }
+          >
             <Ellipsis />
           </DropdownMenuTrigger>
           <DropdownMenuContent align='end'>
@@ -1634,24 +1657,56 @@ export function ChannelMonitorPage({
         </DropdownMenu>
       </SectionPageLayout.Actions>
       <SectionPageLayout.Content>
-        <div className='@container space-y-3 pb-8'>
+        <div className='@container mx-auto min-w-0 max-w-7xl space-y-5 pb-8'>
           <Card className='p-0'>
             <dl className='bg-border grid grid-cols-2 gap-px @2xl:grid-cols-4'>
               {[
-                { label: t('Running channels'), value: running, icon: RadioTower, total: visibleChannels.length, tone: 'text-primary' },
-                { label: t('5-minute success rate'), value: recentSummary.total ? `${avgSuccess.toFixed(1)}%` : '—', icon: Activity },
-                { label: t('Failed models'), value: failedModels.length, icon: Boxes, tone: failedModels.length ? 'text-amber-700 dark:text-amber-400' : undefined },
-                { label: t('Failed channels'), value: failedChannels.length, icon: AlertTriangle, tone: failedChannels.length ? 'text-destructive' : undefined },
+                {
+                  label: t('Running channels'),
+                  value: running,
+                  icon: RadioTower,
+                  total: visibleChannels.length,
+                  tone: 'text-primary',
+                },
+                {
+                  label: t('5-minute success rate'),
+                  value: recentSummary.total
+                    ? `${avgSuccess.toFixed(1)}%`
+                    : '—',
+                  icon: Activity,
+                },
+                {
+                  label: t('Failed models'),
+                  value: failedModels.length,
+                  icon: Boxes,
+                  tone: failedModels.length
+                    ? 'text-amber-700 dark:text-amber-400'
+                    : undefined,
+                },
+                {
+                  label: t('Failed channels'),
+                  value: failedChannels.length,
+                  icon: AlertTriangle,
+                  tone: failedChannels.length ? 'text-destructive' : undefined,
+                },
               ].map(({ label, value, icon: Icon, tone, total }) => (
-                <div key={label} className='bg-card grid content-start gap-2 px-4 py-3.5 @2xl:px-5'>
+                <div
+                  key={label}
+                  className='bg-card grid content-start gap-2 px-4 py-3.5 @2xl:px-5'
+                >
                   <dt className='text-muted-foreground flex items-center gap-2 text-xs font-medium'>
-                    <Icon aria-hidden='true' className={cn('size-4 shrink-0', tone)} />
+                    <Icon
+                      aria-hidden='true'
+                      className={cn('size-4 shrink-0', tone)}
+                    />
                     {label}
                   </dt>
                   <dd className='flex items-baseline gap-1.5 text-2xl leading-none font-semibold tracking-tight tabular-nums @2xl:text-3xl'>
                     {value}
                     {total !== undefined && (
-                      <span className='text-muted-foreground text-sm font-normal'>/ {total}</span>
+                      <span className='text-muted-foreground text-sm font-normal'>
+                        / {total}
+                      </span>
                     )}
                   </dd>
                 </div>
@@ -1671,26 +1726,40 @@ export function ChannelMonitorPage({
               {tab === 'stability' && (
                 <CardAction className='row-span-1 self-center'>
                   <DropdownMenu modal={false}>
-                    <DropdownMenuTrigger render={<Button size='sm' variant='outline' />}>
+                    <DropdownMenuTrigger
+                      render={<Button size='sm' variant='outline' />}
+                    >
                       <Settings2 aria-hidden='true' />
                       {t('Toggle columns')}
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align='end' className='max-h-[min(70dvh,28rem)] min-w-48 overflow-y-auto'>
-                      {STABILITY_COLUMNS.filter(({ label }) => label !== 'Channel name').map(({ label, mobile }) => (
+                    <DropdownMenuContent
+                      align='end'
+                      className='max-h-[min(70dvh,28rem)] min-w-48 overflow-y-auto'
+                    >
+                      {STABILITY_COLUMNS.filter(
+                        ({ label }) => label !== 'Channel name'
+                      ).map(({ label, mobile }) => (
                         <DropdownMenuCheckboxItem
                           key={label}
                           className={mobile ? undefined : 'hidden md:flex'}
                           closeOnClick={false}
                           checked={isVisible(label)}
-                          onCheckedChange={(checked) => setHiddenColumns((current) =>
-                            checked ? current.filter((column) => column !== label) : [...current, label]
-                          )}
+                          onCheckedChange={(checked) =>
+                            setHiddenColumns((current) =>
+                              checked
+                                ? current.filter((column) => column !== label)
+                                : [...current, label]
+                            )
+                          }
                         >
                           {t(label)}
                         </DropdownMenuCheckboxItem>
                       ))}
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem disabled={!hiddenColumns.length} onClick={() => setHiddenColumns([])}>
+                      <DropdownMenuItem
+                        disabled={!hiddenColumns.length}
+                        onClick={() => setHiddenColumns([])}
+                      >
                         {t('Reset')}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -1703,7 +1772,10 @@ export function ChannelMonitorPage({
                 <div className='col-span-2 min-w-0 space-y-1.5 @4xl:col-span-1'>
                   <Label htmlFor='monitor-keyword'>{t('Search')}</Label>
                   <div className='relative'>
-                    <Search aria-hidden='true' className='text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2' />
+                    <Search
+                      aria-hidden='true'
+                      className='text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2'
+                    />
                     <Input
                       id='monitor-keyword'
                       className='bg-background h-8 pl-8'
@@ -1750,7 +1822,10 @@ export function ChannelMonitorPage({
                     value={window}
                     onValueChange={(v) => setWindow(String(v || '24h'))}
                   >
-                    <SelectTrigger id='monitor-window' className='bg-background w-full'>
+                    <SelectTrigger
+                      id='monitor-window'
+                      className='bg-background w-full'
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1765,12 +1840,12 @@ export function ChannelMonitorPage({
                   </Select>
                 </div>
                 <div className='flex min-h-8 items-center gap-2 @4xl:border-l @4xl:pl-3'>
-                    <Switch
-                      id='monitor-abnormal'
-                      checked={onlyAbnormal}
-                      onCheckedChange={(v) => setOnlyAbnormal(Boolean(v))}
-                    />
-                    <Label htmlFor='monitor-abnormal'>{t('Only abnormal')}</Label>
+                  <Switch
+                    id='monitor-abnormal'
+                    checked={onlyAbnormal}
+                    onCheckedChange={(v) => setOnlyAbnormal(Boolean(v))}
+                  />
+                  <Label htmlFor='monitor-abnormal'>{t('Only abnormal')}</Label>
                 </div>
               </div>
               <Tabs
@@ -1782,35 +1857,68 @@ export function ChannelMonitorPage({
                   )
                 }
               >
-                <TabsList variant='line' className='w-full max-w-full justify-start gap-0 overflow-x-auto overscroll-x-contain border-b p-0 group-data-horizontal/tabs:h-auto [&>[role=tab]]:h-10 [&>[role=tab]]:flex-none [&>[role=tab]]:px-3 [&>[role=tab]]:after:bottom-0 [&>[role=tab]]:after:bg-primary'>
-                  <TabsTrigger value='stability'>
+                <TabsList
+                  wrap
+                  className='w-full justify-start gap-1 border p-1'
+                >
+                  <TabsTrigger
+                    value='stability'
+                    className='h-8 flex-none px-3 text-left'
+                  >
                     {t('Stability channel board')}
                   </TabsTrigger>
-                  <TabsTrigger value='groups'>
+                  <TabsTrigger
+                    value='groups'
+                    className='h-8 flex-none px-3 text-left'
+                  >
                     {t('Group status')}({visibleGroups.length})
                   </TabsTrigger>
-                  <TabsTrigger value='users'>
+                  <TabsTrigger
+                    value='users'
+                    className='h-8 flex-none px-3 text-left'
+                  >
                     {t('User monitor board')}
                   </TabsTrigger>
-                  <TabsTrigger value='failed'>
+                  <TabsTrigger
+                    value='failed'
+                    className='h-8 flex-none px-3 text-left'
+                  >
                     {t('Failed models')}({failedModels.length})
                   </TabsTrigger>
-                  <TabsTrigger value='priority'>
+                  <TabsTrigger
+                    value='priority'
+                    className='h-8 flex-none px-3 text-left'
+                  >
                     {t('Channel dynamic priority optimization')}
                   </TabsTrigger>
-                  <TabsTrigger value='diagnostics'>
+                  <TabsTrigger
+                    value='diagnostics'
+                    className='h-8 flex-none px-3 text-left'
+                  >
                     {t('Diagnostic center')}({errorReasons.length})
                   </TabsTrigger>
-                  <TabsTrigger value='dispatch'>
+                  <TabsTrigger
+                    value='dispatch'
+                    className='h-8 flex-none px-3 text-left'
+                  >
                     {t('Dispatch control')}
                   </TabsTrigger>
-                  <TabsTrigger value='history'>
+                  <TabsTrigger
+                    value='history'
+                    className='h-8 flex-none px-3 text-left'
+                  >
                     {t('History trend')}
                   </TabsTrigger>
-                  <TabsTrigger value='settings'>
+                  <TabsTrigger
+                    value='settings'
+                    className='h-8 flex-none px-3 text-left'
+                  >
                     {t('Monitor settings')}
                   </TabsTrigger>
-                  <TabsTrigger value='code'>
+                  <TabsTrigger
+                    value='code'
+                    className='h-8 flex-none px-3 text-left'
+                  >
                     {t('Code configuration')}
                   </TabsTrigger>
                 </TabsList>
@@ -1834,7 +1942,10 @@ export function ChannelMonitorPage({
                                       #{item.channel_id}
                                     </span>
                                   )}
-                                  <span title={item.channel_name} className='min-w-0 max-w-48 truncate font-semibold'>
+                                  <span
+                                    title={item.channel_name}
+                                    className='max-w-48 min-w-0 truncate font-semibold'
+                                  >
                                     {item.channel_name || '-'}
                                   </span>
                                   {item.base_url ? (
@@ -1859,7 +1970,10 @@ export function ChannelMonitorPage({
                                 </div>
                                 {isVisible('Quality tests') && (
                                   <div className='mt-2'>
-                                    <QualityResult id={item.channel_id} row={quality.data?.get(item.channel_id)} />
+                                    <QualityResult
+                                      id={item.channel_id}
+                                      row={quality.data?.get(item.channel_id)}
+                                    />
                                   </div>
                                 )}
                               </div>
@@ -1911,7 +2025,10 @@ export function ChannelMonitorPage({
                                         </DropdownMenuItem>
                                         <DropdownMenuItem
                                           onClick={() =>
-                                            handleChannelAction(item, 'fuse_30m')
+                                            handleChannelAction(
+                                              item,
+                                              'fuse_30m'
+                                            )
                                           }
                                         >
                                           {t('Fuse 30m')}
@@ -2020,14 +2137,22 @@ export function ChannelMonitorPage({
                               )}
                               {isVisible('5-minute requests') && (
                                 <div className='bg-muted/50 rounded-md p-2'>
-                                  <div className='text-muted-foreground'>{t('5-minute requests')}</div>
-                                  <div className='mt-1 font-semibold'>{item.recent_total_count || 0}</div>
+                                  <div className='text-muted-foreground'>
+                                    {t('5-minute requests')}
+                                  </div>
+                                  <div className='mt-1 font-semibold'>
+                                    {item.recent_total_count || 0}
+                                  </div>
                                 </div>
                               )}
                               {isVisible('5-minute failures') && (
                                 <div className='bg-muted/50 rounded-md p-2'>
-                                  <div className='text-muted-foreground'>{t('5-minute failures')}</div>
-                                  <div className='mt-1 font-semibold'>{item.recent_error_count || 0}</div>
+                                  <div className='text-muted-foreground'>
+                                    {t('5-minute failures')}
+                                  </div>
+                                  <div className='mt-1 font-semibold'>
+                                    {item.recent_error_count || 0}
+                                  </div>
                                 </div>
                               )}
                             </div>
@@ -2041,7 +2166,10 @@ export function ChannelMonitorPage({
                       withContainer={false}
                       className='table-fixed [&_td:not(.text-left)]:text-center'
                       style={{
-                        minWidth: visibleColumns.reduce((sum, column) => sum + column.width, 0),
+                        minWidth: visibleColumns.reduce(
+                          (sum, column) => sum + column.width,
+                          0
+                        ),
                       }}
                     >
                       <TableHeader>
@@ -2054,7 +2182,8 @@ export function ChannelMonitorPage({
                               className={cn(
                                 'text-center',
                                 label === 'Quality tests' && 'text-left',
-                                label === 'Channel name' && 'bg-card sticky left-0 z-10 border-r text-left',
+                                label === 'Channel name' &&
+                                  'bg-card sticky left-0 z-10 border-r text-left',
                                 label === 'Actions' && pinnedActionsClass
                               )}
                             >
@@ -2114,7 +2243,10 @@ export function ChannelMonitorPage({
                               </TableCell>
                               {isVisible('Quality tests') && (
                                 <TableCell className='text-left'>
-                                  <QualityResult id={item.channel_id} row={quality.data?.get(item.channel_id)} />
+                                  <QualityResult
+                                    id={item.channel_id}
+                                    row={quality.data?.get(item.channel_id)}
+                                  />
                                 </TableCell>
                               )}
                               {isVisible('Flow role') && (
@@ -2160,8 +2292,8 @@ export function ChannelMonitorPage({
                                     value={recentRate}
                                     total={item.recent_total_count}
                                     danger={
-                                      Number(item.recent_error_count || 0) > 0 &&
-                                      recentRate < 90
+                                      Number(item.recent_error_count || 0) >
+                                        0 && recentRate < 90
                                     }
                                   />
                                 </TableCell>
@@ -2237,7 +2369,10 @@ export function ChannelMonitorPage({
                                         <>
                                           <DropdownMenuItem
                                             onClick={() =>
-                                              handleChannelAction(item, 'fuse_5m')
+                                              handleChannelAction(
+                                                item,
+                                                'fuse_5m'
+                                              )
                                             }
                                           >
                                             {t('Fuse 5m')}
@@ -2254,7 +2389,10 @@ export function ChannelMonitorPage({
                                           </DropdownMenuItem>
                                           <DropdownMenuItem
                                             onClick={() =>
-                                              handleChannelAction(item, 'fuse_1h')
+                                              handleChannelAction(
+                                                item,
+                                                'fuse_1h'
+                                              )
                                             }
                                           >
                                             {t('Fuse 1h')}
@@ -2476,7 +2614,7 @@ export function ChannelMonitorPage({
                     value={userTab}
                     onValueChange={(v) => setUserTab(String(v || 'all'))}
                   >
-                    <TabsList className='h-auto w-full flex-wrap justify-start gap-1'>
+                    <TabsList wrap className='w-full justify-start gap-1'>
                       <TabsTrigger value='all'>{t('All users')}</TabsTrigger>
                       <TabsTrigger value='high'>
                         {t('High balance')}

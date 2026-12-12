@@ -12,6 +12,7 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 import { CodeSamplesSection } from './components/model-details-api'
 import { ModelDetailsPerformance } from './components/model-details-performance'
 import { availabilityHistoryHours } from './hooks/use-sketch-metrics'
+import { catalogModelName, getPricingModelIcon } from './lib/catalog-model'
 import type { PricingModel } from './types'
 
 type Props = {
@@ -111,9 +112,15 @@ export function SketchDetail({
     liveStatus = t('Operational', { context: 'catalog' })
     statusDotClass = 'bg-emerald-500'
   }
+  const badgeColors: Record<string, string> = {
+    'bg-emerald-500': 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    'bg-amber-500': 'border-amber-200 bg-amber-50 text-amber-800',
+    'bg-red-500': 'border-red-200 bg-red-50 text-red-800',
+    'bg-slate-400': 'border-slate-200 bg-slate-50 text-slate-600',
+  }
   const statusBadge = (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${statusDotClass === 'bg-emerald-500' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : statusDotClass === 'bg-amber-500' ? 'border-amber-200 bg-amber-50 text-amber-800' : statusDotClass === 'bg-red-500' ? 'border-red-200 bg-red-50 text-red-800' : 'border-slate-200 bg-slate-50 text-slate-600'}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${badgeColors[statusDotClass]}`}
     >
       <i
         className={`size-1.5 rounded-full ${statusDotClass} ${recentAge < 48 * 3600000 ? 'motion-safe:animate-pulse' : ''}`}
@@ -146,7 +153,7 @@ export function SketchDetail({
       </nav>
       <header className='mt-5 flex items-start gap-3.5'>
         <span className='catalog-brand grid size-11 shrink-0 place-items-center rounded-[0.4rem] border bg-white'>
-          {getLobeIcon(model.icon || model.vendor_icon || '', 22)}
+          {getLobeIcon(getPricingModelIcon(model), 22)}
         </span>
         <div className='min-w-0'>
           <h1 className='text-[26px] leading-tight font-bold tracking-tight [overflow-wrap:anywhere] sm:text-[32px]'>
@@ -338,7 +345,7 @@ export function SketchDetail({
                       onClick={() => open(m.model_name)}
                     >
                       <span className='catalog-brand grid size-6 place-items-center rounded border'>
-                        {getLobeIcon(m.icon || m.vendor_icon || '', 16)}
+                        {getLobeIcon(getPricingModelIcon(m), 16)}
                       </span>
                       <span className='min-w-0 flex-1 truncate'>
                         {catalogModelName(m.model_name)}
@@ -420,13 +427,5 @@ export function SketchDetail({
         </aside>
       </div>
     </article>
-  )
-}
-
-export function catalogModelName(id: string) {
-  return id.replace(
-    /^claude-(opus|haiku|sonnet)-(\d+)-(\d+)(?=-|$)/i,
-    (_, family: string, major: string, minor: string) =>
-      `Claude ${family[0].toUpperCase()}${family.slice(1)} ${major}.${minor}`
   )
 }

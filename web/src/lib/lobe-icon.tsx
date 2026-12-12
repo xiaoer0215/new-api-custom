@@ -54,6 +54,15 @@ const CUSTOM_ICONS: Record<string, ComponentType<{ size?: number }>> = {
 }
 
 const ICON_METADATA = new Map(toc.map((icon) => [icon.id, icon]))
+
+export function hasLobeIcon(iconName?: string): boolean {
+  const baseKey = iconName?.trim().split('.', 1)[0]
+  return (
+    !!baseKey &&
+    (ICON_METADATA.has(baseKey) || Object.hasOwn(CUSTOM_ICONS, baseKey))
+  )
+}
+
 const ICON_VARIANTS = {
   Avatar: 'hasAvatar',
   Brand: 'hasBrand',

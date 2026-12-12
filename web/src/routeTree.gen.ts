@@ -43,8 +43,15 @@ import { Route as StatusBoardIndexRouteImport } from './routes/status-board/inde
 import { Route as StatusBoardHistoryRouteImport } from './routes/status-board/history'
 import { Route as StatusIndexRouteImport } from './routes/status/index'
 import { Route as authUserResetRouteImport } from './routes/(auth)/user/reset'
+import { Route as AuthenticatedAdminAccountOpsRouteImport } from './routes/_authenticated/admin/account-ops'
+import { Route as AuthenticatedAdminChannelOperationsRouteImport } from './routes/_authenticated/admin/channel-operations'
+import { Route as AuthenticatedAdminCredentialGuardRouteImport } from './routes/_authenticated/admin/credential-guard'
+import { Route as AuthenticatedAdminExcelGrantsRouteImport } from './routes/_authenticated/admin/excel-grants'
+import { Route as AuthenticatedAdminOpsAutomationRouteImport } from './routes/_authenticated/admin/ops-automation'
+import { Route as AuthenticatedAdminOpsCenterRouteImport } from './routes/_authenticated/admin/ops-center'
 import { Route as AuthenticatedAdminPromptAuditRouteImport } from './routes/_authenticated/admin/prompt-audit'
 import { Route as AuthenticatedAdminRiskControlRouteImport } from './routes/_authenticated/admin/risk-control'
+import { Route as AuthenticatedAdminUpstreamMonitorRouteImport } from './routes/_authenticated/admin/upstream-monitor'
 import { Route as AuthenticatedAffiliateIndexRouteImport } from './routes/_authenticated/affiliate/index'
 import { Route as AuthenticatedAffiliateSectionRouteImport } from './routes/_authenticated/affiliate/$section'
 import { Route as AuthenticatedChannelsIndexRouteImport } from './routes/_authenticated/channels/index'
@@ -79,6 +86,9 @@ import { Route as AuthenticatedUsageLogsAuditRouteImport } from './routes/_authe
 import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authenticated/users/index'
 import { Route as AuthenticatedWalletIndexRouteImport } from './routes/_authenticated/wallet/index'
 import { Route as PricingModelIdIndexRouteImport } from './routes/pricing/$modelId/index'
+import { Route as AuthenticatedAdminAccountOpsChannelsRouteImport } from './routes/_authenticated/admin/account-ops_.channels'
+import { Route as AuthenticatedAdminAccountOpsRecordsRouteImport } from './routes/_authenticated/admin/account-ops_.records'
+import { Route as AuthenticatedAdminAccountOpsRulesRouteImport } from './routes/_authenticated/admin/account-ops_.rules'
 import { Route as AuthenticatedConsoleAffiliateIndexRouteImport } from './routes/_authenticated/console/affiliate/index'
 import { Route as AuthenticatedConsoleAffiliateSectionRouteImport } from './routes/_authenticated/console/affiliate/$section'
 import { Route as AuthenticatedConsoleChannel_monitorIndexRouteImport } from './routes/_authenticated/console/channel_monitor/index'
@@ -276,6 +286,42 @@ const authUserResetRoute = authUserResetRouteImport.update({
   path: '/user/reset',
   getParentRoute: () => authRouteRoute,
 } as any)
+const AuthenticatedAdminAccountOpsRoute =
+  AuthenticatedAdminAccountOpsRouteImport.update({
+    id: '/admin/account-ops',
+    path: '/admin/account-ops',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAdminChannelOperationsRoute =
+  AuthenticatedAdminChannelOperationsRouteImport.update({
+    id: '/admin/channel-operations',
+    path: '/admin/channel-operations',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAdminCredentialGuardRoute =
+  AuthenticatedAdminCredentialGuardRouteImport.update({
+    id: '/admin/credential-guard',
+    path: '/admin/credential-guard',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAdminExcelGrantsRoute =
+  AuthenticatedAdminExcelGrantsRouteImport.update({
+    id: '/admin/excel-grants',
+    path: '/admin/excel-grants',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAdminOpsAutomationRoute =
+  AuthenticatedAdminOpsAutomationRouteImport.update({
+    id: '/admin/ops-automation',
+    path: '/admin/ops-automation',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAdminOpsCenterRoute =
+  AuthenticatedAdminOpsCenterRouteImport.update({
+    id: '/admin/ops-center',
+    path: '/admin/ops-center',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAdminPromptAuditRoute =
   AuthenticatedAdminPromptAuditRouteImport.update({
     id: '/admin/prompt-audit',
@@ -286,6 +332,12 @@ const AuthenticatedAdminRiskControlRoute =
   AuthenticatedAdminRiskControlRouteImport.update({
     id: '/admin/risk-control',
     path: '/admin/risk-control',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAdminUpstreamMonitorRoute =
+  AuthenticatedAdminUpstreamMonitorRouteImport.update({
+    id: '/admin/upstream-monitor',
+    path: '/admin/upstream-monitor',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedAffiliateIndexRoute =
@@ -488,6 +540,24 @@ const PricingModelIdIndexRoute = PricingModelIdIndexRouteImport.update({
   path: '/pricing/$modelId/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedAdminAccountOpsChannelsRoute =
+  AuthenticatedAdminAccountOpsChannelsRouteImport.update({
+    id: '/admin/account-ops_/channels',
+    path: '/admin/account-ops/channels',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAdminAccountOpsRecordsRoute =
+  AuthenticatedAdminAccountOpsRecordsRouteImport.update({
+    id: '/admin/account-ops_/records',
+    path: '/admin/account-ops/records',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAdminAccountOpsRulesRoute =
+  AuthenticatedAdminAccountOpsRulesRouteImport.update({
+    id: '/admin/account-ops_/rules',
+    path: '/admin/account-ops/rules',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedConsoleAffiliateIndexRoute =
   AuthenticatedConsoleAffiliateIndexRouteImport.update({
     id: '/console/affiliate/',
@@ -678,8 +748,15 @@ export interface FileRoutesByFullPath {
   '/status-board/': typeof StatusBoardIndexRoute
   '/status/': typeof StatusIndexRoute
   '/user/reset': typeof authUserResetRoute
+  '/admin/account-ops': typeof AuthenticatedAdminAccountOpsRoute
+  '/admin/channel-operations': typeof AuthenticatedAdminChannelOperationsRoute
+  '/admin/credential-guard': typeof AuthenticatedAdminCredentialGuardRoute
+  '/admin/excel-grants': typeof AuthenticatedAdminExcelGrantsRoute
+  '/admin/ops-automation': typeof AuthenticatedAdminOpsAutomationRoute
+  '/admin/ops-center': typeof AuthenticatedAdminOpsCenterRoute
   '/admin/prompt-audit': typeof AuthenticatedAdminPromptAuditRoute
   '/admin/risk-control': typeof AuthenticatedAdminRiskControlRoute
+  '/admin/upstream-monitor': typeof AuthenticatedAdminUpstreamMonitorRoute
   '/affiliate/$section': typeof AuthenticatedAffiliateSectionRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/connect/$agent': typeof AuthenticatedConnectAgentRoute
@@ -714,6 +791,9 @@ export interface FileRoutesByFullPath {
   '/users/': typeof AuthenticatedUsersIndexRoute
   '/wallet/': typeof AuthenticatedWalletIndexRoute
   '/pricing/$modelId/': typeof PricingModelIdIndexRoute
+  '/admin/account-ops/channels': typeof AuthenticatedAdminAccountOpsChannelsRoute
+  '/admin/account-ops/records': typeof AuthenticatedAdminAccountOpsRecordsRoute
+  '/admin/account-ops/rules': typeof AuthenticatedAdminAccountOpsRulesRoute
   '/console/affiliate/$section': typeof AuthenticatedConsoleAffiliateSectionRoute
   '/console/channel_monitor/$section': typeof AuthenticatedConsoleChannel_monitorSectionRoute
   '/console/site_message/$id': typeof AuthenticatedConsoleSite_messageIdRoute
@@ -770,8 +850,15 @@ export interface FileRoutesByTo {
   '/status-board': typeof StatusBoardIndexRoute
   '/status': typeof StatusIndexRoute
   '/user/reset': typeof authUserResetRoute
+  '/admin/account-ops': typeof AuthenticatedAdminAccountOpsRoute
+  '/admin/channel-operations': typeof AuthenticatedAdminChannelOperationsRoute
+  '/admin/credential-guard': typeof AuthenticatedAdminCredentialGuardRoute
+  '/admin/excel-grants': typeof AuthenticatedAdminExcelGrantsRoute
+  '/admin/ops-automation': typeof AuthenticatedAdminOpsAutomationRoute
+  '/admin/ops-center': typeof AuthenticatedAdminOpsCenterRoute
   '/admin/prompt-audit': typeof AuthenticatedAdminPromptAuditRoute
   '/admin/risk-control': typeof AuthenticatedAdminRiskControlRoute
+  '/admin/upstream-monitor': typeof AuthenticatedAdminUpstreamMonitorRoute
   '/affiliate/$section': typeof AuthenticatedAffiliateSectionRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/connect/$agent': typeof AuthenticatedConnectAgentRoute
@@ -806,6 +893,9 @@ export interface FileRoutesByTo {
   '/users': typeof AuthenticatedUsersIndexRoute
   '/wallet': typeof AuthenticatedWalletIndexRoute
   '/pricing/$modelId': typeof PricingModelIdIndexRoute
+  '/admin/account-ops/channels': typeof AuthenticatedAdminAccountOpsChannelsRoute
+  '/admin/account-ops/records': typeof AuthenticatedAdminAccountOpsRecordsRoute
+  '/admin/account-ops/rules': typeof AuthenticatedAdminAccountOpsRulesRoute
   '/console/affiliate/$section': typeof AuthenticatedConsoleAffiliateSectionRoute
   '/console/channel_monitor/$section': typeof AuthenticatedConsoleChannel_monitorSectionRoute
   '/console/site_message/$id': typeof AuthenticatedConsoleSite_messageIdRoute
@@ -869,8 +959,15 @@ export interface FileRoutesById {
   '/status-board/': typeof StatusBoardIndexRoute
   '/status/': typeof StatusIndexRoute
   '/(auth)/user/reset': typeof authUserResetRoute
+  '/_authenticated/admin/account-ops': typeof AuthenticatedAdminAccountOpsRoute
+  '/_authenticated/admin/channel-operations': typeof AuthenticatedAdminChannelOperationsRoute
+  '/_authenticated/admin/credential-guard': typeof AuthenticatedAdminCredentialGuardRoute
+  '/_authenticated/admin/excel-grants': typeof AuthenticatedAdminExcelGrantsRoute
+  '/_authenticated/admin/ops-automation': typeof AuthenticatedAdminOpsAutomationRoute
+  '/_authenticated/admin/ops-center': typeof AuthenticatedAdminOpsCenterRoute
   '/_authenticated/admin/prompt-audit': typeof AuthenticatedAdminPromptAuditRoute
   '/_authenticated/admin/risk-control': typeof AuthenticatedAdminRiskControlRoute
+  '/_authenticated/admin/upstream-monitor': typeof AuthenticatedAdminUpstreamMonitorRoute
   '/_authenticated/affiliate/$section': typeof AuthenticatedAffiliateSectionRoute
   '/_authenticated/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/_authenticated/connect/$agent': typeof AuthenticatedConnectAgentRoute
@@ -905,6 +1002,9 @@ export interface FileRoutesById {
   '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
   '/_authenticated/wallet/': typeof AuthenticatedWalletIndexRoute
   '/pricing/$modelId/': typeof PricingModelIdIndexRoute
+  '/_authenticated/admin/account-ops_/channels': typeof AuthenticatedAdminAccountOpsChannelsRoute
+  '/_authenticated/admin/account-ops_/records': typeof AuthenticatedAdminAccountOpsRecordsRoute
+  '/_authenticated/admin/account-ops_/rules': typeof AuthenticatedAdminAccountOpsRulesRoute
   '/_authenticated/console/affiliate/$section': typeof AuthenticatedConsoleAffiliateSectionRoute
   '/_authenticated/console/channel_monitor/$section': typeof AuthenticatedConsoleChannel_monitorSectionRoute
   '/_authenticated/console/site_message/$id': typeof AuthenticatedConsoleSite_messageIdRoute
@@ -967,8 +1067,15 @@ export interface FileRouteTypes {
     | '/status-board/'
     | '/status/'
     | '/user/reset'
+    | '/admin/account-ops'
+    | '/admin/channel-operations'
+    | '/admin/credential-guard'
+    | '/admin/excel-grants'
+    | '/admin/ops-automation'
+    | '/admin/ops-center'
     | '/admin/prompt-audit'
     | '/admin/risk-control'
+    | '/admin/upstream-monitor'
     | '/affiliate/$section'
     | '/chat/$chatId'
     | '/connect/$agent'
@@ -1003,6 +1110,9 @@ export interface FileRouteTypes {
     | '/users/'
     | '/wallet/'
     | '/pricing/$modelId/'
+    | '/admin/account-ops/channels'
+    | '/admin/account-ops/records'
+    | '/admin/account-ops/rules'
     | '/console/affiliate/$section'
     | '/console/channel_monitor/$section'
     | '/console/site_message/$id'
@@ -1059,8 +1169,15 @@ export interface FileRouteTypes {
     | '/status-board'
     | '/status'
     | '/user/reset'
+    | '/admin/account-ops'
+    | '/admin/channel-operations'
+    | '/admin/credential-guard'
+    | '/admin/excel-grants'
+    | '/admin/ops-automation'
+    | '/admin/ops-center'
     | '/admin/prompt-audit'
     | '/admin/risk-control'
+    | '/admin/upstream-monitor'
     | '/affiliate/$section'
     | '/chat/$chatId'
     | '/connect/$agent'
@@ -1095,6 +1212,9 @@ export interface FileRouteTypes {
     | '/users'
     | '/wallet'
     | '/pricing/$modelId'
+    | '/admin/account-ops/channels'
+    | '/admin/account-ops/records'
+    | '/admin/account-ops/rules'
     | '/console/affiliate/$section'
     | '/console/channel_monitor/$section'
     | '/console/site_message/$id'
@@ -1157,8 +1277,15 @@ export interface FileRouteTypes {
     | '/status-board/'
     | '/status/'
     | '/(auth)/user/reset'
+    | '/_authenticated/admin/account-ops'
+    | '/_authenticated/admin/channel-operations'
+    | '/_authenticated/admin/credential-guard'
+    | '/_authenticated/admin/excel-grants'
+    | '/_authenticated/admin/ops-automation'
+    | '/_authenticated/admin/ops-center'
     | '/_authenticated/admin/prompt-audit'
     | '/_authenticated/admin/risk-control'
+    | '/_authenticated/admin/upstream-monitor'
     | '/_authenticated/affiliate/$section'
     | '/_authenticated/chat/$chatId'
     | '/_authenticated/connect/$agent'
@@ -1193,6 +1320,9 @@ export interface FileRouteTypes {
     | '/_authenticated/users/'
     | '/_authenticated/wallet/'
     | '/pricing/$modelId/'
+    | '/_authenticated/admin/account-ops_/channels'
+    | '/_authenticated/admin/account-ops_/records'
+    | '/_authenticated/admin/account-ops_/rules'
     | '/_authenticated/console/affiliate/$section'
     | '/_authenticated/console/channel_monitor/$section'
     | '/_authenticated/console/site_message/$id'
@@ -1485,6 +1615,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof authUserResetRouteImport
       parentRoute: typeof authRouteRoute
     }
+    '/_authenticated/admin/account-ops': {
+      id: '/_authenticated/admin/account-ops'
+      path: '/admin/account-ops'
+      fullPath: '/admin/account-ops'
+      preLoaderRoute: typeof AuthenticatedAdminAccountOpsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/admin/channel-operations': {
+      id: '/_authenticated/admin/channel-operations'
+      path: '/admin/channel-operations'
+      fullPath: '/admin/channel-operations'
+      preLoaderRoute: typeof AuthenticatedAdminChannelOperationsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/admin/credential-guard': {
+      id: '/_authenticated/admin/credential-guard'
+      path: '/admin/credential-guard'
+      fullPath: '/admin/credential-guard'
+      preLoaderRoute: typeof AuthenticatedAdminCredentialGuardRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/admin/excel-grants': {
+      id: '/_authenticated/admin/excel-grants'
+      path: '/admin/excel-grants'
+      fullPath: '/admin/excel-grants'
+      preLoaderRoute: typeof AuthenticatedAdminExcelGrantsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/admin/ops-automation': {
+      id: '/_authenticated/admin/ops-automation'
+      path: '/admin/ops-automation'
+      fullPath: '/admin/ops-automation'
+      preLoaderRoute: typeof AuthenticatedAdminOpsAutomationRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/admin/ops-center': {
+      id: '/_authenticated/admin/ops-center'
+      path: '/admin/ops-center'
+      fullPath: '/admin/ops-center'
+      preLoaderRoute: typeof AuthenticatedAdminOpsCenterRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/admin/prompt-audit': {
       id: '/_authenticated/admin/prompt-audit'
       path: '/admin/prompt-audit'
@@ -1497,6 +1669,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/risk-control'
       fullPath: '/admin/risk-control'
       preLoaderRoute: typeof AuthenticatedAdminRiskControlRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/admin/upstream-monitor': {
+      id: '/_authenticated/admin/upstream-monitor'
+      path: '/admin/upstream-monitor'
+      fullPath: '/admin/upstream-monitor'
+      preLoaderRoute: typeof AuthenticatedAdminUpstreamMonitorRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/affiliate/': {
@@ -1736,6 +1915,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/pricing/$modelId/'
       preLoaderRoute: typeof PricingModelIdIndexRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/admin/account-ops_/channels': {
+      id: '/_authenticated/admin/account-ops_/channels'
+      path: '/admin/account-ops/channels'
+      fullPath: '/admin/account-ops/channels'
+      preLoaderRoute: typeof AuthenticatedAdminAccountOpsChannelsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/admin/account-ops_/records': {
+      id: '/_authenticated/admin/account-ops_/records'
+      path: '/admin/account-ops/records'
+      fullPath: '/admin/account-ops/records'
+      preLoaderRoute: typeof AuthenticatedAdminAccountOpsRecordsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/admin/account-ops_/rules': {
+      id: '/_authenticated/admin/account-ops_/rules'
+      path: '/admin/account-ops/rules'
+      fullPath: '/admin/account-ops/rules'
+      preLoaderRoute: typeof AuthenticatedAdminAccountOpsRulesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/console/affiliate/': {
       id: '/_authenticated/console/affiliate/'
@@ -2043,8 +2243,15 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedChat2linkRoute: typeof AuthenticatedChat2linkRoute
   AuthenticatedGroupMonitorRoute: typeof AuthenticatedGroupMonitorRouteWithChildren
   AuthenticatedTicketRoute: typeof AuthenticatedTicketRouteWithChildren
+  AuthenticatedAdminAccountOpsRoute: typeof AuthenticatedAdminAccountOpsRoute
+  AuthenticatedAdminChannelOperationsRoute: typeof AuthenticatedAdminChannelOperationsRoute
+  AuthenticatedAdminCredentialGuardRoute: typeof AuthenticatedAdminCredentialGuardRoute
+  AuthenticatedAdminExcelGrantsRoute: typeof AuthenticatedAdminExcelGrantsRoute
+  AuthenticatedAdminOpsAutomationRoute: typeof AuthenticatedAdminOpsAutomationRoute
+  AuthenticatedAdminOpsCenterRoute: typeof AuthenticatedAdminOpsCenterRoute
   AuthenticatedAdminPromptAuditRoute: typeof AuthenticatedAdminPromptAuditRoute
   AuthenticatedAdminRiskControlRoute: typeof AuthenticatedAdminRiskControlRoute
+  AuthenticatedAdminUpstreamMonitorRoute: typeof AuthenticatedAdminUpstreamMonitorRoute
   AuthenticatedAffiliateSectionRoute: typeof AuthenticatedAffiliateSectionRoute
   AuthenticatedChatChatIdRoute: typeof AuthenticatedChatChatIdRoute
   AuthenticatedConnectAgentRoute: typeof AuthenticatedConnectAgentRoute
@@ -2074,6 +2281,9 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedUsageLogsIndexRoute: typeof AuthenticatedUsageLogsIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
   AuthenticatedWalletIndexRoute: typeof AuthenticatedWalletIndexRoute
+  AuthenticatedAdminAccountOpsChannelsRoute: typeof AuthenticatedAdminAccountOpsChannelsRoute
+  AuthenticatedAdminAccountOpsRecordsRoute: typeof AuthenticatedAdminAccountOpsRecordsRoute
+  AuthenticatedAdminAccountOpsRulesRoute: typeof AuthenticatedAdminAccountOpsRulesRoute
   AuthenticatedConsoleAffiliateSectionRoute: typeof AuthenticatedConsoleAffiliateSectionRoute
   AuthenticatedConsoleChannel_monitorSectionRoute: typeof AuthenticatedConsoleChannel_monitorSectionRoute
   AuthenticatedConsoleSite_messageIdRoute: typeof AuthenticatedConsoleSite_messageIdRoute
@@ -2092,8 +2302,18 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedChat2linkRoute: AuthenticatedChat2linkRoute,
   AuthenticatedGroupMonitorRoute: AuthenticatedGroupMonitorRouteWithChildren,
   AuthenticatedTicketRoute: AuthenticatedTicketRouteWithChildren,
+  AuthenticatedAdminAccountOpsRoute: AuthenticatedAdminAccountOpsRoute,
+  AuthenticatedAdminChannelOperationsRoute:
+    AuthenticatedAdminChannelOperationsRoute,
+  AuthenticatedAdminCredentialGuardRoute:
+    AuthenticatedAdminCredentialGuardRoute,
+  AuthenticatedAdminExcelGrantsRoute: AuthenticatedAdminExcelGrantsRoute,
+  AuthenticatedAdminOpsAutomationRoute: AuthenticatedAdminOpsAutomationRoute,
+  AuthenticatedAdminOpsCenterRoute: AuthenticatedAdminOpsCenterRoute,
   AuthenticatedAdminPromptAuditRoute: AuthenticatedAdminPromptAuditRoute,
   AuthenticatedAdminRiskControlRoute: AuthenticatedAdminRiskControlRoute,
+  AuthenticatedAdminUpstreamMonitorRoute:
+    AuthenticatedAdminUpstreamMonitorRoute,
   AuthenticatedAffiliateSectionRoute: AuthenticatedAffiliateSectionRoute,
   AuthenticatedChatChatIdRoute: AuthenticatedChatChatIdRoute,
   AuthenticatedConnectAgentRoute: AuthenticatedConnectAgentRoute,
@@ -2125,6 +2345,12 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedUsageLogsIndexRoute: AuthenticatedUsageLogsIndexRoute,
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
   AuthenticatedWalletIndexRoute: AuthenticatedWalletIndexRoute,
+  AuthenticatedAdminAccountOpsChannelsRoute:
+    AuthenticatedAdminAccountOpsChannelsRoute,
+  AuthenticatedAdminAccountOpsRecordsRoute:
+    AuthenticatedAdminAccountOpsRecordsRoute,
+  AuthenticatedAdminAccountOpsRulesRoute:
+    AuthenticatedAdminAccountOpsRulesRoute,
   AuthenticatedConsoleAffiliateSectionRoute:
     AuthenticatedConsoleAffiliateSectionRoute,
   AuthenticatedConsoleChannel_monitorSectionRoute:

@@ -6,6 +6,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	"github.com/gin-gonic/gin"
 )
 
@@ -100,22 +101,65 @@ func enrichModelPricingHistory(history []PricingHistoryEntry) []PricingHistoryEn
 			byName[entry.ModelName] = expression
 		}
 	}
-	existing := make(map[string]bool)
-	for _, item := range history {
+	return resolvePricingHistoryTiers(history, byName)
+}
+
+func resolvePricingHistoryTiers(history []PricingHistoryEntry, expressions map[string]string) []PricingHistoryEntry {
+	type event struct {
+		name string
+		at   time.Time
+	}
+	existing := make(map[event][]int)
+	latest := make(map[string]time.Time)
+	for i, item := range history {
 		if item.Kind == "model" && item.Field != "Model" {
-			existing[item.Name+"\x00"+item.At.Format(time.RFC3339Nano)] = true
+			key := event{item.Name, item.At.UTC()}
+			existing[key] = append(existing[key], i)
+			if item.At.After(latest[item.Name]) {
+				latest[item.Name] = item.At
+			}
 		}
 	}
-	result := make([]PricingHistoryEntry, 0, len(history)+len(names)*4)
+	// Older releases stored only the last tier. Correct a creation event
+	// only when its recorded prices still match the entire legacy snapshot.
+	for _, marker := range history {
+		if marker.Kind != "model" || marker.Field != "Model" || !marker.At.Equal(latest[marker.Name]) {
+			continue
+		}
+		rows := existing[event{marker.Name, marker.At.UTC()}]
+		expression := expressions[marker.Name]
+		legacy := literalPricingHistoryEntries(marker.Name, marker.At, billingexpr.ExtractPricing(expression))
+		if len(rows) == 0 || len(rows) != len(legacy) {
+			continue
+		}
+		minimum := expressionPricingHistoryEntries(marker.Name, marker.At, expression)
+		if len(minimum) != len(legacy) {
+			continue
+		}
+		matches := true
+		for i, index := range rows {
+			row := history[index]
+			if row.Previous != nil || row.Field != legacy[i].Field || row.Current != legacy[i].Current {
+				matches = false
+				break
+			}
+		}
+		if matches {
+			for i, price := range minimum {
+				history[rows[i]].Current = price.Current
+			}
+		}
+	}
+	result := make([]PricingHistoryEntry, 0, len(history)+len(expressions)*4)
 	for _, item := range history {
 		result = append(result, item)
 		if item.Kind != "model" || item.Field != "Model" {
 			continue
 		}
-		if existing[item.Name+"\x00"+item.At.Format(time.RFC3339Nano)] {
+		if len(existing[event{item.Name, item.At.UTC()}]) > 0 {
 			continue
 		}
-		for _, derived := range expressionPricingHistoryEntries(item.Name, item.At, byName[item.Name]) {
+		for _, derived := range expressionPricingHistoryEntries(item.Name, item.At, expressions[item.Name]) {
 			result = append(result, derived)
 		}
 	}

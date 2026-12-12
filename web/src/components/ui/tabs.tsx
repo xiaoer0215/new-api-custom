@@ -57,13 +57,20 @@ const tabsListVariants = cva(
 function TabsList({
   className,
   variant = 'default',
+  wrap = false,
   ...props
-}: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>) {
+}: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants> & {
+  wrap?: boolean
+}) {
   return (
     <TabsPrimitive.List
       data-slot='tabs-list'
       data-variant={variant}
-      className={cn(tabsListVariants({ variant }), className)}
+      className={cn(
+        tabsListVariants({ variant }),
+        wrap && 'flex-wrap group-data-horizontal/tabs:h-auto',
+        className
+      )}
       {...props}
     />
   )

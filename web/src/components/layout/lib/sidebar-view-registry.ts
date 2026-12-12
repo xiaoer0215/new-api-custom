@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { TFunction } from 'i18next'
 
+import { OPERATIONS_VIEW } from '../config/operations.config'
 import { SECURITY_AUDIT_VIEW } from '../config/security-audit.config'
 import { SYSTEM_SETTINGS_VIEW } from '../config/system-settings.config'
 import type { NavGroup, SidebarView } from '../types'
@@ -34,6 +35,7 @@ import type { NavGroup, SidebarView } from '../types'
 const SIDEBAR_VIEWS: readonly SidebarView[] = [
   SYSTEM_SETTINGS_VIEW,
   SECURITY_AUDIT_VIEW,
+  OPERATIONS_VIEW,
 ]
 
 /**

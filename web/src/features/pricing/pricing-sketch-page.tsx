@@ -41,6 +41,7 @@ import {
 import { usePricingData } from './hooks/use-pricing-data'
 import { useSketchMetrics } from './hooks/use-sketch-metrics'
 import { catalogActivityRank } from './lib/availability-bars'
+import { catalogModelName, getPricingModelIcon } from './lib/catalog-model'
 import {
   getDynamicPriceEntries,
   getDynamicPricingSummary,
@@ -54,7 +55,7 @@ import { paginate } from './lib/pagination'
 import { calculateTokenPrice } from './lib/price'
 import { formatPricingAmount } from './lib/price-display'
 import { GroupPicker, Segments } from './sketch-chrome'
-import { SketchDetail, catalogModelName } from './sketch-detail'
+import { SketchDetail } from './sketch-detail'
 import type { PricingModel, TokenUnit } from './types'
 
 function getRatioBadgeClass(ratio: number) {
@@ -567,6 +568,15 @@ export function PricingSketchPage({
       ? units.size === 1 && units.has('token')
       : !summary && isTokenBasedModel(selectedModel)
     const fields = requestOnly ? (['input'] as const) : priceFields
+    let billingMode = t('Usage-based billing')
+    let unit = 'USD'
+    if (requestOnly) {
+      billingMode = t('Per Request')
+      unit = `USD / ${t('Request')}`
+    } else if (tokenOnly) {
+      billingMode = t('Per Token')
+      unit = `USD / 1${tokenUnit} tokens`
+    }
     detailContent = (
       <SketchDetail
         showAvailabilityBars={showAvailabilityBars}
@@ -655,20 +665,8 @@ export function PricingSketchPage({
           )
         }
         labels={requestOnly ? [t('Price per request')] : fieldLabels}
-        billingMode={
-          requestOnly
-            ? t('Per Request')
-            : tokenOnly
-              ? t('Per Token')
-              : t('Usage-based billing')
-        }
-        unit={
-          requestOnly
-            ? `USD / ${t('Request')}`
-            : tokenOnly
-              ? `USD / 1${tokenUnit} tokens`
-              : 'USD'
-        }
+        billingMode={billingMode}
+        unit={unit}
         back={closeModel}
         open={openModel}
         endpointMap={endpointMap}
@@ -973,10 +971,7 @@ export function PricingSketchPage({
                           <div className='flex items-start justify-between gap-2'>
                             <div className='flex min-w-0 items-center gap-2.5 text-left'>
                               <span className='catalog-brand grid size-9 shrink-0 place-items-center rounded-[0.35rem] border border-[#edf0f3] bg-[#fafbfc]'>
-                                {getLobeIcon(
-                                  model.icon || model.vendor_icon || '',
-                                  24
-                                )}
+                                {getLobeIcon(getPricingModelIcon(model), 24)}
                               </span>
                               <span className='min-w-0'>
                                 <span className='flex min-w-0 items-center gap-1.5'>
@@ -1121,10 +1116,7 @@ export function PricingSketchPage({
                               <td className='py-2.5 pr-3 pl-4'>
                                 <div className='flex min-w-0 items-center gap-2.5'>
                                   <span className='catalog-brand grid size-7 shrink-0 place-items-center rounded-md border border-slate-200 bg-white shadow-sm'>
-                                    {getLobeIcon(
-                                      m.icon || m.vendor_icon || '',
-                                      18
-                                    )}
+                                    {getLobeIcon(getPricingModelIcon(m), 18)}
                                   </span>
                                   <div className='min-w-0 flex-1'>
                                     <div className='flex min-w-0 items-center gap-1.5'>
