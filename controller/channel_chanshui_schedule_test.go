@@ -1,12 +1,42 @@
 package controller
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestChanshuiEmptyLists(t *testing.T) {
+	old, log := model.DB, model.LOG_DB
+	t.Cleanup(func() { model.DB, model.LOG_DB = old, log })
+	db := openTokenControllerTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.ChannelChanshuiConfig{}, &model.ChannelChanshuiClock{}, &model.ChannelChanshuiAudit{}))
+	router := gin.New()
+	router.GET("/plans", ChanshuiPlans)
+	router.GET("/history", ChanshuiHistory)
+	for _, tc := range []struct{ path, field string }{
+		{"/plans", "plans"},
+		{"/history", "rows"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+			require.Equal(t, http.StatusOK, rec.Code)
+			var response struct {
+				Data map[string]any `json:"data"`
+			}
+			require.NoError(t, common.DecodeJson(rec.Body, &response))
+			assert.Equal(t, []any{}, response.Data[tc.field])
+		})
+	}
+}
 
 func TestChanshuiScheduleRotation(t *testing.T) {
 	old, log := model.DB, model.LOG_DB

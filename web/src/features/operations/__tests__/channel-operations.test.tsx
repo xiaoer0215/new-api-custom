@@ -32,7 +32,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('saves a channel configuration independently and submits its selected model and policy on confirmation', async () => {
+async function renderOperations() {
   const i18n = createInstance()
   await i18n.init({
     lng: 'en',
@@ -54,6 +54,45 @@ it('saves a channel configuration independently and submits its selected model a
       user: { id: 1, role: 100, username: 'admin' },
     },
   })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={queryClient}>
+        <RouterContextProvider router={router}>
+          <ChannelOperations />
+        </RouterContextProvider>
+      </QueryClientProvider>
+    </I18nextProvider>
+  )
+  return queryClient
+}
+
+it('shows empty plans and history when older servers return null lists', async () => {
+  getChannels.mockResolvedValue({
+    success: true,
+    data: { items: [], total: 0 },
+  })
+  api.get.mockImplementation(async (url: string) => ({
+    data: {
+      success: true,
+      data: url.endsWith('chanshui-plans')
+        ? { enabled: false, interval_hours: 24, plans: null }
+        : {
+            counts: { total: 0, passed: 0, degraded: 0, unknown: 0 },
+            rows: null,
+          },
+    },
+  }))
+  const queryClient = await renderOperations()
+  await waitFor(() =>
+    expect(screen.getAllByText('No data yet')).toHaveLength(2)
+  )
+  expect(
+    screen.getByRole('spinbutton', { name: 'Test interval (hours)' })
+  ).toHaveValue(24)
+  queryClient.clear()
+})
+
+it('saves a channel configuration independently and submits its selected model and policy on confirmation', async () => {
   getChannels.mockResolvedValue({
     success: true,
     data: {
@@ -85,44 +124,28 @@ it('saves a channel configuration independently and submits its selected model a
       },
     },
   }
-  api.get.mockImplementation(async (url: string) => ({
-    data: {
-      success: true,
-      data: url.endsWith('chanshui-plans')
-        ? {
-            enabled: false,
-            interval_hours: 24,
-            plans: [
-              {
-                channel_id: 17,
-                name: 'Test channel',
-                model: config.model,
-                enabled: false,
-                interval_hours: 0,
-                next_due: 0,
-              },
-            ],
-          }
-        : url.includes('chanshui-history')
-          ? {
-              counts: { total: 0, passed: 0, degraded: 0, unknown: 0 },
-              rows: [],
-            }
-          : config,
-    },
-  }))
+  const schedule = {
+    enabled: false,
+    interval_hours: 24,
+    plans: [{ channel_id: 17, name: 'Test channel', model: config.model }],
+  }
+  const history = {
+    counts: { total: 0, passed: 0, degraded: 0, unknown: 0 },
+    rows: [],
+  }
+  api.get.mockImplementation(async (url: string) => {
+    if (url.endsWith('chanshui-plans')) {
+      return { data: { success: true, data: schedule } }
+    }
+    if (url.endsWith('chanshui-history')) {
+      return { data: { success: true, data: history } }
+    }
+    return { data: { success: true, data: config } }
+  })
   api.put.mockResolvedValue({ data: { success: true } })
   api.post.mockResolvedValue({ data: { success: true } })
 
-  render(
-    <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={queryClient}>
-        <RouterContextProvider router={router}>
-          <ChannelOperations />
-        </RouterContextProvider>
-      </QueryClientProvider>
-    </I18nextProvider>
-  )
+  const queryClient = await renderOperations()
 
   expect(await screen.findByRole('combobox', { name: 'Model' })).toHaveValue(
     'gpt-other'

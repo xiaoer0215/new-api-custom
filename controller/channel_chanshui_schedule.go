@@ -44,11 +44,11 @@ func ChanshuiHistory(c *gin.Context) {
 		Status string
 		Count  int64
 	}
-	var rows []struct {
+	rows := []struct {
 		model.ChannelChanshuiAudit
 		Name       string `json:"name"`
 		GroupNames string `json:"group_names"`
-	}
+	}{}
 	if err := db.Model(&model.ChannelChanshuiAudit{}).Select("status,count(*) as count").Group("status").Scan(&counts).Error; err != nil {
 		c.AbortWithStatus(500)
 		return
@@ -74,7 +74,7 @@ func ChanshuiHistory(c *gin.Context) {
 }
 
 func ChanshuiPlans(c *gin.Context) {
-	var rows []struct {
+	rows := []struct {
 		ChannelID     int    `json:"channel_id"`
 		Name          string `json:"name"`
 		GroupNames    string `json:"group_names"`
@@ -82,7 +82,7 @@ func ChanshuiPlans(c *gin.Context) {
 		Enabled       bool   `json:"enabled"`
 		IntervalHours int    `json:"interval_hours"`
 		NextDue       int64  `json:"next_due"`
-	}
+	}{}
 	db := model.DB.WithContext(c.Request.Context())
 	groupCol := db.Statement.Quote(clause.Column{Table: "channels", Name: "group"})
 	err := db.Table("channel_chanshui_configs AS cfg").Select("cfg.channel_id, channels.name, " + groupCol + " AS group_names, cfg.model, cfg.enabled, cfg.interval_hours, cfg.next_due").Joins("JOIN channels ON channels.id = cfg.channel_id").Order("cfg.channel_id").Scan(&rows).Error

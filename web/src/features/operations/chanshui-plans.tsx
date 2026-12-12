@@ -30,12 +30,14 @@ import { channelLabel } from './channel-label'
 type Schedule = {
   enabled: boolean
   interval_hours: number
-  plans: {
-    channel_id: number
-    name: string
-    group_names: string
-    model: string
-  }[]
+  plans:
+    | {
+        channel_id: number
+        name: string
+        group_names: string
+        model: string
+      }[]
+    | null
 }
 export function ChanshuiPlans() {
   const { t } = useTranslation()
@@ -66,7 +68,7 @@ export function ChanshuiPlans() {
       )}
       {query.data && (
         <ScheduleControls
-          key={String(query.data.enabled) + ':' + query.data.interval_hours}
+          key={`${query.data.enabled}:${query.data.interval_hours}`}
           schedule={query.data}
           editable={editable}
         />
@@ -145,7 +147,7 @@ function ScheduleControls({
         </Button>
       )}
       <div className='text-muted-foreground basis-full'>
-        {schedule.plans
+        {(schedule.plans ?? [])
           .map(
             (p) =>
               `${channelLabel(p.channel_id, p.name, p.group_names)} · ${p.model}`

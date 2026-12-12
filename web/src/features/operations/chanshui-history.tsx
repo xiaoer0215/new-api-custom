@@ -33,7 +33,7 @@ type RecordRow = {
   reason?: string
   created_at: number
 }
-type History = { counts: Record<string, number>; rows: RecordRow[] }
+type History = { counts: Record<string, number>; rows: RecordRow[] | null }
 export function ChanshuiHistory() {
   const { t, i18n } = useTranslation()
   const owner = useAuthStore((s) => s.auth.user?.id)
@@ -63,6 +63,7 @@ export function ChanshuiHistory() {
     degraded: 'text-red-700 dark:text-red-400',
   }
   const data = query.data
+  const rows = data?.rows ?? []
   return (
     <section className='min-w-0 space-y-3 border-y py-4'>
       <h2 className='font-semibold'>
@@ -107,7 +108,7 @@ export function ChanshuiHistory() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.rows.map((row) => (
+              {rows.map((row) => (
                 <TableRow key={row.id}>
                   <TableCell>
                     {new Date(row.created_at * 1000).toLocaleString(
@@ -149,7 +150,7 @@ export function ChanshuiHistory() {
                   </TableCell>
                 </TableRow>
               ))}
-              {!data.rows.length && (
+              {!rows.length && (
                 <TableRow>
                   <TableCell colSpan={5}>{t('No data yet')}</TableCell>
                 </TableRow>
