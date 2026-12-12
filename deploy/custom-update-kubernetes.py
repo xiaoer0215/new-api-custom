@@ -34,7 +34,7 @@ def main():
         repo = os.environ["CUSTOM_UPDATE_REPOSITORY"].lower()
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9_.-]*", repo):
             raise ValueError("invalid release repository")
-        if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?", version):
+        if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[A-Za-z0-9.-]+)?", version):
             raise ValueError("invalid release version")
         print("ghcr.io/" + repo + ":" + version)
     elif operation == "deploy":

@@ -23,7 +23,7 @@ jobs:
       - name: Set image version
         shell: bash
         run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-[a-zA-Z0-9.-]+)?$ ]]
           test "$(tr -d '\r\n' < VERSION)" = "$GITHUB_REF_NAME"
           printf '%s\n' "$GITHUB_REF_NAME" > VERSION
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME-${{ matrix.arch }}" >> "$GITHUB_ENV"

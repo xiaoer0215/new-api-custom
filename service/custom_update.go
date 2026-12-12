@@ -20,7 +20,7 @@ import (
 )
 
 var forkRepo = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$`)
-var forkTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$`)
+var forkTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[A-Za-z0-9.-]+)?$`)
 var ErrCustomUpdateConflict = errors.New("release selection or deployment state changed")
 var errCustomReleaseAccess = errors.New("GitHub release access denied")
 var errCustomReleaseRateLimit = errors.New("GitHub release rate limit reached")

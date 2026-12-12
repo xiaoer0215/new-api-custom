@@ -22,7 +22,7 @@ ENGINE = os.environ.get("CUSTOM_UPDATE_ENGINE", "docker")
 DRIVER = os.environ.get("CUSTOM_UPDATE_DRIVER", "")
 SERVICE = os.environ.get("CUSTOM_UPDATE_SERVICE", "new-api")
 LOCK = threading.Lock()
-TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?")
+TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[A-Za-z0-9.-]+)?")
 FILES = ["-f", str(ROOT / "docker-compose.yml"), "-f", str(ROOT / "deploy/custom-update.compose.yml")]
 
 def ubuntu_docker_host():

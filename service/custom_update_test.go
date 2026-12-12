@@ -23,6 +23,18 @@ func TestCustomUpdateDefaultRepository(t *testing.T) {
 	assert.False(t, status.WorkerReady)
 }
 
+func TestCustomReleaseHotfixOrdering(t *testing.T) {
+	release, err := selectLatestCustomRelease(strings.NewReader(`[
+		{"tag_name":"v1.0.22"},
+		{"tag_name":"v1.0.22.1"},
+		{"tag_name":"v1.0.22.1.2"}
+	]`))
+	require.NoError(t, err)
+	require.Equal(t, "v1.0.22.1", release.Tag)
+	assert.True(t, newerRelease("v1.0.23", release.Tag))
+	assert.False(t, newerRelease("v1.0.22", release.Tag))
+}
+
 func TestCustomReleaseNotesMatchLatestPublishedVersion(t *testing.T) {
 	release, err := selectLatestCustomRelease(strings.NewReader(`[
 		{"tag_name":"v1.0.7","body":"Draft notes","draft":true},
