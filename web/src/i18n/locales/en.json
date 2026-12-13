@@ -1,5 +1,13 @@
 {
   "translation": {
+    "Total degradations": "Total degradations",
+    "Channels with degradation": "Channels with degradation",
+    "Completed audits": "Completed audits",
+    "Channel name, ID or model": "Channel name, ID or model",
+    "Detected model / reason": "Detected model / reason",
+    "Last 10 audits": "Last 10 audits",
+    "{{value}} times": "{{value}} times",
+    "Channel interval: {{seconds}} s": "Channel interval: {{seconds}} s",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

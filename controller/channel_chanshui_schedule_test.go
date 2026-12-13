@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -36,6 +37,39 @@ func TestChanshuiEmptyLists(t *testing.T) {
 			assert.Equal(t, []any{}, response.Data[tc.field])
 		})
 	}
+}
+
+func TestChanshuiOverviewAndFilteredHistory(t *testing.T) {
+	old, log := model.DB, model.LOG_DB
+	t.Cleanup(func() { model.DB, model.LOG_DB = old, log })
+	db := openTokenControllerTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.ChannelChanshuiAudit{}))
+	require.NoError(t, db.Create(&[]model.Channel{{Id: 1, Name: "first"}, {Id: 2, Name: "second"}}).Error)
+	for i := 0; i < 13; i++ {
+		status := "degraded"
+		if i == 11 {
+			status = "unknown"
+		}
+		if i == 12 {
+			status = "running"
+		}
+		require.NoError(t, db.Create(&model.ChannelChanshuiAudit{ChannelID: 1, RequestID: fmt.Sprint(i), Status: status}).Error)
+	}
+	rows, err := model.ChanshuiOverview(t.Context())
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	assert.Empty(t, rows[0].Recent)
+	assert.EqualValues(t, 11, rows[1].Degraded)
+	assert.EqualValues(t, 12, rows[1].Completed)
+	require.Len(t, rows[1].Recent, 10)
+	assert.Equal(t, "running", rows[1].Recent[0].Status)
+	router := gin.New()
+	router.GET("/history", ChanshuiHistory)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/history?channel_id=2", nil))
+	require.Equal(t, 200, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"total":0`)
+	assert.Contains(t, rec.Body.String(), `"rows":[]`)
 }
 
 func TestChanshuiScheduleRotation(t *testing.T) {

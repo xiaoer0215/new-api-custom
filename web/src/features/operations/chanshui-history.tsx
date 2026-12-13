@@ -34,18 +34,18 @@ type RecordRow = {
   created_at: number
 }
 type History = { counts: Record<string, number>; rows: RecordRow[] | null }
-export function ChanshuiHistory() {
+export function ChanshuiHistory({ channelId }: { channelId?: number }) {
   const { t, i18n } = useTranslation()
   const owner = useAuthStore((s) => s.auth.user?.id)
   const [page, setPage] = useState(1)
   const query = useQuery({
-    queryKey: ['chanshui-history', owner, page],
+    queryKey: ['chanshui-history', owner, channelId, page],
     refetchInterval: 15000,
     queryFn: async () =>
       requireServerSuccess(
         (
           await api.get('/api/channel/quality/chanshui-history', {
-            params: { page },
+            params: { page, channel_id: channelId },
           })
         ).data
       ).data as History,

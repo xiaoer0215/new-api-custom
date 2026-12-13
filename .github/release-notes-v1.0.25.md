@@ -1,0 +1,3 @@
+- Review channel fingerprint results in a compact table with status filters, model search and per-channel history.
+- Track cumulative degradation counts separately from the last ten checks. Inconclusive checks and rate limits do not count as degradation.
+- Open existing channel settings directly from the table.

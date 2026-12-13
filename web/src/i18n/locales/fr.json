@@ -1,5 +1,13 @@
 {
   "translation": {
+    "Total degradations": "Total des dégradations",
+    "Channels with degradation": "Canaux avec dégradation",
+    "Completed audits": "Contrôles terminés",
+    "Channel name, ID or model": "Nom du canal, ID ou modèle",
+    "Detected model / reason": "Modèle détecté / motif",
+    "Last 10 audits": "10 derniers contrôles",
+    "{{value}} times": "{{value}} fois",
+    "Channel interval: {{seconds}} s": "Intervalle entre canaux : {{seconds}} s",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

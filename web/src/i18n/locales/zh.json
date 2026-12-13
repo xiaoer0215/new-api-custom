@@ -1,5 +1,13 @@
 {
   "translation": {
+    "Total degradations": "累计降智",
+    "Channels with degradation": "出现过降智的渠道",
+    "Completed audits": "已完成检测",
+    "Channel name, ID or model": "渠道名、ID 或模型",
+    "Detected model / reason": "识别模型 / 原因",
+    "Last 10 audits": "最近 10 次",
+    "{{value}} times": "{{value}} 次",
+    "Channel interval: {{seconds}} s": "渠道间隔 {{seconds}} 秒",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

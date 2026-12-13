@@ -1,5 +1,13 @@
 {
   "translation": {
+    "Total degradations": "品質低下の累計",
+    "Channels with degradation": "品質低下があったチャネル",
+    "Completed audits": "完了した検査",
+    "Channel name, ID or model": "チャネル名、ID、モデル",
+    "Detected model / reason": "検出モデル / 理由",
+    "Last 10 audits": "直近10回",
+    "{{value}} times": "{{value}} 回",
+    "Channel interval: {{seconds}} s": "チャネル間隔 {{seconds}} 秒",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

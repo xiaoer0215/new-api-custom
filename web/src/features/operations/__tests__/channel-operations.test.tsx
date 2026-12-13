@@ -15,19 +15,12 @@ import { useAuthStore } from '@/stores/auth-store'
 
 import { ChannelOperations } from '../channel-operations'
 
-const { getChannels, qualityData, api } = vi.hoisted(() => ({
-  getChannels: vi.fn(),
-  qualityData: vi.fn(),
+const { getChannel, api } = vi.hoisted(() => ({
+  getChannel: vi.fn(),
   api: { get: vi.fn(), put: vi.fn(), post: vi.fn() },
 }))
-
 vi.mock('@/lib/api', () => ({ api }))
-vi.mock('@/features/channels/api', () => ({
-  getChannels,
-  getChannelGroups: async () => ({ success: true, data: ['default'] }),
-  searchChannels: getChannels,
-}))
-vi.mock('@/features/channel-monitor/api', () => ({ qualityData }))
+vi.mock('@/features/channels/api', () => ({ getChannel }))
 
 const originalAuth = useAuthStore.getState()
 
@@ -71,25 +64,16 @@ async function renderOperations() {
 }
 
 it('shows empty plans and history when older servers return null lists', async () => {
-  getChannels.mockResolvedValue({
-    success: true,
-    data: { items: [], total: 0 },
-  })
   api.get.mockImplementation(async (url: string) => ({
     data: {
       success: true,
       data: url.endsWith('chanshui-plans')
         ? { enabled: false, interval_hours: 24, plans: null }
-        : {
-            counts: { total: 0, passed: 0, degraded: 0, unknown: 0 },
-            rows: null,
-          },
+        : [],
     },
   }))
   const queryClient = await renderOperations()
-  await waitFor(() =>
-    expect(screen.getAllByText('No data yet')).toHaveLength(2)
-  )
+  await screen.findByText('No data yet')
   expect(
     screen.getByRole('spinbutton', { name: 'Test interval (hours)' })
   ).toHaveValue(24)
@@ -97,25 +81,15 @@ it('shows empty plans and history when older servers return null lists', async (
 })
 
 it('saves a channel configuration independently and submits its selected model and policy on confirmation', async () => {
-  getChannels.mockResolvedValue({
-    success: true,
-    data: {
-      items: [
-        {
-          id: 17,
-          name: 'Test channel',
-          group: 'default',
-          status: 1,
-          type: 1,
-          models: 'gpt-test,gpt-other',
-        },
-      ],
-      total: 1,
-      page: 1,
-      page_size: 50,
-    },
-  })
-  qualityData.mockResolvedValue([])
+  const channel = {
+    id: 17,
+    name: 'Test channel',
+    group: 'default',
+    status: 1,
+    type: 1,
+    models: 'gpt-test,gpt-other',
+  }
+  getChannel.mockResolvedValue({ success: true, data: channel })
   const config = {
     model: 'gpt-other',
     policy: {
@@ -133,16 +107,25 @@ it('saves a channel configuration independently and submits its selected model a
     interval_hours: 24,
     plans: [{ channel_id: 17, name: 'Test channel', model: config.model }],
   }
-  const history = {
-    counts: { total: 0, passed: 0, degraded: 0, unknown: 0 },
-    rows: [],
-  }
   api.get.mockImplementation(async (url: string) => {
     if (url.endsWith('chanshui-plans')) {
       return { data: { success: true, data: schedule } }
     }
     if (url.endsWith('chanshui-history')) {
-      return { data: { success: true, data: history } }
+      return {
+        data: {
+          success: true,
+          data: [
+            {
+              ...channel,
+              group_names: 'default',
+              recent: null,
+              completed: 24,
+              degraded: 11,
+            },
+          ],
+        },
+      }
     }
     return { data: { success: true, data: config } }
   })
@@ -151,21 +134,14 @@ it('saves a channel configuration independently and submits its selected model a
 
   const queryClient = await renderOperations()
 
-  expect(await screen.findByRole('combobox', { name: 'Model' })).toHaveValue(
-    'gpt-other'
-  )
-  expect(
-    screen.getByRole('option', { name: /Test channel.*Configured/ })
-  ).toBeInTheDocument()
+  await screen.findByText('11 times')
   fireEvent.change(screen.getByRole('combobox', { name: 'Group' }), {
     target: { value: 'default' },
   })
-  await waitFor(() =>
-    expect(getChannels).toHaveBeenCalledWith(
-      expect.objectContaining({ group: 'default', p: 1 })
-    )
+  fireEvent.click(await screen.findByRole('button', { name: 'Configure' }))
+  expect(await screen.findByRole('combobox', { name: 'Model' })).toHaveValue(
+    'gpt-other'
   )
-  await screen.findByRole('combobox', { name: 'Model' })
   expect(
     screen.getByRole('spinbutton', { name: 'Audit timeout (seconds)' })
   ).toHaveValue(45)
@@ -177,7 +153,7 @@ it('saves a channel configuration independently and submits its selected model a
   )
   expect(api.post).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Test fingerprint' }))
-  expect(await screen.findByRole('dialog')).toHaveTextContent('chanshui.dev')
+  await screen.findByText(/chanshui\.dev.*\?/i)
   expect(api.post).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
   await waitFor(() =>
@@ -187,6 +163,9 @@ it('saves a channel configuration independently and submits its selected model a
       request_id: expect.any(String),
     })
   )
+  await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1))
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   fireEvent.change(
     screen.getByRole('spinbutton', { name: 'Test interval (hours)' }),
     { target: { value: '6' } }

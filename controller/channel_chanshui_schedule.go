@@ -34,12 +34,32 @@ func reserveChanshuiStart(tx *gorm.DB, now time.Time) error {
 }
 
 func ChanshuiHistory(c *gin.Context) {
+	if c.Query("overview") == "1" {
+		rows, err := model.ChanshuiOverview(c.Request.Context())
+		if err != nil {
+			c.AbortWithStatus(500)
+			return
+		}
+		common.ApiSuccess(c, rows)
+		return
+	}
 	page, err := strconv.Atoi(c.DefaultQuery("page", "1"))
 	if err != nil || page < 1 || page > 10000000 {
 		c.AbortWithStatus(400)
 		return
 	}
 	db := model.DB.WithContext(c.Request.Context())
+	countQuery := db.Model(&model.ChannelChanshuiAudit{})
+	historyQuery := db.Table("channel_chanshui_audits AS a")
+	if raw, ok := c.GetQuery("channel_id"); ok {
+		id, err := strconv.Atoi(raw)
+		if err != nil || id <= 0 {
+			c.AbortWithStatus(400)
+			return
+		}
+		countQuery = countQuery.Where("channel_id = ?", id)
+		historyQuery = historyQuery.Where("a.channel_id = ?", id)
+	}
 	var counts []struct {
 		Status string
 		Count  int64
@@ -49,7 +69,7 @@ func ChanshuiHistory(c *gin.Context) {
 		Name       string `json:"name"`
 		GroupNames string `json:"group_names"`
 	}{}
-	if err := db.Model(&model.ChannelChanshuiAudit{}).Select("status,count(*) as count").Group("status").Scan(&counts).Error; err != nil {
+	if err := countQuery.Select("status,count(*) as count").Group("status").Scan(&counts).Error; err != nil {
 		c.AbortWithStatus(500)
 		return
 	}
@@ -66,7 +86,7 @@ func ChanshuiHistory(c *gin.Context) {
 		}
 	}
 	groupCol := db.Statement.Quote(clause.Column{Table: "channels", Name: "group"})
-	if err := db.Table("channel_chanshui_audits AS a").Select("a.*, channels.name, " + groupCol + " AS group_names").Joins("LEFT JOIN channels ON channels.id = a.channel_id").Order("a.created_at DESC, a.id DESC").Offset((page - 1) * 20).Limit(20).Scan(&rows).Error; err != nil {
+	if err := historyQuery.Select("a.*, channels.name, " + groupCol + " AS group_names").Joins("LEFT JOIN channels ON channels.id = a.channel_id").Order("a.created_at DESC, a.id DESC").Offset((page - 1) * 20).Limit(20).Scan(&rows).Error; err != nil {
 		c.AbortWithStatus(500)
 		return
 	}

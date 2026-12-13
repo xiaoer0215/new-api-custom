@@ -1,7 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { qualityData } from '@/features/channel-monitor/api'
-import type { Channel } from '@/features/channels/types'
 import {
   ADMIN_PERMISSION_ACTIONS,
   ADMIN_PERMISSION_RESOURCES,
@@ -36,6 +34,7 @@ export function useChanshuiPlans() {
 }
 
 export type Audit = {
+  id: number
   channel_id: number
   model: string
   detected_model?: string
@@ -44,24 +43,34 @@ export type Audit = {
   created_at: number
 }
 
-export function useChanshuiAudits(channels: Channel[]) {
+export type AuditChannel = {
+  id: number
+  name: string
+  group_names: string
+  status: number
+  degraded: number
+  completed: number
+  recent: Audit[] | null
+}
+export function useChanshuiAudits() {
   const user = useAuthStore((state) => state.auth.user)
-  const ids = channels.map((channel) => channel.id).join(',')
   return useQuery({
-    queryKey: ['chanshui-audits', user?.id, ids],
-    queryFn: () => qualityData<Audit[]>(`chanshui?channels=${ids}`),
-    enabled:
-      Boolean(ids) &&
-      hasPermission(
-        user,
-        ADMIN_PERMISSION_RESOURCES.CHANNEL,
-        ADMIN_PERMISSION_ACTIONS.READ
-      ),
-    refetchInterval: (query) =>
-      query.state.data?.some(
-        (audit) => audit.status === 'running' || audit.status === 'submitting'
-      )
-        ? 10_000
-        : 60_000,
+    queryKey: ['chanshui-audits', user?.id, 'overview'],
+    queryFn: async () => {
+      const response = await api.get('/api/channel/quality/chanshui-history', {
+        params: { overview: 1 },
+      })
+      const rows = requireServerSuccess(response.data).data
+      if (!Array.isArray(rows)) {
+        throw new Error('Invalid channel audit overview')
+      }
+      return rows as AuditChannel[]
+    },
+    enabled: hasPermission(
+      user,
+      ADMIN_PERMISSION_RESOURCES.CHANNEL,
+      ADMIN_PERMISSION_ACTIONS.READ
+    ),
+    refetchInterval: 15000,
   })
 }

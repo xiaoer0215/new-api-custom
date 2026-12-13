@@ -25,7 +25,6 @@ import {
 } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { channelLabel } from './channel-label'
 import type { Schedule, useChanshuiPlans } from './chanshui-audit-api'
 
 export function ChanshuiPlans({
@@ -42,7 +41,6 @@ export function ChanshuiPlans({
   )
   return (
     <section className='min-w-0 space-y-2'>
-      <h2 className='font-semibold'>{t('Scheduled channel tests')}</h2>
       {query.isError && (
         <div role='alert'>
           {getServerErrorMessage(query.error)}{' '}
@@ -96,7 +94,7 @@ function ScheduleControls({
     },
   })
   return (
-    <div className='flex flex-wrap items-center gap-4 rounded-lg border p-3 text-sm'>
+    <div className='bg-card flex flex-wrap items-center gap-4 rounded-lg border p-3 text-sm'>
       <label className='flex items-center gap-2'>
         <Switch
           checked={schedule.enabled}
@@ -109,7 +107,7 @@ function ScheduleControls({
         />
         {t('Enable scheduled inspection')}
       </label>
-      <label className='grid gap-1 text-xs'>
+      <label className='flex items-center gap-2 text-xs'>
         {t('Test interval (hours)')}
         <Input
           className='w-24'
@@ -131,13 +129,11 @@ function ScheduleControls({
           {t('Save')}
         </Button>
       )}
-      <div className='text-muted-foreground basis-full'>
-        {(schedule.plans ?? [])
-          .map(
-            (p) =>
-              `${channelLabel(p.channel_id, p.name, p.group_names)} · ${p.model}`
-          )
-          .join(' / ') || t('No data yet')}
+      <div className='text-muted-foreground text-xs'>
+        {t('Channel interval: {{seconds}} s', { seconds: 70 })}
+      </div>
+      <div className='sm:ml-auto'>
+        {t('Configured')} · {schedule.plans?.length ?? 0}
       </div>
       {mutation.isError && (
         <p role='alert' className='text-destructive basis-full'>
