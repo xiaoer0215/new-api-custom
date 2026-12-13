@@ -1,0 +1,4 @@
+- Fix channel request counts and success rates for the 1, 6, 12 and 24 hour windows when recent traffic drops to zero.
+- Show administrators token cache hit rates across all channels and per channel for today or the last 1, 5 or 24 hours.
+- Look up retry decisions by request ID in Diagnostics. Distinguish unsupported models and protocols from invalid tool calls and content policy rejections.
+- Update the channel monitor layout with balance details, trends and compact navigation.
