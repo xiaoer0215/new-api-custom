@@ -1657,7 +1657,7 @@ export function ChannelMonitorPage({
         </DropdownMenu>
       </SectionPageLayout.Actions>
       <SectionPageLayout.Content>
-        <div className='@container mx-auto min-w-0 max-w-7xl space-y-5 pb-8'>
+        <div className='@container w-full min-w-0 space-y-5 pb-8'>
           <Card className='p-0'>
             <dl className='bg-border grid grid-cols-2 gap-px @2xl:grid-cols-4'>
               {[

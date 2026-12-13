@@ -98,8 +98,14 @@ export function UpstreamMonitor() {
     acks = monitor.data?.acks ?? []
   const { days: trend, changes } = summarizeSamples(samples)
   const accountsById = new Map(rows.map((account) => [account.id, account]))
+  const observedAccounts = new Set<number>()
   const latestGroups = new Map<number, string>()
   for (const sample of samples) {
+    const account = accountsById.get(sample.channel_id)
+    if (sample.rate != null && account?.origin && account.origin === sample.origin &&
+        ['newapi', 'sub2api'].includes(account.kind)) {
+      observedAccounts.add(sample.channel_id)
+    }
     if (sample.rate != null) latestGroups.set(sample.channel_id, sample.group_name ?? '')
   }
   const valid = rows.filter(
@@ -180,7 +186,6 @@ export function UpstreamMonitor() {
       void monitor.refetch()
       toast.success(t('Saved'))
     },
-    onError: () => toast.error(t('Operation failed')),
   })
   const open = (r: UpstreamAccount) => {
     const rule = rules.find((x) => x.channel_id === r.id)
@@ -243,7 +248,7 @@ export function UpstreamMonitor() {
     ],
     [
       t('Rate coverage'),
-      enabled ? rows.filter((r) => r.rate != null).length : '—',
+      enabled ? rows.filter((r) => r.rate != null || observedAccounts.has(r.id)).length : '—',
       t('Upstream rate'),
     ],
     [

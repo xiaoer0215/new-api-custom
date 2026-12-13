@@ -7,7 +7,33 @@ import {
   ADMIN_PERMISSION_RESOURCES,
   hasPermission,
 } from '@/lib/admin-permissions'
+import { api } from '@/lib/api'
+import { requireServerSuccess } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
+
+export type Schedule = {
+  enabled: boolean
+  interval_hours: number
+  plans:
+    | {
+        channel_id: number
+        name: string
+        group_names: string
+        model: string
+      }[]
+    | null
+}
+export function useChanshuiPlans() {
+  const owner = useAuthStore((s) => s.auth.user?.id)
+  return useQuery({
+    queryKey: ['chanshui-plans', owner],
+    refetchInterval: 15000,
+    queryFn: async () =>
+      requireServerSuccess(
+        (await api.get('/api/channel/quality/chanshui-plans')).data
+      ).data as Schedule,
+  })
+}
 
 export type Audit = {
   channel_id: number

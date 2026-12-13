@@ -373,7 +373,6 @@ export function UpstreamManagement({
       void cache.invalidateQueries({ queryKey: ['upstream-monitor'] })
       toast.success(t('Success'))
     },
-    onError: () => toast.error(t('Operation failed')),
   })
   const supportedMembers = accounts.filter(
     (a) => a.kind === 'newapi' || a.kind === 'sub2api'

@@ -4,16 +4,21 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { getChannels, searchChannels } from '@/features/channels/api'
+import {
+  getChannelGroups,
+  getChannels,
+  searchChannels,
+} from '@/features/channels/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { channelLabel } from './channel-label'
 import { ChanshuiAuditCell } from './chanshui-audit'
-import { useChanshuiAudits } from './chanshui-audit-api'
+import { useChanshuiAudits, useChanshuiPlans } from './chanshui-audit-api'
 import { ChanshuiHistory } from './chanshui-history'
 import { ChanshuiPlans } from './chanshui-plans'
 
@@ -24,14 +29,21 @@ export function ChannelOperations() {
   const [page, setPage] = useState(1)
   const [draft, setDraft] = useState('')
   const [search, setSearch] = useState('')
+  const [group, setGroup] = useState('')
+  const groups = useQuery({
+    queryKey: ['channel-groups'],
+    queryFn: getChannelGroups,
+  })
+  const plans = useChanshuiPlans()
+  const configured = new Set(plans.data?.plans?.map((plan) => plan.channel_id))
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const params = { p: page, page_size: PAGE_SIZE, id_sort: true }
   const channelQuery = useQuery({
-    queryKey: ['channel-operations', 'channels', page, search],
+    queryKey: ['channel-operations', 'channels', page, search, group],
     queryFn: async () =>
       requireServerSuccess(
-        search
-          ? await searchChannels({ ...params, keyword: search })
+        search || group
+          ? await searchChannels({ ...params, keyword: search, group })
           : await getChannels(params)
       ),
     refetchInterval: 30_000,
@@ -53,6 +65,8 @@ export function ChannelOperations() {
           disabled={channelQuery.isFetching || audits.isFetching}
           onClick={() => {
             void channelQuery.refetch()
+            void groups.refetch()
+            void plans.refetch()
             if (channels.length) void audits.refetch()
           }}
         >
@@ -62,8 +76,7 @@ export function ChannelOperations() {
       </SectionPageLayout.Actions>
       <SectionPageLayout.Content>
         <div className='mx-auto w-full max-w-6xl space-y-5'>
-          <ChanshuiPlans />
-          <ChanshuiHistory />
+          <ChanshuiPlans query={plans} />
           {channelQuery.isError && (
             <Card className='border-destructive/40'>
               <CardContent
@@ -76,7 +89,31 @@ export function ChannelOperations() {
           )}
 
           <Card>
-            <CardContent className='grid gap-3 sm:grid-cols-2'>
+            <CardHeader>
+              <CardTitle>{t('Channel configuration')}</CardTitle>
+            </CardHeader>
+            <CardContent className='grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(8rem,1fr)_minmax(12rem,2fr)_minmax(12rem,1fr)]'>
+              <label className='grid min-w-0 gap-1 text-sm'>
+                {t('Group')}
+                <NativeSelect
+                  className='w-full'
+                  value={group}
+                  onChange={(e) => {
+                    setGroup(e.target.value)
+                    setPage(1)
+                    setSelectedId(null)
+                  }}
+                >
+                  <NativeSelectOption value=''>
+                    {t('All groups')}
+                  </NativeSelectOption>
+                  {groups.data?.data?.map((name) => (
+                    <NativeSelectOption key={name} value={name}>
+                      {name === '__unassigned__' ? t('Unassigned') : name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </label>
               <label className='grid min-w-0 gap-1 text-sm'>
                 {t('Channel')}
                 <NativeSelect
@@ -88,6 +125,7 @@ export function ChannelOperations() {
                     <NativeSelectOption key={ch.id} value={ch.id}>
                       {channelLabel(ch.id, ch.name, ch.group)} ·{' '}
                       {ch.status === 1 ? t('Enabled') : t('Disabled')}
+                      {configured.has(ch.id) && ` · ${t('Configured')}`}
                     </NativeSelectOption>
                   ))}
                 </NativeSelect>
@@ -121,7 +159,7 @@ export function ChannelOperations() {
                 </p>
               )}
               {(page > 1 || totalChannels > PAGE_SIZE) && (
-                <div className='text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-sm sm:col-span-2'>
+                <div className='text-muted-foreground col-span-full flex flex-wrap items-center justify-between gap-2 text-sm'>
                   <span>
                     {t('Showing {{start}}–{{end}} of {{total}} channels', {
                       start: channels.length ? (page - 1) * PAGE_SIZE + 1 : 0,
@@ -153,13 +191,14 @@ export function ChannelOperations() {
                 </div>
               )}
             </CardContent>
-          </Card>
-          {selected && (
-            <Card>
-              <CardContent className='space-y-3'>
-                <p className='text-muted-foreground text-xs'>
-                  {t('Group')} · {selected.group || '—'}
-                </p>
+            {selected && (
+              <CardContent className='space-y-3 border-t pt-4'>
+                <div className='flex flex-wrap items-center gap-2 text-sm font-medium'>
+                  {channelLabel(selected.id, selected.name, selected.group)}
+                  {configured.has(selected.id) && (
+                    <Badge variant='secondary'>{t('Configured')}</Badge>
+                  )}
+                </div>
                 <ChanshuiAuditCell
                   key={selected.id}
                   channel={selected}
@@ -170,8 +209,9 @@ export function ChannelOperations() {
                   failed={audits.isError}
                 />
               </CardContent>
-            </Card>
-          )}
+            )}
+          </Card>
+          <ChanshuiHistory />
         </div>
       </SectionPageLayout.Content>
     </SectionPageLayout>

@@ -1,0 +1,4 @@
+- Filter fingerprint audit channels by group and mark channels that already have a saved configuration.
+- Place channel configuration above audit history and let the channel monitor use the available page width.
+- Include observed New API and Sub2API rates in coverage when the channel and upstream site match.
+- Show the available error details when upstream operations or balance queries fail.

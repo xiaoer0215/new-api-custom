@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -26,20 +26,13 @@ import {
 import { useAuthStore } from '@/stores/auth-store'
 
 import { channelLabel } from './channel-label'
+import type { Schedule, useChanshuiPlans } from './chanshui-audit-api'
 
-type Schedule = {
-  enabled: boolean
-  interval_hours: number
-  plans:
-    | {
-        channel_id: number
-        name: string
-        group_names: string
-        model: string
-      }[]
-    | null
-}
-export function ChanshuiPlans() {
+export function ChanshuiPlans({
+  query,
+}: {
+  query: ReturnType<typeof useChanshuiPlans>
+}) {
   const { t } = useTranslation()
   const user = useAuthStore((s) => s.auth.user)
   const editable = hasPermission(
@@ -47,14 +40,6 @@ export function ChanshuiPlans() {
     ADMIN_PERMISSION_RESOURCES.CHANNEL,
     ADMIN_PERMISSION_ACTIONS.SENSITIVE_WRITE
   )
-  const query = useQuery({
-    queryKey: ['chanshui-plans', user?.id],
-    refetchInterval: 15000,
-    queryFn: async () =>
-      requireServerSuccess(
-        (await api.get('/api/channel/quality/chanshui-plans')).data
-      ).data as Schedule,
-  })
   return (
     <section className='min-w-0 space-y-2'>
       <h2 className='font-semibold'>{t('Scheduled channel tests')}</h2>

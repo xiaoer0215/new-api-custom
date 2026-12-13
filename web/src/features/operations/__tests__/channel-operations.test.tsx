@@ -22,7 +22,11 @@ const { getChannels, qualityData, api } = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/api', () => ({ api }))
-vi.mock('@/features/channels/api', () => ({ getChannels }))
+vi.mock('@/features/channels/api', () => ({
+  getChannels,
+  getChannelGroups: async () => ({ success: true, data: ['default'] }),
+  searchChannels: getChannels,
+}))
 vi.mock('@/features/channel-monitor/api', () => ({ qualityData }))
 
 const originalAuth = useAuthStore.getState()
@@ -150,6 +154,18 @@ it('saves a channel configuration independently and submits its selected model a
   expect(await screen.findByRole('combobox', { name: 'Model' })).toHaveValue(
     'gpt-other'
   )
+  expect(
+    screen.getByRole('option', { name: /Test channel.*Configured/ })
+  ).toBeInTheDocument()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Group' }), {
+    target: { value: 'default' },
+  })
+  await waitFor(() =>
+    expect(getChannels).toHaveBeenCalledWith(
+      expect.objectContaining({ group: 'default', p: 1 })
+    )
+  )
+  await screen.findByRole('combobox', { name: 'Model' })
   expect(
     screen.getByRole('spinbutton', { name: 'Audit timeout (seconds)' })
   ).toHaveValue(45)
