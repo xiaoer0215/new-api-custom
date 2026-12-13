@@ -1,5 +1,14 @@
 {
   "translation": {
+    "Cache hit rate": "Taux de succès du cache",
+    "Retry trace": "Historique des tentatives",
+    "Content policy violation": "Blocage par la politique de contenu",
+    "Missing tool call ID": "Identifiant call_id manquant",
+    "Unsupported upstream protocol": "Protocole non pris en charge en amont",
+    "Cache read / input tokens": "Jetons lus en cache / jetons en entrée",
+    "No decision recorded": "Aucune décision enregistrée",
+    "Retry on another channel": "Réessayer sur un autre canal",
+    "Stop retrying": "Arrêter les tentatives",
     "Total degradations": "Total des dégradations",
     "Channels with degradation": "Canaux avec dégradation",
     "Completed audits": "Contrôles terminés",

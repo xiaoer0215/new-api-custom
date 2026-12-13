@@ -1,5 +1,14 @@
 {
   "translation": {
+    "Cache hit rate": "Доля попаданий в кэш",
+    "Retry trace": "История повторных попыток",
+    "Content policy violation": "Блокировка политикой контента",
+    "Missing tool call ID": "Нет call_id вызова инструмента",
+    "Unsupported upstream protocol": "Протокол не поддерживается провайдером",
+    "Cache read / input tokens": "Токены из кэша / все входные токены",
+    "No decision recorded": "Нет записанных решений",
+    "Retry on another channel": "Повторить через другой канал",
+    "Stop retrying": "Не повторять",
     "Total degradations": "Всего ухудшений",
     "Channels with degradation": "Каналы с ухудшениями",
     "Completed audits": "Завершено проверок",

@@ -1,5 +1,14 @@
 {
   "translation": {
+    "Cache hit rate": "Tỷ lệ trúng bộ nhớ đệm",
+    "Retry trace": "Lịch sử thử lại",
+    "Content policy violation": "Bị chặn bởi chính sách nội dung",
+    "Missing tool call ID": "Thiếu call_id khi gọi công cụ",
+    "Unsupported upstream protocol": "Máy chủ nguồn không hỗ trợ giao thức",
+    "Cache read / input tokens": "Token đọc từ bộ nhớ đệm / tổng token đầu vào",
+    "No decision recorded": "Không có quyết định nào được ghi lại",
+    "Retry on another channel": "Thử lại qua kênh khác",
+    "Stop retrying": "Dừng thử lại",
     "Total degradations": "Tổng số lần suy giảm",
     "Channels with degradation": "Kênh từng suy giảm",
     "Completed audits": "Đã kiểm tra",

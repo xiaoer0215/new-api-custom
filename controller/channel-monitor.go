@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -27,6 +28,32 @@ func getChannelMonitorQuery(c *gin.Context) model.ChannelMonitorQuery {
 		Model:                c.Query("model"),
 		OnlyAbnormal:         onlyAbnormal,
 	}
+}
+
+var channelCacheSnapshot struct {
+	sync.Mutex
+	at   time.Time
+	data map[string]map[int]model.ChannelCacheUsage
+}
+
+func GetChannelCacheUsage(c *gin.Context) {
+	s := &channelCacheSnapshot
+	s.Lock()
+	now := time.Now()
+	if s.data == nil || now.Sub(s.at) >= time.Minute || now.YearDay() != s.at.YearDay() {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
+		data, err := model.ChannelCacheReport(ctx, now)
+		cancel()
+		if err != nil {
+			s.Unlock()
+			common.ApiError(c, err)
+			return
+		}
+		s.data, s.at = data, now
+	}
+	result := s.data
+	s.Unlock()
+	common.ApiSuccess(c, result)
 }
 
 func GetChannelMonitorStatus(c *gin.Context) {

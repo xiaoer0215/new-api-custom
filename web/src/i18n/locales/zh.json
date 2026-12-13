@@ -1,5 +1,14 @@
 {
   "translation": {
+    "Cache hit rate": "缓存命中率",
+    "Retry trace": "重试轨迹",
+    "Content policy violation": "内容策略拦截",
+    "Missing tool call ID": "工具调用缺少 call_id",
+    "Unsupported upstream protocol": "上游不支持该协议",
+    "Cache read / input tokens": "缓存读取 / 总输入 token",
+    "No decision recorded": "没有可用的决策记录",
+    "Retry on another channel": "换渠道重试",
+    "Stop retrying": "停止重试",
     "Total degradations": "累计降智",
     "Channels with degradation": "出现过降智的渠道",
     "Completed audits": "已完成检测",

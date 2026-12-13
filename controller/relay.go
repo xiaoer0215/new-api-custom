@@ -290,13 +290,14 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		applyUpstreamErrorMatchRule(c, channelError, newAPIError)
 		relayInfo.LastError = newAPIError
 
-		processChannelError(c, channelError, newAPIError, relayInfo)
 		retryParam.RetryableMultiKeyChannel = 0
 		if channel.ChannelInfo.IsMultiKey && errors.Is(newAPIError.Err, service.ErrPluginCredentialNeedsLogin) {
 			retryParam.RetryableMultiKeyChannel = channel.Id
 		}
 		decision := service.DecideRelayRetry(c, newAPIError, retryLimit-retryParam.GetRetry())
 		service.RecordPolicyFailure(c, channel.Id, newAPIError, decision)
+		// Persist the decision on this attempt, including the final failed attempt.
+		processChannelError(c, channelError, newAPIError, relayInfo)
 		if decision.Action != "retry" {
 			break
 		}

@@ -81,7 +81,7 @@ func ShouldDisableChannel(err *types.NewAPIError) bool {
 	if err == nil {
 		return false
 	}
-	if err.GetErrorCode() == types.ErrorCodeEmptyResponse {
+	if model.ChannelRequestRejection(string(err.GetErrorCode()), err.Error()) != "" || err.GetErrorCode() == types.ErrorCodeEmptyResponse {
 		return false
 	}
 	// Channel key and config errors fail for every request, so they disable.

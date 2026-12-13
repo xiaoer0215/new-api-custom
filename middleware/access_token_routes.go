@@ -63,6 +63,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/admin/risk-control/events":                    accessTokenLegacyRule,
 	"GET /api/admin/risk-control/events/:id":                accessTokenLegacyRule,
 	"GET /api/admin/risk-control/runtime":                   accessTokenLegacyRule,
+	"GET /api/channel_monitor/cache-usage":                  accessTokenLegacyRule,
 	"GET /api/channel_monitor/settings":                     accessTokenLegacyRule,
 	"GET /api/channel_monitor/status":                       accessTokenLegacyRule,
 	"GET /api/channel_monitor/users":                        accessTokenLegacyRule,

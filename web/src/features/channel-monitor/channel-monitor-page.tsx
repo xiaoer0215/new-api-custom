@@ -1,17 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import {
-  Activity,
-  AlertTriangle,
   Ban,
-  BarChart3,
-  Boxes,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Ellipsis,
   ExternalLink,
-  RadioTower,
   RefreshCw,
   RotateCcw,
   Search,
@@ -26,13 +21,7 @@ import { toast } from 'sonner'
 import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
@@ -64,9 +53,13 @@ import {
 } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
+import { toIntlLocale } from '@/i18n/languages'
 import { formatBillingCurrencyFromQuota } from '@/lib/currency'
+import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
+import { AdminCache, RetryTrace } from './admin-insights'
 import {
   disableFailedChannelModels,
   fetchUpstreamRatios,
@@ -90,6 +83,13 @@ import {
   EditableChannelName,
   RenameChannelDialog,
 } from './editable-channel-name'
+import { useMonitorBalances } from './monitor-balance'
+import {
+  ChannelBalance,
+  MonitorOverview,
+  MonitorTrace,
+} from './monitor-overview'
+import { MonitorTabs } from './monitor-tabs'
 import { QualityResult, useQualityResults } from './quality-result'
 import type { ChannelMonitorTabKey } from './section-registry'
 import type {
@@ -99,37 +99,48 @@ import type {
   UpstreamErrorMatchRule,
   UserMonitorStatus,
 } from './types'
+import { useChannelCache } from './use-channel-cache'
 
 const WINDOWS = ['1h', '6h', '12h', '24h', '7d']
-const MONITOR_PAGE_SIZE = 20
-const pinnedActionsClass =
-  'bg-card sticky right-0 z-10 text-center before:pointer-events-none before:absolute before:-inset-y-px before:left-0 before:border-l before:border-foreground/25'
+const MONITOR_PAGE_SIZE = 10
+const pinnedActionsClass = 'bg-card sticky right-0 z-10 text-center border-l'
 const STABILITY_COLUMNS = [
+  { label: 'Channel name', width: 274, mobile: true },
   { label: 'ID', width: 64, mobile: true },
-  { label: 'Health', width: 96, mobile: true },
-  { label: 'Channel name', width: 184, mobile: true },
-  { label: 'Quality tests', width: 248, mobile: true },
+  { label: 'Group', width: 112, mobile: true },
+  { label: 'Balance', width: 122, mobile: true },
+  { label: 'Health', width: 154, mobile: true },
+  { label: 'Dispatch status', width: 116, mobile: true },
+  { label: '5-minute success rate', width: 152, mobile: true },
+  { label: 'Window success rate', width: 152, mobile: false },
+  { label: 'Average response', width: 98, mobile: false },
+  { label: 'Cache hit rate', width: 96, mobile: true },
+  { label: 'Quality tests', width: 210, mobile: true },
+  { label: 'Stability priority', width: 128, mobile: true },
   { label: 'Flow role', width: 112, mobile: true },
-  { label: 'Dispatch status', width: 128, mobile: true },
-  { label: 'Stability priority', width: 112, mobile: true },
   { label: 'Channel sync', width: 112, mobile: false },
   { label: 'Final priority', width: 112, mobile: true },
-  { label: '5-minute success rate', width: 128, mobile: true },
-  { label: 'Window success rate', width: 128, mobile: false },
   { label: '5-minute requests', width: 96, mobile: true },
   { label: '5-minute failures', width: 96, mobile: true },
   { label: 'Window requests', width: 96, mobile: false },
-  { label: 'Average response', width: 112, mobile: false },
   { label: 'Trend', width: 112, mobile: false },
-  { label: 'Actions', width: 104, mobile: true },
+  { label: 'Actions', width: 74, mobile: true },
 ] as const
 type StabilityColumn = (typeof STABILITY_COLUMNS)[number]['label']
-const HIDDEN_COLUMNS_KEY = 'channel-monitor.stability.hidden-columns'
+const HIDDEN_COLUMNS_KEY = 'channel-monitor.stability.compact-columns-v1'
+const defaultHidden: StabilityColumn[] = [
+  'Flow role',
+  'Channel sync',
+  'Final priority',
+  '5-minute requests',
+  '5-minute failures',
+  'Window requests',
+]
 
 function loadHiddenColumns(): StabilityColumn[] {
   try {
     const saved: unknown = JSON.parse(
-      localStorage.getItem(HIDDEN_COLUMNS_KEY) || '[]'
+      localStorage.getItem(HIDDEN_COLUMNS_KEY) || 'null'
     )
     if (Array.isArray(saved)) {
       return STABILITY_COLUMNS.filter(
@@ -139,7 +150,7 @@ function loadHiddenColumns(): StabilityColumn[] {
   } catch {
     // Browser storage may be unavailable.
   }
-  return []
+  return defaultHidden
 }
 const ZH: Record<string, string> = {
   Normal: '正常',
@@ -148,6 +159,13 @@ const ZH: Record<string, string> = {
   Warning: '警告',
   'Balance insufficient throttled': '余额不足禁流',
   Abnormal: '异常',
+  All: '全部',
+  Passed: '已通过',
+  Degraded: '已降智',
+  'Cannot determine': '无法判定',
+  Running: '运行中',
+  'Not tested': '未测试',
+  Unconfigured: '未配置',
   'Main flow': '主力流',
   'Secondary flow': '副力流',
   'Relay flow': '接力流',
@@ -538,6 +556,48 @@ function scoreColor(value: number) {
   return '#16a34a'
 }
 
+function RateCell({
+  rate,
+  total,
+  errors,
+}: {
+  rate: number
+  total: number
+  errors: number
+}) {
+  const { t, i18n } = useTranslation()
+  const value = percent(rate)
+  return (
+    <TableCell className='text-left'>
+      <div className='flex items-center gap-2 font-medium'>
+        <span
+          className={cn(
+            'min-w-12',
+            total > 0 && value < 90 && 'text-destructive'
+          )}
+        >
+          {total > 0 ? `${value.toFixed(1)}%` : '—'}
+        </span>
+        <div className='bg-muted h-1 w-12 overflow-hidden rounded-sm'>
+          <div
+            className={cn(
+              'h-full',
+              value < 90 ? 'bg-destructive' : 'bg-emerald-500'
+            )}
+            style={{ width: total > 0 ? `${value}%` : 0 }}
+          />
+        </div>
+      </div>
+      <div className='text-muted-foreground mt-1 text-xs'>
+        {t('Requests')}{' '}
+        {(total || 0).toLocaleString(toIntlLocale(i18n.language))} ·{' '}
+        <span className={errors ? 'text-destructive' : ''}>
+          {t('Failed')} {errors || 0}
+        </span>
+      </div>
+    </TableCell>
+  )
+}
 function PercentBar({
   value,
   total,
@@ -921,9 +981,25 @@ export function ChannelMonitorPage({
   const [onlyAbnormal, setOnlyAbnormal] = useState(false)
   const [tab, setTab] = useState<ChannelMonitorTabKey>(initialTab)
   const [hiddenColumns, setHiddenColumns] = useState(loadHiddenColumns)
-  const isVisible = (label: StabilityColumn) => !hiddenColumns.includes(label)
-  const visibleColumns = STABILITY_COLUMNS.filter(({ label }) =>
-    isVisible(label)
+  const balances = useMonitorBalances()
+  const admin = useAuthStore(
+    (s) => (s.auth.user?.role ?? ROLE.GUEST) >= ROLE.ADMIN
+  )
+  const cache = useChannelCache(admin && tab === 'stability')
+  const canShowColumn = (label: StabilityColumn) =>
+    (label !== 'Balance' || balances.allowed) &&
+    (label !== 'Cache hit rate' || admin)
+  const isVisible = (label: StabilityColumn) =>
+    canShowColumn(label) && !hiddenColumns.includes(label)
+  const [statusFilter, setStatusFilter] = useState('All')
+  const visibleColumns = STABILITY_COLUMNS.filter(
+    ({ label }) =>
+      isVisible(label) &&
+      label !== 'ID' &&
+      label !== 'Group' &&
+      label !== 'Balance' &&
+      (label !== 'Trend' || !isVisible('Average response')) &&
+      (label !== 'Dispatch status' || !isVisible('Health'))
   )
   useEffect(() => {
     try {
@@ -932,9 +1008,7 @@ export function ChannelMonitorPage({
       // Keep the current selection in memory when storage is unavailable.
     }
   }, [hiddenColumns])
-  const quality = useQualityResults(
-    tab === 'stability' && isVisible('Quality tests')
-  )
+  const quality = useQualityResults(tab === 'stability')
   const [userTab, setUserTab] = useState('all')
   const [settings, setSettings] =
     useState<ChannelMonitorSettings>(EMPTY_SETTINGS)
@@ -1061,20 +1135,42 @@ export function ChannelMonitorPage({
     ],
     [data?.groups]
   )
-  const running = visibleChannels.filter(
-    (item) => item.channel_status === 1
-  ).length
-  const recentSummary = visibleChannels.reduce(
-    (summary, item) => ({
-      success: summary.success + Number(item.recent_success_count || 0),
-      total: summary.total + Number(item.recent_total_count || 0),
-    }),
-    { success: 0, total: 0 }
+  const qualityStatus = (item: ChannelMonitorChannelStats) => {
+    const result = quality.data?.get(item.channel_id)
+    if (!result) return quality.data ? 'Unconfigured' : 'Not tested'
+    if (result.tasks.some((task) => task.lease > Date.now() / 1000)) {
+      return 'Running'
+    }
+    if (result.tasks.some((task) => task.blocked || task.awaiting_recovery)) {
+      return 'Degraded'
+    }
+    const latest = [...result.counts].sort((a, b) => b.latest - a.latest)[0]
+    if (latest?.status === 'degraded') return 'Degraded'
+    if (latest?.status === 'pass') return 'Passed'
+    if (latest) return 'Cannot determine'
+    return 'Not tested'
+  }
+  const statusFilters = [
+    { label: 'All', matches: (_item: ChannelMonitorChannelStats) => true },
+    ...(
+      [
+        'Passed',
+        'Degraded',
+        'Cannot determine',
+        'Running',
+        'Not tested',
+        'Unconfigured',
+      ] as const
+    ).map((label) => ({
+      label,
+      matches: (item: ChannelMonitorChannelStats) =>
+        qualityStatus(item) === label,
+    })),
+  ]
+  const statusFilteredChannels = orderedChannels.filter(
+    statusFilters.find((item) => item.label === statusFilter)?.matches ??
+      statusFilters[0].matches
   )
-  const avgSuccess =
-    recentSummary.total > 0
-      ? (recentSummary.success / recentSummary.total) * 100
-      : 0
   const historyChannel =
     visibleChannels.find((item) => item.channel_id === historyChannelId) ||
     visibleChannels[0]
@@ -1167,7 +1263,10 @@ export function ChannelMonitorPage({
   const setTablePage = (key: string, page: number) => {
     setTablePages((current) => ({ ...current, [key]: page }))
   }
-  const stabilityRows = paginateRows(orderedChannels, tablePage('stability'))
+  const stabilityRows = paginateRows(
+    statusFilteredChannels,
+    tablePage('stability')
+  )
   const groupRows = paginateRows(visibleGroups, tablePage('groups'))
   const failedModelRows = paginateRows(failedModels, tablePage('failed-models'))
   const failedChannelRows = paginateRows(
@@ -1207,6 +1306,7 @@ export function ChannelMonitorPage({
   const refreshAll = async () => {
     await Promise.all([
       monitorQuery.refetch(),
+      balances.refresh?.(),
       settingsQuery.refetch(),
       usersQuery.refetch(),
     ])
@@ -1657,199 +1757,30 @@ export function ChannelMonitorPage({
         </DropdownMenu>
       </SectionPageLayout.Actions>
       <SectionPageLayout.Content>
-        <div className='@container w-full min-w-0 space-y-5 pb-8'>
-          <Card className='p-0'>
-            <dl className='bg-border grid grid-cols-2 gap-px @2xl:grid-cols-4'>
-              {[
-                {
-                  label: t('Running channels'),
-                  value: running,
-                  icon: RadioTower,
-                  total: visibleChannels.length,
-                  tone: 'text-primary',
-                },
-                {
-                  label: t('5-minute success rate'),
-                  value: recentSummary.total
-                    ? `${avgSuccess.toFixed(1)}%`
-                    : '—',
-                  icon: Activity,
-                },
-                {
-                  label: t('Failed models'),
-                  value: failedModels.length,
-                  icon: Boxes,
-                  tone: failedModels.length
-                    ? 'text-amber-700 dark:text-amber-400'
-                    : undefined,
-                },
-                {
-                  label: t('Failed channels'),
-                  value: failedChannels.length,
-                  icon: AlertTriangle,
-                  tone: failedChannels.length ? 'text-destructive' : undefined,
-                },
-              ].map(({ label, value, icon: Icon, tone, total }) => (
-                <div
-                  key={label}
-                  className='bg-card grid content-start gap-2 px-4 py-3.5 @2xl:px-5'
-                >
-                  <dt className='text-muted-foreground flex items-center gap-2 text-xs font-medium'>
-                    <Icon
-                      aria-hidden='true'
-                      className={cn('size-4 shrink-0', tone)}
-                    />
-                    {label}
-                  </dt>
-                  <dd className='flex items-baseline gap-1.5 text-2xl leading-none font-semibold tracking-tight tabular-nums @2xl:text-3xl'>
-                    {value}
-                    {total !== undefined && (
-                      <span className='text-muted-foreground text-sm font-normal'>
-                        / {total}
-                      </span>
-                    )}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </Card>
+        <div className='@container w-full min-w-0 space-y-3 pb-8'>
+          <MonitorOverview
+            rows={visibleChannels}
+            balances={balances}
+            period={window}
+            failed={failedModels.length}
+            abnormal={failedChannels.length}
+            stamp={fmtTime(data?.updated_at)}
+            jump={selectMonitorTab}
+            filter={() => {
+              selectMonitorTab('stability')
+              setStatusFilter('All')
+              setOnlyAbnormal(true)
+              setTablePage('stability', 1)
+            }}
+          />
 
-          <Card>
-            <CardHeader className='items-center gap-y-1'>
-              <CardTitle className='flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold'>
-                <BarChart3 className='text-primary size-5' />
-                {t('Channel monitor overview')}
-                <span className='text-muted-foreground basis-full text-xs font-normal tabular-nums @xl:basis-auto @xl:border-l @xl:pl-2'>
-                  {t('Updated at')}: {fmtTime(data?.updated_at)}
-                </span>
-              </CardTitle>
-              {tab === 'stability' && (
-                <CardAction className='row-span-1 self-center'>
-                  <DropdownMenu modal={false}>
-                    <DropdownMenuTrigger
-                      render={<Button size='sm' variant='outline' />}
-                    >
-                      <Settings2 aria-hidden='true' />
-                      {t('Toggle columns')}
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      align='end'
-                      className='max-h-[min(70dvh,28rem)] min-w-48 overflow-y-auto'
-                    >
-                      {STABILITY_COLUMNS.filter(
-                        ({ label }) => label !== 'Channel name'
-                      ).map(({ label, mobile }) => (
-                        <DropdownMenuCheckboxItem
-                          key={label}
-                          className={mobile ? undefined : 'hidden md:flex'}
-                          closeOnClick={false}
-                          checked={isVisible(label)}
-                          onCheckedChange={(checked) =>
-                            setHiddenColumns((current) =>
-                              checked
-                                ? current.filter((column) => column !== label)
-                                : [...current, label]
-                            )
-                          }
-                        >
-                          {t(label)}
-                        </DropdownMenuCheckboxItem>
-                      ))}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        disabled={!hiddenColumns.length}
-                        onClick={() => setHiddenColumns([])}
-                      >
-                        {t('Reset')}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </CardAction>
-              )}
-            </CardHeader>
-            <CardContent className='space-y-4'>
-              <div className='bg-muted/25 grid grid-cols-2 items-end gap-x-3 gap-y-2.5 rounded-md border p-3 @4xl:grid-cols-[minmax(10rem,1.4fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_6rem_auto]'>
-                <div className='col-span-2 min-w-0 space-y-1.5 @4xl:col-span-1'>
-                  <Label htmlFor='monitor-keyword'>{t('Search')}</Label>
-                  <div className='relative'>
-                    <Search
-                      aria-hidden='true'
-                      className='text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2'
-                    />
-                    <Input
-                      id='monitor-keyword'
-                      className='bg-background h-8 pl-8'
-                      value={keyword}
-                      onChange={(e) => setKeyword(e.target.value)}
-                      placeholder={t('Channel name, ID, or model')}
-                    />
-                  </div>
-                </div>
-                <div className='min-w-0 space-y-1.5'>
-                  <Label htmlFor='monitor-group'>{t('Group')}</Label>
-                  <NativeSelect
-                    id='monitor-group'
-                    className='bg-background w-full rounded-lg'
-                    value={group || '__all__'}
-                    onChange={(event) => {
-                      const value = event.target.value
-                      setGroup(value === '__all__' ? '' : value)
-                    }}
-                  >
-                    <NativeSelectOption value='__all__'>
-                      {t('All groups')}
-                    </NativeSelectOption>
-                    {groupOptions.map((item) => (
-                      <NativeSelectOption key={item} value={item}>
-                        {item}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                </div>
-                <div className='min-w-0 space-y-1.5'>
-                  <Label htmlFor='monitor-model'>{t('Model')}</Label>
-                  <Input
-                    id='monitor-model'
-                    className='bg-background h-8'
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
-                    placeholder={t('Model name')}
-                  />
-                </div>
-                <div className='min-w-0 space-y-1.5'>
-                  <Label htmlFor='monitor-window'>{t('Window')}</Label>
-                  <Select
-                    value={window}
-                    onValueChange={(v) => setWindow(String(v || '24h'))}
-                  >
-                    <SelectTrigger
-                      id='monitor-window'
-                      className='bg-background w-full'
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {WINDOWS.map((item) => (
-                          <SelectItem key={item} value={item}>
-                            {item}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className='flex min-h-8 items-center gap-2 @4xl:border-l @4xl:pl-3'>
-                  <Switch
-                    id='monitor-abnormal'
-                    checked={onlyAbnormal}
-                    onCheckedChange={(v) => setOnlyAbnormal(Boolean(v))}
-                  />
-                  <Label htmlFor='monitor-abnormal'>{t('Only abnormal')}</Label>
-                </div>
-              </div>
+          {admin && tab === 'stability' && (
+            <AdminCache channels={channels} cache={cache} />
+          )}
+          <Card className='min-w-0 gap-0 rounded-[.3rem] py-0 shadow-none'>
+            <CardContent className='min-w-0 p-0'>
               <Tabs
-                className='min-w-0'
+                className='min-w-0 gap-0'
                 value={tab}
                 onValueChange={(value) =>
                   selectMonitorTab(
@@ -1857,76 +1788,208 @@ export function ChannelMonitorPage({
                   )
                 }
               >
-                <TabsList
-                  wrap
-                  className='w-full justify-start gap-1 border p-1'
+                <div className='flex items-center gap-2 border-b px-2 @lg:px-3'>
+                  <MonitorTabs
+                    tab={tab}
+                    select={selectMonitorTab}
+                    groups={visibleGroups.length}
+                    failed={failedModels.length}
+                    diagnostics={errorReasons.length}
+                  />
+                  {tab === 'stability' && (
+                    <DropdownMenu modal={false}>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            size='sm'
+                            variant='outline'
+                            className='shrink-0 rounded-[.3rem]'
+                            aria-label={t('Toggle columns')}
+                          />
+                        }
+                      >
+                        <Settings2 aria-hidden='true' />
+                        <span className='hidden @lg:inline'>
+                          {t('Toggle columns')}
+                        </span>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align='end'
+                        className='max-h-[min(70dvh,28rem)] min-w-48 overflow-y-auto'
+                      >
+                        {STABILITY_COLUMNS.filter(
+                          ({ label }) =>
+                            label !== 'Channel name' && canShowColumn(label)
+                        ).map(({ label, mobile }) => (
+                          <DropdownMenuCheckboxItem
+                            key={label}
+                            className={mobile ? undefined : 'hidden md:flex'}
+                            closeOnClick={false}
+                            checked={isVisible(label)}
+                            onCheckedChange={(checked) =>
+                              setHiddenColumns((current) =>
+                                checked
+                                  ? current.filter((column) => column !== label)
+                                  : [...current, label]
+                              )
+                            }
+                          >
+                            {t(label)}
+                          </DropdownMenuCheckboxItem>
+                        ))}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          disabled={!hiddenColumns.length}
+                          onClick={() => setHiddenColumns(defaultHidden)}
+                        >
+                          {t('Reset')}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
+                <div
+                  className={cn(
+                    'grid grid-cols-2 items-center gap-2 border-b p-3 [&>div>*]:mb-0',
+                    tab === 'stability'
+                      ? '@4xl:grid-cols-[1.5fr_1fr_1fr_6rem_auto_auto]'
+                      : '@4xl:grid-cols-[1.5fr_1fr_1fr_6rem_auto]'
+                  )}
                 >
-                  <TabsTrigger
-                    value='stability'
-                    className='h-8 flex-none px-3 text-left'
-                  >
-                    {t('Stability channel board')}
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value='groups'
-                    className='h-8 flex-none px-3 text-left'
-                  >
-                    {t('Group status')}({visibleGroups.length})
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value='users'
-                    className='h-8 flex-none px-3 text-left'
-                  >
-                    {t('User monitor board')}
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value='failed'
-                    className='h-8 flex-none px-3 text-left'
-                  >
-                    {t('Failed models')}({failedModels.length})
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value='priority'
-                    className='h-8 flex-none px-3 text-left'
-                  >
-                    {t('Channel dynamic priority optimization')}
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value='diagnostics'
-                    className='h-8 flex-none px-3 text-left'
-                  >
-                    {t('Diagnostic center')}({errorReasons.length})
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value='dispatch'
-                    className='h-8 flex-none px-3 text-left'
-                  >
-                    {t('Dispatch control')}
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value='history'
-                    className='h-8 flex-none px-3 text-left'
-                  >
-                    {t('History trend')}
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value='settings'
-                    className='h-8 flex-none px-3 text-left'
-                  >
-                    {t('Monitor settings')}
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value='code'
-                    className='h-8 flex-none px-3 text-left'
-                  >
-                    {t('Code configuration')}
-                  </TabsTrigger>
-                </TabsList>
-
-                <TabsContent value='stability' className='min-w-0 space-y-3'>
+                  <div className='col-span-2 min-w-0 space-y-1.5 @4xl:col-span-1'>
+                    <Label className='sr-only' htmlFor='monitor-keyword'>
+                      {t('Search')}
+                    </Label>
+                    <div className='relative'>
+                      <Search
+                        aria-hidden='true'
+                        className='text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2'
+                      />
+                      <Input
+                        id='monitor-keyword'
+                        className='bg-background h-8 pl-8'
+                        value={keyword}
+                        onChange={(e) => setKeyword(e.target.value)}
+                        placeholder={t('Channel name, ID, or model')}
+                      />
+                    </div>
+                  </div>
+                  <div className='min-w-0 space-y-1.5'>
+                    <Label className='sr-only' htmlFor='monitor-group'>
+                      {t('Group')}
+                    </Label>
+                    <NativeSelect
+                      id='monitor-group'
+                      className='bg-background w-full rounded-[.3rem]'
+                      value={group || '__all__'}
+                      onChange={(event) => {
+                        const value = event.target.value
+                        setGroup(value === '__all__' ? '' : value)
+                      }}
+                    >
+                      <NativeSelectOption value='__all__'>
+                        {t('All groups')}
+                      </NativeSelectOption>
+                      {groupOptions.map((item) => (
+                        <NativeSelectOption key={item} value={item}>
+                          {item}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                  <div className='min-w-0 space-y-1.5'>
+                    <Label className='sr-only' htmlFor='monitor-model'>
+                      {t('Model')}
+                    </Label>
+                    <Input
+                      id='monitor-model'
+                      className='bg-background h-8'
+                      value={model}
+                      onChange={(e) => setModel(e.target.value)}
+                      placeholder={t('Model name')}
+                    />
+                  </div>
+                  <div className='min-w-0 space-y-1.5'>
+                    <Label className='sr-only' htmlFor='monitor-window'>
+                      {t('Window')}
+                    </Label>
+                    <Select
+                      value={window}
+                      onValueChange={(v) => setWindow(String(v || '24h'))}
+                    >
+                      <SelectTrigger
+                        id='monitor-window'
+                        className='bg-background w-full'
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {WINDOWS.map((item) => (
+                            <SelectItem key={item} value={item}>
+                              {item}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className='flex min-h-8 items-center gap-2 @4xl:border-l @4xl:pl-3'>
+                    <Switch
+                      id='monitor-abnormal'
+                      checked={onlyAbnormal}
+                      onCheckedChange={(v) => setOnlyAbnormal(Boolean(v))}
+                    />
+                    <Label htmlFor='monitor-abnormal'>
+                      {t('Only abnormal')}
+                    </Label>
+                  </div>
+                  {tab === 'stability' && (
+                    <Select
+                      value={statusFilter}
+                      onValueChange={(v) => {
+                        setStatusFilter(v || 'All')
+                        setTablePage('stability', 1)
+                      }}
+                    >
+                      <SelectTrigger
+                        className='h-7 w-auto rounded-[.3rem] text-xs'
+                        aria-label={t('Quality tests')}
+                      >
+                        <SelectValue>
+                          {t('Quality tests')} ·{' '}
+                          {t(
+                            statusFilter === 'Degraded'
+                              ? 'Quality degraded'
+                              : statusFilter
+                          )}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {statusFilters.map((filter) => (
+                            <SelectItem key={filter.label} value={filter.label}>
+                              {t(
+                                filter.label === 'Degraded'
+                                  ? 'Quality degraded'
+                                  : filter.label
+                              )}{' '}
+                              ({orderedChannels.filter(filter.matches).length})
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  )}
+                </div>
+                <TabsContent value='stability' className='min-w-0'>
+                  {!stabilityRows.length && (
+                    <div className='text-muted-foreground border-t p-8 text-center text-sm'>
+                      {t('No data')}
+                    </div>
+                  )}
                   <div className='space-y-3 md:hidden'>
                     {stabilityRows.map((item) => {
-                      const configPriority = Number(item.config_priority || 0)
                       const finalPriority = Number(item.effective_priority || 0)
                       const recentRate = item.recent_success_rate
                       const excluded = isDispatchExcluded(item)
@@ -1965,17 +2028,27 @@ export function ChannelMonitorPage({
                                     </button>
                                   ) : null}
                                 </div>
-                                <div className='mt-1'>
-                                  <ChannelGroups group={item.group} />
-                                </div>
-                                {isVisible('Quality tests') && (
-                                  <div className='mt-2'>
-                                    <QualityResult
-                                      id={item.channel_id}
-                                      row={quality.data?.get(item.channel_id)}
+                                <div className='mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs'>
+                                  {isVisible('Group') && (
+                                    <ChannelGroups group={item.group} />
+                                  )}
+                                  {isVisible('Balance') && balances.allowed && (
+                                    <ChannelBalance
+                                      account={balances.accounts.get(
+                                        item.channel_id
+                                      )}
                                     />
-                                  </div>
-                                )}
+                                  )}
+                                  {isVisible('Cache hit rate') && (
+                                    <span className='tabular-nums'>
+                                      {t('Cache hit rate')} ·{' '}
+                                      {cache.period === 'today'
+                                        ? t('Today')
+                                        : cache.period}{' '}
+                                      {cache.rate(cache.usage[item.channel_id])}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                               {isVisible('Actions') && (
                                 <DropdownMenu>
@@ -2086,6 +2159,13 @@ export function ChannelMonitorPage({
                                 </DropdownMenu>
                               )}
                             </div>
+                            {isVisible('Quality tests') && (
+                              <QualityResult
+                                compact
+                                id={item.channel_id}
+                                row={quality.data?.get(item.channel_id)}
+                              />
+                            )}
                             <div className='flex flex-wrap items-center gap-2'>
                               {isVisible('Health') && (
                                 <HealthBadge item={item} t={t} />
@@ -2114,7 +2194,7 @@ export function ChannelMonitorPage({
                                     {t('Stability priority')}
                                   </div>
                                   <div className='mt-1'>
-                                    <ScorePill value={configPriority} />
+                                    <FlowRole item={item} t={t} />
                                   </div>
                                 </div>
                               )}
@@ -2161,10 +2241,10 @@ export function ChannelMonitorPage({
                       )
                     })}
                   </div>
-                  <div className='hidden overflow-x-auto rounded-lg border md:block'>
+                  <div className='hidden overflow-x-auto border-y md:block'>
                     <Table
                       withContainer={false}
-                      className='table-fixed [&_td:not(.text-left)]:text-center'
+                      className='[&_th]:text-muted-foreground table-fixed tabular-nums [&_[data-slot=badge]]:h-[22px] [&_[data-slot=badge]]:rounded-[.3rem] [&_[data-slot=badge]]:px-1.5 [&_[data-slot=badge]]:text-[11px] [&_tbody_tr]:bg-(--table-row) [&_tbody_tr:hover_td]:bg-(--table-header-hover) [&_td]:px-2 [&_td]:py-2.5 [&_td]:text-[13px] [&_td:first-child]:pl-4 [&_th]:h-9 [&_th]:bg-(--table-header) [&_th]:px-2 [&_th]:text-xs [&_th:first-child]:pl-4'
                       style={{
                         minWidth: visibleColumns.reduce(
                           (sum, column) => sum + column.width,
@@ -2180,14 +2260,22 @@ export function ChannelMonitorPage({
                               scope='col'
                               style={{ width }}
                               className={cn(
-                                'text-center',
-                                label === 'Quality tests' && 'text-left',
+                                'text-left',
+                                label === 'Stability priority' && 'text-center',
                                 label === 'Channel name' &&
-                                  'bg-card sticky left-0 z-10 border-r text-left',
+                                  'sticky left-0 z-10 bg-(--table-header)!',
                                 label === 'Actions' && pinnedActionsClass
                               )}
                             >
-                              {t(label)}
+                              {label === 'Window success rate'
+                                ? `${window} · ${t('Success Rate')}`
+                                : t(label)}
+                              {label === 'Channel name' &&
+                                isVisible('Group') &&
+                                ` / ${t('Group')}`}
+                              {label === 'Health' &&
+                                isVisible('Dispatch status') &&
+                                ` / ${t('Dispatch status')}`}
                             </TableHead>
                           ))}
                         </TableRow>
@@ -2206,20 +2294,17 @@ export function ChannelMonitorPage({
                           const autoBlocked = isAutoDispatchBlocked(item)
                           return (
                             <TableRow key={item.channel_id}>
-                              {isVisible('ID') && (
-                                <TableCell>{item.channel_id}</TableCell>
-                              )}
-                              {isVisible('Health') && (
-                                <TableCell>
-                                  <HealthBadge item={item} t={t} />
-                                </TableCell>
-                              )}
-                              <TableCell className='bg-card sticky left-0 z-10 border-r text-left'>
+                              <TableCell className='sticky left-0 z-10 bg-(--table-row) text-left'>
                                 <div className='flex min-w-0 items-center gap-1'>
                                   <EditableChannelName
                                     name={item.channel_name || ''}
                                     onEdit={() => editChannelName(item)}
                                   />
+                                  {isVisible('ID') && (
+                                    <span className='text-muted-foreground text-xs'>
+                                      #{item.channel_id}
+                                    </span>
+                                  )}
                                   {item.base_url ? (
                                     <button
                                       type='button'
@@ -2237,31 +2322,85 @@ export function ChannelMonitorPage({
                                     </button>
                                   ) : null}
                                 </div>
-                                <div className='mt-1'>
-                                  <ChannelGroups group={item.group} />
+                                <div className='mt-1 flex flex-wrap items-center gap-1.5 text-xs [&_li]:rounded-[.3rem] [&_li]:border [&_li]:text-[11px]'>
+                                  {isVisible('Group') && (
+                                    <ChannelGroups group={item.group} />
+                                  )}
+                                  {isVisible('Balance') && (
+                                    <span className='text-muted-foreground whitespace-nowrap'>
+                                      {t('Balance')}{' '}
+                                      <ChannelBalance
+                                        account={balances.accounts.get(
+                                          item.channel_id
+                                        )}
+                                      />
+                                    </span>
+                                  )}
                                 </div>
                               </TableCell>
+                              {(isVisible('Health') ||
+                                isVisible('Dispatch status')) && (
+                                <TableCell>
+                                  <div className='flex flex-wrap items-center gap-1'>
+                                    {isVisible('Health') && (
+                                      <HealthBadge item={item} t={t} />
+                                    )}
+                                    {isVisible('Dispatch status') && (
+                                      <DispatchBadge item={item} t={t} />
+                                    )}
+                                  </div>
+                                </TableCell>
+                              )}
+                              {isVisible('5-minute success rate') && (
+                                <RateCell
+                                  rate={recentRate}
+                                  total={item.recent_total_count}
+                                  errors={item.recent_error_count}
+                                />
+                              )}
+                              {isVisible('Window success rate') && (
+                                <RateCell
+                                  rate={item.success_rate}
+                                  total={item.total_count}
+                                  errors={item.error_count}
+                                />
+                              )}
+                              {(isVisible('Average response') ||
+                                isVisible('Trend')) && (
+                                <TableCell>
+                                  {isVisible('Average response') && fmtMs(item)}
+                                  {isVisible('Trend') && (
+                                    <MonitorTrace rows={[item]} compact />
+                                  )}
+                                </TableCell>
+                              )}
+                              {isVisible('Cache hit rate') && (
+                                <TableCell
+                                  className='tabular-nums'
+                                  title={`${t('Cache read / input tokens')} · ${cache.tokens(cache.usage[item.channel_id])}`}
+                                >
+                                  {cache.query.isPending
+                                    ? '…'
+                                    : cache.rate(cache.usage[item.channel_id])}
+                                </TableCell>
+                              )}
                               {isVisible('Quality tests') && (
-                                <TableCell className='text-left'>
+                                <TableCell className='text-left [&_[data-table-text]]:text-[11px]'>
                                   <QualityResult
+                                    compact
                                     id={item.channel_id}
                                     row={quality.data?.get(item.channel_id)}
                                   />
                                 </TableCell>
                               )}
-                              {isVisible('Flow role') && (
-                                <TableCell>
+                              {isVisible('Stability priority') && (
+                                <TableCell className='text-center'>
                                   <FlowRole item={item} t={t} />
                                 </TableCell>
                               )}
-                              {isVisible('Dispatch status') && (
+                              {isVisible('Flow role') && (
                                 <TableCell>
-                                  <DispatchBadge item={item} t={t} />
-                                </TableCell>
-                              )}
-                              {isVisible('Stability priority') && (
-                                <TableCell>
-                                  <ScorePill value={configPriority} />
+                                  <FlowRole item={item} t={t} />
                                 </TableCell>
                               )}
                               {isVisible('Channel sync') && (
@@ -2286,30 +2425,6 @@ export function ChannelMonitorPage({
                                   <ScorePill value={finalPriority} />
                                 </TableCell>
                               )}
-                              {isVisible('5-minute success rate') && (
-                                <TableCell>
-                                  <PercentBar
-                                    value={recentRate}
-                                    total={item.recent_total_count}
-                                    danger={
-                                      Number(item.recent_error_count || 0) >
-                                        0 && recentRate < 90
-                                    }
-                                  />
-                                </TableCell>
-                              )}
-                              {isVisible('Window success rate') && (
-                                <TableCell>
-                                  <PercentBar
-                                    value={item.success_rate}
-                                    total={item.total_count}
-                                    danger={
-                                      Number(item.error_count || 0) > 0 &&
-                                      Number(item.success_rate || 0) < 90
-                                    }
-                                  />
-                                </TableCell>
-                              )}
                               {isVisible('5-minute requests') && (
                                 <TableCell>
                                   {item.recent_total_count || 0}
@@ -2322,14 +2437,6 @@ export function ChannelMonitorPage({
                               )}
                               {isVisible('Window requests') && (
                                 <TableCell>{item.total_count || 0}</TableCell>
-                              )}
-                              {isVisible('Average response') && (
-                                <TableCell>{fmtMs(item)}</TableCell>
-                              )}
-                              {isVisible('Trend') && (
-                                <TableCell>
-                                  <TrendBars item={item} />
-                                </TableCell>
                               )}
                               {isVisible('Actions') && (
                                 <TableCell className={pinnedActionsClass}>
@@ -2454,7 +2561,7 @@ export function ChannelMonitorPage({
                   </div>
                   <MonitorPagination
                     page={tablePage('stability')}
-                    total={orderedChannels.length}
+                    total={statusFilteredChannels.length}
                     onPageChange={(page) => setTablePage('stability', page)}
                   />
                 </TabsContent>
@@ -2968,6 +3075,7 @@ export function ChannelMonitorPage({
                   />
                 </TabsContent>
                 <TabsContent value='diagnostics' className='mt-4 space-y-4'>
+                  {admin && <RetryTrace channels={channels} />}
                   <div className='grid gap-4 md:grid-cols-3'>
                     <Card>
                       <CardHeader className='pb-2'>

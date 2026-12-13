@@ -28,6 +28,9 @@ export function PolicyDecisionRecord(props: {
                 : 'font-medium'
             }
           >
+            {event.decision.action === 'retry' &&
+              `${t('Retry on another channel')} · `}
+            {event.decision.action === 'stop' && `${t('Stop retrying')} · `}
             {policyLabel(t, event.decision.reason)}
             {event.channel_id
               ? ` · ${props.channelNames?.[event.channel_id] ?? `#${event.channel_id}`}`

@@ -103,6 +103,7 @@ func SetApiRouter(router *gin.Engine) {
 		channelMonitorRoute.Use(middleware.AdminAuth())
 		{
 			channelMonitorRoute.GET("/status", controller.GetChannelMonitorStatus)
+			channelMonitorRoute.GET("/cache-usage", controller.GetChannelCacheUsage)
 			channelMonitorRoute.GET("/settings", controller.ChannelMonitorGetSettings)
 			channelMonitorRoute.PUT("/settings", controller.ChannelMonitorUpdateSettings)
 			channelMonitorRoute.POST("/settings/reset", controller.ChannelMonitorResetSettings)

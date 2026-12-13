@@ -117,6 +117,36 @@ func TestLogOnlyBalanceBlockIsRecheckedAfterOneMinute(t *testing.T) {
 	require.False(t, IsChannelMonitorBalanceBlocked(channel.Id))
 }
 
+func TestChannelMonitorRollingWindowSurvivesIdlePeriod(t *testing.T) {
+	truncateTables(t)
+	channel := &Channel{Id: 9999, Name: "window-test", Key: "test", Status: common.ChannelStatusEnabled, Group: "default", Models: "test-model"}
+	require.NoError(t, DB.Create(channel).Error)
+	now := time.Now()
+	for i, age := range []time.Duration{2 * time.Hour, 10 * time.Hour, 23 * time.Hour, 25 * time.Hour} {
+		kind := LogTypeConsume
+		if i == 1 {
+			kind = LogTypeError
+		}
+		require.NoError(t, LOG_DB.Create(&Log{CreatedAt: now.Add(-age).Unix(), Type: kind, ChannelId: channel.Id, ModelName: "test-model"}).Error)
+	}
+	for _, tc := range []struct {
+		window        string
+		total, failed int
+	}{{"1h", 0, 0}, {"6h", 1, 0}, {"12h", 2, 1}, {"24h", 3, 1}} {
+		status, err := BuildChannelMonitorStatus(ChannelMonitorQuery{Window: tc.window})
+		require.NoError(t, err)
+		require.Len(t, status.Channels, 1)
+		stats := status.Channels[0]
+		assert.Zero(t, stats.RecentTotalCount)
+		assert.EqualValues(t, tc.total, stats.TotalCount, tc.window)
+		assert.EqualValues(t, tc.failed, stats.ErrorCount, tc.window)
+		assert.EqualValues(t, tc.total, status.Summary.TotalCount, tc.window)
+		if tc.total > 0 {
+			assert.InDelta(t, 100*float64(tc.total-tc.failed)/float64(tc.total), stats.SuccessRate, 0.001)
+		}
+	}
+}
+
 func TestBuildChannelMonitorStatusKeepsWindowAndTrendCountsConsistent(t *testing.T) {
 	truncateTables(t)
 

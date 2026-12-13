@@ -2434,6 +2434,21 @@ func channelMonitorMetadataInt(values map[string]any, key string) int {
 	}
 }
 
+func ChannelRequestRejection(code, message string) string {
+	message = strings.ToLower(message)
+	switch strings.ToLower(code) {
+	case "content_policy_violation", "content_filter", "prompt_blocked", "cyber_policy":
+		return "content_policy_violation"
+	}
+	if strings.Contains(message, "content_policy_violation") || strings.Contains(message, "该分组已拦截高风险请求") {
+		return "content_policy_violation"
+	}
+	if strings.Contains(message, "function_call_output requires call_id") {
+		return "missing_call_id"
+	}
+	return ""
+}
+
 func channelMonitorFailureWeight(item *Log) (float64, bool) {
 	if item == nil {
 		return 0, false
@@ -2445,6 +2460,9 @@ func channelMonitorFailureWeight(item *Log) (float64, bool) {
 		statusCode = channelMonitorMetadataInt(channelMonitorAdminMetadata(values), "upstream_status_code")
 	}
 	content := strings.ToLower(item.Content)
+	if ChannelRequestRejection(errorCode, content) != "" {
+		return 0, false
+	}
 	if errorCode == "empty_response" || strings.Contains(content, "empty response") || strings.Contains(content, "empty_response") {
 		return 2, true
 	}
@@ -4993,9 +5011,7 @@ func BuildChannelMonitorStatus(query ChannelMonitorQuery) (*ChannelMonitorStatus
 	failedChannels := make([]*ChannelMonitorFailedChannel, 0)
 
 	for channelId, stats := range channelStats {
-		stats.SuccessCount = stats.RecentSuccessCount
-		stats.ErrorCount = stats.RecentErrorCount
-		stats.TotalCount = stats.RecentTotalCount
+		// Keep the selected reporting window independent of the short dispatch window.
 		if stats.TotalCount > 0 {
 			stats.SuccessRate = float64(stats.SuccessCount) / float64(stats.TotalCount) * 100
 		} else {

@@ -101,15 +101,25 @@ export function useQualityResults(enabled: boolean) {
 
 function previewURL(source?: string) {
   if (!source) return undefined
-  const svg = source.replace(/^<svg\b([^>]*)>/i, (tag: string, attrs: string) =>
-    /\sxmlns\s*=/.test(attrs)
-      ? tag
-      : `<svg xmlns="http://www.w3.org/2000/svg"${attrs}>`
+  const svg = source.replace(
+    /^<svg\b([^>]*)>/i,
+    (tag: string, attrs: string) =>
+      /\sxmlns\s*=/.test(attrs)
+        ? tag
+        : `<svg xmlns="http://www.w3.org/2000/svg"${attrs}>`
   )
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
-export function QualityResult({ id, row }: { id: number; row?: Group }) {
+export function QualityResult({
+  id,
+  row,
+  compact = false,
+}: {
+  id: number
+  row?: Group
+  compact?: boolean
+}) {
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const locale = toIntlLocale(i18n.language)
@@ -218,6 +228,9 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
     return runs.length ? resultName(runs[0].status) : t('Not tested')
   }
   const status = channelStatus()
+  let shortStatus = status
+  if (degraded) shortStatus = t('Quality degraded')
+  else if (status === t('No degradation')) shortStatus = t('Passed')
   function nextTestLabel(task: Task) {
     if (task.lease > now) return t('Running')
     if (task.next_due <= now) return t('Queued')
@@ -259,21 +272,37 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
     return t('Missing or invalid evidence for {{criterion}}.', { criterion })
   }
   return (
-    <div data-table-text='secondary' className='grid min-w-0 gap-1 text-left text-xs leading-tight whitespace-normal'>
-      <div className='flex items-center justify-between gap-2'>
+    <div
+      data-table-text='secondary'
+      className='grid min-w-0 gap-1 text-left text-xs leading-tight whitespace-normal'
+    >
+      <div
+        className={
+          compact
+            ? 'flex items-center gap-1.5'
+            : 'flex items-center justify-between gap-2'
+        }
+      >
         <div className='grid min-w-0 justify-items-start gap-1 [overflow-wrap:anywhere]'>
           <Button
             size='sm'
             variant='outline'
-            className='h-auto max-w-full justify-start px-2 py-0.5 text-left text-xs whitespace-normal'
+            className={
+              compact
+                ? 'h-6 max-w-full truncate rounded-[.3rem] px-1.5 text-xs'
+                : 'h-auto max-w-full justify-start px-2 py-0.5 text-left text-xs whitespace-normal'
+            }
+            title={status}
             onClick={() => {
               setSelected(0)
               setOpen(true)
             }}
           >
-            {status}
+            {compact ? shortStatus : status}
           </Button>
-          {thumbnail.data && <CandyResult candy={thumbnail.data.candy} />}
+          {!compact && thumbnail.data && (
+            <CandyResult candy={thumbnail.data.candy} />
+          )}
         </div>
         {thumb && (
           <button
@@ -289,7 +318,9 @@ export function QualityResult({ id, row }: { id: number; row?: Group }) {
               loading='lazy'
               src={thumb}
               alt=''
-              className='h-9 w-16 object-contain'
+              className={
+                compact ? 'h-6 w-9 object-contain' : 'h-9 w-16 object-contain'
+              }
             />
           </button>
         )}

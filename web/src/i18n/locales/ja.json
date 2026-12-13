@@ -1,5 +1,14 @@
 {
   "translation": {
+    "Cache hit rate": "キャッシュヒット率",
+    "Retry trace": "再試行履歴",
+    "Content policy violation": "コンテンツポリシーによる拒否",
+    "Missing tool call ID": "ツール呼び出しの call_id がありません",
+    "Unsupported upstream protocol": "上流が未対応のプロトコル",
+    "Cache read / input tokens": "キャッシュ読み取り / 入力トークン合計",
+    "No decision recorded": "判定記録がありません",
+    "Retry on another channel": "別のチャネルで再試行",
+    "Stop retrying": "再試行を停止",
     "Total degradations": "品質低下の累計",
     "Channels with degradation": "品質低下があったチャネル",
     "Completed audits": "完了した検査",

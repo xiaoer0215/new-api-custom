@@ -1,5 +1,14 @@
 {
   "translation": {
+    "Cache hit rate": "Cache hit rate",
+    "Retry trace": "Retry trace",
+    "Content policy violation": "Content policy violation",
+    "Missing tool call ID": "Missing tool call ID",
+    "Unsupported upstream protocol": "Unsupported upstream protocol",
+    "Cache read / input tokens": "Cache read / input tokens",
+    "No decision recorded": "No decision recorded",
+    "Retry on another channel": "Retry on another channel",
+    "Stop retrying": "Stop retrying",
     "Total degradations": "Total degradations",
     "Channels with degradation": "Channels with degradation",
     "Completed audits": "Completed audits",

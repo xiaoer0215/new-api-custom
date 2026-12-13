@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -25,6 +26,10 @@ func DecideRelayRetry(c *gin.Context, err *types.NewAPIError, retryTimes int) Po
 	if IsCyberPolicyError(err) {
 		return PolicyDecision{Action: "stop", Reason: "cyber_policy", Source: "cyber_policy"}
 	}
+	codeName := strings.ToLower(string(err.GetErrorCode()))
+	if reason := model.ChannelRequestRejection(codeName, err.Error()); reason != "" {
+		return PolicyDecision{Action: "stop", Reason: reason, Source: RelayErrorSource(err)}
+	}
 	if ShouldSkipRetryAfterChannelAffinityFailure(c) {
 		source := RequestPolicy(c).SessionModeSource
 		if source == "" {
@@ -41,6 +46,9 @@ func DecideRelayRetry(c *gin.Context, err *types.NewAPIError, retryTimes int) Po
 	if types.IsSkipRetryError(err) {
 		return PolicyDecision{Action: "stop", Reason: "non_retryable_error", Source: "system"}
 	}
+	if err.StatusCode == 400 && (codeName == "invalid_request_error" || codeName == "invalid_parameter" || codeName == "invalid_request") {
+		return PolicyDecision{Action: "stop", Reason: "invalid_parameters", Source: RelayErrorSource(err)}
+	}
 	if retryTimes <= 0 {
 		return PolicyDecision{Action: "stop", Reason: "attempt_budget_exhausted", Source: "global"}
 	}
@@ -56,6 +64,14 @@ func DecideRelayRetry(c *gin.Context, err *types.NewAPIError, retryTimes int) Po
 	}
 	if operation_setting.IsAlwaysSkipRetryCode(err.GetErrorCode()) || operation_setting.IsAlwaysSkipRetryStatusCode(code) {
 		return PolicyDecision{Action: "stop", Reason: "system_retry_exclusion", Source: "system"}
+	}
+	if code == 400 && RelayErrorSource(err) == "upstream" {
+		switch codeName {
+		case "model_not_found", "unsupported_model", "model_not_supported":
+			return PolicyDecision{Action: "retry", Reason: "model_not_found", Source: "upstream"}
+		case "unsupported_endpoint", "unsupported_protocol":
+			return PolicyDecision{Action: "retry", Reason: "unsupported_protocol", Source: "upstream"}
+		}
 	}
 	if operation_setting.ShouldRetryByStatusCode(code) {
 		return PolicyDecision{Action: "retry", Reason: "retry_status_matched", Source: "global"}
