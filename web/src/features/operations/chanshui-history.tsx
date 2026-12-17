@@ -59,8 +59,8 @@ export function ChanshuiHistory({ channelId }: { channelId?: number }) {
     submitting: t('Running'),
   }
   const colors: Record<string, string> = {
-    passed: 'text-emerald-700 dark:text-emerald-400',
-    degraded: 'text-red-700 dark:text-red-400',
+    passed: 'text-success',
+    degraded: 'text-destructive',
   }
   const data = query.data
   const rows = data?.rows ?? []

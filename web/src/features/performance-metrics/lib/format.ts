@@ -61,27 +61,27 @@ export function getSuccessRateLevel(rate: number): SuccessRateLevel {
 }
 
 const SUCCESS_RATE_TEXT_CLASS: Record<SuccessRateLevel, string> = {
-  excellent: 'text-emerald-600 dark:text-emerald-400',
-  good: 'text-emerald-500 dark:text-emerald-300',
-  warning: 'text-amber-600 dark:text-amber-400',
-  critical: 'text-red-600 dark:text-red-400',
+  excellent: 'text-success',
+  good: 'text-success',
+  warning: 'text-warning',
+  critical: 'text-destructive',
   unknown: 'text-muted-foreground',
 }
 
 const SUCCESS_RATE_DOT_CLASS: Record<SuccessRateLevel, string> = {
-  excellent: 'bg-emerald-500',
-  good: 'bg-emerald-400',
-  warning: 'bg-amber-500',
-  critical: 'bg-red-500',
+  excellent: 'bg-(--status-good)',
+  good: 'bg-(--status-good)/80',
+  warning: 'bg-(--status-caution)',
+  critical: 'bg-(--status-error)',
   unknown: 'bg-muted-foreground',
 }
 
 // Hex colors for non-CSS contexts (e.g. chart libraries that need raw values).
 const SUCCESS_RATE_HEX_COLOR: Record<SuccessRateLevel, string> = {
-  excellent: '#10b981', // emerald-500 (full green)
-  good: '#34d399', // emerald-400 (slightly lighter green)
-  warning: '#f59e0b', // amber-500
-  critical: '#ef4444', // red-500
+  excellent: '#00b5a2',
+  good: '#36d1b9',
+  warning: '#f5ac19',
+  critical: '#f04b69',
   unknown: '#9ca3af', // gray-400
 }
 

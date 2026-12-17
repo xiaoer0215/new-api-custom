@@ -74,6 +74,7 @@ const reasoningSchema = z.object({
 const messageSchema = z.object({
   key: z.string(),
   from: messageRoleSchema,
+  model: z.string().optional(),
   versions: z.array(messageVersionSchema).min(1),
   createdAt: z.number().optional(),
   images: z.array(z.string()).max(6).optional(),

@@ -52,6 +52,7 @@ it('uses the configured upload and changes the version when the icon changes', (
 
 it('resolves a localized upload path at the site root', () => {
   applyFaviconToDom(' /zh/uploads/favicon/site.png ')
-  expect(document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href)
-    .toBe(new URL('/uploads/favicon/site.png', window.location.origin).href)
+  expect(
+    document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href
+  ).toBe(new URL('/uploads/favicon/site.png', window.location.origin).href)
 })

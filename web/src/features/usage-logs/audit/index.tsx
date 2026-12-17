@@ -20,7 +20,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { SectionPageLayout } from '@/components/layout'
+import { Main } from '@/components/layout/components/main'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getUserProfile } from '@/features/profile/api'
 import {
@@ -31,7 +31,7 @@ import {
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { LogPageNavigation } from '../components/log-page-navigation'
+import { LogSectionTabs } from '../components/log-page-navigation'
 import { AuditLogViewer } from './components/audit-log-viewer'
 
 export function AuditLogs() {
@@ -89,11 +89,11 @@ export function AuditLogs() {
     }
   }, [queryClient, userId])
   return (
-    <SectionPageLayout fixedContent>
-      <SectionPageLayout.Breadcrumb>
-        <LogPageNavigation current='audit' />
-      </SectionPageLayout.Breadcrumb>
-      <SectionPageLayout.Actions>
+    <Main className='console-workspace @container/usage gap-4 overflow-y-auto p-3 sm:p-4'>
+      <header className='flex flex-wrap items-center justify-between gap-2'>
+        <h1 className='text-[length:var(--page-title-size)] leading-tight font-semibold tracking-tight'>
+          {t('Usage Logs')}
+        </h1>
         {canReadAll && !accessRevoked && (
           <Tabs
             value={scope}
@@ -107,23 +107,18 @@ export function AuditLogs() {
             </TabsList>
           </Tabs>
         )}
-      </SectionPageLayout.Actions>
-      <SectionPageLayout.Content>
-        <div className='flex h-full min-h-0 flex-col gap-3'>
-          {accessRevoked && (
-            <p role='status' className='text-muted-foreground shrink-0 text-xs'>
-              {t('Audit access changed. Showing only your records.')}
-            </p>
-          )}
-          <div className='min-h-0 flex-1'>
-            <AuditLogViewer
-              key={`${userId}:${effectiveScope}`}
-              scope={effectiveScope}
-              onAccessDenied={handleAccessDenied}
-            />
-          </div>
-        </div>
-      </SectionPageLayout.Content>
-    </SectionPageLayout>
+      </header>
+      {accessRevoked && (
+        <p role='status' className='text-muted-foreground shrink-0 text-xs'>
+          {t('Audit access changed. Showing only your records.')}
+        </p>
+      )}
+      <AuditLogViewer
+        key={`${userId}:${effectiveScope}`}
+        scope={effectiveScope}
+        navigation={<LogSectionTabs current='audit' />}
+        onAccessDenied={handleAccessDenied}
+      />
+    </Main>
   )
 }

@@ -21,6 +21,7 @@ import { useMemo } from 'react'
 import type { NavGroup, NavItem } from '@/components/layout/types'
 import { useStatus } from '@/hooks/use-status'
 import { ROLE } from '@/lib/roles'
+import { parseSiteFlag } from '@/lib/site-flag'
 import { useAuthStore } from '@/stores/auth-store'
 
 type SidebarSectionConfig = {
@@ -351,6 +352,12 @@ export function useSidebarConfig(navGroups: NavGroup[]): NavGroup[] {
 export function useIsSidebarModuleVisible(url: string): boolean {
   const { status } = useStatus()
   const { auth } = useAuthStore()
+
+  if (url === '/console/member_upgrade') {
+    const enabled = parseSiteFlag(status?.MemberUpgradeEnabled, true)
+    const adminOnly = parseSiteFlag(status?.MemberUpgradeAdminOnly, false)
+    return enabled && (!adminOnly || (auth?.user?.role ?? 0) >= ROLE.ADMIN)
+  }
 
   const adminConfig = parseSidebarConfig(
     status?.SidebarModulesAdmin as string | null | undefined

@@ -24,11 +24,12 @@ import {
   splitBillingExprAndRequestRules,
   type ParsedTier,
 } from '@/features/pricing/lib/billing-expr'
-import { formatCredits } from '@/lib/format'
 import {
+  type CachePricingMode,
   getCachePriceLabels,
   getTierCachePricingMode,
 } from '@/features/pricing/lib/cache-pricing'
+import { formatCredits } from '@/lib/format'
 import { translateServerText } from '@/lib/server-error-message'
 
 import type { UsageLog } from '../data/schema'
@@ -347,6 +348,21 @@ export function hasAnyCacheTokens(
   )
 }
 
+// A model alias can hide the upstream provider. Prefer recorded lifetimes when
+// identifying the standard cache-write column in a historical log.
+export function getRecordedCacheMode(
+  other: LogOtherData
+): CachePricingMode | undefined {
+  const short =
+    (other.cache_creation_tokens_5m ?? 0) > 0 ||
+    (other.cache_creation_tokens_1h ?? 0) > 0
+  const long = (other.cache_creation_tokens_12h ?? 0) > 0
+  if (short && long) return 'custom'
+  if (short) return 'claude'
+  if (long) return 'gpt'
+  return undefined
+}
+
 export function getTieredBillingSummary(
   other: LogOtherData | null,
   modelName?: string
@@ -408,7 +424,8 @@ export function getTieredBillingSummary(
   }
 
   const cacheTokensPresent = hasAnyCacheTokens(other)
-  const cacheMode = getTierCachePricingMode(tiers, modelName)
+  const cacheMode =
+    getRecordedCacheMode(other) ?? getTierCachePricingMode(tiers, modelName)
 
   const priceEntries: TieredBillingSummary['priceEntries'] = []
   for (const v of BILLING_PRICING_VARS) {

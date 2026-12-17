@@ -145,9 +145,7 @@ function SiteConnection({
         <p>
           <span
             className={
-              data?.connected
-                ? 'text-emerald-700 dark:text-emerald-400'
-                : 'text-muted-foreground'
+              data?.connected ? 'text-success' : 'text-muted-foreground'
             }
           >
             {status}
@@ -221,9 +219,10 @@ function SiteCount({
     queryFn: async () => {
       const body = { origin: site.origin }
       if (tab === 'groups') {
-        if (site.id < 0)
+        if (site.id < 0) {
           return (await upstreamAction<unknown[]>(site.id, 'groups', body))
             .length
+        }
         if (connected && site.kind !== 'newapi') {
           try {
             const rows = await upstreamAction<unknown[]>(
@@ -382,7 +381,7 @@ export function UpstreamManagement({
     ...(tab === 'channels' ? accounts : supportedMembers),
   ].map((a) => {
     const prefs = preferences.data?.get(a.id)
-    return prefs && prefs.binding === a.kind + ' ' + a.origin
+    return prefs && prefs.binding === `${a.kind} ${a.origin}`
       ? { ...a, preferences: prefs }
       : a
   })
@@ -546,7 +545,7 @@ export function UpstreamManagement({
                 className={
                   report.failed
                     ? 'text-destructive border-destructive/20 bg-destructive/5 flex items-center gap-2 rounded-md border p-3 text-sm'
-                    : 'flex items-center gap-2 rounded-md border border-emerald-600/25 bg-emerald-600/5 p-3 text-sm text-emerald-700 dark:text-emerald-400'
+                    : 'text-success flex items-center gap-2 rounded-md border border-(--status-good)/25 bg-(--status-good)/5 p-3 text-sm'
                 }
               >
                 {report.failed ? (
@@ -555,7 +554,7 @@ export function UpstreamManagement({
                   <CircleCheck className='size-4 shrink-0' />
                 )}
                 <span className='min-w-0 break-words'>
-                  {report.site.id > 0 ? '#' + report.site.id : report.site.name}{' '}
+                  {report.site.id > 0 ? `#${report.site.id}` : report.site.name}{' '}
                   · {report.site.origin} · {report.message}
                 </span>
               </div>
@@ -692,11 +691,11 @@ export function UpstreamManagement({
                                   ]
                                     .refetch()
                                     .then((result) => {
-                                      if (result.error)
+                                      if (result.error) {
                                         toast.error(
                                           getServerErrorMessage(result.error)
                                         )
-                                      else toast.success(t('Success'))
+                                      } else toast.success(t('Success'))
                                     })
                                 }}
                               >
@@ -862,8 +861,9 @@ export function UpstreamManagement({
                 message: loggedIn ? t('Connection successful') : t('Success'),
                 failed: false,
               })
-              if (connectedSite.id > 0)
+              if (connectedSite.id > 0) {
                 chooseMember(connectedSite, connectedSite.id)
+              }
               if (credentialsID === 0) {
                 setPage(1)
                 setFilter('')
@@ -966,8 +966,9 @@ function SitePanel({
     retry: false,
     queryFn: async () => {
       type Group = { id: number; name: string; ratio?: number }
-      if (site.id < 0)
+      if (site.id < 0) {
         return { rows: await call<Group[]>('groups'), publicRates: false }
+      }
       if (connected && (tab === 'keys' || site.kind !== 'newapi')) {
         try {
           const rows = await call<Group[]>('groups')

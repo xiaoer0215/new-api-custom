@@ -81,7 +81,7 @@ await i18n.init({
 const clients: QueryClient[] = []
 
 function QuotaTable(props: { apiKey: ApiKey }) {
-  const columns = useApiKeysColumns(now).filter(
+  const columns = useApiKeysColumns(now).columns.filter(
     (column) => column.id === 'quota'
   )
   const table = useReactTable({
@@ -152,31 +152,23 @@ afterEach(() => {
     .setConfig({ currency: { ...DEFAULT_CURRENCY_CONFIG } })
 })
 
-it('shows desktop remaining and used amounts side by side without labels, with the currency only in the header', () => {
+it('shows remaining and total amounts with currency in the same row', () => {
   renderQuota()
   expect(
-    screen.getByRole('columnheader', { name: 'Quota ($)' })
+    screen.getByRole('columnheader', { name: 'Remaining key quota' })
   ).toBeInTheDocument()
   const trigger = screen.getByRole('button', {
     name: /Remaining 80; Remaining percentage 40%; Used amount 120/,
   })
-  expect(trigger).toHaveTextContent('80120')
+  expect(trigger).toHaveTextContent(/\$80\s*\/\s*\$200/)
   expect(trigger).not.toHaveTextContent(/Remaining|Used amount/)
-  expect(
-    trigger.querySelector('[data-slot="api-key-quota-values"]')
-  ).toHaveClass('grid-cols-2')
-  expect(within(trigger).getByText('80')).toHaveClass('text-left')
-  expect(within(trigger).getByText('120')).toHaveClass('text-right')
-  expect(trigger.parentElement).toHaveClass('max-w-45')
-  expect(trigger).not.toHaveTextContent('$')
-  expect(trigger.querySelector('svg')).toBeNull()
   expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40')
 })
 
 it.each([
-  ['unused', 500000, 0, 100, 'text-emerald-500'],
-  ['low remaining', 150000, 350000, 30, 'text-amber-500'],
-  ['critical remaining', 50000, 450000, 10, 'text-rose-500'],
+  ['unused', 500000, 0, 100, 'text-(--status-good)'],
+  ['low remaining', 150000, 350000, 30, 'text-(--status-caution)'],
+  ['critical remaining', 50000, 450000, 10, 'text-(--status-error)'],
   ['exhausted', 0, 500000, 0, null],
   ['overdrawn', -50000, 500000, 0, null],
   ['zero total', 0, 0, 0, null],
@@ -191,7 +183,7 @@ it.each([
     if (color) expect(progress).toHaveClass(color)
     if (remaining < 0) {
       expect(
-        within(button).getByText(remaining === -500000 ? '-1' : '-0.1')
+        within(button).getByText(remaining === -500000 ? /1$/ : /0\.1$/)
       ).toHaveClass('text-destructive')
     }
   }
@@ -203,7 +195,7 @@ it('shows unlimited without inline usage and explains it on demand', async () =>
   expect(button).toHaveTextContent('Unlimited')
   expect(button).not.toHaveTextContent('120')
   expect(button).not.toHaveTextContent(/Remaining|Used amount/)
-  expect(within(button).getByText('Unlimited')).toHaveClass('text-left')
+  expect(button).toHaveTextContent('Unlimited quota')
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   await userEvent.click(button)
   const detail = await screen.findByRole('dialog')
@@ -223,11 +215,11 @@ it('keeps small custom-currency amounts exact and shows full values in the detai
   })
   renderQuota({ ...key, remain_quota: 1900, used_quota: 1100 })
   expect(
-    screen.getByRole('columnheader', { name: 'Quota (🐱)' })
+    screen.getByRole('columnheader', { name: 'Remaining key quota' })
   ).toBeInTheDocument()
   const button = screen.getByRole('button')
   expect(button).toHaveTextContent('0.0038')
-  expect(button).not.toHaveTextContent('🐱')
+  expect(button).toHaveTextContent('🐱')
   await userEvent.click(button)
   const detail = await screen.findByRole('dialog')
   expect(within(detail).getByText('0.0022')).toBeInTheDocument()
@@ -262,7 +254,7 @@ it('recalculates the progress when remaining quota is edited', () => {
     </I18nextProvider>
   )
   expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '60')
-  expect(screen.getByText('180')).toBeInTheDocument()
+  expect(screen.getByText('$180')).toBeInTheDocument()
 })
 
 it('opens details with the keyboard and restores focus when Escape closes them', async () => {
@@ -288,7 +280,7 @@ it('keeps a long amount within its column while showing the full amount in detai
   renderQuota({ ...key, remain_quota: 123456789000000, used_quota: 0 })
   const button = screen.getByRole('button')
   expect(button).toHaveClass('w-full', 'min-w-0')
-  expect(within(button).getByText('246,913,578')).toHaveClass('truncate')
+  expect(button).not.toHaveTextContent('246,913,578')
   await userEvent.click(button)
   expect(
     within(await screen.findByRole('dialog')).getAllByText('246,913,578')
@@ -305,7 +297,11 @@ function KeysPage() {
   )
 }
 
-async function renderKeysPage(status = 1, overrides: Partial<ApiKey> = {}) {
+async function renderKeysPage(
+  status = 1,
+  overrides: Partial<ApiKey> = {},
+  extraKeys: ApiKey[] = []
+) {
   let currentKey = { ...key, status, ...overrides }
   vi.mocked(api.get).mockImplementation(async (url) => {
     if (url.startsWith('/api/status-board/status')) {
@@ -313,7 +309,13 @@ async function renderKeysPage(status = 1, overrides: Partial<ApiKey> = {}) {
     }
     if (url.startsWith('/api/token/')) {
       return {
-        data: { success: true, data: { items: [currentKey], total: 1 } },
+        data: {
+          success: true,
+          data: {
+            items: [currentKey, ...extraKeys],
+            total: 1 + extraKeys.length,
+          },
+        },
       }
     }
     return { data: { success: true, data: { default: { ratio: 1 } } } }
@@ -351,8 +353,92 @@ async function renderKeysPage(status = 1, overrides: Partial<ApiKey> = {}) {
     </I18nextProvider>
   )
   await screen.findByText(currentKey.name)
-  return { post, put }
+  return { post, put, router, client }
 }
+
+it('submits key searches once and does not filter out the masked results or expose a key in navigation', async () => {
+  const { router, client } = await renderKeysPage()
+  const user = userEvent.setup()
+  const term = 'test-only-unmasked-filter'
+  await user.click(screen.getByRole('button', { name: 'View' }))
+  const input = await screen.findByLabelText('Filter by API key...')
+  await user.type(input, term)
+  const searches = () =>
+    vi
+      .mocked(api.get)
+      .mock.calls.filter(([url]) => url.startsWith('/api/token/search'))
+  expect(searches()).toHaveLength(0)
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(searches()).toHaveLength(1))
+  expect(searches()[0][0]).toContain(`token=${term}`)
+  expect(await screen.findByText(key.name)).toBeVisible()
+  expect(router.state.location.href).not.toContain(term)
+  expect(
+    JSON.stringify(
+      client
+        .getQueryCache()
+        .getAll()
+        .map((q) => q.queryKey)
+    )
+  ).not.toContain(term)
+  await user.click(screen.getByRole('button', { name: 'View' }))
+  expect(await screen.findByLabelText('Filter by API key...')).toHaveValue('')
+  await user.click(screen.getByRole('button', { name: 'Reset' }))
+  await waitFor(() =>
+    expect(
+      screen.queryByLabelText('Filter by API key...')
+    ).not.toBeInTheDocument()
+  )
+  expect(await screen.findByText(key.name)).toBeVisible()
+})
+
+it('shows selection actions above the table and clears them on cancel', async () => {
+  await renderKeysPage()
+  const table = screen.getByRole('table')
+  await userEvent.click(
+    within(table).getByRole('checkbox', { name: 'Select row' })
+  )
+  const actions = screen.getByRole('group', { name: 'Selected 1' })
+  expect(
+    actions.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy()
+  await userEvent.click(within(actions).getByRole('button', { name: 'Cancel' }))
+  expect(
+    within(table).getByRole('checkbox', { name: 'Select row' })
+  ).not.toBeChecked()
+  expect(actions).not.toBeInTheDocument()
+})
+
+it('skips unchanged keys and keeps only failed updates selected after refreshing', async () => {
+  const { put, post } = await renderKeysPage(1, {}, [
+    { ...key, id: 8, name: 'already disabled', status: 2 },
+    { ...key, id: 9, name: 'not updated' },
+    { ...key, id: 10, name: 'offline' },
+  ])
+  put.mockImplementation(async (_url, payload) => {
+    const { id } = payload as { id: number }
+    if (id === 10) throw new Error('offline')
+    return { data: { success: id !== 9, data: { ...key, id, status: 2 } } }
+  })
+  const user = userEvent.setup()
+  const table = screen.getByRole('table')
+  const checks = within(table).getAllByRole('checkbox', { name: 'Select row' })
+  for (const item of checks) await user.click(item)
+  const actions = screen.getByRole('group', { name: 'Selected 4' })
+  await user.click(within(actions).getByRole('button', { name: 'Disable' }))
+  expect(await screen.findByRole('group', { name: 'Selected 2' })).toBeVisible()
+  expect(put.mock.calls.map(([, payload]) => payload)).toEqual([
+    { id: 7, status: 2 },
+    { id: 9, status: 2 },
+    { id: 10, status: 2 },
+  ])
+  expect(post).not.toHaveBeenCalled()
+  for (const [index, item] of within(table)
+    .getAllByRole('checkbox', { name: 'Select row' })
+    .entries()) {
+    expect(item).toHaveAttribute('aria-checked', String(index >= 2))
+  }
+})
 
 it('keeps the header and rows together with inline pagination below them', async () => {
   await renderKeysPage()
@@ -367,21 +453,32 @@ it('keeps the header and rows together with inline pagination below them', async
   ).toBeTruthy()
 })
 
-it('combines creation and last use while omitting the Models table column', async () => {
+it('shows last use in the table and keeps creation time in key details', async () => {
   await renderKeysPage()
-  for (const name of ['Name', 'API Key', 'Group', 'IP Restriction']) {
+  for (const name of ['Name', 'Key', 'Group', 'IP Restriction']) {
     expect(screen.getByRole('columnheader', { name })).toBeInTheDocument()
   }
   expect(
     screen.queryByRole('columnheader', { name: 'Models' })
   ).not.toBeInTheDocument()
-  expect(screen.getByRole('columnheader', { name: 'Time' })).toBeInTheDocument()
   expect(
-    screen.getByRole('columnheader', { name: 'Expires' })
+    screen.getByRole('columnheader', { name: 'Recently used' })
   ).toBeInTheDocument()
-  const timeCell = screen.getByRole('cell', { name: /Created.*Last Used/ })
-  expect(within(timeCell).getByText('Last Used')).toBeInTheDocument()
-  const quotaHeader = screen.getByRole('columnheader', { name: 'Quota ($)' })
+  expect(
+    screen.getByRole('columnheader', { name: 'Expires at' })
+  ).toBeInTheDocument()
+  expect(within(screen.getByRole('table')).queryByText('Created')).toBeNull()
+  await userEvent.click(
+    screen.getByRole('button', { name: /View details.*production/ })
+  )
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByText('Created')).toBeVisible()
+  expect(within(dialog).getByText('Last Used')).toBeVisible()
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  const quotaHeader = screen.getByRole('columnheader', {
+    name: 'Remaining key quota',
+  })
   const quotaTrigger = screen.getByRole('button', {
     name: /Remaining 80; Remaining percentage 40%; Used amount 120/,
   })
@@ -400,9 +497,11 @@ it('restores dates hidden by the old default and preserves unrelated column pref
     })
   )
   await renderKeysPage()
-  expect(screen.getByRole('columnheader', { name: 'Time' })).toBeInTheDocument()
   expect(
-    screen.getByRole('columnheader', { name: 'Expires' })
+    screen.getByRole('columnheader', { name: 'Recently used' })
+  ).toBeInTheDocument()
+  expect(
+    screen.getByRole('columnheader', { name: 'Expires at' })
   ).toBeInTheDocument()
   expect(
     screen.queryByRole('columnheader', { name: 'Models' })
@@ -413,11 +512,15 @@ it.each([
   [1, 'Disable', 2, 'Disabled'],
   [2, 'Enable', 1, 'Enabled'],
 ])(
-  'keeps status %s toggling at its original row button without fetching a full key',
+  'toggles status %s from the row menu without fetching a full key',
   async (status, action, nextStatus, nextLabel) => {
     const { post, put } = await renderKeysPage(status)
     const user = userEvent.setup()
-    const button = screen.getByRole('button', { name: action })
+    expect(
+      screen.queryByRole('columnheader', { name: /Status/ })
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Open menu' }))
+    const button = await screen.findByRole('menuitem', { name: action })
     act(() => button.focus())
     await user.keyboard('{Enter}')
     await waitFor(() =>
@@ -426,7 +529,8 @@ it.each([
         status: nextStatus,
       })
     )
-    await screen.findByText(nextLabel)
+    await user.click(screen.getByRole('button', { name: /View details/ }))
+    await within(await screen.findByRole('dialog')).findByText(nextLabel)
     expect(post).not.toHaveBeenCalled()
   }
 )
@@ -434,10 +538,13 @@ it.each([
 it('keeps expired status when the server refuses reactivation', async () => {
   const { put, post } = await renderKeysPage(3)
   put.mockResolvedValue({ data: { success: false, message: 'Token expired' } })
-  await userEvent.click(screen.getByRole('button', { name: 'Enable' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Open menu' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Enable' }))
   await screen.findByText('Token expired')
-  expect(screen.getByText('Expired')).toBeInTheDocument()
-  expect(screen.queryByText('Enabled')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: /View details/ }))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByText('Expired')).toBeInTheDocument()
+  expect(dialog.queryByText('Enabled')).not.toBeInTheDocument()
   expect(post).not.toHaveBeenCalled()
 })
 
@@ -511,9 +618,12 @@ it.each([
 it.each(['', 'once', 'password'] as const)(
   'shows a green checked shield with an IP whitelist and reveal policy "%s"',
   async (policy) => {
-    await renderKeysPage(1, { key_reveal_policy: policy, allow_ips: '10.0.0.0/8' })
+    await renderKeysPage(1, {
+      key_reveal_policy: policy,
+      allow_ips: '10.0.0.0/8',
+    })
     const badge = screen.getByRole('img', { name: 'Protected' })
-    expect(badge).toHaveClass('text-emerald-600')
+    expect(badge).toHaveClass('text-success')
     expect(badge.querySelector('svg.lucide-shield-check')).toBeInTheDocument()
   }
 )
@@ -655,7 +765,10 @@ it.each(['Copy', 'Import'])(
       },
     })
 
-    await userEvent.click(screen.getByRole('button', { name: action }))
+    if (action === 'Import') {
+      await userEvent.click(screen.getByRole('button', { name: 'Quick start' }))
+      await userEvent.click(screen.getByRole('button', { name: 'CC Switch' }))
+    } else await userEvent.click(screen.getByRole('button', { name: action }))
 
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith('Unable to retrieve this API key')
@@ -766,7 +879,9 @@ it('keeps full mobile information without group or quota section headings', asyn
     expect(
       screen.queryByText(zh.translation['Group'], { exact: true })
     ).not.toBeInTheDocument()
-    expect(screen.getByText('default')).toBeInTheDocument()
+    expect(
+      screen.getByText('default', { selector: 'span' })
+    ).toBeInTheDocument()
     expect(await screen.findByText(`1x ${zh.translation.Ratio}`)).toBeVisible()
     expect(screen.getByText(zh.translation['Models'])).toBeInTheDocument()
     expect(

@@ -71,9 +71,9 @@ async function detectIP(signal: AbortSignal): Promise<string> {
 async function lookupIP(ip: string, signal: AbortSignal): Promise<Candidate> {
   const encoded = encodeURIComponent(address.parse(ip))
   const sources = [
-    `https://api.ipquery.io/${  encoded}`,
-    `https://api.ipapi.is/?q=${  encoded}`,
-    `https://ipinfo.io/${  encoded  }/json`,
+    `https://api.ipquery.io/${encoded}`,
+    `https://api.ipapi.is/?q=${encoded}`,
+    `https://ipinfo.io/${encoded}/json`,
   ]
   const result: Candidate = { ip }
   for (const url of sources) {
@@ -85,11 +85,12 @@ async function lookupIP(ip: string, signal: AbortSignal): Promise<Candidate> {
         !(
           ip.includes(':') &&
           data.ip.includes(':') &&
-          new URL(`http://[${  ip  }]`).hostname ===
-            new URL(`http://[${  data.ip  }]`).hostname
+          new URL(`http://[${ip}]`).hostname ===
+            new URL(`http://[${data.ip}]`).hostname
         )
-      )
-        {continue}
+      ) {
+        continue
+      }
       const location = data.location ?? data
       const risk = data.risk ?? data
       const flags = [
@@ -102,9 +103,11 @@ async function lookupIP(ip: string, signal: AbortSignal): Promise<Candidate> {
         flags.includes(true) ||
         /^(hosting|datacenter)$/i.test(data.company?.type ?? '') ||
         /^(hosting|datacenter)$/i.test(data.asn?.type ?? '')
-      )
-        {result.hosting = true}
-      else if (flags.every((value) => value === false)) result.hosting ??= false
+      ) {
+        result.hosting = true
+      } else if (flags.every((value) => value === false)) {
+        result.hosting ??= false
+      }
       result.country ||= location.country
       result.countryCode ||=
         location.country_code ??
@@ -120,8 +123,9 @@ async function lookupIP(ip: string, signal: AbortSignal): Promise<Candidate> {
           ? data.company
           : data.company?.name) ||
         data.org
-      if (result.country && result.company && result.hosting !== undefined)
-        {break}
+      if (result.country && result.company && result.hosting !== undefined) {
+        break
+      }
     } catch (error) {
       if (signal.aborted) throw error
     }
@@ -187,47 +191,53 @@ export function KeyIPWhitelist({
   })
   return (
     <FormItem>
-      <FormLabel>{t('IP Whitelist (supports CIDR)')}</FormLabel>
+      <div className='flex flex-wrap items-center justify-between gap-x-2 gap-y-1'>
+        <FormLabel>{t('IP whitelist')}</FormLabel>
+        <div className='flex flex-wrap items-center gap-3'>
+          <Button
+            type='button'
+            variant='ghost'
+            size='sm'
+            className='text-primary hover:text-primary h-5 gap-1 px-0 text-xs font-normal hover:bg-transparent hover:underline'
+            disabled={current.isFetching}
+            onClick={async () => {
+              setSelectedIP('')
+              const result = await current.refetch()
+              if (result.isSuccess) {
+                setSeconds(2)
+                setSelectedIP(result.data)
+              }
+            }}
+          >
+            <MapPin aria-hidden className='size-3.5' />
+            {t('Add my IP')}
+          </Button>
+          <Button
+            type='button'
+            size='sm'
+            className='text-primary hover:text-primary h-5 gap-1 px-0 text-xs font-normal hover:bg-transparent hover:underline'
+            variant='ghost'
+            aria-expanded={showRecent}
+            onClick={() => setShowRecent(!showRecent)}
+          >
+            <History aria-hidden className='size-3.5' />
+            {t('Frequent IPs')}
+          </Button>
+        </div>
+      </div>
       <FormControl>
         <Textarea
           {...field}
-          className='min-h-20 resize-none'
+          className='min-h-[84px] resize-y text-[13px]'
           rows={3}
-          placeholder={t('One IP per line (empty for no restriction)')}
+          placeholder={t('e.g. 192.0.2.0/24 or 2001:db8::1')}
         />
       </FormControl>
-      <div className='flex flex-wrap items-center gap-2'>
-        <Button
-          type='button'
-          variant='outline'
-          size='sm'
-          disabled={current.isFetching}
-          onClick={async () => {
-            setSelectedIP('')
-            const result = await current.refetch()
-            if (result.isSuccess) {
-              setSeconds(2)
-              setSelectedIP(result.data)
-            }
-          }}
-        >
-          <MapPin aria-hidden className='size-3.5' />
-          {t('Add my IP')}
-        </Button>
-        <Button
-          type='button'
-          size='sm'
-          variant='ghost'
-          aria-expanded={showRecent}
-          onClick={() => setShowRecent(!showRecent)}
-        >
-          <History aria-hidden className='size-3.5' />
-          {t('Frequent IPs')}
-        </Button>
-      </div>
       {showRecent && (
         <div className='grid gap-1.5 text-xs'>
-          <span>{t('Most frequent site visit IPs in the last 30 days (up to 5)')}</span>
+          <span>
+            {t('Most frequent site visit IPs in the last 30 days (up to 5)')}
+          </span>
           <div className='text-muted-foreground flex flex-wrap gap-1.5'>
             {recent.data?.map((row) => (
               <Button
@@ -320,10 +330,8 @@ export function KeyIPWhitelist({
           </div>
         </div>
       )}
-      <FormDescription>
-        {t(
-          'Enter one IP or CIDR per line. Only listed addresses can use this key when set.'
-        )}
+      <FormDescription className='text-xs'>
+        {t('One IP or CIDR per line. Leave empty to allow all sources.')}
       </FormDescription>
       <FormMessage />
     </FormItem>

@@ -24,7 +24,7 @@ func plainSiteMessageLines(content string) []string {
 	parts := strings.Split(content, "\n")
 	lines := make([]string, 0, len(parts))
 	for _, part := range parts {
-		line := strings.TrimSpace(siteMessageTagRegexp.ReplaceAllString(part, ""))
+		line := strings.TrimSpace(html.UnescapeString(siteMessageTagRegexp.ReplaceAllString(part, "")))
 		if line != "" {
 			lines = append(lines, line)
 		}
@@ -39,7 +39,7 @@ func emphasizeChangedSiteMessageContent(oldContent, newContent string) string {
 		oldSet[line] = true
 	}
 	for _, raw := range strings.Split(siteMessageBreakRegexp.ReplaceAllString(oldContent, "\n"), "\n") {
-		plainLine := strings.TrimSpace(siteMessageTagRegexp.ReplaceAllString(raw, ""))
+		plainLine := strings.TrimSpace(html.UnescapeString(siteMessageTagRegexp.ReplaceAllString(raw, "")))
 		if plainLine != "" && siteMessageBoldRegexp.MatchString(raw) {
 			oldBold[plainLine] = true
 		}
@@ -69,7 +69,11 @@ func ListSiteMessages(c *gin.Context) {
 		common.ApiErrorMsg(c, err.Error())
 		return
 	}
-	unread, _ := model.CountUnreadSiteMessages(userId)
+	unread, err := model.CountUnreadSiteMessages(userId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	common.ApiSuccess(c, gin.H{
 		"items":     messages,
 		"total":     total,
@@ -168,7 +172,12 @@ func AdminUpdateSiteMessage(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	if message.Source != "" && message.Source != "mail_broadcast" {
+		common.ApiErrorMsg(c, "System notifications cannot be edited")
+		return
+	}
 	var req struct {
+		Category  string `json:"category"`
 		TitleZh   string `json:"title_zh"`
 		ContentZh string `json:"content_zh"`
 		TitleEn   string `json:"title_en"`
@@ -179,6 +188,10 @@ func AdminUpdateSiteMessage(c *gin.Context) {
 		return
 	}
 
+	if req.Category != "" && !model.ValidSiteMessageCategory(req.Category) {
+		common.ApiErrorMsg(c, "invalid site message category")
+		return
+	}
 	newTitleZh := strings.TrimSpace(req.TitleZh)
 	newTitleEn := strings.TrimSpace(req.TitleEn)
 	newContentZh := emphasizeChangedSiteMessageContent(message.ContentZh, strings.TrimSpace(req.ContentZh))
@@ -207,6 +220,10 @@ func AdminUpdateSiteMessage(c *gin.Context) {
 		"read_at":        0,
 	}
 
+	if req.Category != "" {
+		updates["category"] = req.Category
+		message.Category = req.Category
+	}
 	updateQuery := model.DB.Model(&model.SiteMessage{})
 	if strings.TrimSpace(message.BatchId) != "" {
 		updateQuery = updateQuery.Where("batch_id = ?", message.BatchId)

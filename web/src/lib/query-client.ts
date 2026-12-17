@@ -43,7 +43,7 @@ export function createAppQueryClient(
           if (import.meta.env.DEV || failureCount > 3) return false
           return ![401, 403].includes(getServerErrorStatus(error) ?? 0)
         },
-        refetchOnWindowFocus: false,
+        refetchOnWindowFocus: true,
         staleTime: 10 * 1000,
       },
     },

@@ -21,8 +21,16 @@ export type HomeBackdrop = 'dark' | 'light'
 // When every visible stop is dark (or light), the author's text color
 // doesn't need to be a proxy for the gradient. Mixed artwork still uses it.
 function gradientBackdrop(image: string): HomeBackdrop | undefined {
-  if (!image.startsWith('linear-gradient(') && !image.startsWith('radial-gradient(')) return
-  if (image.includes('url(') || /(?:oklch|oklab|color|lab|lch|hsl)\(/.test(image)) return
+  if (
+    !image.startsWith('linear-gradient(') &&
+    !image.startsWith('radial-gradient(')
+  )
+    return
+  if (
+    image.includes('url(') ||
+    /(?:oklch|oklab|color|lab|lch|hsl)\(/.test(image)
+  )
+    return
   const colors = image.match(/rgba?\([^)]*\)/g) ?? []
   let backdrop: HomeBackdrop | undefined
   for (const color of colors) {
@@ -44,9 +52,10 @@ function backdropAtPoint(
     if (el.getRootNode() !== root) continue
     const style = getComputedStyle(el)
     const before = getComputedStyle(el, '::before')
-    const image = before.content !== 'none' && before.backgroundImage !== 'none'
-      ? before.backgroundImage
-      : style.backgroundImage
+    const image =
+      before.content !== 'none' && before.backgroundImage !== 'none'
+        ? before.backgroundImage
+        : style.backgroundImage
     if (image !== 'none') {
       const gradient = gradientBackdrop(image)
       if (gradient) return gradient

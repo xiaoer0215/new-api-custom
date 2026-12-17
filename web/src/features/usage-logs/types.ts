@@ -338,6 +338,7 @@ export interface LogOtherData {
   group?: string
   stream_status?: {
     status?: string
+    response_status?: string
     end_reason?: string
     error_count?: number
     end_error?: string

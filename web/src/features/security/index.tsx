@@ -86,7 +86,8 @@ export function Security() {
             <h3 id='security-authentication' className='text-sm font-semibold'>
               {t('Login & Authentication')}
             </h3>
-            {(profile.has_password !== false || status?.show_profile_password_setup !== false) && (
+            {(profile.has_password !== false ||
+              status?.show_profile_password_setup !== false) && (
               <AccountActionCard
                 action='password'
                 username={profile.username}
@@ -152,5 +153,5 @@ export function Security() {
     )
   }
 
-  return <div className='mx-auto w-full max-w-7xl'>{content}</div>
+  return <div className='w-full min-w-0'>{content}</div>
 }

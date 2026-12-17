@@ -1,10 +1,10 @@
 import { createApp } from 'vue'
-import ConnectHub from './ConnectHub.vue'
 import { createRouter } from 'vue-router'
 
 import Docs from '@/views/public/DocsView.vue'
 
 import { auth, settings, i18n, setLanguage, setDark } from './adapter.js'
+import ConnectHub from './ConnectHub.vue'
 
 const frame = window.frameElement
 if (!frame) location.replace('/docs' + location.search + location.hash)
@@ -77,8 +77,17 @@ async function mount() {
     },
   })
   router.beforeEach((to) => {
-    if (frame.dataset.connect ? to.path.startsWith('/connect/') : to.path === '/docs') return true
-    if (to.path === '/keys' && to.query.action === 'create' && auth.isAuthenticated) {
+    if (
+      frame.dataset.connect
+        ? to.path.startsWith('/connect/')
+        : to.path === '/docs'
+    )
+      return true
+    if (
+      to.path === '/keys' &&
+      to.query.action === 'create' &&
+      auth.isAuthenticated
+    ) {
       frame.dispatchEvent(new CustomEvent('docs-create-token'))
       return false
     }

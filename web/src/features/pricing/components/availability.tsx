@@ -15,6 +15,8 @@ export function Availability({
   showBars: boolean
 }) {
   const { t } = useTranslation()
+  const emptyLabel = t('No requests')
+  const carriedLabel = t('Last recorded rate')
   const bars = buildAvailabilityBars(
     metric?.recent_success_series ?? [],
     Date.now(),
@@ -25,25 +27,27 @@ export function Availability({
       ? metric.success_rate
       : metric?.recent_success_series?.at(-1)?.success_rate
   return (
-    <span className='inline-flex items-center gap-2 font-mono text-[12.5px] text-[#626d7b]'>
+    <span className='text-muted-foreground inline-flex max-w-full min-w-0 items-center gap-2 text-xs whitespace-nowrap tabular-nums'>
       {showBars && (
         <svg
           width='87'
           height='14'
           viewBox='0 0 87 14'
           shapeRendering='crispEdges'
-          className='block shrink-0'
+          className='block min-w-0 shrink'
+          preserveAspectRatio='none'
           aria-hidden
         >
           {bars.map((bar, i) => {
-            const color =
-              bar.successRate == null
-                ? 'fill-slate-300 dark:fill-slate-600'
-                : bar.successRate >= 95
-                  ? 'fill-emerald-500'
-                  : bar.successRate >= 80
-                    ? 'fill-amber-500'
-                    : 'fill-red-500'
+            let color = 'fill-border'
+            let label = emptyLabel
+            if (bar.successRate != null) {
+              const percent = `${bar.successRate.toFixed(2)}%`
+              label = bar.hasRequest ? percent : `${carriedLabel} · ${percent}`
+              if (bar.successRate >= 95) color = 'fill-(--status-good)'
+              else if (bar.successRate >= 80) color = 'fill-(--status-caution)'
+              else color = 'fill-(--status-error)'
+            }
             return (
               <rect
                 key={bar.ts}
@@ -53,11 +57,7 @@ export function Availability({
                 height={14}
                 className={color}
               >
-                <title>
-                  {bar.successRate == null
-                    ? t('No requests')
-                    : bar.successRate.toFixed(2) + '%'}
-                </title>
+                <title>{label}</title>
               </rect>
             )
           })}

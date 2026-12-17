@@ -173,6 +173,17 @@ beforeEach(async () => {
     data: url === '/api/status-board/status' ? payload : {},
   }))
 })
+it('shows the site logo and title together in the home link on both status views', async () => {
+  for (const path of ['/status-board', '/status-board/history']) {
+    routing.path = path
+    const view = renderBoard()
+    const brand = await screen.findByRole('link', { name: 'New API Status' })
+    expect(brand).toHaveAttribute('href', '/')
+    expect(brand).toHaveTextContent('New API Status')
+    expect(within(brand).getByAltText('')).toHaveAttribute('src', '/logo.png')
+    view.unmount()
+  }
+})
 it('uses the system theme instead of the legacy status preference and persists its toggle globally', async () => {
   localStorage.setItem('newapi:theme:v1:mode', 'dark')
   localStorage.setItem('status-board-theme', 'light')
@@ -218,6 +229,20 @@ it('shows measured latency but omits the placeholder when no latency has been me
     .getByRole('heading', { name: 'missing-group' })
     .closest('.group-row')
   expect(missing?.querySelector('.group-chart-heading > span')).toBeNull()
+})
+it('reloads status data when the browser window regains focus', async () => {
+  renderBoard()
+  await screen.findByRole('heading', { name: 'Custom menu' })
+  vi.mocked(api.get).mockClear()
+
+  window.dispatchEvent(new Event('focus'))
+
+  await waitFor(() =>
+    expect(api.get).toHaveBeenCalledWith(
+      '/api/status-board/status',
+      expect.any(Object)
+    )
+  )
 })
 it('filters service health with deduplicated counts while preserving full linked-group details', async () => {
   renderBoard()

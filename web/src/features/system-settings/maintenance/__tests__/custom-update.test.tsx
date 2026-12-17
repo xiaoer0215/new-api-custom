@@ -16,7 +16,11 @@ test('the installed release still shows its formatted changelog without external
     worker_ready: true,
     repository: 'owner/repo',
     current_version: 'v1.0.6',
-    backup_storage: {path: '/mnt/docker', bytes: 310000000, image: 'local:backup'},
+    backup_storage: {
+      path: '/mnt/docker',
+      bytes: 310000000,
+      image: 'local:backup',
+    },
   }
   vi.spyOn(api, 'get').mockResolvedValue({
     data: { success: true, data: status },

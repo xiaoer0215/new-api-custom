@@ -16,38 +16,22 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useTranslation } from 'react-i18next'
-
-import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
+import { Main } from '@/components/layout/components/main'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { ApiEndpointsPanel } from './components/api-endpoints-panel'
 import { ApiKeysDialogs } from './components/api-keys-dialogs'
-import { ApiKeysPrimaryButtons } from './components/api-keys-primary-buttons'
 import { ApiKeysProvider } from './components/api-keys-provider'
 import { ApiKeysTable } from './components/api-keys-table'
 
 export function ApiKeys() {
-  const { t } = useTranslation()
-
+  const userId = useAuthStore((state) => state.auth.user?.id)
   return (
-    <ApiKeysProvider>
-      <SectionPageLayout stackActionsOnMobile>
-        <SectionPageLayout.Title>
-          <span className='block text-xl sm:text-2xl'>{t('API Keys')}</span>
-        </SectionPageLayout.Title>
-        <SectionPageLayout.Description>
-          {t('Manage your API keys used to access the service')}
-        </SectionPageLayout.Description>
-        <SectionPageLayout.Actions>
-          <ApiKeysPrimaryButtons />
-        </SectionPageLayout.Actions>
-        <SectionPageLayout.Content>
-          <div className='flex min-w-0 flex-col gap-3 sm:gap-4'>
-            <ApiEndpointsPanel />
-            <ApiKeysTable />
-          </div>
-        </SectionPageLayout.Content>
-      </SectionPageLayout>
+    <ApiKeysProvider key={userId}>
+      <Main className='console-workspace @container/keys gap-4 overflow-y-auto p-3 sm:gap-5 sm:p-4'>
+        <ApiEndpointsPanel />
+        <ApiKeysTable />
+      </Main>
 
       <ApiKeysDialogs />
     </ApiKeysProvider>

@@ -52,7 +52,10 @@ function makeLog(other: LogOtherData): UsageLog {
   }
 }
 
-function renderDetails(isAdmin: boolean): void {
+function renderDetails(
+  isAdmin: boolean,
+  stream?: LogOtherData['stream_status']
+): void {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -63,11 +66,15 @@ function renderDetails(isAdmin: boolean): void {
   render(
     <QueryClientProvider client={queryClient}>
       <DetailsDialog
-        log={makeLog({
-          admin_info: {
-            reject_reason: 'blocked by channel policy',
-          },
-        })}
+        log={{
+          ...makeLog({
+            stream_status: stream,
+            admin_info: {
+              reject_reason: 'blocked by channel policy',
+            },
+          }),
+          is_stream: !!stream,
+        }}
         isAdmin={isAdmin}
         isRoot={false}
         open
@@ -82,6 +89,29 @@ afterEach(() => {
     queryClient.clear()
   }
   queryClients.length = 0
+})
+
+test.each(['incomplete', 'cancelled'])(
+  'shows an %s response even when the stream ended normally',
+  (outcome) => {
+    renderDetails(true, {
+      status: 'ok',
+      end_reason: 'eof',
+      response_status: outcome,
+    })
+    expect(screen.getByText('Response status')).toBeInTheDocument()
+    expect(screen.getByText(outcome)).toBeInTheDocument()
+    expect(screen.getByText('eof')).toBeInTheDocument()
+  }
+)
+
+test('does not add a warning for a completed stream', () => {
+  renderDetails(false, {
+    status: 'ok',
+    end_reason: 'done',
+    response_status: 'completed',
+  })
+  expect(screen.queryByText('Stream Status')).toBeNull()
 })
 
 describe('usage log reject reason', () => {

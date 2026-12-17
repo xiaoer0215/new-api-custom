@@ -64,7 +64,8 @@ async function renderFilter(
   groups: Record<string, { desc: string; ratio: number }> | null = {
     default: { desc: '', ratio: 1 },
     premium: { desc: '', ratio: 2 },
-  }
+  },
+  hideSensitive = false
 ) {
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url === '/api/user/self/groups' || url === '/api/group/') {
@@ -98,11 +99,10 @@ async function renderFilter(
       <RouterProvider router={router} />
     </QueryClientProvider>
   )
-  if (window.matchMedia('(max-width: 640px)').matches) {
-    await userEvent.click(
-      await screen.findByRole('button', { name: /^Filter/ })
-    )
+  if (hideSensitive) {
+    await userEvent.click(await screen.findByRole('button', { name: 'Hide' }))
   }
+  await userEvent.click(await screen.findByRole('button', { name: 'Filter' }))
   await screen.findByRole('combobox', { name: 'Group' })
   return router
 }
@@ -186,7 +186,10 @@ it.each([{}, null])(
         group: 'historical',
       })
     )
-    await userEvent.clear(input)
+    await userEvent.click(await screen.findByRole('button', { name: 'Filter' }))
+    await userEvent.clear(
+      await screen.findByRole('combobox', { name: 'Group' })
+    )
     await userEvent.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() =>
       expect(router.state.location.search).not.toHaveProperty('group')
@@ -199,10 +202,14 @@ it('resets the selected group and restores a group from URL navigation', async (
   const input = screen.getByRole('combobox', { name: 'Group' })
   expect(input).toHaveValue('premium')
   await userEvent.click(screen.getByRole('button', { name: 'Reset' }))
-  await waitFor(() => expect(input).toHaveValue(''))
-  expect(router.state.location.search).not.toHaveProperty('group')
+  await waitFor(() =>
+    expect(router.state.location.search).not.toHaveProperty('group')
+  )
+  await userEvent.click(await screen.findByRole('button', { name: 'Filter' }))
+  const freshInput = await screen.findByRole('combobox', { name: 'Group' })
+  expect(freshInput).toHaveValue('')
   await router.history.push('/usage-logs/common?group=retired')
-  await waitFor(() => expect(input).toHaveValue('retired'))
+  await waitFor(() => expect(freshInput).toHaveValue('retired'))
 })
 
 it('keeps a selected group visible on focus and can clear it without choosing another option', async () => {
@@ -219,10 +226,9 @@ it('keeps a selected group visible on focus and can clear it without choosing an
 })
 
 it('keeps the compact input and masks the dropdown together with other sensitive filters', async () => {
-  await renderFilter()
+  await renderFilter(undefined, undefined, true)
   const input = screen.getByRole('combobox', { name: 'Group' })
   expect(input).toHaveClass('h-8', 'text-sm', 'leading-5')
-  await userEvent.click(screen.getByRole('button', { name: /^Hide$/ }))
   await userEvent.click(input)
   const option = await screen.findByRole('option', { name: 'premium' })
   const maskedField = input.closest('.\\[-webkit-text-security\\:disc\\]')
@@ -234,7 +240,7 @@ it('keeps the compact input and masks the dropdown together with other sensitive
   expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
 })
 
-it('lets mobile users select a long group name inside the filter drawer and submit it', async () => {
+it('lets mobile users select a long group name inside the filter dialog and submit it', async () => {
   Object.defineProperty(HTMLElement.prototype, 'setPointerCapture', {
     configurable: true,
     value: vi.fn(),

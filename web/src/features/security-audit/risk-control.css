@@ -1,12 +1,10 @@
 .risk-workspace {
-  background:
-    radial-gradient(ellipse at 30% 0%, rgb(20 184 166 / 0.08), transparent 65%),
-    var(--background);
+  background: var(--background);
   font-size: 12px;
 }
 .risk-workspace > div {
-  max-width: 1800px;
-  padding: 24px;
+  max-width: none;
+  padding: var(--workspace-gutter);
 }
 .risk-header {
   display: flex;
@@ -15,8 +13,9 @@
   gap: 16px;
 }
 .risk-header h1 {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: var(--page-title-size);
+  font-weight: 600;
+  letter-spacing: -0.025em;
 }
 .risk-header p,
 .risk-card header p {
@@ -25,8 +24,8 @@
   margin-top: 4px;
 }
 .risk-primary {
-  background: #0d9488 !important;
-  color: white !important;
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
 }
 .risk-overview {
   display: grid;
@@ -39,24 +38,34 @@
   gap: 12px;
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--ui-radius);
   background: var(--card);
-  box-shadow: 0 1px 2px #00000006;
+}
+.risk-summary > div {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .risk-summary p {
-  font-size: 11px;
+  width: 100%;
+  font-size: 12px;
   color: var(--muted-foreground);
 }
 .risk-summary strong {
+  font-weight: 600;
   font-size: 19px;
 }
 .risk-icon {
   display: grid;
+  flex-shrink: 0;
   place-items: center;
   width: 36px;
   height: 36px;
-  border-radius: 8px;
-  font-size: 21px;
+  border-radius: var(--ui-radius);
 }
 .risk-runtime {
   display: grid;
@@ -66,9 +75,8 @@
 .risk-card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--ui-radius);
   overflow: hidden;
-  box-shadow: 0 1px 2px #00000009;
 }
 .risk-card header {
   padding: 18px;
@@ -76,7 +84,7 @@
 }
 .risk-card h2 {
   font-size: 15px;
-  font-weight: 650;
+  font-weight: 600;
 }
 .risk-metrics {
   padding: 18px;
@@ -86,11 +94,11 @@
 }
 .risk-metrics > div {
   padding: 14px 12px;
-  border-radius: 8px;
+  border-radius: var(--ui-radius);
   min-height: 85px;
 }
 .risk-metrics p {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted-foreground);
 }
 .risk-metrics strong {
@@ -99,28 +107,28 @@
   margin-top: 6px;
 }
 .risk-tone-0 {
-  background: rgb(14 165 233 / 0.07);
-  color: #0284c7;
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+  color: var(--primary);
 }
 .risk-tone-1 {
-  background: rgb(100 116 139 / 0.06);
-  color: #475569;
+  background: color-mix(in srgb, var(--muted-foreground) 8%, var(--card));
+  color: var(--muted-foreground);
 }
 .risk-tone-2 {
-  background: rgb(16 185 129 / 0.08);
-  color: #059669;
+  background: color-mix(in srgb, var(--success) 8%, var(--card));
+  color: var(--success);
 }
 .risk-tone-3 {
-  background: rgb(244 63 94 / 0.07);
-  color: #e11d48;
+  background: color-mix(in srgb, var(--destructive) 8%, var(--card));
+  color: var(--destructive);
 }
 .risk-tone-4 {
-  background: rgb(245 158 11 / 0.08);
-  color: #d97706;
+  background: color-mix(in srgb, var(--warning) 8%, var(--card));
+  color: var(--warning);
 }
 .risk-tone-5 {
-  background: rgb(139 92 246 / 0.07);
-  color: #7c3aed;
+  background: color-mix(in srgb, var(--info) 8%, var(--card));
+  color: var(--info);
 }
 .risk-key-load {
   padding: 18px;
@@ -132,13 +140,13 @@
   justify-content: space-between;
   gap: 16px;
   background: var(--muted);
-  border-radius: 8px;
+  border-radius: var(--ui-radius);
   padding: 12px;
   margin-bottom: 8px;
 }
 .risk-key-row p,
 .risk-key-numbers p {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted-foreground);
 }
 .risk-key-numbers {
@@ -199,9 +207,9 @@
   padding: 6px 8px;
 }
 .risk-settings-tablist button[data-active] {
-  background: rgb(20 184 166 / 0.08) !important;
-  color: #0d9488 !important;
-  border-radius: 5px;
+  background: var(--primary-soft) !important;
+  color: var(--primary) !important;
+  border-radius: var(--ui-radius);
 }
 .risk-settings-scroll {
   flex: 1;
@@ -233,15 +241,15 @@
   width: 100%;
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--ui-radius);
   padding: 8px 12px;
   background: var(--background);
   font-size: 12px;
   outline: none;
 }
 .risk-input:focus {
-  border-color: #14b8a6;
-  box-shadow: 0 0 0 2px #14b8a622;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 15%, transparent);
 }
 .risk-toggle {
   display: flex;
@@ -250,7 +258,7 @@
   gap: 12px;
   padding: 14px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--ui-radius);
   font-size: 12px;
 }
 .risk-toggle input {
@@ -258,12 +266,12 @@
   width: 34px;
   height: 19px;
   border-radius: 20px;
-  background: #94a3b8;
+  background: var(--muted-foreground);
   position: relative;
   cursor: pointer;
 }
 .risk-toggle input:checked {
-  background: #0d9488;
+  background: var(--primary);
 }
 .risk-toggle input:after {
   content: '';
@@ -280,13 +288,13 @@
 }
 .risk-help {
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: 12px;
   margin: 8px 0;
 }
 .risk-key-panel {
   margin-top: 18px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--ui-radius);
   overflow: hidden;
 }
 .risk-key-panel > header {
@@ -298,7 +306,7 @@
   padding: 14px;
 }
 .risk-key-panel > header p {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted-foreground);
   margin-top: 4px;
 }
@@ -314,9 +322,9 @@
   gap: 10px;
   background: var(--muted);
   padding: 10px;
-  border-radius: 6px;
+  border-radius: var(--ui-radius);
   margin-bottom: 10px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .risk-key-mode span {
   margin-right: auto;
@@ -328,28 +336,28 @@
 }
 .risk-saved-key {
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--ui-radius);
   padding: 10px;
   margin: 8px 0;
-  font-size: 11px;
+  font-size: 12px;
 }
 .risk-error {
-  color: #b45309;
-  background: rgb(245 158 11 / 0.09);
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
   padding: 8px;
-  border-radius: 6px;
+  border-radius: var(--ui-radius);
   overflow-wrap: anywhere;
-  font-size: 11px;
+  font-size: 12px;
   margin-top: 6px;
 }
 .risk-error strong {
-  font-size: 11px;
+  font-size: 12px;
 }
 .risk-workspace table th {
-  font-size: 10px;
+  font-size: 13px;
   color: var(--muted-foreground);
   font-weight: 500;
-  background: var(--muted);
+  background: var(--table-header);
   white-space: nowrap;
 }
 .risk-workspace table td {
@@ -371,8 +379,21 @@
   }
 }
 @media (max-width: 560px) {
-  .risk-workspace > div {
+  .risk-summary {
+    flex-direction: column;
+    align-items: flex-start;
     padding: 12px;
+    gap: 8px;
+  }
+  .risk-summary > div {
+    display: grid;
+    align-content: start;
+    width: 100%;
+    gap: 2px;
+  }
+  .risk-icon {
+    width: 30px;
+    height: 30px;
   }
   .risk-header {
     align-items: start;
@@ -400,8 +421,8 @@
   padding-right: 180px;
 }
 .prompt-header > p:first-child {
-  color: #0d9488;
-  font-size: 11px;
+  color: var(--primary);
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
 }
@@ -410,7 +431,7 @@
   right: 0;
   bottom: 4px;
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: 12px;
 }
 .prompt-tabs > .prompt-tablist {
   width: auto;
@@ -420,14 +441,14 @@
 .prompt-panel {
   padding: 0 20px 20px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--ui-radius);
   background: var(--card);
 }
 .prompt-panel > section:first-child {
   margin-top: 20px;
 }
 .prompt-panel section {
-  border-radius: 8px;
+  border-radius: var(--ui-radius);
 }
 .prompt-savebar {
   margin: 0 -20px -20px;
@@ -435,14 +456,15 @@
   border-bottom: 0;
   border-left: 0;
   border-radius: 0;
-  box-shadow: 0 -10px 28px rgb(15 23 42 / 0.07);
+  background: var(--card);
+  box-shadow: none;
 }
 .audit-result-view {
   display: grid;
   gap: 16px;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--ui-radius);
   background: var(--card);
 }
 .audit-result-summary {
@@ -453,7 +475,7 @@
 .audit-result-summary > div,
 .audit-score-list > div {
   padding: 10px;
-  border-radius: 6px;
+  border-radius: var(--ui-radius);
   background: var(--muted);
 }
 .audit-result-summary span,
@@ -461,13 +483,13 @@
   display: block;
   margin-bottom: 3px;
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: 12px;
 }
 .audit-result-hit {
   padding: 12px;
-  border: 1px solid rgb(239 68 68 / 0.35);
-  border-radius: 6px;
-  background: rgb(239 68 68 / 0.07);
+  border: 1px solid color-mix(in srgb, var(--destructive) 30%, transparent);
+  border-radius: var(--ui-radius);
+  background: color-mix(in srgb, var(--destructive) 8%, transparent);
 }
 .audit-score-list {
   display: grid;
@@ -481,8 +503,8 @@
   gap: 12px;
 }
 .audit-score-list > .is-hit {
-  color: #b91c1c;
-  background: rgb(239 68 68 / 0.09);
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 8%, transparent);
 }
 .audit-result-view summary {
   cursor: pointer;
@@ -493,10 +515,10 @@
   max-height: 288px;
   margin-top: 8px;
   overflow: auto;
-  border-radius: 6px;
+  border-radius: var(--ui-radius);
   background: var(--muted);
   padding: 12px;
-  font-size: 11px;
+  font-size: 12px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -522,8 +544,8 @@
 .risk-filter-hint {
   background: var(--muted);
   padding: 8px 12px;
-  border-radius: 6px;
-  font-size: 11px;
+  border-radius: var(--ui-radius);
+  font-size: 12px;
   color: var(--muted-foreground);
   margin-bottom: 12px;
 }
@@ -534,18 +556,18 @@
 }
 .risk-decision {
   display: inline-block;
-  border-radius: 20px;
+  border-radius: var(--ui-radius);
   padding: 2px 8px;
   background: var(--muted);
 }
 .risk-decision-pass {
-  color: #059669;
-  background: #10b98114;
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
 }
 .risk-decision-critical,
 .risk-decision-error {
-  color: #d97706;
-  background: #f59e0b14;
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
 }
 @media (max-width: 1100px) {
   .risk-filter-row {

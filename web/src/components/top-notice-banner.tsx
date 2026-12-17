@@ -13,9 +13,9 @@ import {
 import { cn } from '@/lib/utils'
 
 const styles: Record<TopNoticeType, string> = {
-  info: 'bg-emerald-400',
+  info: 'bg-(--status-good)',
   notice: 'bg-sky-400',
-  warning: 'bg-amber-400',
+  warning: 'bg-(--status-caution)',
 }
 
 export function TopNoticeBanner({ className }: { className?: string }) {

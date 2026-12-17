@@ -39,11 +39,25 @@ test('polishes a draft into the selected languages, saves both copies and resolv
     },
   }
   const post = vi.spyOn(api, 'post').mockResolvedValue({
-    data: { choices: [{ message: { content: JSON.stringify([
-      { fr: { title: 'Bref', content: '20 h.' }, ja: { title: '短報', content: '20時。' } },
-      versions,
-      { fr: { title: 'Avis', content: 'Reprise à 20 h.' }, ja: { title: 'お知らせ', content: '20時に再開。' } },
-    ]) } }] },
+    data: {
+      choices: [
+        {
+          message: {
+            content: JSON.stringify([
+              {
+                fr: { title: 'Bref', content: '20 h.' },
+                ja: { title: '短報', content: '20時。' },
+              },
+              versions,
+              {
+                fr: { title: 'Avis', content: 'Reprise à 20 h.' },
+                ja: { title: 'お知らせ', content: '20時に再開。' },
+              },
+            ]),
+          },
+        },
+      ],
+    },
   })
   const writes: Record<string, Record<string, unknown>[]> = {}
   vi.spyOn(api, 'put').mockImplementation(async (_, payload) => {
@@ -114,7 +128,9 @@ test('formats selected text and previews headings, code blocks, font sizes and d
     screen.getByRole('textbox', { name: 'Chinese announcement title' }),
     'Release notes'
   )
-  expect(screen.queryByRole('textbox', { name: /announcement summary/i })).toBeNull()
+  expect(
+    screen.queryByRole('textbox', { name: /announcement summary/i })
+  ).toBeNull()
   await user.type(
     screen.getByRole('textbox', { name: 'Announcement link URL' }),
     '#models'

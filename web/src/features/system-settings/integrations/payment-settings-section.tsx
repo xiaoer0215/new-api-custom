@@ -20,7 +20,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Code2, Eye, ShieldAlert } from 'lucide-react'
 import * as React from 'react'
-import { useForm, type Resolver } from 'react-hook-form'
+import { useFieldArray, useForm, type Resolver } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import * as z from 'zod'
@@ -688,6 +688,11 @@ export function PaymentSettingsSection({
       ),
       CreemProducts: formatJsonForEditor(initialFormValues.CreemProducts),
     },
+  })
+
+  const { fields: feeTiers } = useFieldArray({
+    control: form.control,
+    name: 'ProcessingFeeTiers',
   })
 
   const displayedUSDExchangeRate = resolveUSDToCNYRate(
@@ -1385,10 +1390,12 @@ export function PaymentSettingsSection({
   return (
     <SettingsSection title={t('Payment Gateway')}>
       {!complianceConfirmed ? (
-        <Alert variant='destructive' className='mb-6'>
-          <ShieldAlert className='h-4 w-4' />
-          <AlertTitle>{t('Compliance confirmation required')}</AlertTitle>
-          <AlertDescription>
+        <Alert className='border-destructive/25 mb-5 gap-y-2 p-4'>
+          <ShieldAlert className='text-destructive h-4 w-4' />
+          <AlertTitle className='text-destructive'>
+            {t('Compliance confirmation required')}
+          </AlertTitle>
+          <AlertDescription className='leading-relaxed text-pretty'>
             <div className='space-y-3'>
               <p>
                 {t(
@@ -2136,9 +2143,9 @@ export function PaymentSettingsSection({
                     />
                   </div>
                   <div className='mt-4 grid gap-3'>
-                    {form.watch('ProcessingFeeTiers').map((tier, index) => (
+                    {feeTiers.map((tier, index) => (
                       <div
-                        key={`${tier.start_amount}-${tier.end_amount}`}
+                        key={tier.id}
                         className='bg-muted/20 grid gap-2 rounded-md border p-3 md:grid-cols-[minmax(0,0.95fr)_minmax(0,0.95fr)_minmax(0,0.95fr)_minmax(0,0.65fr)]'
                       >
                         <FormField

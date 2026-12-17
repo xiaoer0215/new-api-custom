@@ -224,6 +224,16 @@ func (p *SubscriptionPlan) BeforeUpdate(tx *gorm.DB) error {
 	return nil
 }
 
+// IsMemberUpgradePlan mirrors the PRO catalog. A group upgrade alone can also
+// belong to an ordinary wallet subscription.
+func (p *SubscriptionPlan) IsMemberUpgradePlan() bool {
+	if p == nil || !p.ShowInMemberUpgrade {
+		return false
+	}
+	group := strings.ToLower(strings.TrimSpace(p.UpgradeGroup))
+	return group == "pro" || group == "svip"
+}
+
 func (p *SubscriptionPlan) NormalizeDefaults() {
 	if p.AllowBalancePay == nil {
 		p.AllowBalancePay = common.GetPointer(true)
@@ -737,6 +747,7 @@ func CompleteSubscriptionOrder(tradeNo string, providerPayload string, expectedP
 		logPlanTitle = plan.Title
 		logMoney = order.Money
 		logPaymentMethod = order.PaymentMethod
+		notifySubscriptionPurchase(tx, order.UserId, plan, nil)
 		return nil
 	})
 	if err != nil {
@@ -933,6 +944,7 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 		logPlanTitle = plan.Title
 		logMoney = plan.PriceAmount
 		chargedQuota = requiredQuota
+		notifySubscriptionPurchase(tx, userId, plan, &chargedQuota)
 		if subscription.PrevUserGroup != "" {
 			upgradeGroup = strings.TrimSpace(subscription.UpgradeGroup)
 		}

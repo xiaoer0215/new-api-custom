@@ -753,7 +753,10 @@ func TestSecurityAndOperationEventsUseAuditTable(t *testing.T) {
 	var logs []model.Log
 	require.NoError(t, model.LOG_DB.Find(&logs).Error)
 	assert.Len(t, logs, 4)
-	_, err := model.DeleteOldLogBatch(context.Background(), time.Now().Unix()+1, 100)
+	logCutoff := time.Now().Add(-90 * 24 * time.Hour).Unix()
+	oldCreatedAt := time.Now().Add(-91 * 24 * time.Hour).Unix()
+	require.NoError(t, model.LOG_DB.Model(&model.Log{}).Where("user_id = ?", user.Id).Update("created_at", oldCreatedAt).Error)
+	_, err := model.DeleteOldLogBatch(context.Background(), logCutoff, 100)
 	require.NoError(t, err)
 	var count int64
 	require.NoError(t, model.LOG_DB.Model(&model.AuditLog{}).Count(&count).Error)
@@ -1233,7 +1236,10 @@ func TestIndependentAuditLogStores(t *testing.T) {
 				require.NotNil(t, status.LastUsedAt)
 				assert.Equal(t, "192.0.2.8", status.LastUsedIp)
 				model.RecordLog(1, model.LogTypeTopup, common.NewMessage("independent business"))
-				_, err = model.DeleteOldLogBatch(context.Background(), time.Now().Unix()+1, 100)
+				logCutoff := time.Now().Add(-90 * 24 * time.Hour).Unix()
+				oldCreatedAt := time.Now().Add(-91 * 24 * time.Hour).Unix()
+				require.NoError(t, model.LOG_DB.Model(&model.Log{}).Where("user_id = ?", 1).Update("created_at", oldCreatedAt).Error)
+				_, err = model.DeleteOldLogBatch(context.Background(), logCutoff, 100)
 				require.NoError(t, err)
 				_, total, err = model.GetAuditLogs(model.AuditLogFilter{UserId: 1}, 0, 20, 1)
 				require.NoError(t, err)

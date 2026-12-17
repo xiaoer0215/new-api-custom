@@ -74,11 +74,15 @@ func TestSecurityLoginCodeCompletesOnce(t *testing.T) {
 	}{{"/api/user/login/verify", false}, {"/api/user/login/2fa", false}, {"/api/user/login/verify", true}} {
 		t.Run(fmt.Sprintf("%s/backup=%t", test.path, test.backup), func(t *testing.T) {
 			user, _ := setupSecurityEnrollmentTest(t)
+			model.RecordSuccessfulLogin(user.Id, "198.51.100.5", "password")
 			factor := &model.TwoFA{UserId: user.Id, Secret: "JBSWY3DPEHPK3PXP", IsEnabled: true}
 			require.NoError(t, model.DB.Create(factor).Error)
 			challenge, err := service.StartLoginVerification(user, "password", nil)
 			require.NoError(t, err)
 			require.NotNil(t, challenge)
+			unread, err := model.CountUnreadSiteMessages(user.Id)
+			require.NoError(t, err)
+			assert.Zero(t, unread)
 			code, err := totp.GenerateCode(factor.Secret, time.Now())
 			require.NoError(t, err)
 			if test.backup {
@@ -111,6 +115,12 @@ func TestSecurityLoginCodeCompletesOnce(t *testing.T) {
 			count, err := model.CountActiveUserSessions(user.Id, time.Now().Unix())
 			require.NoError(t, err)
 			assert.EqualValues(t, 2, count)
+			messages, _, err := model.GetUserSiteMessages(user.Id, 1, 10)
+			require.NoError(t, err)
+			require.Len(t, messages, 1)
+			assert.Equal(t, "security", messages[0].Category)
+			assert.Equal(t, "account.login", messages[0].Source)
+			assert.False(t, messages[0].IsRead)
 		})
 	}
 }

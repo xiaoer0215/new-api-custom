@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { handleUpdateChannelBalance } from '@/features/channels/lib/channel-actions'
 import {
   getMonitor,
   type UpstreamAccount,
@@ -19,6 +20,14 @@ export function useMonitorBalances() {
     ADMIN_PERMISSION_RESOURCES.CHANNEL,
     ADMIN_PERMISSION_ACTIONS.READ
   )
+  const client = useQueryClient()
+  const canUpdate =
+    allowed &&
+    hasPermission(
+      user,
+      ADMIN_PERMISSION_RESOURCES.CHANNEL,
+      ADMIN_PERMISSION_ACTIONS.OPERATE
+    )
   const system = useQuery(statusQueryOptions)
   const enabled = system.data?.upstream_monitor_enabled === true
   const active = allowed && Boolean(system.data)
@@ -36,6 +45,13 @@ export function useMonitorBalances() {
     accounts: new Map((active ? (query.data ?? []) : []).map((a) => [a.id, a])),
     error: active && query.isError,
     refresh: active ? query.refetch : undefined,
+    refreshChannel:
+      active && canUpdate
+        ? async (id: number) => {
+            await handleUpdateChannelBalance(id, client)
+            await client.invalidateQueries({ queryKey: ['upstream-monitor'] })
+          }
+        : undefined,
   }
 }
 
@@ -53,8 +69,25 @@ export function hasMonitorBalance(account: UpstreamAccount) {
 export function formatMonitorBalance(
   value: number,
   unit: string,
-  locale?: string
+  locale?: string,
+  compact = true
 ) {
+  if (compact && Math.abs(value) >= 999.99995 && Number.isFinite(value)) {
+    const suffixes = ['', 'K', 'M', 'B', 'T', 'P', 'E']
+    let scaled = value
+    let index = 0
+    while (
+      Math.abs(Number(scaled.toPrecision(3))) >= 1000 &&
+      index < suffixes.length - 1
+    ) {
+      scaled /= 1000
+      index++
+    }
+    const text =
+      scaled.toLocaleString(locale, { maximumSignificantDigits: 3 }) +
+      suffixes[index]
+    return unit === 'USD' ? `$${text}` : `${text} ${unit}`
+  }
   const number = value.toLocaleString(locale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 4,

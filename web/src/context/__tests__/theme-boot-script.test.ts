@@ -29,7 +29,10 @@ const html = readFileSync(
   resolve(import.meta.dirname, '../../../index.html'),
   'utf8'
 )
-const bootScript = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? ''
+const bootScript =
+  [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+    .map((match) => match[1])
+    .find((script) => script.includes(THEME_STORAGE_KEYS.mode)) ?? ''
 
 function runBootScript() {
   new Function(bootScript)()

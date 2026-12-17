@@ -5,51 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"html"
-	"net/http"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
-	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
 )
-
-func InspectAccountCredential(ctx context.Context, id int, manual bool) error {
-	row, err := model.ClaimCredentialInspection(ctx, id, manual)
-	if err != nil {
-		return err
-	}
-	channel, err := model.GetChannelById(id, true)
-	state := "unavailable"
-	if err == nil && channel.Type == constant.ChannelTypeCodex && !channel.ChannelInfo.IsMultiKey {
-		state = "disabled"
-		if channel.Status == common.ChannelStatusEnabled {
-			state = "invalid"
-			key, err := parseCodexOAuthKey(channel.Key)
-			if err == nil && key.AccessToken != "" && key.AccountID != "" {
-				cfg := channel.GetSetting()
-				client, clientErr := GetHttpClientWithProxySettings(cfg.Proxy, cfg)
-				state = "unavailable"
-				if clientErr == nil {
-					probeCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-					status, _, probeErr := FetchCodexWhamUsage(probeCtx, client, channel.GetBaseURL(), key.AccessToken, key.AccountID)
-					cancel()
-					if probeErr == nil {
-						switch {
-						case status >= 200 && status < 300:
-							state = "healthy"
-						case status == http.StatusUnauthorized:
-							state = "invalid"
-						case status == http.StatusForbidden:
-							state = "blocked"
-						}
-					}
-				}
-			}
-		}
-	}
-	now := time.Now().Unix()
-	return model.DB.WithContext(ctx).Model(&row).Where("channel_id = ? AND next_check = ? AND state = ?", id, row.NextCheck, "checking").Updates(map[string]any{"state": state, "last_checked": now, "next_check": now + int64(row.IntervalSeconds)}).Error
-}
 
 func processAccountReminders(ctx context.Context) error {
 	settings, err := model.ReadAccountNotificationSettings(ctx)
@@ -98,14 +58,6 @@ func StartAccountOperations() {
 			ctx := context.Background()
 			if err := processAccountReminders(ctx); err != nil {
 				common.SysError(common.LogText("account notifications: %v", err))
-			}
-			var due []model.CredentialInspection
-			if err := model.DB.Where("enabled = ? AND next_check <= ?", true, time.Now().Unix()).Order("next_check").Limit(32).Find(&due).Error; err != nil {
-				common.SysError(common.LogText("credential inspection: %v", err))
-				continue
-			}
-			for _, row := range due {
-				_ = InspectAccountCredential(ctx, row.ChannelID, false)
 			}
 		}
 	}()

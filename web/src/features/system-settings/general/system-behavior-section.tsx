@@ -16,8 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Link } from '@tanstack/react-router'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { Link } from '@tanstack/react-router'
 import { useMemo } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -96,7 +96,10 @@ export function SystemBehaviorSection({
   useResetForm(form, defaultValues)
 
   const onSubmit = async (data: BehaviorFormValues) => {
-    if (data.WebRegionRestrictionEnabled && !data.WebRegionRestrictedCountries) {
+    if (
+      data.WebRegionRestrictionEnabled &&
+      !data.WebRegionRestrictedCountries
+    ) {
       form.setError('WebRegionRestrictedCountries', {
         message: t('Select at least one country or region'),
       })
@@ -249,17 +252,26 @@ export function SystemBehaviorSection({
             render={({ field }) => (
               <SettingsSwitchItem>
                 <SettingsSwitchContent>
-                  <FormLabel>{t('Show password setup in account security')}</FormLabel>
+                  <FormLabel>
+                    {t('Show password setup in account security')}
+                  </FormLabel>
                 </SettingsSwitchContent>
                 <FormControl>
-                  <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
                 </FormControl>
               </SettingsSwitchItem>
             )}
           />
           <div className='flex flex-wrap items-center justify-between gap-2 text-sm'>
             <span>{t('Show AI Helper in API keys')}</span>
-            <Link to='/system-settings/content/$section' params={{ section: 'chat' }} className='text-primary underline'>
+            <Link
+              to='/system-settings/content/$section'
+              params={{ section: 'chat' }}
+              className='text-primary underline'
+            >
               {t('Chat Presets')} · {t('Go to settings')}
             </Link>
           </div>

@@ -18,12 +18,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Markdown } from '@/components/ui/markdown'
 import { Progress } from '@/components/ui/progress'
-import { toIntlLocale } from '@/i18n/languages'
 import {
   changeCustomVersion,
   fetchCustomUpdateStatus,
   type CustomUpdateSelection,
 } from '@/features/system-update/custom-update-api'
+import { toIntlLocale } from '@/i18n/languages'
 
 import { SettingsSection } from '../components/settings-section'
 

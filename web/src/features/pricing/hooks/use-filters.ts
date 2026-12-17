@@ -17,8 +17,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useSearch } from '@tanstack/react-router'
-import { useDebounce } from '@/hooks/use-debounce'
 import { useMemo, useCallback, useState } from 'react'
+
+import { useDebounce } from '@/hooks/use-debounce'
 
 import {
   FILTER_ALL,

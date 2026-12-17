@@ -18,18 +18,22 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
-import { ShieldAlert, ShieldCheck } from 'lucide-react'
+import { ChevronRight, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { StatusBadge } from '@/components/status-badge'
 import { Checkbox } from '@/components/ui/checkbox'
-import { useMediaQuery } from '@/hooks'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
 import { toIntlLocale } from '@/i18n/languages'
 import { getUserGroups } from '@/lib/api'
-import { getCurrencyDisplay } from '@/lib/currency'
+import { formatTimestampToDate } from '@/lib/format'
 import { requireServerSuccess } from '@/lib/server-error-message'
-import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import {
   createAutoAvailability,
@@ -46,15 +50,16 @@ import {
   ApiKeyActivityCell,
   ApiKeyTimestampCell,
 } from './api-key-timestamp-cell'
-import { ApiKeyCell, IpRestrictionsCell } from './api-keys-cells'
+import {
+  ApiKeyCell,
+  IpRestrictionsCell,
+  ModelLimitsCell,
+} from './api-keys-cells'
 import { useCompensationTokenIds } from './compensation-token'
 import { DataTableRowActions } from './data-table-row-actions'
 
-export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
+export function useApiKeysColumns(now: number) {
   const { t, i18n } = useTranslation()
-  useSystemConfigStore((state) => state.config.currency)
-  const { meta: currency } = getCurrencyDisplay()
-  const quotaUnit = currency.kind === 'tokens' ? t('Tokens') : currency.symbol
   const { data: groupsResponse } = useQuery({
     queryKey: ['user-groups'],
     queryFn: async () => requireServerSuccess(await getUserGroups()),
@@ -97,11 +102,14 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
       })),
     [groupsResponse, groupAvailability, i18n.language]
   )
-  const shouldReduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const compensationTokenIds = useCompensationTokenIds()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const justNowLabel = t('Just now')
-  return useMemo<ColumnDef<ApiKey>[]>(
+  const groupLabels = useMemo(
+    () => new Map(groupOptions.map((g) => [g.value, g.label])),
+    [groupOptions]
+  )
+  const columns = useMemo<ColumnDef<ApiKey>[]>(
     () => [
       {
         id: 'select',
@@ -113,7 +121,7 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
               table.toggleAllPageRowsSelected(!!value)
             }
             aria-label={t('Select all')}
-            className='translate-y-[2px]'
+            className='border-muted-foreground/50 mx-auto'
           />
         ),
         cell: ({ row }) => (
@@ -121,12 +129,13 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
             checked={row.getIsSelected()}
             onCheckedChange={(value) => row.toggleSelected(!!value)}
             aria-label={t('Select row')}
-            className='translate-y-[2px]'
+            className='border-muted-foreground/50 mx-auto'
           />
         ),
         enableSorting: false,
         enableHiding: false,
-        size: 40,
+        size: 36,
+        enableResizing: false,
       },
       {
         accessorKey: 'name',
@@ -135,23 +144,76 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
           const protection = keyProtection(row.original)
           let statusLabel = t('Needs attention')
           let statusIcon = <ShieldAlert className='size-3.5' aria-hidden />
-          let statusColor = 'text-red-600 dark:text-red-400'
+          let statusColor = 'text-destructive'
 
           if (protection !== 'red') {
             statusLabel = t('Protected')
             statusIcon = <ShieldCheck className='size-3.5' aria-hidden />
           }
           if (protection === 'green') {
-            statusColor = 'text-emerald-600 dark:text-emerald-400'
+            statusColor = 'text-success'
           } else if (protection === 'amber') {
-            statusColor = 'text-amber-600 dark:text-amber-400'
+            statusColor = 'text-warning'
           }
 
           return (
-            <div className='flex min-w-0 items-center gap-1.5'>
-              <span className='min-w-0 truncate font-medium'>
-                {row.getValue('name')}
-              </span>
+            <div className='flex min-w-0 items-center justify-center gap-1.5'>
+              <Dialog>
+                <DialogTrigger
+                  className='hover:text-primary inline-flex min-w-0 items-center text-start font-medium hover:underline'
+                  title={row.original.name}
+                  aria-label={`${t('View details')} · ${row.original.name}`}
+                >
+                  <span className='truncate'>{row.original.name}</span>
+                  <ChevronRight className='text-muted-foreground size-3.5 shrink-0 @min-[1130px]/keys:hidden' />
+                </DialogTrigger>
+                <DialogContent className='sm:max-w-sm'>
+                  <DialogHeader>
+                    <DialogTitle className='[overflow-wrap:anywhere]'>
+                      {row.original.name}
+                    </DialogTitle>
+                  </DialogHeader>
+                  <div className='grid gap-3 text-[13px]'>
+                    <div className='flex items-center justify-between gap-3'>
+                      <span className='text-muted-foreground'>
+                        {t('Status')}
+                      </span>
+                      <span>
+                        {t(
+                          API_KEY_STATUSES[row.original.status]?.label ??
+                            'Unknown'
+                        )}
+                      </span>
+                    </div>
+                    <ApiKeyActivityCell apiKey={row.original} now={now} />
+                    <div className='flex items-center justify-between gap-3'>
+                      <span className='text-muted-foreground'>
+                        {t('Expires')}
+                      </span>
+                      {row.original.expired_time === -1 ? (
+                        t('Never')
+                      ) : (
+                        <ApiKeyTimestampCell
+                          timestamp={row.original.expired_time}
+                          now={now}
+                          locale={locale}
+                          justNowLabel={justNowLabel}
+                        />
+                      )}
+                    </div>
+                    <div className='grid justify-items-start gap-3 border-t pt-3'>
+                      <ModelLimitsCell
+                        apiKey={row.original}
+                        detailsTrigger='click'
+                      />
+                      <IpRestrictionsCell
+                        apiKey={row.original}
+                        detailsTrigger='click'
+                      />
+                    </div>
+                  </div>
+                </DialogContent>
+              </Dialog>
               <span
                 role='img'
                 aria-label={statusLabel}
@@ -163,48 +225,20 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
             </div>
           )
         },
-        size: 180,
+        size: 148,
         meta: { mobileTitle: true },
-      },
-      {
-        accessorKey: 'status',
-        header: t('Status'),
-        cell: ({ row }) => {
-          const statusConfig =
-            API_KEY_STATUSES[row.getValue('status') as number]
-          if (!statusConfig) return null
-          return (
-            <StatusBadge
-              label={t(statusConfig.label)}
-              variant={statusConfig.variant}
-              copyable={false}
-              className='-ml-1.5'
-            />
-          )
-        },
-        filterFn: (row, id, value) => value.includes(String(row.getValue(id))),
-        size: 120,
-        meta: { mobileBadge: true },
       },
       {
         id: 'key',
         accessorKey: 'key',
-        header: t('API Key'),
+        header: t('Key'),
         cell: ({ row }) => <ApiKeyCell apiKey={row.original} />,
         enableSorting: false,
-        size: 280,
-      },
-      {
-        id: 'quota',
-        accessorKey: 'remain_quota',
-        header: `${t('Quota')} (${quotaUnit})`,
-        cell: ({ row }) => <ApiKeyQuotaCell apiKey={row.original} now={now} />,
-        size: 190,
-        minSize: 190,
+        size: 156,
       },
       {
         accessorKey: 'group',
-        header: t('Group'),
+        header: i18n.language.startsWith('zh') ? t('Key group') : t('Group'),
         cell: ({ row }) => {
           const apiKey = row.original
           const group = row.getValue('group') as string
@@ -218,13 +252,20 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
               displayName={option?.label}
               models={option?.models}
               crossGroupRetry={apiKey.cross_group_retry}
-              shouldReduceMotion={shouldReduceMotion}
               locked={compensationTokenIds.has(apiKey.id)}
             />
           )
         },
-        size: 220,
+        size: 224,
         meta: { mobileHidden: true },
+      },
+      {
+        id: 'quota',
+        accessorKey: 'remain_quota',
+        header: t('Remaining key quota'),
+        cell: ({ row }) => <ApiKeyQuotaCell apiKey={row.original} now={now} />,
+        size: 142,
+        minSize: 116,
       },
       {
         id: 'allow_ips',
@@ -232,67 +273,69 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
         header: t('IP Restriction'),
         cell: ({ row }) => <IpRestrictionsCell apiKey={row.original} />,
         enableSorting: false,
-        size: 160,
+        size: 92,
         meta: { mobileHidden: true },
       },
       {
         id: 'activity_time',
-        accessorKey: 'created_time',
-        header: t('Time'),
+        accessorKey: 'accessed_time',
+        header: t('Recently used'),
         cell: ({ row }) => (
-          <ApiKeyActivityCell apiKey={row.original} now={now} />
+          <ApiKeyTimestampCell
+            timestamp={row.original.accessed_time}
+            now={now}
+            locale={locale}
+            justNowLabel={justNowLabel}
+            className='text-muted-foreground tabular-nums'
+          />
         ),
-        size: 220,
+        size: 114,
         meta: { mobileHidden: true },
       },
       {
         accessorKey: 'expired_time',
-        header: t('Expires'),
+        header: t('Expires at'),
         cell: ({ row }) => {
-          const expiredTime = row.getValue('expired_time') as number
+          const expiredTime = row.original.expired_time
           if (expiredTime === -1) {
             return (
-              <StatusBadge
-                label={t('Never')}
-                variant='neutral'
-                copyable={false}
-                className='-ml-1.5'
-              />
+              <span className='text-muted-foreground'>{t('No expiry')}</span>
             )
           }
+          const date = formatTimestampToDate(expiredTime)
           return (
-            <ApiKeyTimestampCell
-              timestamp={expiredTime}
-              now={now}
-              locale={locale}
-              justNowLabel={justNowLabel}
+            <time
+              title={date}
               className={
                 expiredTime * 1000 <= now
                   ? 'text-destructive'
-                  : 'text-muted-foreground'
+                  : 'text-muted-foreground tabular-nums'
               }
-            />
+            >
+              {date.slice(0, 10)}
+            </time>
           )
         },
-        size: 180,
+        size: 110,
         meta: { mobileHidden: true },
       },
       {
         id: 'actions',
         header: () => t('Actions'),
-        cell: ({ row }) => <DataTableRowActions row={row} />,
+        size: 140,
+        cell: ({ row }) => <DataTableRowActions row={row} showStatusAction />,
         meta: { pinned: 'right' as const },
       },
     ],
     [
       t,
-      quotaUnit,
       now,
       groupOptions,
-      shouldReduceMotion,
       compensationTokenIds,
       locale,
+      i18n.language,
       justNowLabel,
     ]
   )
+  return { columns, groupLabels }
 }

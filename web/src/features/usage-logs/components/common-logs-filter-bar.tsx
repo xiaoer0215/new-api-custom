@@ -19,13 +19,30 @@ For commercial licensing, please contact support@quantumnous.com
 import { useQueryClient, useIsFetching, useQuery } from '@tanstack/react-query'
 import { useNavigate, getRouteApi } from '@tanstack/react-router'
 import type { Table } from '@tanstack/react-table'
-import { Eye, EyeOff } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  EyeOff,
+  ListFilter,
+  Search,
+} from 'lucide-react'
 import { useState, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { InboxSelect } from '@/components/console/inbox'
+import { DataTableViewOptions } from '@/components/data-table'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
 import {
   Select,
   SelectContent,
@@ -34,13 +51,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
 import { getGroups } from '@/features/users/api'
-import { useMediaQuery } from '@/hooks'
 import { getUserGroups } from '@/lib/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
@@ -51,11 +62,8 @@ import type { CommonLogFilters } from '../types'
 import { CommonLogsStats } from './common-logs-stats'
 import { CompactDateTimeRangePicker } from './compact-date-time-range-picker'
 import { ExportLogsDialog } from './dialogs/export-logs-dialog'
-import {
-  LogsFilterField,
-  LogsFilterInput,
-  LogsFilterToolbar,
-} from './logs-filter-toolbar'
+import { LogSectionTabs } from './log-page-navigation'
+import { LogsFilterField, LogsFilterInput } from './logs-filter-toolbar'
 import { useLogsViewScope, useUsageLogsContext } from './usage-logs-provider'
 
 const route = getRouteApi('/_authenticated/usage-logs/$section')
@@ -64,6 +72,15 @@ type LogTypeValue = (typeof LOG_TYPE_FILTERS)[number]['value']
 const logTypeValueSet = new Set<string>(
   LOG_TYPE_FILTERS.map((type) => type.value)
 )
+
+type QuickField =
+  | 'model'
+  | 'token'
+  | 'group'
+  | 'requestId'
+  | 'upstreamRequestId'
+  | 'username'
+  | 'channel'
 
 type CommonLogDraft = {
   sourceKey: string
@@ -120,12 +137,34 @@ export function CommonLogsFilterBar<TData>(
   props: CommonLogsFilterBarProps<TData>
 ) {
   const { t } = useTranslation()
-  const isMobile = useMediaQuery('(max-width: 640px)')
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [expanded, setExpanded] = useState(true)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const searchParams = route.useSearch()
-  const { isAdminView: isAdmin } = useLogsViewScope()
+  const {
+    isAdminView: isAdmin,
+    canManageScope,
+    viewScope,
+    setViewScope,
+  } = useLogsViewScope()
   const { sensitiveVisible, setSensitiveVisible } = useUsageLogsContext()
+  const [quickField, setQuickField] = useState<QuickField>('model')
+  const quickOptions: { value: QuickField; label: string }[] = [
+    { value: 'model', label: t('Model Name') },
+    { value: 'token', label: t('Token Name') },
+    { value: 'group', label: t('Group') },
+    { value: 'requestId', label: t('Request ID') },
+    { value: 'upstreamRequestId', label: t('Upstream Request ID') },
+  ]
+  if (isAdmin) {
+    quickOptions.push(
+      { value: 'username', label: t('Username') },
+      { value: 'channel', label: t('Channel ID') }
+    )
+  }
+  const selectedField =
+    quickOptions.find((item) => item.value === quickField) ?? quickOptions[0]
   const fetchingLogs = useIsFetching({ queryKey: ['logs'] })
   const { data: adminGroups } = useQuery({
     queryKey: ['groups'],
@@ -212,19 +251,21 @@ export function CommonLogsFilterBar<TData>(
   )
 
   const handleApply = useCallback(
-    (nextFilters: CommonLogFilters = filters) => {
+    (nextFilters: CommonLogFilters = filters, nextType = logType) => {
+      setFilterOpen(false)
       const filterParams = buildSearchParams(nextFilters, 'common')
       navigate({
         to: '/usage-logs/$section',
         params: { section: 'common' },
         search: {
           ...filterParams,
-          type: [logType],
+          type: [nextType],
           page: 1,
         },
       })
       queryClient.invalidateQueries({ queryKey: ['logs'] })
       queryClient.invalidateQueries({ queryKey: ['usage-logs-stats'] })
+      queryClient.invalidateQueries({ queryKey: ['usage-logs-trend'] })
     },
     [filters, logType, navigate, queryClient]
   )
@@ -253,11 +294,12 @@ export function CommonLogsFilterBar<TData>(
     })
     queryClient.invalidateQueries({ queryKey: ['logs'] })
     queryClient.invalidateQueries({ queryKey: ['usage-logs-stats'] })
+    queryClient.invalidateQueries({ queryKey: ['usage-logs-trend'] })
   }, [navigate, queryClient])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter') handleApply()
+      if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleApply()
     },
     [handleApply]
   )
@@ -297,39 +339,15 @@ export function CommonLogsFilterBar<TData>(
     'Only used to find historical logs. New records are available in Audit Logs.'
   )
 
-  const statsBar = <CommonLogsStats />
-  const sensitiveToggle = (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant='ghost'
-            size='icon'
-            onClick={() => setSensitiveVisible(!sensitiveVisible)}
-            aria-label={sensitiveVisible ? t('Hide') : t('Show')}
-            className='text-muted-foreground hover:text-foreground size-7 max-sm:size-11'
-          />
-        }
-      >
-        {sensitiveVisible ? <Eye /> : <EyeOff />}
-      </TooltipTrigger>
-      <TooltipContent>
-        {sensitiveVisible ? t('Hide') : t('Show')}
-      </TooltipContent>
-    </Tooltip>
-  )
-
   const dateRangeFilter = (
     <LogsFilterField wide>
       <CompactDateTimeRangePicker
+        short
+        className='h-9 w-auto'
         start={filters.startTime}
         end={filters.endTime}
         onChange={({ start, end }) => {
-          handleChange('startTime', start)
-          handleChange('endTime', end)
-          if (isMobile) {
-            handleApply({ ...filters, startTime: start, endTime: end })
-          }
+          handleApply({ ...filters, startTime: start, endTime: end })
         }}
       />
     </LogsFilterField>
@@ -368,6 +386,7 @@ export function CommonLogsFilterBar<TData>(
         onValueChange={(value) => {
           const nextLogType =
             value !== null && isLogTypeValue(value) ? value : LOG_TYPE_ALL_VALUE
+          handleApply(filters, nextLogType)
           setDraft((current) => {
             const base =
               current.sourceKey === searchState.sourceKey
@@ -485,40 +504,169 @@ export function CommonLogsFilterBar<TData>(
   )
 
   return (
-    <LogsFilterToolbar
-      table={props.table}
-      compactMobile
-      stats={statsBar}
-      actionStart={sensitiveToggle}
-      actionEnd={<ExportLogsDialog />}
-      primaryFilters={
-        <>
+    <>
+      <header className='flex flex-wrap items-center justify-between gap-2 pb-1'>
+        <div className='flex items-center gap-1'>
+          <h1 className='text-[length:var(--page-title-size)] leading-tight font-semibold tracking-tight'>
+            {t('Usage Logs')}
+          </h1>
+          <Button
+            variant='ghost'
+            size='icon-sm'
+            className='text-muted-foreground'
+            aria-expanded={expanded}
+            aria-label={expanded ? t('Collapse') : t('Expand')}
+            title={expanded ? t('Collapse') : t('Expand')}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? <ChevronUp /> : <ChevronDown />}
+          </Button>
+          {!expanded && (
+            <Button
+              variant='ghost'
+              size='icon-sm'
+              className='text-muted-foreground'
+              aria-label={sensitiveVisible ? t('Hide') : t('Show')}
+              onClick={() => setSensitiveVisible(!sensitiveVisible)}
+            >
+              {sensitiveVisible ? <Eye /> : <EyeOff />}
+            </Button>
+          )}
+        </div>
+        <div className='flex flex-wrap items-center gap-2'>
           {dateRangeFilter}
-          {modelFilter}
-          {groupFilter}
+          {canManageScope && (
+            <InboxSelect
+              label={t('User')}
+              value={viewScope}
+              options={[
+                { value: 'all', label: t('All users') },
+                { value: 'self', label: t('Only Mine') },
+              ]}
+              onChange={setViewScope}
+              className='bg-card h-9 text-[13px]'
+            />
+          )}
+          <ExportLogsDialog />
+        </div>
+      </header>
+      {expanded && (
+        <div className='mt-3 mb-4'>
+          <CommonLogsStats />
+        </div>
+      )}
+      <div className='bg-card flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-t-lg border border-b-0 px-3 sm:px-4 sm:py-0.5'>
+        <LogSectionTabs current='common' />
+        <div className='flex min-w-0 flex-wrap items-center gap-1.5 max-sm:w-full max-sm:pb-2 sm:gap-2'>
+          <div className='flex min-w-0 flex-1 items-center gap-1 max-sm:basis-full sm:w-[17rem]'>
+            <InboxSelect<QuickField>
+              label={t('Search field')}
+              options={quickOptions}
+              value={selectedField.value}
+              onChange={(field) => {
+                if (field === selectedField.value) return
+                setQuickField(field)
+                handleChange(selectedField.value, undefined)
+              }}
+              className='max-w-32 shrink-0 data-[size=default]:h-8'
+            />
+            <div className='relative min-w-20 flex-1'>
+              <button
+                type='button'
+                aria-label={t('Search')}
+                aria-busy={fetchingLogs > 0}
+                disabled={fetchingLogs > 0}
+                className='text-muted-foreground hover:text-foreground absolute inset-y-0 end-0 z-10 grid w-8 place-items-center'
+                onClick={() => handleApply()}
+              >
+                <Search className='size-4' />
+              </button>
+              <LogsFilterInput
+                aria-label={selectedField.label}
+                className={
+                  ['token', 'username', 'group'].includes(
+                    selectedField.value
+                  ) && !sensitiveVisible
+                    ? 'pe-8 [-webkit-text-security:disc]'
+                    : 'pe-8'
+                }
+                placeholder={
+                  selectedField.value === 'model'
+                    ? t('Model Name')
+                    : t('Search')
+                }
+                value={filters[selectedField.value] || ''}
+                onChange={(event) =>
+                  handleChange(selectedField.value, event.target.value)
+                }
+                onKeyDown={handleKeyDown}
+              />
+            </div>
+          </div>
           {typeFilter}
-        </>
-      }
-      advancedFilters={advancedFilters}
-      mobilePinnedFilters={dateRangeFilter}
-      mobileFilters={
-        <>
-          {modelFilter}
-          {groupFilter}
-          {typeFilter}
-          {advancedFilters}
-        </>
-      }
-      mobileFilterCount={
-        [filters.model, filters.group, hasTypeFilter].filter(Boolean).length +
-        expandedFilterCount
-      }
-      hasAdvancedActiveFilters={hasExpandedFilters}
-      advancedFilterCount={expandedFilterCount}
-      hasActiveFilters={hasAdditionalFilters}
-      onSearch={() => handleApply()}
-      searchLoading={fetchingLogs > 0}
-      onReset={handleReset}
-    />
+          <Dialog
+            open={filterOpen}
+            onOpenChange={(open) => {
+              if (!open) setDraft(searchState)
+              setFilterOpen(open)
+            }}
+          >
+            <DialogTrigger
+              render={
+                <Button
+                  aria-label={t('Filter')}
+                  variant='outline'
+                  className='max-sm:px-2'
+                />
+              }
+            >
+              <ListFilter />
+              <span className='max-sm:hidden'>{t('Filter')}</span>
+              {hasExpandedFilters || hasAdditionalFilters
+                ? ` (${
+                    expandedFilterCount +
+                    Number(!!filters.group) +
+                    Number(hasTypeFilter) +
+                    Number(!!filters.model)
+                  })`
+                : ''}
+            </DialogTrigger>
+            <DialogContent className='sm:max-w-xl'>
+              <DialogHeader>
+                <DialogTitle>{t('Filter')}</DialogTitle>
+              </DialogHeader>
+              <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+                {modelFilter}
+                {groupFilter}
+                {advancedFilters}
+              </div>
+              <DialogFooter className='flex-row justify-end'>
+                <Button
+                  variant='outline'
+                  onClick={() => {
+                    handleReset()
+                    setFilterOpen(false)
+                  }}
+                >
+                  {t('Reset')}
+                </Button>
+                <Button
+                  disabled={fetchingLogs > 0}
+                  onClick={() => handleApply()}
+                >
+                  {t('Search')}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+          <DataTableViewOptions table={props.table} iconOnly />
+          {hasAdditionalFilters && (
+            <Button variant='ghost' size='sm' onClick={handleReset}>
+              {t('Reset')}
+            </Button>
+          )}
+        </div>
+      </div>
+    </>
   )
 }

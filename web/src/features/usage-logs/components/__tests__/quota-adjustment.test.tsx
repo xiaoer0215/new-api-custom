@@ -263,7 +263,9 @@ describe('quota adjustment log localization', () => {
     )
 
     expect(
-      screen.getByText('Redeemed $2 quota with redemption code 17')
+      within(screen.getByRole('dialog')).getByText(
+        'Redeemed $2 quota with redemption code 17'
+      )
     ).toBeInTheDocument()
   })
 })

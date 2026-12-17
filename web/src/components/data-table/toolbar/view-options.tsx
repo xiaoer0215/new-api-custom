@@ -16,7 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { type Table } from '@tanstack/react-table'
+import type { Table } from '@tanstack/react-table'
+import { SlidersHorizontal } from 'lucide-react'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -32,10 +33,12 @@ import {
 
 type DataTableViewOptionsProps<TData> = {
   table: Table<TData>
+  iconOnly?: boolean
 }
 
 export function DataTableViewOptions<TData>({
   table,
+  iconOnly,
 }: DataTableViewOptionsProps<TData>) {
   const { t } = useTranslation()
 
@@ -57,11 +60,13 @@ export function DataTableViewOptions<TData>({
           <Button
             variant='outline'
             className='shrink-0'
+            size={iconOnly ? 'icon-lg' : 'default'}
+            title={iconOnly ? t('Toggle columns') : undefined}
             aria-label={t('View')}
           />
         }
       >
-        {t('View')}
+        {iconOnly ? <SlidersHorizontal /> : t('View')}
       </DropdownMenuTrigger>
       <DropdownMenuContent align='end' className='w-[150px]'>
         <DropdownMenuGroup>

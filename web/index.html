@@ -50,6 +50,24 @@
             : 'light'
         }
         document.documentElement.classList.add(theme)
+
+        // Apply the saved accent when the parser creates <body>, before
+        // stylesheets can delay a script in the body until the next frame.
+        try {
+          var preset = localStorage.getItem('newapi:theme:v1:preset')
+          if (!preset || preset === 'default' || !/^[a-z-]+$/.test(preset)) return
+          var accent = localStorage.getItem('newapi:theme:v1:accent')
+          var observer = new MutationObserver(function () {
+            if (!document.body) return
+            observer.disconnect()
+            document.body.dataset.themePreset = preset
+            if (preset === 'custom' && /^#[0-9a-f]{6}$/i.test(accent)) {
+              document.body.style.setProperty('--accent-on-light', accent)
+              document.body.style.setProperty('--accent-on-dark', accent)
+            }
+          })
+          observer.observe(document.documentElement, { childList: true })
+        } catch (e) {}
       })()
     </script>
     <!--umami-->

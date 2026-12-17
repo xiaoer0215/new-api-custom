@@ -37,8 +37,9 @@ import { saveAffiliateCode } from '@/features/auth/lib/storage'
 import { TopNoticeAnnouncementController } from '@/features/dashboard/components/overview/top-notice-announcement-controller'
 import { GeneralError } from '@/features/errors/general-error'
 import { NotFoundError } from '@/features/errors/not-found-error'
-import { SiteUpdateNotice } from '@/features/system-update/site-update-notice'
+import { HomePending } from '@/features/home/components/home-pending'
 import { getSetupStatus } from '@/features/setup/api'
+import { SiteUpdateNotice } from '@/features/system-update/site-update-notice'
 import { useInterfaceLanguage } from '@/hooks/use-interface-language'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { configureLanguageRouting } from '@/i18n/language-routing'
@@ -46,11 +47,13 @@ import {
   getDefaultUrlLanguage,
   isLocalizedPage,
   localizeHref,
+  parseLocalizedPath,
 } from '@/i18n/localized-urls'
 import {
   readLanguagePreference,
   resolveInterfaceLanguage,
 } from '@/i18n/preference'
+import { api } from '@/lib/api'
 import {
   bootstrapAuthentication,
   clearAuthenticatedClientState,
@@ -58,7 +61,6 @@ import {
   resolveAuthentication,
 } from '@/lib/auth-session'
 import { subscribeAuthSessionEvents } from '@/lib/auth-session-sync'
-import { api } from '@/lib/api'
 import { useLocalizedDocumentTitle } from '@/lib/document-title'
 import { resolveLegacyRoute } from '@/lib/legacy-route'
 import { readCachedStatus, statusQueryOptions } from '@/lib/status-query'
@@ -70,7 +72,11 @@ function RootComponent() {
   useEffect(() => {
     if (!visitUserID) return
     const timer = window.setTimeout(() => {
-      void api.post('/api/user/self/site-visit', undefined, { skipErrorHandler: true }).catch(() => {})
+      void api
+        .post('/api/user/self/site-visit', undefined, {
+          skipErrorHandler: true,
+        })
+        .catch(() => {})
     }, 0)
     return () => window.clearTimeout(timer)
   }, [visitUserID])
@@ -238,6 +244,12 @@ export const Route = createRootRouteWithContext<{
       }
     }
   },
+  pendingMs: 150,
+  pendingMinMs: 0,
+  pendingComponent: () =>
+    parseLocalizedPath(window.location.pathname).pathname === '/' ? (
+      <HomePending />
+    ) : null,
   component: RootComponent,
   notFoundComponent: NotFoundError,
   errorComponent: GeneralError,

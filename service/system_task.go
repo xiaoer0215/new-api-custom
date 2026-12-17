@@ -167,8 +167,8 @@ func StartSystemTaskRunner() {
 }
 
 func StartLogCleanupTask(targetTimestamp int64) (*model.SystemTask, error) {
-	if targetTimestamp <= 0 {
-		return nil, errors.New("target timestamp is required")
+	if err := model.ValidateLogCleanupTarget(targetTimestamp); err != nil {
+		return nil, err
 	}
 
 	activeTask, err := model.GetActiveSystemTask(model.SystemTaskTypeLogCleanup)
@@ -342,8 +342,8 @@ func runLogCleanupTask(ctx context.Context, task *model.SystemTask, runnerID str
 		failSystemTask(task, runnerID, err)
 		return
 	}
-	if payload.TargetTimestamp <= 0 {
-		failSystemTask(task, runnerID, errors.New("target timestamp is required"))
+	if err := model.ValidateLogCleanupTarget(payload.TargetTimestamp); err != nil {
+		failSystemTask(task, runnerID, err)
 		return
 	}
 	if payload.BatchSize <= 0 {

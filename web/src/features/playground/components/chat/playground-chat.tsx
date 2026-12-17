@@ -156,6 +156,7 @@ export function PlaygroundChat({
       >
         <PlaygroundMessageAvatar
           role={message.from}
+          model={message.model}
           userId={user?.id}
           username={user?.username}
         />

@@ -3,11 +3,11 @@ import { ref, reactive } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import enCommon from '@/i18n/locales/en/commonPublic'
+import enDashboard from '@/i18n/locales/en/dashboard'
 import en from '@/i18n/locales/en/docsLazy'
 import zhCommon from '@/i18n/locales/zh/commonPublic'
-import zh from '@/i18n/locales/zh/docsLazy'
-import enDashboard from '@/i18n/locales/en/dashboard'
 import zhDashboard from '@/i18n/locales/zh/dashboard'
+import zh from '@/i18n/locales/zh/docsLazy'
 
 const frame = window.frameElement
 const language = frame?.dataset.language === 'zh' ? 'zh' : 'en'
@@ -28,7 +28,14 @@ export async function setLanguage(locale) {
       traditional = await (await fetch('./traditional.json')).json()
     }
     const localized = localize(
-      { ...messages, keys: { ccsImport: (source === 'zh' ? zhDashboard : enDashboard).keys.ccsImport }, nav: { docs: source === 'zh' ? '文档' : 'Docs' } },
+      {
+        ...messages,
+        keys: {
+          ccsImport: (source === 'zh' ? zhDashboard : enDashboard).keys
+            .ccsImport,
+        },
+        nav: { docs: source === 'zh' ? '文档' : 'Docs' },
+      },
       locale
     )
     i18n.global.setLocaleMessage(locale, localized)

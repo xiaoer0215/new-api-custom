@@ -1,3 +1,4 @@
+import { Activity, KeyRound, ListChecks, Users } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -85,22 +86,27 @@ export function RiskOverview(props: {
       'Audit runtime',
       config.enabled && config.mode !== 'off' ? t('Enabled') : t('Disabled'),
       t(MODE_LABELS[config.mode]),
-      '◇',
+      Activity,
     ],
     [
       'API Keys',
       String(config.endpoints.filter((n) => n.has_token).length),
       t('API key configured'),
-      '⚿',
+      KeyRound,
     ],
     [
       'Audit scope',
       config.all_groups ? t('All groups') : String(config.groups.length),
       t(MODE_LABELS[config.model_filter]),
-      '♧',
+      Users,
     ],
-    ['Audit events', String(props.total), t('Current filter results'), '▤'],
-  ]
+    [
+      'Audit events',
+      String(props.total),
+      t('Current filter results'),
+      ListChecks,
+    ],
+  ] as const
   return (
     <>
       <header className='risk-header'>
@@ -110,7 +116,7 @@ export function RiskOverview(props: {
             {t('Configure content audit policies and review audit records.')}
           </p>
         </div>
-        <div className='flex gap-2'>
+        <div className='flex flex-wrap gap-2'>
           <Button variant='outline' onClick={props.refresh}>
             {t('Refresh status')}
           </Button>
@@ -123,13 +129,17 @@ export function RiskOverview(props: {
         {t('Audit engine')}: {engineLabel}
       </p>
       <div className='risk-overview'>
-        {cards.map(([title, value, meta, icon], index) => (
+        {cards.map(([title, value, meta, Icon], index) => (
           <div className='risk-summary' key={title}>
-            <span className={`risk-icon risk-tone-${index}`}>{icon}</span>
+            <span className={`risk-icon risk-tone-${index}`}>
+              <Icon aria-hidden='true' size={18} />
+            </span>
             <div>
               <p>{t(title)}</p>
               <strong>{value}</strong>
-              <span className='text-muted-foreground ml-2 text-xs'>{meta}</span>
+              {meta && meta !== value && (
+                <span className='text-muted-foreground text-xs'>{meta}</span>
+              )}
             </div>
           </div>
         ))}
@@ -704,7 +714,7 @@ export function RiskSettings(props: {
                               />
                             )}{' '}
                             {result && !result.code && (
-                              <p className='text-teal-600'>
+                              <p className='text-success'>
                                 {t('Audit node test succeeded')}
                               </p>
                             )}

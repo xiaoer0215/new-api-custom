@@ -16,7 +16,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ArrowRightLeft, Check, Copy, Loader2 } from 'lucide-react'
+import {
+  ArrowRightLeft,
+  Check,
+  Copy,
+  Loader2,
+  SquareTerminal,
+} from 'lucide-react'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -44,11 +50,6 @@ import { useApiKeys } from './api-keys-provider'
 export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
   const { t } = useTranslation()
   const {
-    setOpen,
-    showAIHelper,
-    showMagpie,
-    setCurrentRow,
-    setResolvedKey,
     resolveRealKey,
     resolvedKeys,
     loadingKeys,
@@ -85,33 +86,6 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
     t,
   ])
 
-  const handleImport = useCallback(async (target: 'cc-switch' | 'magpie') => {
-    const cachedKey =
-      apiKey.key_reveal_policy === 'password' ? undefined : resolvedFullKey
-    const realKey =
-      cachedKey || (await resolveRealKey(apiKey.id, apiKey.key_reveal_policy))
-    if (!realKey) return
-    setResolvedKey(realKey)
-    setCurrentRow(apiKey)
-    setOpen(target)
-  }, [
-    apiKey,
-    resolvedFullKey,
-    resolveRealKey,
-    setCurrentRow,
-    setOpen,
-    setResolvedKey,
-  ])
-
-  const handleAIHelper = useCallback(async () => {
-    const cachedKey = apiKey.key_reveal_policy === 'password' ? undefined : resolvedFullKey
-    const realKey = cachedKey || (await resolveRealKey(apiKey.id, apiKey.key_reveal_policy))
-    if (!realKey) return
-    setResolvedKey(realKey)
-    setCurrentRow(apiKey)
-    setOpen('ai-helper')
-  }, [apiKey, resolvedFullKey, resolveRealKey, setCurrentRow, setOpen, setResolvedKey])
-
   let copyIcon = <Copy className='size-3.5' />
   let copyTooltip = t('Copy API key')
   if (isOneTimeReveal) {
@@ -123,72 +97,147 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
     copyIcon = <Loader2 className='size-3.5 animate-spin' />
     copyTooltip = t('Loading...')
   } else if (isCopied) {
-    copyIcon = <Check className='size-3.5 text-green-600' />
+    copyIcon = <Check className='text-success size-3.5' />
     copyTooltip = t('Copied!')
   }
 
   return (
-    <div className='flex max-w-full min-w-0 flex-wrap items-center gap-1'>
+    <div className='flex min-w-0 items-center justify-center gap-1'>
+      <code className='truncate text-xs tabular-nums'>
+        sk-***{apiKey.key?.length >= 8 ? apiKey.key.slice(-4) : ''}
+      </code>
       <Tooltip>
         <TooltipTrigger
           render={
             <Button
-              variant='outline'
-              size='sm'
-              className='h-7 shrink-0 rounded-[6px] px-1.5 text-xs'
+              variant='ghost'
+              size='icon-sm'
               onClick={handleCopy}
               disabled={isLoading}
             />
           }
         >
           {copyIcon}
-          <span>{t('Copy')}</span>
+          <span className='sr-only'>{t('Copy')}</span>
         </TooltipTrigger>
         <TooltipContent>{copyTooltip}</TooltipContent>
       </Tooltip>
-      {showAIHelper && <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant='outline'
-              size='sm'
-              className='h-7 shrink-0 rounded-[6px] px-1.5 text-xs'
-              onClick={handleAIHelper}
-              disabled={isLoading}
-            />
-          }
-        >
-          <ArrowRightLeft className='size-3.5' />
-          <span>{t('AI Helper')}</span>
-        </TooltipTrigger>
-        <TooltipContent>{t('Import to AI Helper')}</TooltipContent>
-      </Tooltip>}
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant='outline'
-              size='sm'
-              className='h-7 shrink-0 rounded-[6px] px-1.5 text-xs'
-              onClick={() => handleImport('cc-switch')}
-              disabled={isLoading}
-            />
-          }
-        >
-          <img src='/sub2api-docs/agent-icons/cc-switch.png' alt='' className='size-3.5 object-contain' />
-          <span>{t('CC Switch')}</span>
-        </TooltipTrigger>
-        <TooltipContent>{t('Import to CC Switch')}</TooltipContent>
-      </Tooltip>
-      {showMagpie && (
-        <Button variant='outline' size='sm' className='h-7 px-1.5 text-xs'
-          aria-label={t('Import to magpie')} title={t('Import to magpie')}
-          onClick={() => handleImport('magpie')} disabled={isLoading}>
-          <img src='/sub2api-docs/agent-icons/magpie.svg' alt='' className='size-3.5 dark:invert' />
-          magpie
-        </Button>
-      )}
     </div>
+  )
+}
+
+export function ApiKeyQuickStart({ apiKey }: { apiKey: ApiKey }) {
+  const { t } = useTranslation()
+  const {
+    setOpen,
+    showAIHelper,
+    showMagpie,
+    setCurrentRow,
+    setResolvedKey,
+    resolveRealKey,
+    resolvedKeys,
+    loadingKeys,
+  } = useApiKeys()
+  const isLoading = !!loadingKeys[apiKey.id]
+  const resolvedFullKey = resolvedKeys[apiKey.id]
+  const handleImport = useCallback(
+    async (target: 'cc-switch' | 'magpie' | 'ai-helper') => {
+      const cachedKey =
+        apiKey.key_reveal_policy === 'password' ? undefined : resolvedFullKey
+      const realKey =
+        cachedKey || (await resolveRealKey(apiKey.id, apiKey.key_reveal_policy))
+      if (!realKey) return
+      setResolvedKey(realKey)
+      setCurrentRow(apiKey)
+      setOpen(target)
+    },
+    [
+      apiKey,
+      resolvedFullKey,
+      resolveRealKey,
+      setCurrentRow,
+      setOpen,
+      setResolvedKey,
+    ]
+  )
+
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button
+            size='sm'
+            variant='ghost'
+            aria-label={t('Quick start')}
+            title={t('Quick start')}
+            className='text-primary gap-1 px-1 text-[13px] font-medium'
+          />
+        }
+      >
+        <SquareTerminal aria-hidden />
+        <span>{t('Connect key')}</span>
+      </PopoverTrigger>
+      <PopoverContent className='w-fit max-w-[90vw] flex-row flex-wrap gap-2 p-2'>
+        {showAIHelper && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant='outline'
+                  size='sm'
+                  className='h-7 shrink-0 rounded-md px-1.5 text-xs'
+                  onClick={() => handleImport('ai-helper')}
+                  disabled={isLoading}
+                />
+              }
+            >
+              <ArrowRightLeft className='size-3.5' />
+              <span>{t('AI Helper')}</span>
+            </TooltipTrigger>
+            <TooltipContent>{t('Import to AI Helper')}</TooltipContent>
+          </Tooltip>
+        )}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant='outline'
+                size='sm'
+                className='h-7 shrink-0 rounded-md px-1.5 text-xs'
+                onClick={() => handleImport('cc-switch')}
+                disabled={isLoading}
+              />
+            }
+          >
+            <img
+              src='/sub2api-docs/agent-icons/cc-switch.png'
+              alt=''
+              className='size-3.5 object-contain'
+            />
+            <span>{t('CC Switch')}</span>
+          </TooltipTrigger>
+          <TooltipContent>{t('Import to CC Switch')}</TooltipContent>
+        </Tooltip>
+        {showMagpie && (
+          <Button
+            variant='outline'
+            size='sm'
+            className='h-7 px-1.5 text-xs'
+            aria-label={t('Import to magpie')}
+            title={t('Import to magpie')}
+            onClick={() => handleImport('magpie')}
+            disabled={isLoading}
+          >
+            <img
+              src='/sub2api-docs/agent-icons/magpie.svg'
+              alt=''
+              className='size-3.5 dark:invert'
+            />
+            magpie
+          </Button>
+        )}
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -254,7 +303,11 @@ export function IpRestrictionsCell(props: ApiKeyRestrictionProps) {
   return (
     <ApiKeyRestrictionCell
       items={ips}
-      label={t('{{count}} IP(s)', { count: ips.length })}
+      label={
+        ips.length === 1 && props.detailsTrigger !== 'click'
+          ? ips[0]
+          : t('{{count}} IP(s)', { count: ips.length })
+      }
       title={t('IP Restriction')}
       emptyLabel={t('No restriction')}
       detailsTrigger={props.detailsTrigger}
@@ -278,14 +331,7 @@ function ApiKeyRestrictionCell(props: {
         </span>
       )
     }
-    return (
-      <StatusBadge
-        label={props.emptyLabel}
-        variant='neutral'
-        copyable={false}
-        className='-ml-1.5'
-      />
-    )
+    return <span className='text-muted-foreground'>{props.emptyLabel}</span>
   }
 
   const details = (
@@ -324,7 +370,9 @@ function ApiKeyRestrictionCell(props: {
   return (
     <Tooltip>
       <TooltipTrigger render={<BadgeCell />}>
-        <StatusBadge label={props.label} variant='neutral' copyable={false} />
+        <span className='block max-w-32 truncate text-[13px] tabular-nums'>
+          {props.label}
+        </span>
       </TooltipTrigger>
       <TooltipContent side='top' className='max-w-xs'>
         {details}

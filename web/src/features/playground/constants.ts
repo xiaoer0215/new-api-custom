@@ -69,6 +69,7 @@ export const DEFAULT_PARAMETER_ENABLED: ParameterEnabled = {
 export const STORAGE_KEYS = {
   CONFIG: 'playground_config',
   MESSAGES: 'playground_messages',
+  HISTORY: 'playground_history',
   PARAMETER_ENABLED: 'playground_parameter_enabled',
 } as const
 

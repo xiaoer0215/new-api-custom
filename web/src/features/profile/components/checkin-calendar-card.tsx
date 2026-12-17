@@ -17,12 +17,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import {
   CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  LockKeyhole,
   Sparkles,
 } from 'lucide-react'
 import { useEffect, useState, useMemo, useCallback } from 'react'
@@ -35,12 +37,15 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { IconBadge } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
+import { TitledCard } from '@/components/ui/titled-card'
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   TooltipProvider,
 } from '@/components/ui/tooltip'
+import { useIsSidebarModuleVisible } from '@/hooks/use-sidebar-config'
+import { toIntlLocale } from '@/i18n/languages'
 import { formatQuotaWithCurrency } from '@/lib/currency'
 import dayjs from '@/lib/dayjs'
 import { handleServerError } from '@/lib/handle-server-error'
@@ -63,7 +68,8 @@ export function CheckinCalendarCard({
   turnstileEnabled,
   turnstileSiteKey,
 }: CheckinCalendarCardProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const membershipVisible = useIsSidebarModuleVisible('/console/member_upgrade')
   const [currentMonth, setCurrentMonth] = useState(() => {
     const now = new Date()
     return new Date(now.getFullYear(), now.getMonth(), 1)
@@ -222,8 +228,6 @@ export function CheckinCalendarCard({
     return days
   }, [currentMonth])
 
-  const weekDays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
-
   if (!checkinEnabled) {
     return null
   }
@@ -250,6 +254,44 @@ export function CheckinCalendarCard({
     )
   }
 
+  if (!eligible) {
+    return (
+      <TitledCard
+        title={t('Daily Check-in')}
+        icon={<CalendarDays />}
+        disableHoverEffect
+      >
+        <div className='flex items-center gap-3'>
+          <span className='bg-primary/7 text-primary grid size-10 shrink-0 place-items-center rounded-md'>
+            <LockKeyhole className='size-5' aria-hidden />
+          </span>
+          <div className='grid min-w-0 gap-1'>
+            <strong className='text-sm font-semibold'>
+              {t('PRO members only')}
+            </strong>
+            <p className='text-muted-foreground text-xs leading-5'>
+              {t('Check in daily to receive random quota rewards')}
+            </p>
+          </div>
+        </div>
+        {membershipVisible && (
+          <Button
+            variant='outline'
+            className='text-primary mt-4 w-full'
+            render={<Link to='/console/member_upgrade' />}
+          >
+            {t('View PRO membership')}
+            <ChevronRight aria-hidden />
+          </Button>
+        )}
+      </TitledCard>
+    )
+  }
+
+  const weekday = new Intl.DateTimeFormat(
+    toIntlLocale(i18n.resolvedLanguage || i18n.language),
+    { weekday: 'short' }
+  )
   let checkinButtonLabel = t('Check in now')
   if (checkinLoading) {
     checkinButtonLabel = t('Loading...')
@@ -336,7 +378,7 @@ export function CheckinCalendarCard({
             </button>
             <Button
               onClick={() => doCheckin()}
-              disabled={checkinLoading || checkedToday || !eligible}
+              disabled={checkinLoading || checkedToday}
               size='sm'
               className='w-full shrink-0 sm:w-auto'
             >
@@ -411,12 +453,12 @@ export function CheckinCalendarCard({
                 {/* Calendar grid */}
                 <div className='grid grid-cols-7 gap-0.5 sm:gap-1'>
                   {/* Week day headers */}
-                  {weekDays.map((day) => (
+                  {calendarDays.slice(0, 7).map(({ date }) => (
                     <div
-                      key={day}
+                      key={date.getDay()}
                       className='text-muted-foreground flex h-7 items-center justify-center text-[10px] font-medium sm:h-8 sm:text-xs'
                     >
-                      {day}
+                      {weekday.format(date)}
                     </div>
                   ))}
 
@@ -492,18 +534,6 @@ export function CheckinCalendarCard({
               </div>
             </div>
           </>
-        ) : null}
-        {!eligible ? (
-          <div className='bg-background/75 absolute inset-0 z-20 flex items-center justify-center px-6 text-center backdrop-blur-[1px]'>
-            <div className='max-w-xs space-y-2'>
-              <div className='text-sm font-semibold'>
-                {t('PRO members only')}
-              </div>
-              <p className='text-muted-foreground text-xs'>
-                {t('Check-in is available to PRO (SVIP) members only.')}
-              </p>
-            </div>
-          </div>
         ) : null}
       </Card>
     </TooltipProvider>

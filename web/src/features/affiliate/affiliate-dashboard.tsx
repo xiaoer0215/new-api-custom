@@ -446,7 +446,7 @@ export function AffiliateDashboard(props: {
   return (
     <Main>
       <div className='affiliate-scroll min-h-0 flex-1 overflow-auto'>
-        <div className='affiliate-page mx-auto w-full max-w-[1536px] p-4 sm:p-6'>
+        <div className='affiliate-page w-full min-w-0 p-3 sm:p-5'>
           <header className='aff-heading'>
             <div>
               <div className='text-muted-foreground mb-3 flex items-center gap-2 text-xs'>
@@ -459,8 +459,8 @@ export function AffiliateDashboard(props: {
                       key={index}
                       className={
                         index % 3 === 0
-                          ? 'rounded-xs bg-[#ed785f]'
-                          : 'rounded-xs bg-[#ed785f]/30'
+                          ? 'bg-primary rounded-xs'
+                          : 'bg-primary/30 rounded-xs'
                       }
                     />
                   ))}

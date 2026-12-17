@@ -18,8 +18,11 @@ func creditTopUpWithAffiliate(tx *gorm.DB, topUp *TopUp, quota int, fields map[s
 	if err := creditTopUpQuota(tx, topUp.UserId, quota, fields); err != nil {
 		return err
 	}
-	_, err := settlePaidAffiliateCommission(tx, topUp)
-	return err
+	if _, err := settlePaidAffiliateCommission(tx, topUp); err != nil {
+		return err
+	}
+	notifyTopUpCredited(tx, topUp, quota)
+	return nil
 }
 
 func settlePaidAffiliateCommission(tx *gorm.DB, topUp *TopUp) (*AffiliateCommissionRecord, error) {

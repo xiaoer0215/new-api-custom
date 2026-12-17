@@ -68,25 +68,27 @@ export function StatusPage() {
   ]
 
   return (
-    <main className='bg-background text-foreground min-h-screen px-4 py-12'>
-      <div className='mx-auto max-w-5xl space-y-8'>
+    <main className='bg-background text-foreground min-h-screen px-3 py-5 sm:px-6 sm:py-8'>
+      <div className='mx-auto max-w-5xl space-y-5'>
         <header className='space-y-2 text-center'>
           <p className='text-muted-foreground text-sm'>{systemName}</p>
-          <h1 className='text-3xl font-bold'>{t('System Status')}</h1>
+          <h1 className='text-2xl font-semibold tracking-tight'>
+            {t('System Status')}
+          </h1>
           <p className='text-muted-foreground'>
             {t('Current service availability and platform health')}
           </p>
         </header>
 
-        <section className='bg-card rounded-2xl border p-6 shadow-sm'>
+        <section className='bg-card rounded-lg border p-4 sm:p-5'>
           <div className='flex items-center gap-4'>
             {healthy ? (
-              <CheckCircle2 className='size-10 text-emerald-500' />
+              <CheckCircle2 className='text-success size-8' />
             ) : (
               <AlertCircle className='size-10 text-amber-500' />
             )}
             <div>
-              <h2 className='text-xl font-semibold'>
+              <h2 className='text-base font-semibold'>
                 {healthy
                   ? t('All systems operational')
                   : t('Checking system status')}
@@ -119,7 +121,7 @@ export function StatusPage() {
         </section>
 
         {apiInfo.length > 0 && (
-          <section className='bg-card rounded-2xl border p-6 shadow-sm'>
+          <section className='bg-card rounded-lg border p-4 sm:p-5'>
             <h2 className='mb-4 text-lg font-semibold'>{t('API Addresses')}</h2>
             <div className='space-y-3'>
               {apiInfo.map((item, index) => (
@@ -140,7 +142,7 @@ export function StatusPage() {
         )}
 
         {announcements.length > 0 && (
-          <section className='bg-card rounded-2xl border p-6 shadow-sm'>
+          <section className='bg-card rounded-lg border p-4 sm:p-5'>
             <h2 className='mb-4 text-lg font-semibold'>{t('Announcements')}</h2>
             <div className='space-y-3'>
               {announcements.map((item, index) => (
@@ -161,7 +163,7 @@ export function StatusPage() {
         )}
 
         {faq.length > 0 && (
-          <section className='bg-card rounded-2xl border p-6 shadow-sm'>
+          <section className='bg-card rounded-lg border p-4 sm:p-5'>
             <h2 className='mb-4 text-lg font-semibold'>{t('FAQ')}</h2>
             <div className='space-y-3'>
               {faq.map((item, index) => (
@@ -181,7 +183,7 @@ export function StatusPage() {
           </section>
         )}
 
-        <section className='bg-card rounded-2xl border p-6 shadow-sm'>
+        <section className='bg-card rounded-lg border p-4 sm:p-5'>
           <h2 className='mb-4 text-lg font-semibold'>{t('Status')}</h2>
           <div className='grid gap-3 md:grid-cols-2'>
             {featureRows.map((item) => (
@@ -198,7 +200,7 @@ export function StatusPage() {
           </div>
         </section>
 
-        <section className='bg-card rounded-2xl border p-6 shadow-sm'>
+        <section className='bg-card rounded-lg border p-4 sm:p-5'>
           <h2 className='mb-4 text-lg font-semibold'>{t('Top Notice')}</h2>
           <p className='text-muted-foreground text-sm'>
             {data.top_notice_enabled === false ? t('Disabled') : t('Enabled')}

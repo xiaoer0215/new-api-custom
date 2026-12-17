@@ -1,10 +1,4 @@
-import {
-  Bell,
-  FileSpreadsheet,
-  Globe,
-  ShieldCheck,
-  Workflow,
-} from 'lucide-react'
+import { Bell, Globe } from 'lucide-react'
 
 export const accountPages = [
   {
@@ -13,17 +7,6 @@ export const accountPages = [
     icon: Globe,
   },
   { to: '/admin/account-ops', label: 'Account notifications', icon: Bell },
-  { to: '/admin/ops-automation', label: 'Account automation', icon: Workflow },
-  {
-    to: '/admin/credential-guard',
-    label: 'Credential inspection',
-    icon: ShieldCheck,
-  },
-  {
-    to: '/admin/excel-grants',
-    label: 'Excel authorization',
-    icon: FileSpreadsheet,
-  },
 ] as const
 
 export function currentAccountPage(pathname: string) {

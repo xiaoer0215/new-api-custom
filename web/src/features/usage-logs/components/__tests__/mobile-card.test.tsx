@@ -208,7 +208,7 @@ it('hides sensitive names and disables full-text inspection when privacy is enab
 it('respects hidden columns and omits admin fields in the self view', () => {
   renderLogs({
     admin: false,
-    visibility: { token_name: false, model_name: false },
+    visibility: { token_name: false, group: false, model_name: false },
   })
   expect(
     screen.queryByRole('button', {
@@ -217,6 +217,18 @@ it('respects hidden columns and omits admin fields in the self view', () => {
   ).not.toBeInTheDocument()
   expect(screen.queryByText('enterprise-production')).not.toBeInTheDocument()
 })
+
+it.each([
+  ['group', 'backend-production-token', 'enterprise-production'],
+  ['token_name', 'enterprise-production', 'backend-production-token'],
+])(
+  'respects independent self-view column visibility when hiding %s',
+  (column, shown, hidden) => {
+    renderLogs({ admin: false, visibility: { [column]: false } })
+    expect(screen.getByText(shown)).toBeVisible()
+    expect(screen.queryByText(hidden)).not.toBeInTheDocument()
+  }
+)
 
 it('keeps input, output and cache quantities readable without empty metric cells', () => {
   renderLogs()

@@ -9,7 +9,10 @@ export function manualModelCode(agent: string, tab: ManualTab, model: string) {
   const quoted = JSON.stringify(model)
   switch (tab.id) {
     case 'config-toml':
-      return tab.code.replace(/^(model|review_model) = .*$/gm, (_, key) => key + ' = ' + quoted)
+      return tab.code.replace(
+        /^(model|review_model) = .*$/gm,
+        (_, key) => key + ' = ' + quoted
+      )
     case 'provider':
       return tab.code + '\nModel:    ' + model
     case 'settings': {
@@ -36,7 +39,10 @@ export function manualModelCode(agent: string, tab: ManualTab, model: string) {
       return JSON.stringify(config, null, 2)
     }
     case 'dot-env':
-      return tab.code.replace(/^GEMINI_MODEL=.*$/m, () => 'GEMINI_MODEL=' + quoted)
+      return tab.code.replace(
+        /^GEMINI_MODEL=.*$/m,
+        () => 'GEMINI_MODEL=' + quoted
+      )
     case 'shell':
     case 'env':
     case 'powershell': {
@@ -47,11 +53,15 @@ export function manualModelCode(agent: string, tab: ManualTab, model: string) {
       }
       const key = variables[agent]
       if (!key) return tab.code
-      const assignment = tab.id === 'powershell'
-        ? '$env:' + key + "='" + model.replace(/['‘’‚‛]/g, "''") + "'"
-        : 'export ' + key + '=' + shellArgument(model)
+      const assignment =
+        tab.id === 'powershell'
+          ? '$env:' + key + "='" + model.replace(/['‘’‚‛]/g, "''") + "'"
+          : 'export ' + key + '=' + shellArgument(model)
       if (agent === 'claude-code') return tab.code + '\n' + assignment
-      return tab.code.replace(/^(?:export |\$env:)(?:MODEL|GEMINI_MODEL)=.*$/m, () => assignment)
+      return tab.code.replace(
+        /^(?:export |\$env:)(?:MODEL|GEMINI_MODEL)=.*$/m,
+        () => assignment
+      )
     }
     default:
       return tab.code

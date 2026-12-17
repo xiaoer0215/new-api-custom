@@ -23,8 +23,24 @@ import (
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestAuthArtworkDeclarativeMotion(t *testing.T) {
+	const artwork = `<svg xmlns="http://www.w3.org/2000/svg"><circle><animate attributeName="opacity" values="0;1;0" dur="2s"/><animateMotion path="M0 0H5" dur="3s"/><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="6s"/></circle></svg>`
+	config := AuthArtworkConfig{Version: 1, Enabled: true, DefaultLanguage: "zhCN", SVG: artwork}
+	encoded, err := common.Marshal(config)
+	require.NoError(t, err)
+	require.NoError(t, ValidateAuthArtworkConfig(string(encoded)))
+	for _, element := range []string{
+		`<animate attributeName="href" values="#one;#two"/>`, `<animate attributeName="style"/>`,
+		`<animateTransform attributeName="href" type="translate"/>`, `<animateMotion href="#other"/>`,
+		`<animate attributeName="fill" to="url(https://example.test/a)"/>`, `<set attributeName="opacity"/>`,
+	} {
+		assert.Error(t, validateAuthArtworkSVG("<svg>"+element+"</svg>"), element)
+	}
+}
 
 func TestAuthArtworkValidation(t *testing.T) {
 	title := "Custom title"

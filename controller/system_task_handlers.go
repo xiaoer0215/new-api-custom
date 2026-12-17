@@ -3,7 +3,6 @@ package controller
 import (
 	"context"
 	"fmt"
-	"math"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -86,20 +85,10 @@ func (channelBalance403RecoveryHandler) Run(ctx context.Context, task *model.Sys
 
 func probeBalanceBlockedChannel(ctx context.Context, channel *model.Channel) error {
 	if protocol := channel.MonitorBalanceProtocol(); protocol != "" {
-		get, err := newBalanceProbe(ctx, channel, channel.GetSetting())
+		balance, err := refreshMonitoredBalance(ctx, channel, protocol)
 		if err != nil {
-			return fmt.Errorf("balance query unavailable")
+			return err
 		}
-		read := readSub2APIBalance
-		if protocol == "newapi" {
-			read = readNewAPIBalance
-		}
-		balance, err := read(get)
-		if err != nil || math.IsNaN(balance) || math.IsInf(balance, 0) {
-			return fmt.Errorf("upstream balance query failed")
-		}
-		channel.UpdateBalance(balance)
-		recordBuiltinBalance(channel, channelBalanceResult{Balance: balance}, nil)
 		if balance <= 0 {
 			return fmt.Errorf("upstream balance is not positive")
 		}

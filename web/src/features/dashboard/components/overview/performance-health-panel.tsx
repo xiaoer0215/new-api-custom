@@ -54,7 +54,9 @@ export function PerformanceHealthPanel() {
     ],
     queryFn: async () =>
       requireServerSuccess(
-        await (admin ? getDashboardPerfMetricsSummary(24) : getSelfPerformanceSummary())
+        await (admin
+          ? getDashboardPerfMetricsSummary(24)
+          : getSelfPerformanceSummary())
       ),
     enabled: !!user,
     staleTime: 30000,

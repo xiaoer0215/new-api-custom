@@ -80,7 +80,7 @@ describe('auth artwork configuration', () => {
     ).toContain('r="3"')
     expect(svgImageSource(svg)).toMatch(/^data:image\/svg\+xml/)
   })
-  it('rejects malformed SVG, scripts, event handlers, external resources and animations', () => {
+  it('rejects malformed SVG, scripts, event handlers, external resources and unsafe animation targets', () => {
     for (const svg of [
       '<html/>',
       '<svg><path></svg>',
@@ -88,6 +88,9 @@ describe('auth artwork configuration', () => {
       '<svg onload="alert(1)"/>',
       '<svg><image href="https://example.com/a.png"/></svg>',
       '<svg><animate attributeName="href"/></svg>',
+      '<svg><animateTransform attributeName="style" type="scale"/></svg>',
+      '<svg><animateMotion href="#other"/></svg>',
+      '<svg><animate attributeName="fill" to="url(https://example.test/a)"/></svg>',
     ]) {
       expect(svgImageSource(svg)).toBe('')
       expect(

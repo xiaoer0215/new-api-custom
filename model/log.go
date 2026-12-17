@@ -81,6 +81,21 @@ type Log struct {
 	Other             string `json:"other"`
 }
 
+// MinimumLogRetentionDays is the mandatory retention window for application logs.
+const MinimumLogRetentionDays = 90
+
+// ValidateLogCleanupTarget rejects cutoffs that could include logs from the last 90 days.
+func ValidateLogCleanupTarget(targetTimestamp int64) error {
+	if targetTimestamp <= 0 {
+		return common.NewMessage("Select a timestamp before clearing logs.")
+	}
+	minimumTarget := time.Now().Add(-MinimumLogRetentionDays * 24 * time.Hour).Unix()
+	if targetTimestamp > minimumTarget {
+		return common.NewMessage("Only logs older than 90 days can be deleted.")
+	}
+	return nil
+}
+
 type RecentRequestIP struct {
 	IP   string `json:"ip" gorm:"column:ip"`
 	Uses int64  `json:"uses"`
@@ -808,6 +823,9 @@ func SumUsedToken(logType int, startTimestamp int64, endTimestamp int64, modelNa
 }
 
 func CountOldLog(ctx context.Context, targetTimestamp int64) (int64, error) {
+	if err := ValidateLogCleanupTarget(targetTimestamp); err != nil {
+		return 0, err
+	}
 	var total int64
 	if err := LOG_DB.WithContext(ctx).Model(&Log{}).Where("created_at < ?", targetTimestamp).Count(&total).Error; err != nil {
 		return 0, err
@@ -816,6 +834,9 @@ func CountOldLog(ctx context.Context, targetTimestamp int64) (int64, error) {
 }
 
 func DeleteOldLogBatch(ctx context.Context, targetTimestamp int64, limit int) (int64, error) {
+	if err := ValidateLogCleanupTarget(targetTimestamp); err != nil {
+		return 0, err
+	}
 	if limit <= 0 {
 		limit = 100
 	}

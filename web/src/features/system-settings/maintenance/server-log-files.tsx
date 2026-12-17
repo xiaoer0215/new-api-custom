@@ -48,6 +48,8 @@ import dayjs from '@/lib/dayjs'
 import { handleServerError } from '@/lib/handle-server-error'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
+import { LOG_RETENTION_DAYS } from './log-retention'
+
 type ServerLogInfo = {
   enabled: boolean
   log_dir: string
@@ -105,6 +107,13 @@ export function ServerLogFiles() {
       toast.error(t('Please enter a valid number'))
       return
     }
+    if (
+      serverLogCleanupMode === 'by_days' &&
+      serverLogCleanupValue < LOG_RETENTION_DAYS
+    ) {
+      toast.error(t('Only logs older than 90 days can be deleted.'))
+      return
+    }
 
     setServerLogCleanupLoading(true)
     try {
@@ -144,6 +153,9 @@ export function ServerLogFiles() {
           {t(
             'Manage server log files. Log files accumulate over time; regular cleanup is recommended to free disk space.'
           )}
+        </p>
+        <p className='text-muted-foreground mt-1 text-xs'>
+          {t('Only logs older than 90 days can be deleted.')}
         </p>
       </div>
 
@@ -193,9 +205,16 @@ export function ServerLogFiles() {
                     { value: 'by_days', label: t('Retain last N days') },
                   ]}
                   value={serverLogCleanupMode}
-                  onValueChange={(value) =>
-                    value !== null && setServerLogCleanupMode(value)
-                  }
+                  onValueChange={(value) => {
+                    if (value === null) return
+                    setServerLogCleanupMode(value)
+                    if (
+                      value === 'by_days' &&
+                      serverLogCleanupValue < LOG_RETENTION_DAYS
+                    ) {
+                      setServerLogCleanupValue(LOG_RETENTION_DAYS)
+                    }
+                  }}
                 >
                   <SelectTrigger className='w-[160px]'>
                     <SelectValue />
@@ -220,7 +239,9 @@ export function ServerLogFiles() {
                 </Label>
                 <Input
                   type='number'
-                  min={1}
+                  min={
+                    serverLogCleanupMode === 'by_days' ? LOG_RETENTION_DAYS : 1
+                  }
                   max={serverLogCleanupMode === 'by_count' ? 1000 : 3650}
                   value={serverLogCleanupValue}
                   onChange={(event) =>
@@ -236,7 +257,11 @@ export function ServerLogFiles() {
                       type='button'
                       variant='destructive'
                       size='sm'
-                      disabled={serverLogCleanupLoading}
+                      disabled={
+                        serverLogCleanupLoading ||
+                        (serverLogCleanupMode === 'by_days' &&
+                          serverLogCleanupValue < LOG_RETENTION_DAYS)
+                      }
                     />
                   }
                 >
@@ -262,7 +287,8 @@ export function ServerLogFiles() {
                             {
                               value: serverLogCleanupValue,
                             }
-                          )}
+                          )}{' '}
+                      {t('Only logs older than 90 days can be deleted.')}
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>

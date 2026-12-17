@@ -16,13 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useQuery } from '@tanstack/react-query'
 import i18next from 'i18next'
 import { useEffect, useState } from 'react'
 
 import { isHttpUrl } from '@/lib/content-format'
 import { handleServerError } from '@/lib/handle-server-error'
 
-import { getHomePageContent } from '../api'
+import { homePageQuery } from '../api'
 import type { HomePageContentResult } from '../types'
 
 const STORAGE_KEY = 'home_page_content'
@@ -32,53 +33,30 @@ const STORAGE_KEY = 'home_page_content'
  * Supports both Markdown/HTML content and iframe URLs
  */
 export function useHomePageContent(): HomePageContentResult {
-  const [content, setContent] = useState<string>('')
-  const [isLoaded, setIsLoaded] = useState(false)
+  const { data, isPending, error } = useQuery(homePageQuery)
+  const [cached] = useState(() => {
+    if (data?.success) return null
+    try {
+      return localStorage.getItem(STORAGE_KEY)
+    } catch {
+      return null
+    }
+  })
+  const content = data?.success ? data.data || '' : (cached ?? '')
+  const isLoaded = !isPending || cached !== null
 
   useEffect(() => {
-    let mounted = true
-
-    const loadContent = async () => {
-      // Load from localStorage first for immediate display
-      const cached = localStorage.getItem(STORAGE_KEY)
-      if (cached && mounted) {
-        setContent(cached)
-      }
-
-      try {
-        const response = await getHomePageContent()
-        const { success, data } = response
-
-        if (!mounted) return
-
-        // The current configuration now takes over from the initial HTML footer.
-        if (success) document.querySelector('#initial-home-links')?.remove()
-        if (success && data) {
-          setContent(data)
-          localStorage.setItem(STORAGE_KEY, data)
-        } else {
-          // Clear content if API returns empty
-          setContent('')
-          localStorage.removeItem(STORAGE_KEY)
-        }
-      } catch (error) {
-        if (!mounted) return
-        handleServerError(error, i18next.t('Failed to load home page content'))
-      } finally {
-        if (mounted) {
-          setIsLoaded(true)
-        }
-      }
+    if (isLoaded) document.querySelector('#initial-home-links')?.remove()
+    if (error) {
+      handleServerError(error, i18next.t('Failed to load home page content'))
     }
-
-    loadContent()
-
-    return () => {
-      mounted = false
+    if (!data?.success) return
+    try {
+      localStorage.setItem(STORAGE_KEY, content)
+    } catch {
+      // Storage may be disabled. The query still holds the fresh content.
     }
-  }, [])
+  }, [content, data, error, isLoaded])
 
-  const isUrl = isHttpUrl(content)
-
-  return { content, isLoaded, isUrl }
+  return { content, isLoaded, isUrl: isHttpUrl(content) }
 }

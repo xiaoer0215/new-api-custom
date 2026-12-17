@@ -17,11 +17,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { createFileRoute } from '@tanstack/react-router'
+import { lazy, Suspense } from 'react'
 
-import { lazyFeatureComponent } from '@/lib/lazy-route'
+import { HomePending } from '@/features/home/components/home-pending'
 
-const Home = lazyFeatureComponent(() => import('@/features/home'), 'Home')
+const Home = lazy(() =>
+  import('@/features/home').then(({ Home }) => ({ default: Home }))
+)
 
 export const Route = createFileRoute('/')({
-  component: Home,
+  component: () => (
+    <Suspense fallback={<HomePending />}>
+      <Home />
+    </Suspense>
+  ),
 })

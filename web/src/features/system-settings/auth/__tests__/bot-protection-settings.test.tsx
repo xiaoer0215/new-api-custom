@@ -77,12 +77,26 @@ beforeEach(async () => {
     resources: { en: { translation: {} }, zh },
     interpolation: { escapeValue: false },
   })
-  vi.spyOn(api, 'get').mockResolvedValue({ data: { success: true, data: defaults } })
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: defaults },
+  })
 })
 
 describe('Bot Protection settings saves', () => {
   it('saves both keys before enabling Turnstile in one save', async () => {
-    const put = vi.spyOn(api, 'put').mockResolvedValue({ data: { success: true, data: { ...defaults, enabled: true, site_key: 'site-key', secret_configured: true } } })
+    const put = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({
+        data: {
+          success: true,
+          data: {
+            ...defaults,
+            enabled: true,
+            site_key: 'site-key',
+            secret_configured: true,
+          },
+        },
+      })
     const user = userEvent.setup()
     await renderSettings()
     await user.type(
@@ -94,6 +108,13 @@ describe('Bot Protection settings saves', () => {
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
 
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
-    expect(put).toHaveBeenCalledWith('/api/option/bot-protection', expect.objectContaining({ enabled: true, site_key: 'site-key', secret_key: 'secret-key' }))
+    expect(put).toHaveBeenCalledWith(
+      '/api/option/bot-protection',
+      expect.objectContaining({
+        enabled: true,
+        site_key: 'site-key',
+        secret_key: 'secret-key',
+      })
+    )
   })
 })

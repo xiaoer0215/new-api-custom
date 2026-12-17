@@ -349,12 +349,13 @@ func rechargeOnlineProvider(tradeNo string, actualPaymentMethod string, callerIP
 		if method := strings.TrimSpace(actualPaymentMethod); method != "" {
 			topUp.PaymentMethod = method
 		}
-		quotaToAdd, err := applyCurrentGroupTopUpCredit(tx, topUp, "")
-		if err != nil || quotaToAdd <= 0 {
-			if err == nil {
-				err = ErrInvalidTopUpQuota
-			}
-			return err
+		var creditErr error
+		quotaToAdd, creditErr = applyCurrentGroupTopUpCredit(tx, topUp, "")
+		if creditErr != nil {
+			return creditErr
+		}
+		if quotaToAdd <= 0 {
+			return ErrInvalidTopUpQuota
 		}
 		topUp.CompleteTime = common.GetTimestamp()
 		topUp.Status = common.TopUpStatusSuccess

@@ -124,20 +124,34 @@ export function ChatSettingsSection({
   const initialNormalizedRef = useRef(normalizeJsonString(defaultValue, '[]'))
 
   useEffect(() => {
-    form.reset({ Chats: formatJsonForEditor(defaultValue, '[]'), ShowAIHelperImport: showAIHelper, ShowMagpieImport: showMagpie, ShowClientDownloads: showDownloads })
+    form.reset({
+      Chats: formatJsonForEditor(defaultValue, '[]'),
+      ShowAIHelperImport: showAIHelper,
+      ShowMagpieImport: showMagpie,
+      ShowClientDownloads: showDownloads,
+    })
     initialNormalizedRef.current = normalizeJsonString(defaultValue, '[]')
   }, [defaultValue, showAIHelper, showMagpie, showDownloads, form])
 
   const onSubmit = async (values: ChatSettingsFormValues) => {
     const normalized = normalizeJsonString(values.Chats, '[]')
     if (values.ShowAIHelperImport !== showAIHelper) {
-      await updateOption.mutateAsync({ key: 'ShowAIHelperImport', value: values.ShowAIHelperImport })
+      await updateOption.mutateAsync({
+        key: 'ShowAIHelperImport',
+        value: values.ShowAIHelperImport,
+      })
     }
     if (values.ShowMagpieImport !== showMagpie) {
-      await updateOption.mutateAsync({ key: 'ShowMagpieImport', value: values.ShowMagpieImport })
+      await updateOption.mutateAsync({
+        key: 'ShowMagpieImport',
+        value: values.ShowMagpieImport,
+      })
     }
     if (values.ShowClientDownloads !== showDownloads) {
-      await updateOption.mutateAsync({ key: 'ShowClientDownloads', value: values.ShowClientDownloads })
+      await updateOption.mutateAsync({
+        key: 'ShowClientDownloads',
+        value: values.ShowClientDownloads,
+      })
     }
     if (normalized === initialNormalizedRef.current) {
       return
@@ -159,24 +173,53 @@ export function ChatSettingsSection({
             isSaving={updateOption.isPending}
             saveLabel='Save chat settings'
           />
-          <FormField control={form.control} name='ShowAIHelperImport' render={({ field }) => (
-            <FormItem className='flex items-center justify-between gap-4'>
-              <FormLabel>{t('Show AI Helper in API keys')}</FormLabel>
-              <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
-            </FormItem>
-          )} />
-          <FormField control={form.control} name='ShowMagpieImport' render={({ field }) => (
-            <FormItem className='flex items-center justify-between gap-4'>
-              <FormLabel>{t('Show magpie import in API keys')}</FormLabel>
-              <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
-            </FormItem>
-          )} />
-          <FormField control={form.control} name='ShowClientDownloads' render={({ field }) => (
-            <FormItem className='flex items-center justify-between gap-4'>
-              <FormLabel>{t('Show CC Switch and magpie download buttons')}</FormLabel>
-              <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
-            </FormItem>
-          )} />
+          <FormField
+            control={form.control}
+            name='ShowAIHelperImport'
+            render={({ field }) => (
+              <FormItem className='flex items-center justify-between gap-4'>
+                <FormLabel>{t('Show AI Helper in API keys')}</FormLabel>
+                <FormControl>
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
+                </FormControl>
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name='ShowMagpieImport'
+            render={({ field }) => (
+              <FormItem className='flex items-center justify-between gap-4'>
+                <FormLabel>{t('Show magpie import in API keys')}</FormLabel>
+                <FormControl>
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
+                </FormControl>
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name='ShowClientDownloads'
+            render={({ field }) => (
+              <FormItem className='flex items-center justify-between gap-4'>
+                <FormLabel>
+                  {t('Show CC Switch and magpie download buttons')}
+                </FormLabel>
+                <FormControl>
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
+                </FormControl>
+              </FormItem>
+            )}
+          />
           <Tabs
             value={editMode}
             onValueChange={(value) => setEditMode(value as 'visual' | 'json')}

@@ -20,17 +20,17 @@ import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { flexRender, type Table as TanstackTable } from '@tanstack/react-table'
 import { Database } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { collectInboxItems } from '@/components/console/inbox-pages'
 import {
-  DISABLED_ROW_DESKTOP,
   DISABLED_ROW_MOBILE,
   DataTablePage,
-  useDebouncedColumnFilter,
   useDataTable,
 } from '@/components/data-table'
-import { StatusBadge } from '@/components/status-badge'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Empty,
   EmptyDescription,
@@ -38,19 +38,15 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTableUrlState } from '@/hooks/use-table-url-state'
 import { createServerError } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { getApiKeys, searchApiKeys } from '../api'
-import {
-  API_KEY_STATUS,
-  API_KEY_STATUS_OPTIONS,
-  API_KEY_STATUSES,
-  ERROR_MESSAGES,
-} from '../constants'
+import { API_KEY_STATUS, ERROR_MESSAGES } from '../constants'
+import { keySearchFilter } from '../lib/key-search'
 import type { ApiKey } from '../types'
 import { ApiKeyQuotaCell } from './api-key-quota-cell'
 import { ApiKeyActivityCell } from './api-key-timestamp-cell'
@@ -62,7 +58,11 @@ import {
 import { useApiKeysColumns } from './api-keys-columns'
 import { useApiKeys } from './api-keys-provider'
 import { DataTableBulkActions } from './data-table-bulk-actions'
-import { DataTableRowActions } from './data-table-row-actions'
+import {
+  ApiKeyStatusAction,
+  DataTableRowActions,
+} from './data-table-row-actions'
+import { KeyListToolbar } from './key-list-toolbar'
 
 const route = getRouteApi('/_authenticated/keys/')
 const API_KEYS_COLUMN_VISIBILITY_STORAGE_KEY = 'api-keys:column-visibility'
@@ -102,8 +102,10 @@ function ApiKeysMobileList({
   table,
   isLoading,
   now,
+  emptyDescription,
 }: {
   table: TanstackTable<ApiKey>
+  emptyDescription: string
   isLoading: boolean
   now: number
 }) {
@@ -121,11 +123,7 @@ function ApiKeysMobileList({
               <Database className='size-6' />
             </EmptyMedia>
             <EmptyTitle>{t('No API Keys Found')}</EmptyTitle>
-            <EmptyDescription>
-              {t(
-                'No API keys available. Create your first API key to get started.'
-              )}
-            </EmptyDescription>
+            <EmptyDescription>{emptyDescription}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       </div>
@@ -136,9 +134,8 @@ function ApiKeysMobileList({
     <div className='min-w-0 space-y-3'>
       {rows.map((row) => {
         const apiKey = row.original
-        const statusConfig = API_KEY_STATUSES[apiKey.status]
         const groupCell = row
-          .getAllCells()
+          .getVisibleCells()
           .find((cell) => cell.column.id === 'group')
         const expiryCell = row
           .getAllCells()
@@ -153,19 +150,16 @@ function ApiKeysMobileList({
             )}
           >
             <div className='flex items-start justify-between gap-3'>
-              <div className='min-w-0'>
-                <div className='text-sm leading-5 font-semibold break-words'>
-                  {apiKey.name}
-                </div>
+              <Checkbox
+                checked={row.getIsSelected()}
+                onCheckedChange={(value) => row.toggleSelected(!!value)}
+                aria-label={t('Select row')}
+                className='mt-0.5'
+              />
+              <div className='min-w-0 flex-1 text-sm leading-5 font-semibold [overflow-wrap:anywhere]'>
+                {apiKey.name}
               </div>
-              {statusConfig && (
-                <StatusBadge
-                  label={t(statusConfig.label)}
-                  variant={statusConfig.variant}
-                  copyable={false}
-                  className='shrink-0 px-0 text-xs font-normal'
-                />
-              )}
+              <ApiKeyStatusAction apiKey={apiKey} />
             </div>
 
             <div className='flex min-w-0 items-center justify-between gap-2'>
@@ -219,7 +213,7 @@ export function ApiKeysTable() {
   const { t } = useTranslation()
   const { refreshTrigger } = useApiKeys()
   const [now, setNow] = useState(() => Date.now())
-  const columns = useApiKeysColumns(now)
+  const { columns, groupLabels } = useApiKeysColumns(now)
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
@@ -229,98 +223,77 @@ export function ApiKeysTable() {
     return () => window.clearInterval(intervalId)
   }, [])
 
-  const {
-    globalFilter,
-    onGlobalFilterChange,
-    columnFilters,
-    onColumnFiltersChange,
-    pagination,
-    onPaginationChange,
-    ensurePageInRange,
-  } = useTableUrlState({
-    search: route.useSearch(),
-    navigate: route.useNavigate(),
-    pagination: { defaultPage: 1, defaultPageSize: 20 },
-    globalFilter: { enabled: true, key: 'filter' },
-    columnFilters: [
-      { columnId: 'status', searchKey: 'status', type: 'array' },
-      { columnId: '_tokenSearch', searchKey: 'token', type: 'string' },
-    ],
+  const search = route.useSearch()
+  const navigate = route.useNavigate()
+  const userId = useAuthStore((s) => s.auth.user?.id)
+  const { pagination, onPaginationChange, ensurePageInRange } =
+    useTableUrlState({
+      search,
+      navigate,
+      pagination: { defaultPage: 1, defaultPageSize: 20 },
+    })
+  const [keyword, setKeyword] = useState(search.filter || '')
+  // A per-mount reference keeps full key searches out of route and query keys.
+  const instance = useId()
+  const [lookup, setLookup] = useState({ token: '', sequence: 0 })
+  const token = lookup.token
+  const lookupId = token ? `${instance}-${lookup.sequence}` : null
+  const status = search.status?.[0] || ''
+  const group = search.keyGroup || ''
+  const { data, isLoading, isFetching, isError, refetch } = useQuery({
+    queryKey: ['keys', userId, refreshTrigger, lookupId],
+    gcTime: token ? 0 : undefined,
+    queryFn: ({ signal }) =>
+      collectInboxItems(async (p, size) => {
+        const result = token
+          ? await searchApiKeys({ token, p, size })
+          : await getApiKeys({ p, size })
+        if (!result.success) {
+          throw createServerError(result, t(ERROR_MESSAGES.LOAD_FAILED))
+        }
+        return {
+          items: result.data?.items || [],
+          total: result.data?.total || 0,
+        }
+      }, signal),
+    placeholderData: (previous, query) =>
+      query && query.queryKey[1] === userId && query.queryKey[3] === lookupId
+        ? previous
+        : undefined,
   })
-
-  const {
-    value: tokenFilter,
-    inputValue: tokenFilterInput,
-    setInputValue: setTokenFilterInput,
-  } = useDebouncedColumnFilter({
-    columnFilters,
-    columnId: '_tokenSearch',
-    onColumnFiltersChange,
-  })
-  const shouldSearch = Boolean(globalFilter?.trim() || tokenFilter.trim())
-
-  // Fetch data with React Query
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
-  const { data, isLoading, isFetching } = useQuery({
-    queryKey: [
-      'keys',
-      pagination.pageIndex + 1,
-      pagination.pageSize,
-      globalFilter,
-      tokenFilter,
-      refreshTrigger,
-    ],
-    queryFn: async () => {
-      const result = shouldSearch
-        ? await searchApiKeys({
-            keyword: globalFilter,
-            token: tokenFilter,
-            p: pagination.pageIndex + 1,
-            size: pagination.pageSize,
-          })
-        : await getApiKeys({
-            p: pagination.pageIndex + 1,
-            size: pagination.pageSize,
-          })
-
-      if (!result.success) {
-        throw createServerError(
-          result,
-          t(
-            shouldSearch
-              ? ERROR_MESSAGES.SEARCH_FAILED
-              : ERROR_MESSAGES.LOAD_FAILED
-          )
-        )
-      }
-
-      return {
-        items: result.data?.items || [],
-        total: result.data?.total || 0,
-      }
-    },
-    placeholderData: (previousData) => previousData,
-  })
-
-  const apiKeys = data?.items || []
-
+  const rows = useMemo(() => {
+    const matches = keySearchFilter(keyword, groupLabels)
+    return (data || []).filter(
+      (k) =>
+        (!group || k.group === group) &&
+        (!status || String(k.status) === status) &&
+        matches(k)
+    )
+  }, [data, keyword, group, status, groupLabels])
   const { table } = useDataTable({
-    data: apiKeys,
+    data: rows,
     columns,
     enableRowSelection: true,
-    columnFilters,
+    getRowId: (row) => String(row.id),
     columnVisibilityStorageKey: API_KEYS_COLUMN_VISIBILITY_STORAGE_KEY,
-    globalFilter,
     pagination,
-    globalFilterFn: () => true,
     onPaginationChange,
-    onGlobalFilterChange,
-    onColumnFiltersChange,
-    manualPagination: true,
-    totalCount: data?.total || 0,
-    ensurePageInRange,
+    manualPagination: false,
+    autoResetPageIndex: false,
+    totalCount: rows.length,
+    ensurePageInRange: isLoading ? undefined : ensurePageInRange,
   })
-
+  useEffect(() => {
+    const visible = new Set(table.getRowModel().rows.map((row) => row.id))
+    const selected = table.getState().rowSelection
+    if (Object.keys(selected).some((id) => !visible.has(id))) {
+      table.setRowSelection(
+        Object.fromEntries(
+          Object.entries(selected).filter(([id]) => visible.has(id))
+        )
+      )
+    }
+  }, [rows, table, pagination.pageIndex, pagination.pageSize])
   const columnVisibility = table.getState().columnVisibility
   useEffect(() => {
     // Restore the dates hidden by the previous default when adopting the combined time column.
@@ -338,6 +311,11 @@ export function ApiKeysTable() {
     }
   }, [columnVisibility, table])
 
+  const emptyDescription =
+    keyword || token || group || status
+      ? t('No records found. Try adjusting your filters.')
+      : t('No API keys available. Create your first API key to get started.')
+
   return (
     <DataTablePage
       fixedHeight={false}
@@ -346,39 +324,110 @@ export function ApiKeysTable() {
       columns={columns}
       isLoading={isLoading}
       isFetching={isFetching}
-      emptyTitle={t('No API Keys Found')}
-      emptyDescription={t(
-        'No API keys available. Create your first API key to get started.'
-      )}
+      emptyTitle={isError ? t('Error') : t('No API Keys Found')}
+      emptyDescription={
+        isError
+          ? t(token ? ERROR_MESSAGES.SEARCH_FAILED : ERROR_MESSAGES.LOAD_FAILED)
+          : emptyDescription
+      }
       skeletonKeyPrefix='api-keys-skeleton'
-      applyHeaderSize
-      toolbarProps={{
-        searchPlaceholder: t('Filter by name...'),
-        additionalSearch: (
-          <Input
-            placeholder={t('Filter by API key...')}
-            aria-label={t('Filter by API key...')}
-            value={tokenFilterInput}
-            onChange={(e) => setTokenFilterInput(e.target.value)}
-            className='w-full sm:w-50 lg:w-60'
+      className='bg-card shrink-0 space-y-0 overflow-hidden rounded-lg border sm:space-y-0 max-md:[&>div:last-child]:px-3 max-md:[&>div:last-child]:pb-2'
+      tableClassName='console-table key-table rounded-none border-x-0 border-b-0 [&_td]:py-3 [&_td]:text-[13px] [&_td]:text-center [&_td.sticky>div]:justify-center [&_td.sticky]:bg-card [&_td.sticky]:bg-[var(--key-row-background,var(--card))] @max-[1080px]/keys:[&_td]:px-1.5 @max-[1080px]/keys:[&_th]:px-1.5'
+      getColumnClassName={(id) =>
+        (
+          ({
+            select: 'w-9 min-w-9 max-w-9 px-0',
+            name: 'max-w-44 min-w-24',
+            key: 'min-w-28',
+            group: 'min-w-48 max-w-72 @max-[1100px]/keys:max-w-60',
+            quota: 'min-w-32 max-w-48',
+            activity_time: '@max-[1130px]/keys:hidden',
+            expired_time: '@max-[1130px]/keys:hidden',
+            allow_ips: '@max-[1130px]/keys:hidden',
+            actions: 'w-px min-w-32',
+          }) as Record<string, string>
+        )[id] || ''
+      }
+      toolbar={
+        <>
+          <KeyListToolbar
+            table={table}
+            rows={data || []}
+            groupLabels={groupLabels}
+            status={status}
+            group={group}
+            search={keyword}
+            activeToken={!!token}
+            onSearch={(value) => {
+              setKeyword(value)
+              if (pagination.pageIndex) {
+                onPaginationChange({ ...pagination, pageIndex: 0 })
+              }
+            }}
+            onToken={(value) => {
+              setLookup((prev) => ({
+                token: value.trim(),
+                sequence: prev.sequence + 1,
+              }))
+              if (pagination.pageIndex) {
+                onPaginationChange({ ...pagination, pageIndex: 0 })
+              }
+            }}
+            onStatus={(value) =>
+              void navigate({
+                search: (prev) => ({
+                  ...prev,
+                  status: value ? [value as '1'] : undefined,
+                  page: undefined,
+                }),
+              })
+            }
+            onGroup={(value) =>
+              void navigate({
+                search: (prev) => ({
+                  ...prev,
+                  keyGroup: value || undefined,
+                  page: undefined,
+                }),
+              })
+            }
           />
-        ),
-        filters: [
-          {
-            columnId: 'status',
-            title: t('Status'),
-            options: API_KEY_STATUS_OPTIONS,
-            singleSelect: true,
-          },
-        ],
-      }}
+          <DataTableBulkActions table={table} />
+          {isError && (
+            <div
+              role='alert'
+              className='text-destructive flex items-center justify-center gap-2 p-3 text-sm'
+            >
+              {t(
+                token
+                  ? ERROR_MESSAGES.SEARCH_FAILED
+                  : ERROR_MESSAGES.LOAD_FAILED
+              )}
+              <Button
+                disabled={isFetching}
+                size='sm'
+                variant='outline'
+                onClick={() => void refetch()}
+              >
+                {t('Retry')}
+              </Button>
+            </div>
+          )}
+        </>
+      }
       mobile={
-        <ApiKeysMobileList table={table} isLoading={isLoading} now={now} />
+        <ApiKeysMobileList
+          table={table}
+          isLoading={isLoading}
+          now={now}
+          emptyDescription={isError ? t('Error') : emptyDescription}
+        />
       }
       getRowClassName={(row) =>
-        isDisabledApiKeyRow(row.original) ? DISABLED_ROW_DESKTOP : undefined
+        isDisabledApiKeyRow(row.original)
+          ? '[--key-row-background:color-mix(in_srgb,var(--muted)_45%,var(--card))] bg-[var(--key-row-background)] hover:[--key-row-background:var(--muted)]'
+          : undefined
       }
-      bulkActions={<DataTableBulkActions table={table} />}
     />
   )
 }

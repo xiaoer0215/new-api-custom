@@ -88,6 +88,24 @@ describe('header theme control', () => {
       screen.queryByRole('button', { name: 'Color preset' })
     ).not.toBeInTheDocument()
   })
+  it('opens theme settings when an administrator selects the custom color preset', async () => {
+    useAuthStore.getState().auth.setUser({ id: 1, username: 'admin', role: 10 })
+    const openSettings = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <ThemeProvider defaultTheme='light'>
+        <ThemeCustomizationProvider>
+          <ThemeSwitch onOpenSettings={openSettings} />
+        </ThemeCustomizationProvider>
+      </ThemeProvider>
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Color preset' }))
+    await user.click(screen.getByRole('menuitem', { name: 'preset.custom' }))
+
+    expect(document.body).toHaveAttribute('data-theme-preset', 'custom')
+    expect(openSettings).toHaveBeenCalledOnce()
+  })
   it('hides color presets for signed-in ordinary users', () => {
     useAuthStore.getState().auth.setUser({ id: 2, username: 'member', role: 1 })
     render(

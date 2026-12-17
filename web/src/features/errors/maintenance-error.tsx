@@ -23,17 +23,19 @@ import { Button } from '@/components/ui/button'
 export function MaintenanceError() {
   const { t } = useTranslation()
   return (
-    <div className='h-svh'>
-      <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
-        <h1 className='text-[7rem] leading-tight font-bold'>503</h1>
-        <span className='font-medium'>
+    <div className='error-page min-h-svh'>
+      <div className='bg-card mx-auto flex w-full max-w-md flex-col items-center gap-3 rounded-lg border p-6 text-center sm:p-9'>
+        <h1 className='text-primary text-5xl leading-tight font-semibold tracking-tight tabular-nums'>
+          503
+        </h1>
+        <span className='text-lg font-semibold'>
           {t('Website is under maintenance!')}
         </span>
-        <p className='text-muted-foreground text-center'>
+        <p className='text-muted-foreground text-sm leading-6'>
           {t('The site is not available at the moment.')} <br />
           {t("We'll be back online shortly.")}
         </p>
-        <div className='mt-6 flex gap-4'>
+        <div className='mt-3 flex flex-wrap justify-center gap-2'>
           <Button variant='outline'>{t('Learn more')}</Button>
         </div>
       </div>

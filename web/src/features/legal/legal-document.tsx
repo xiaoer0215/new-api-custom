@@ -134,13 +134,13 @@ export function LegalDocument({
 
   return (
     <PublicLayout>
-      <header className='legal-header relative isolate mx-auto max-w-6xl overflow-hidden px-4 py-14 text-center sm:py-20'>
+      <header className='legal-header relative isolate mx-auto max-w-6xl overflow-hidden px-4 py-8 text-center sm:py-12'>
         <div aria-hidden='true' className='legal-header-lights'>
           {lights.map((style) => (
             <i key={style.left} style={style} />
           ))}
         </div>
-        <h1 className='relative text-3xl font-semibold tracking-tight sm:text-5xl'>
+        <h1 className='relative text-2xl font-semibold tracking-tight sm:text-[28px]'>
           {title}
         </h1>
       </header>

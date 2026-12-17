@@ -322,7 +322,7 @@ function PasswordRevealDialog(props: {
           onChange={(event) => setPassword(event.target.value)}
         />
         {props.error && (
-          <p role='alert' className='text-sm text-destructive'>
+          <p role='alert' className='text-destructive text-sm'>
             {props.error}
           </p>
         )}

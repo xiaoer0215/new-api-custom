@@ -7,12 +7,24 @@ import {
   getUserAvatarStyle,
   getUserAvatarUrl,
 } from '@/lib/avatar'
+import { getLobeIcon } from '@/lib/lobe-icon'
+import { resolveModelProvider } from '@/lib/model-provider'
 
 import type { MessageRole } from '../../types'
 
-type Props = { role: MessageRole; userId?: number; username?: string }
+type Props = {
+  role: MessageRole
+  model?: string
+  userId?: number
+  username?: string
+}
 
-export function PlaygroundMessageAvatar({ role, userId, username }: Props) {
+export function PlaygroundMessageAvatar({
+  role,
+  model,
+  userId,
+  username,
+}: Props) {
   const { t } = useTranslation()
   if (role === 'user') {
     const name = username || t('User')
@@ -27,11 +39,20 @@ export function PlaygroundMessageAvatar({ role, userId, username }: Props) {
   }
 
   const isSystem = role === 'system'
+  const provider = !isSystem && model ? resolveModelProvider(model) : null
   const Icon = isSystem ? Settings2 : Bot
   return (
-    <Avatar role='img' aria-label={isSystem ? t('System') : t('Model')}>
+    <Avatar
+      role='img'
+      aria-label={isSystem ? t('System') : model || t('Model')}
+      title={isSystem ? undefined : model}
+    >
       <AvatarFallback>
-        <Icon aria-hidden className='size-4' />
+        {provider?.icon ? (
+          getLobeIcon(provider.icon, 18)
+        ) : (
+          <Icon aria-hidden className='size-4' />
+        )}
       </AvatarFallback>
     </Avatar>
   )

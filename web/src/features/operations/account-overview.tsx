@@ -95,16 +95,16 @@ export function AccountOperations() {
       narrow
       toolbar={
         <div className='flex flex-wrap items-center justify-between gap-2'>
-          <nav className='flex max-w-full overflow-x-auto'>
+          <nav className='flex max-w-full gap-1 overflow-x-auto'>
             {sections.map((s) => (
               <Link
                 key={s.to}
                 to={s.to}
                 aria-current={tab === s ? 'page' : undefined}
-                className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-2 py-3 text-sm ${
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-2 text-[13px] font-medium transition-colors ${
                   tab === s
-                    ? 'border-blue-600 text-blue-600'
-                    : 'text-muted-foreground border-transparent'
+                    ? 'border-primary text-primary'
+                    : 'text-muted-foreground hover:text-foreground border-transparent'
                 }`}
               >
                 <s.icon className='size-4' />
@@ -148,12 +148,12 @@ export function AccountOperations() {
       {query.isPending && <p role='status'>{t('Loading…')}</p>}
       {query.data && tab === sections[0] && (
         <>
-          <div className='grid gap-4 sm:grid-cols-3 lg:gap-px'>
+          <div className='grid gap-3 sm:grid-cols-3'>
             {stats.map((s) => (
               <Link
                 key={s.to}
                 to={s.to}
-                className='bg-muted/40 rounded-md border p-6'
+                className='bg-card hover:bg-muted/40 rounded-lg border p-4 transition-colors'
               >
                 <p className='text-muted-foreground text-xs'>{t(s.label)}</p>
                 <strong className='mt-1.5 block text-2xl font-semibold tabular-nums'>
@@ -165,7 +165,10 @@ export function AccountOperations() {
           <div>
             <div className='mb-3 flex items-center justify-between'>
               <h2 className='font-semibold'>{t('Pending reminders')}</h2>
-              <Link to='/admin/account-ops/records' className='text-sm'>
+              <Link
+                to='/admin/account-ops/records'
+                className='text-primary text-sm hover:underline'
+              >
                 {t('View all')}
               </Link>
             </div>

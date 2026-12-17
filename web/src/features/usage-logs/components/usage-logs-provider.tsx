@@ -85,6 +85,10 @@ export function UsageLogsProvider({ children }: { children: ReactNode }) {
   )
 }
 
+export function useLogValuesVisible() {
+  return useContext(UsageLogsContext)?.sensitiveVisible ?? true
+}
+
 export function useUsageLogsContext() {
   const context = useContext(UsageLogsContext)
   if (!context) {

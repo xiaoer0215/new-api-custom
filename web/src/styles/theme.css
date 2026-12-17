@@ -97,11 +97,8 @@ For commercial licensing, please contact support@quantumnous.com
   --app-header-height: 3rem;
   /* Static build-channel fallback consumed when JS hasn't booted yet. */
   --app-rev: '2k6e8r7p';
-  /* All interface presets use this stack, with explicit CJK fallbacks. */
   --font-ui-sans:
-    system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-    'PingFang TC', 'Microsoft YaHei UI', 'Microsoft YaHei',
-    'Microsoft JhengHei', 'Noto Sans CJK SC', 'Noto Sans CJK TC', sans-serif;
+    'Public Sans Variable', 'Noto Sans SC Variable', system-ui, sans-serif;
   --font-body: var(--font-ui-sans);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -247,4 +244,10 @@ For commercial licensing, please contact support@quantumnous.com
     var(--foreground) 24%,
     var(--background)
   );
+}
+
+/* Prefer local regional glyph forms for Traditional Chinese and Japanese. */
+:root:is(:lang(zh-TW), :lang(zh-Hant), :lang(ja)) {
+  --font-ui-sans:
+    'Public Sans Variable', system-ui, 'Noto Sans SC Variable', sans-serif;
 }

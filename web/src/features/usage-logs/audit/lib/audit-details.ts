@@ -426,6 +426,13 @@ export function buildAuditDetails(
       summaryParams[key] = value
     }
   }
+  if (
+    action === 'login' &&
+    !summaryParams.method &&
+    typeof metadata.login_method === 'string'
+  ) {
+    summaryParams.method = metadata.login_method
+  }
   if (typeof summaryParams.method === 'string') {
     summaryParams.method = loginMethodLabel(summaryParams.method, t)
   }
@@ -441,19 +448,22 @@ export function buildAuditDetails(
   if (entry.category === 'security') fallback = t('Account security')
   if (entry.category === 'access_token') fallback = t('Access Token')
   const summary =
-    renderAuditContent(
-      {
-        op: { action, params: summaryParams },
-        audit_info: {
-          method: entry.method,
-          route: entry.route,
-          path: entry.route,
-          status: entry.status,
-          success: entry.success,
-        },
-      },
-      t
-    ) || (entry.content && entry.content !== action ? entry.content : fallback)
+    action === 'login' && !summaryParams.method
+      ? t(entry.success ? 'Login successful' : 'Login failed')
+      : renderAuditContent(
+          {
+            op: { action, params: summaryParams },
+            audit_info: {
+              method: entry.method,
+              route: entry.route,
+              path: entry.route,
+              status: entry.status,
+              success: entry.success,
+            },
+          },
+          t
+        ) ||
+        (entry.content && entry.content !== action ? entry.content : fallback)
   const admin = isAuditDetailObject(metadata.admin_info)
     ? metadata.admin_info
     : {}

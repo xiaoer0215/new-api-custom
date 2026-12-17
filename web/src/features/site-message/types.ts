@@ -1,6 +1,8 @@
 export type SiteMessage = {
   id: number
   public_id: string
+  source?: string
+  category?: string
   user_id: number
   title_zh: string
   content_zh: string
@@ -28,6 +30,7 @@ export type ApiResponse<T = unknown> = {
 }
 
 export type SiteMessageDraft = {
+  category?: string
   title_zh: string
   content_zh: string
   title_en: string

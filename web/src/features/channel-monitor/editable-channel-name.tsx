@@ -21,8 +21,10 @@ export function EditableChannelName(props: {
     <button
       type='button'
       aria-haspopup='dialog'
-      title={[props.name, t('Double-click to edit channel name')].filter(Boolean).join('\n')}
-      className='min-w-0 max-w-36 truncate text-left font-semibold hover:underline'
+      title={[props.name, t('Double-click to edit channel name')]
+        .filter(Boolean)
+        .join('\n')}
+      className='max-w-full min-w-0 truncate text-center font-medium hover:underline'
       onDoubleClick={props.onEdit}
       onClick={(event) => {
         if (event.detail === 0) props.onEdit()

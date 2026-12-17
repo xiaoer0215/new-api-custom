@@ -38,16 +38,16 @@ import { ChanshuiHistory } from './chanshui-history'
 import { ChanshuiPlans } from './chanshui-plans'
 
 const badges = {
-  passed: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
-  degraded: 'bg-red-500/10 text-red-700 dark:text-red-400',
-  unknown: 'bg-amber-500/10 text-amber-700 dark:text-amber-400',
+  passed: 'bg-(--status-good)/10 text-success',
+  degraded: 'bg-(--status-error)/10 text-destructive',
+  unknown: 'bg-(--status-caution)/10 text-warning',
   running: 'bg-blue-500/10 text-blue-700 dark:text-blue-400',
   untested: 'bg-muted text-muted-foreground',
 }
 const bars = {
-  passed: 'bg-emerald-500',
-  degraded: 'bg-red-500',
-  unknown: 'bg-amber-500',
+  passed: 'bg-(--status-good)',
+  degraded: 'bg-(--status-error)',
+  unknown: 'bg-(--status-caution)',
   running: 'bg-blue-500',
   submitting: 'bg-blue-500',
 }
@@ -171,7 +171,7 @@ export function ChannelOperations() {
             {summary.map(([label, value]) => (
               <div
                 key={label}
-                className='flex flex-wrap items-center justify-between gap-1 p-3 first:bg-red-500/5 first:[&_strong]:text-red-600 dark:first:[&_strong]:text-red-400'
+                className='first:[&_strong]:text-destructive flex flex-wrap items-center justify-between gap-1 p-3 first:bg-(--status-error)/5'
               >
                 <span className='text-muted-foreground text-xs'>{label}</span>
                 <strong className='text-xl tabular-nums'>
@@ -189,7 +189,7 @@ export function ChannelOperations() {
                     size='sm'
                     variant='ghost'
                     aria-pressed={filter === key}
-                    className='aria-pressed:bg-blue-500/10 aria-pressed:text-blue-700 dark:aria-pressed:text-blue-300'
+                    className='aria-pressed:bg-primary/10 aria-pressed:text-primary'
                     onClick={() => {
                       setPage(1)
                       setFilter(key)
@@ -374,7 +374,7 @@ export function ChannelOperations() {
                               type='button'
                               className={
                                 row.degraded
-                                  ? 'text-red-600 hover:underline dark:text-red-400'
+                                  ? 'text-destructive hover:underline'
                                   : 'text-muted-foreground'
                               }
                               onClick={() => history(row.id)}

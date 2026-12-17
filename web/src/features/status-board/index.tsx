@@ -20,6 +20,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { SiteLogo } from '@/components/layout/components/site-logo'
 import {
   Dialog,
   DialogContent,
@@ -337,11 +338,6 @@ function overallStatusText(
 }
 
 function StatusIcon({ status }: { status: StatusKind }) {
-  let color = '#a1a1aa'
-  if (status === 'operational') color = '#24c19a'
-  if (status === 'degraded') color = '#fbbf24'
-  if (status === 'outage') color = '#f5785c'
-
   if (status === 'operational') {
     return (
       <svg
@@ -350,7 +346,7 @@ function StatusIcon({ status }: { status: StatusKind }) {
         viewBox='2 2 16 16'
         xmlns='http://www.w3.org/2000/svg'
         className='status-icon operational'
-        fill={color}
+        fill='currentColor'
         aria-hidden='true'
       >
         <path
@@ -368,7 +364,7 @@ function StatusIcon({ status }: { status: StatusKind }) {
       viewBox='0 0 16 16'
       xmlns='http://www.w3.org/2000/svg'
       className={`status-icon ${status}`}
-      fill={color}
+      fill='currentColor'
       aria-hidden='true'
     >
       <path
@@ -622,7 +618,6 @@ function OverallRateCard({
         <div>
           <div className='overall-rate-title'>
             <span>{t('Overall success rate')}</span>
-            <small>{formatRangeEndingAt(new Date(rangeEnd), hours)}</small>
           </div>
         </div>
       </div>
@@ -782,7 +777,8 @@ export function StatusBoardPage() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const pathname = useLocation({ select: (location) => location.pathname })
-  const { systemName } = useSystemConfig()
+  const { systemName, logo, hasCustomLogo } = useSystemConfig()
+  const [wordmark, setWordmark] = useState<string>()
   const [stats, setStats] = useState<GroupStat[]>([])
   const [themes, setThemes] = useState<Theme[]>([])
   const history =
@@ -895,7 +891,11 @@ export function StatusBoardPage() {
   useEffect(() => {
     load()
     const timer = window.setInterval(load, 180000)
-    return () => window.clearInterval(timer)
+    window.addEventListener('focus', load)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', load)
+    }
   }, [load])
 
   useEffect(() => {
@@ -1032,15 +1032,34 @@ export function StatusBoardPage() {
 
   return (
     <div
-      className={`status-board-shell${darkMode ? ' dark' : ''}`}
+      className='status-board-shell'
       data-theme={darkMode ? 'dark' : 'light'}
     >
       <main
-        className={`status-board-page page-shell ${history ? 'history-page' : ''} ${darkMode ? 'dark-mode' : ''}`}
+        className={`status-board-page page-shell ${history ? 'history-page' : ''}`}
         data-status-board-build={STATUS_BOARD_BUILD}
       >
         <div className='site-header'>
-          <span className='text-sm font-semibold'>{statusTitle}</span>
+          <a
+            className='brand'
+            href={localizedNavigationHref('/')}
+            aria-label={statusTitle}
+          >
+            <SiteLogo
+              src={logo}
+              alt=''
+              custom={hasCustomLogo}
+              onShapeChange={(wide) => setWordmark(wide ? logo : undefined)}
+              className={
+                hasCustomLogo
+                  ? 'h-8 w-auto max-w-32 shrink-0'
+                  : 'size-7 shrink-0'
+              }
+            />
+            <span className='truncate'>
+              {wordmark === logo ? t('Status') : statusTitle}
+            </span>
+          </a>
           <div className='header-actions'>
             <button
               className='theme-button'
@@ -1063,25 +1082,23 @@ export function StatusBoardPage() {
         </div>
 
         <section className='status-hero overflow-hidden rounded-lg border'>
-          <div className='status-summary relative isolate flex flex-wrap items-center justify-between gap-4 overflow-hidden border-b p-5 sm:p-6'>
-            <div className='relative'>
-              <p className='status-eyebrow'>
-                <Activity className='size-4' aria-hidden='true' />
+          <div className='status-summary flex flex-wrap items-center justify-between gap-3 border-b px-4 py-4 sm:px-5'>
+            <div className='flex flex-wrap items-center gap-3'>
+              <h1 className='text-lg font-semibold tracking-tight sm:text-xl'>
                 {t('System Status')}
+              </h1>
+              <p
+                className={`status-pill inline-flex items-center gap-1.5 ${loading ? 'unknown' : overall}`}
+                aria-live='polite'
+              >
+                <span
+                  className={`status-dot ${loading ? 'unknown' : overall}`}
+                  aria-hidden
+                />
+                {overallStatusText(overall, loading, t)}
               </p>
-              <div className='status-title-line'>
-                <h1 className='text-3xl font-semibold tracking-tight whitespace-nowrap sm:text-4xl'>
-                  {t('Status')}
-                </h1>
-                <p
-                  className='status-description text-sm leading-6'
-                  aria-live='polite'
-                >
-                  {overallStatusText(overall, loading, t)}
-                </p>
-              </div>
             </div>
-            <p className='status-updated relative flex items-center gap-2 rounded-md border px-3 py-2 text-xs tabular-nums'>
+            <p className='status-updated flex items-center gap-1.5 text-xs tabular-nums'>
               <Clock3 size={13} aria-hidden='true' />
               {t('Last updated')}{' '}
               {new Intl.DateTimeFormat(
@@ -1144,14 +1161,17 @@ export function StatusBoardPage() {
           </p>
         ) : null}
         {!error && incidents.length > 0 ? (
-          <section className='status-notice mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 text-sm'>
-            <span className='flex items-center gap-3'>
-              <Activity size={18} aria-hidden='true' />
+          <section
+            className={`status-notice mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[13px] sm:px-5 ${statusKind(incidents[0].status)}`}
+          >
+            <span className='flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]'>
+              <StatusIcon status={statusKind(incidents[0].status)} />
               {displayGroupName(incidents[0].group)} ·{' '}
               {statusText(statusKind(incidents[0].status), t)}
             </span>
             <a
               href={localizedNavigationHref('/status-board/history')}
+              className='text-primary font-medium hover:underline'
               onClick={(event) => {
                 event.preventDefault()
                 void navigate({ to: '/status-board/history' })
@@ -1422,7 +1442,7 @@ export function StatusBoardPage() {
               aria-labelledby='historyTitle'
             >
               <div className='history-title-row'>
-                <h1 id='historyTitle'>{t('Incidents')}</h1>
+                <h2 id='historyTitle'>{t('Incidents')}</h2>
                 <div className='history-controls'>
                   <select
                     className='event-filter'
@@ -1447,7 +1467,7 @@ export function StatusBoardPage() {
                 {formatDateKey(incidentDate) <
                   formatDateKey(getHistoryCutoffDate()) ||
                 filteredIncidents.length === 0 ? (
-                  <p>{t('No active incidents')}</p>
+                  <p className='empty-state'>{t('No active incidents')}</p>
                 ) : (
                   filteredIncidents.map((item) => (
                     <div className='incident-day' key={String(item.group)}>
@@ -1545,7 +1565,7 @@ export function StatusBoardPage() {
           }}
         >
           <DialogContent
-            className={`status-group-dialog ${darkMode ? 'status-dialog-dark' : ''}`}
+            className='status-group-dialog max-h-[85dvh] overflow-y-auto'
             showCloseButton={false}
           >
             <div className='flex items-center justify-between gap-4'>
@@ -1562,11 +1582,15 @@ export function StatusBoardPage() {
             <DialogDescription>{t('Linked groups')}</DialogDescription>
             <div className='grid gap-3'>
               {groupDetails?.rows.map((stat) => (
-                <section key={stat.group} className='rounded-xl border p-4'>
-                  <h3 className='text-sm font-semibold'>
+                <section key={stat.group} className='rounded-lg border p-3.5'>
+                  <h3 className='text-sm font-medium [overflow-wrap:anywhere]'>
                     {displayGroupName(stat.group)}
                   </h3>
-                  <p className='mt-2 text-xs opacity-65'>{stat.group}</p>
+                  {displayGroupName(stat.group) !== stat.group && (
+                    <p className='text-muted-foreground mt-1 text-xs break-all'>
+                      {stat.group}
+                    </p>
+                  )}
                   <p className='mt-3 text-xs'>
                     {t('Group ratio')} ×{stat.group_ratio ?? '—'}
                   </p>

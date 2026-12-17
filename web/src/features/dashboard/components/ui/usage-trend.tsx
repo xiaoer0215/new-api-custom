@@ -104,15 +104,16 @@ export function UsageTrend({
                   x2='0'
                   y2='1'
                 >
-                  <stop stopColor={s.color} stopOpacity={0.18} />
+                  <stop stopColor={s.color} stopOpacity={0.11} />
                   <stop offset='1' stopColor={s.color} stopOpacity={0.01} />
                 </linearGradient>
               ))}
             </defs>
             <CartesianGrid
-              vertical
+              vertical={false}
               stroke='var(--border)'
-              strokeOpacity={0.7}
+              strokeOpacity={0.75}
+              strokeDasharray='3 4'
             />
             <XAxis
               dataKey='date'
@@ -133,7 +134,7 @@ export function UsageTrend({
               tick={{ fontSize: 11 }}
               tickFormatter={(v) => {
                 if (Math.abs(v) >= 1000000) {
-                  return (v / 1000000).toFixed(1) + 'M'
+                  return `${(v / 1000000).toFixed(1)}M`
                 }
                 if (Math.abs(v) >= 1000) return `${(v / 1000).toFixed(1)}K`
                 return formatNumber(v)

@@ -114,14 +114,14 @@ export function Profile() {
   const quotaRemindThreshold = status?.quota_remind_threshold ?? 0
 
   return (
-    <CardStaggerContainer className='mx-auto flex w-full max-w-7xl flex-col gap-4 sm:gap-6'>
+    <CardStaggerContainer className='flex w-full min-w-0 flex-col gap-4 sm:gap-5'>
       <CardStaggerItem>
         <ProfileHeader profile={profile} loading={loading} />
       </CardStaggerItem>
 
       <CardStaggerItem>
-        <div className='grid gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.46fr)] xl:items-start'>
-          <div className='space-y-4 sm:space-y-6'>
+        <div className='grid gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(305px,1fr)] xl:items-start'>
+          <div className='space-y-4 sm:space-y-5'>
             <ProfileSettingsCard
               profile={profile}
               loading={loading}
@@ -136,7 +136,7 @@ export function Profile() {
             <CookieSettingsCard />
           </div>
 
-          <div className='space-y-4 sm:space-y-6 xl:sticky xl:top-6'>
+          <div className='space-y-4 sm:space-y-5 xl:sticky xl:top-6'>
             {checkinEnabled && (
               <CheckinCalendarCard
                 checkinEnabled={checkinEnabled}

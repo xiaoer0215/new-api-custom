@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { DataTablePage, useDataTable } from '@/components/data-table'
@@ -36,6 +36,7 @@ const EMPTY_LOGS: AuditLog[] = []
 export function AuditLogViewer(props: {
   scope: 'all' | 'self'
   accessOnly?: boolean
+  navigation?: ReactNode
   currentTokenRef?: string
   // The token scope the viewer opens with and returns to on reset.
   defaultTokenScope?: 'all' | 'current'
@@ -109,7 +110,13 @@ export function AuditLogViewer(props: {
     setFilters((previous) => ({ ...previous, ...patch, p: 1 }))
 
   return (
-    <div className='flex h-full min-h-0 flex-col'>
+    <div
+      className={
+        props.navigation
+          ? 'flex min-w-0 shrink-0 flex-col'
+          : 'flex h-full min-h-0 flex-col'
+      }
+    >
       <DataTablePage
         table={table}
         columns={columns}
@@ -119,14 +126,43 @@ export function AuditLogViewer(props: {
           query.isError ? t('Failed to load audit records') : t('No records')
         }
         hideMobile={props.accessOnly}
-        paginationInFooter={!props.accessOnly}
-        className='h-auto min-h-0 flex-1'
-        applyHeaderSize
-        getColumnClassName={() => 'py-2'}
-        tableClassName='[&_[data-slot=table]]:text-[13px] [&_[data-slot=table]_td]:text-[13px] [&_[data-slot=table]_td_*]:text-[13px] [&_[data-slot=table]_th]:text-[13px] [&_[data-slot=table]_th_*]:text-[13px]'
+        paginationInFooter={!props.accessOnly && !props.navigation}
+        fixedHeight={!props.navigation}
+        className={
+          props.navigation
+            ? '[&>div:last-child]:bg-card min-w-0 space-y-0 sm:space-y-0 [&>div:last-child]:rounded-b-lg [&>div:last-child]:border [&>div:last-child]:border-t-0'
+            : 'h-auto min-h-0 flex-1'
+        }
+        applyHeaderSize={!props.navigation}
+        getColumnClassName={(id) => {
+          if (!props.navigation) return 'py-2'
+          const sizes: Record<string, string> = {
+            created_at: 'min-w-24 whitespace-normal',
+            username: 'max-w-36 truncate',
+            event:
+              'min-w-32 max-w-60 [&>div]:mx-auto [&_div.flex]:justify-center',
+            user_agent: 'max-w-36 [&>div]:mx-auto',
+            ip: 'max-w-40 whitespace-normal [overflow-wrap:anywhere]',
+            route: 'max-w-44 [&>div]:mx-auto',
+            details: 'w-px',
+          }
+          return `py-2 ${sizes[id] || ''}`
+        }}
+        tableClassName={
+          props.navigation
+            ? 'console-table rounded-none border-b-0 [&_td]:text-center [&_td]:text-[13px]'
+            : '[&_[data-slot=table]]:text-[13px] [&_[data-slot=table]_td]:text-[13px] [&_[data-slot=table]_td_*]:text-[13px] [&_[data-slot=table]_th]:text-[13px] [&_[data-slot=table]_th_*]:text-[13px]'
+        }
         toolbar={
-          <div className='shrink-0 space-y-2'>
+          <div
+            className={
+              props.navigation
+                ? 'bg-card shrink-0 rounded-t-lg border border-b-0'
+                : 'shrink-0 space-y-2'
+            }
+          >
             <AuditLogFilterBar
+              navigation={props.navigation}
               table={table}
               filters={filters}
               onChange={update}

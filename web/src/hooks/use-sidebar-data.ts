@@ -48,7 +48,6 @@ import { useTranslation } from 'react-i18next'
 import type { SidebarBadges, SidebarData } from '@/components/layout/types'
 import { getSiteMessageSummary } from '@/features/site-message/api'
 import { useIsSidebarModuleVisible } from '@/hooks/use-sidebar-config'
-import { useStatus } from '@/hooks/use-status'
 import { api } from '@/lib/api'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
@@ -61,19 +60,35 @@ import { useAuthStore } from '@/stores/auth-store'
  */
 export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
   const { t } = useTranslation()
-  const { status } = useStatus()
+  const showMemberUpgrade = useIsSidebarModuleVisible('/console/member_upgrade')
   const usageLogsVisible = useIsSidebarModuleVisible('/usage-logs/common')
   const currentUser = useAuthStore((state) => state.auth.user)
   const queryClient = useQueryClient()
   const siteMessageSummary = useQuery({
-    queryKey: ['site-message', 'summary'],
+    queryKey: ['site-message', 'summary', currentUser?.id],
     queryFn: getSiteMessageSummary,
     enabled: !!currentUser,
     staleTime: 30_000,
+    refetchInterval: 60_000,
   })
   const unreadMessages = Number(siteMessageSummary.data?.data?.unread || 0)
+  // Only refresh inbox pages whose unread count disagrees with the summary.
+  const summaryUnread = siteMessageSummary.data?.data?.unread
+  useEffect(() => {
+    if (!currentUser?.id || summaryUnread === undefined) return
+    void queryClient.invalidateQueries(
+      {
+        queryKey: ['site-message', 'list', currentUser.id],
+        predicate: (query) => {
+          const data = query.state.data as { unread?: number } | undefined
+          return !!data && data.unread !== summaryUnread
+        },
+      },
+      { cancelRefetch: false }
+    )
+  }, [currentUser?.id, queryClient, summaryUnread])
   const ticketSummary = useQuery({
-    queryKey: ['ticket', 'summary', currentUser?.role],
+    queryKey: ['ticket', 'summary', currentUser?.role, currentUser?.id],
     queryFn: async () => {
       const admin = Number(currentUser?.role || 0) >= ROLE.ADMIN
       const res = await api.get(
@@ -92,15 +107,6 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
     return () => window.removeEventListener('ticket-unread-changed', handler)
   }, [queryClient])
   const unreadTickets = Number(ticketSummary.data?.data?.unread_count || 0)
-  const memberUpgradeEnabled =
-    status?.MemberUpgradeEnabled !== false &&
-    String(status?.MemberUpgradeEnabled ?? 'true').toLowerCase() !== 'false'
-  const memberUpgradeAdminOnly =
-    status?.MemberUpgradeAdminOnly === true ||
-    String(status?.MemberUpgradeAdminOnly ?? 'false').toLowerCase() === 'true'
-  const showMemberUpgrade =
-    memberUpgradeEnabled &&
-    (!memberUpgradeAdminOnly || (currentUser?.role ?? 0) >= ROLE.ADMIN)
 
   return {
     navGroups: [
@@ -145,7 +151,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             icon: Key,
           },
           {
-            title: t('Logs'),
+            title: usageLogsVisible ? t('Usage Logs') : t('Audit Logs'),
             url: usageLogsVisible ? '/usage-logs/common' : '/usage-logs/audit',
             activeUrls: ['/usage-logs/common', '/usage-logs/audit'],
             icon: FileText,
@@ -162,13 +168,13 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             external: true,
           },
           {
-            title: t('Support Tickets'),
+            title: t('Ticket center'),
             url: '/ticket',
             icon: MessageSquare,
             badge: unreadTickets > 0 ? String(unreadTickets) : undefined,
           },
           {
-            title: t('Platform Messages'),
+            title: t('Message inbox'),
             url: '/console/site_message',
             icon: Mail,
             badge: unreadMessages > 0 ? String(unreadMessages) : undefined,
@@ -199,7 +205,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           ...(showMemberUpgrade
             ? [
                 {
-                  title: t('Upgrade to PRO'),
+                  title: t('PRO membership'),
                   url: '/console/member_upgrade',
                   icon: Crown,
                 },

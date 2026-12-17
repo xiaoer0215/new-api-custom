@@ -172,7 +172,12 @@ const CONTENT_SECTIONS = [
     id: 'chat',
     titleKey: 'Chat Presets',
     build: (settings: ContentSettings) => (
-      <ChatSettingsSection defaultValue={settings.Chats} showAIHelper={settings.ShowAIHelperImport} showMagpie={settings.ShowMagpieImport} showDownloads={settings.ShowClientDownloads} />
+      <ChatSettingsSection
+        defaultValue={settings.Chats}
+        showAIHelper={settings.ShowAIHelperImport}
+        showMagpie={settings.ShowMagpieImport}
+        showDownloads={settings.ShowClientDownloads}
+      />
     ),
   },
   {

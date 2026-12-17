@@ -314,10 +314,10 @@ describe('pricing controls', () => {
     render(<PricingToolbar {...props} />)
 
     expect(screen.getByRole('textbox', { name: 'Search models' })).toBeVisible()
-    const groupSelect = screen.getByRole('combobox', { name: 'Group' })
+    const groupSelect = screen.getByRole('button', { name: 'Group' })
     expect(groupSelect).toBeVisible()
     await user.click(groupSelect)
-    await user.click(screen.getByRole('option', { name: /premium/i }))
+    await user.click(await screen.findByRole('option', { name: /premium/i }))
 
     expect(props.onGroupChange).toHaveBeenCalledWith('premium')
   })

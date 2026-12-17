@@ -47,6 +47,7 @@ interface DateTimePickerProps {
   onChange?: (date: Date | undefined) => void
   placeholder?: string
   className?: string
+  maxDateTime?: Date
 }
 
 export function DateTimePicker({
@@ -54,6 +55,7 @@ export function DateTimePicker({
   onChange,
   placeholder,
   className,
+  maxDateTime,
 }: DateTimePickerProps) {
   const { t, i18n } = useTranslation()
   const placeholderText = placeholder ?? t('Select date')
@@ -64,6 +66,13 @@ export function DateTimePicker({
   const [date, setDate] = React.useState<Date | undefined>(value)
   const [month, setMonth] = React.useState<Date | undefined>(value)
   const [time, setTime] = React.useState<string>('00:00:00')
+  const maxTime = maxDateTime
+    ? dayjs(maxDateTime).format('HH:mm:ss')
+    : undefined
+  const timeMax =
+    date && maxDateTime && dayjs(date).isSame(maxDateTime, 'day')
+      ? maxTime
+      : undefined
 
   React.useEffect(() => {
     setDate(value)
@@ -78,6 +87,10 @@ export function DateTimePicker({
       const [hours, minutes, seconds = 0] = time.split(':').map(Number)
       const newDate = new Date(selectedDate)
       newDate.setHours(hours, minutes, seconds, 0)
+      if (maxDateTime && newDate > maxDateTime) {
+        newDate.setTime(maxDateTime.getTime())
+        setTime(dayjs(maxDateTime).format('HH:mm:ss'))
+      }
       setDate(newDate)
       setMonth(newDate)
       onChange?.(newDate)
@@ -101,8 +114,15 @@ export function DateTimePicker({
       const [hours, minutes, seconds = 0] = newTime.split(':').map(Number)
       const newDate = new Date(date)
       newDate.setHours(hours, minutes, seconds, 0)
-      setDate(newDate)
-      onChange?.(newDate)
+      if (maxDateTime && newDate > maxDateTime) {
+        setDate(maxDateTime)
+        setMonth(maxDateTime)
+        setTime(dayjs(maxDateTime).format('HH:mm:ss'))
+        onChange?.(maxDateTime)
+      } else {
+        setDate(newDate)
+        onChange?.(newDate)
+      }
     }
   }
 
@@ -138,15 +158,17 @@ export function DateTimePicker({
             onMonthChange={setMonth}
             captionLayout='dropdown'
             onSelect={handleDateSelect}
+            disabled={maxDateTime ? { after: maxDateTime } : undefined}
             locale={calendarLocale}
             startMonth={new Date(currentYear - 100, 0)}
-            endMonth={new Date(currentYear + 100, 11)}
+            endMonth={maxDateTime ?? new Date(currentYear + 100, 11)}
           />
         </PopoverContent>
       </Popover>
       <Input
         type='time'
         step={1}
+        max={timeMax}
         value={time}
         aria-label={t('Time')}
         onChange={handleTimeChange}

@@ -724,9 +724,13 @@ export async function handleDetectBalanceMethods(queryClient: QueryClient) {
       }
       toast.loading(title, {
         id,
-        description: task.state ? `${task.state.processed ?? 0} / ${task.state.total ?? 0}` : undefined,
+        description: task.state
+          ? `${task.state.processed ?? 0} / ${task.state.total ?? 0}`
+          : undefined,
       })
-      await new Promise((resolve) => setTimeout(resolve, BALANCE_UPDATE_POLL_MS))
+      await new Promise((resolve) =>
+        setTimeout(resolve, BALANCE_UPDATE_POLL_MS)
+      )
     }
   } catch (error) {
     toast.dismiss(id)

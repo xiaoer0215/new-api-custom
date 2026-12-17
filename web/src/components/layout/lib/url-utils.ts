@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { LinkProps } from '@tanstack/react-router'
 
-import type { NavItem, NavCollapsible } from '../types'
+import type { NavItem } from '../types'
 
 /**
  * Convert LinkProps['to'] to string
@@ -42,7 +42,7 @@ function urlToString(url: LinkProps['to'] | (string & {})): string | null {
  * Normalize URL by removing query parameters and trailing slashes
  */
 export function normalizeHref(href: string): string {
-  const withoutQuery = href.split('?')[0]
+  const withoutQuery = href.split(/[?#]/, 1)[0]
   return withoutQuery.length > 1
     ? withoutQuery.replace(/\/+$/, '')
     : withoutQuery
@@ -59,37 +59,20 @@ export function checkIsActive(
   item: NavItem,
   mainNav = false
 ): boolean {
-  const hrefWithoutQuery = href.split('?')[0]
+  const hrefWithoutQuery = normalizeHref(href)
+  if (
+    (item.url === '/console/site_message' || item.url === '/ticket') &&
+    hrefWithoutQuery.startsWith(`${item.url}/`)
+  ) {
+    return true
+  }
 
   if (item.activeUrls?.some((url) => urlToString(url) === hrefWithoutQuery)) {
     return true
   }
 
-  // For collapsible items (NavCollapsible), check sub-items first
-  if ('items' in item && item.items) {
-    const collapsibleItem = item as NavCollapsible
-    const items = collapsibleItem.items
-
-    // Check if any sub-item matches
-    if (
-      items.some((i) => {
-        if (!i?.url) return false
-        const subItemUrl = urlToString(i.url)
-        if (!subItemUrl) return false
-        if (href === subItemUrl) return true
-        const subItemUrlWithoutQuery = subItemUrl.split('?')[0]
-        const subItemUrlHasQuery = subItemUrl.includes('?')
-        if (subItemUrlWithoutQuery === hrefWithoutQuery) {
-          // If sub-item URL has no query params, pathname match is enough (href may have query params)
-          if (!subItemUrlHasQuery) return true
-          // If sub-item URL has query params, they must match exactly
-          if (subItemUrlHasQuery && href === subItemUrl) return true
-        }
-        return false
-      })
-    )
-      return true
-  }
+  // A collapsed group represents its active child, including detail routes.
+  if (item.items?.some((child) => checkIsActive(href, child))) return true
 
   // For regular link items, check the item's URL
   if (!item.url) return false

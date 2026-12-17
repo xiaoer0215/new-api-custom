@@ -88,6 +88,47 @@ func ValidateAuthArtworkConfig(value string) error {
 	return nil
 }
 
+// Animations may only change presentation and geometry on their parent.
+func validArtworkAnimation(node xml.StartElement) bool {
+	var target, transformType string
+	for _, attr := range node.Attr {
+		switch strings.ToLower(attr.Name.Local) {
+		case "href", "style":
+			return false
+		case "attributename":
+			target = attr.Value
+		case "type":
+			transformType = attr.Value
+		}
+		if strings.Contains(strings.ToLower(attr.Value), "url(") {
+			return false
+		}
+	}
+	switch node.Name.Local {
+	case "animate":
+		switch target {
+		case "opacity", "fill", "fill-opacity", "stroke", "stroke-opacity", "stroke-width",
+			"stroke-dasharray", "stroke-dashoffset", "stop-color", "stop-opacity", "color", "flood-color",
+			"flood-opacity", "x", "y", "x1", "x2", "y1",
+			"y2", "cx", "cy", "r", "rx", "ry",
+			"fx", "fy", "width", "height", "offset", "d",
+			"points", "stdDeviation":
+			return true
+		}
+	case "animateTransform":
+		if target != "transform" && target != "gradientTransform" && target != "patternTransform" {
+			return false
+		}
+		switch transformType {
+		case "translate", "scale", "rotate", "skewX", "skewY":
+			return true
+		}
+	case "animateMotion":
+		return target == ""
+	}
+	return false
+}
+
 func validateAuthArtworkSVG(source string) error {
 	if strings.TrimSpace(source) == "" {
 		return nil
@@ -115,8 +156,9 @@ func validateAuthArtworkSVG(source string) error {
 			}
 			depth++
 			name := strings.ToLower(node.Name.Local)
-			if name == "script" || name == "foreignobject" || name == "style" || strings.HasPrefix(name, "animate") || name == "set" {
-				return fmt.Errorf("Auth artwork SVG supports static graphics only")
+			if name == "script" || name == "foreignobject" || name == "style" || name == "set" ||
+				(strings.HasPrefix(name, "animate") && !validArtworkAnimation(node)) {
+				return fmt.Errorf("Unsupported auth artwork SVG element or animation target")
 			}
 			for _, attr := range node.Attr {
 				key := strings.ToLower(attr.Name.Local)

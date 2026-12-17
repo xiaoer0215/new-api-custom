@@ -1,30 +1,30 @@
 @reference 'tailwindcss';
 
 .status-history-bars {
-  @apply col-span-full flex h-[14px] w-full gap-[2px];
+  @apply col-span-full flex h-3 w-full gap-[2px];
 }
 .status-history-bars .history-bar {
-  @apply relative block h-full min-w-0 flex-1 rounded-[1px] border-0 bg-transparent p-0;
+  @apply relative block h-full min-w-0 flex-1 rounded-[2px] border-0 bg-transparent p-0;
 }
 .status-history-bars .history-bar-fill {
-  @apply pointer-events-none absolute inset-0 rounded-[1px];
-  background: var(--sb-good, #34d399);
+  @apply pointer-events-none absolute inset-0 rounded-[2px];
+  background: var(--sb-good, var(--status-good));
   transition:
     translate 0.15s,
     filter 0.15s;
 }
 .status-history-bars .history-bar.degraded .history-bar-fill {
-  background: var(--sb-slow, #fbbf24);
+  background: var(--sb-slow, var(--status-slow));
 }
 .status-history-bars .history-bar.outage .history-bar-fill {
-  background: var(--sb-down, #fb7185);
+  background: var(--sb-down, var(--status-error));
 }
 .status-history-bars .history-bar.unknown .history-bar-fill {
-  background: var(--sb-empty, #e2e8f0);
+  background: var(--sb-empty, var(--border));
 }
 .status-history-bars .history-bar:hover .history-bar-fill,
 .status-history-bars .history-bar:focus-visible .history-bar-fill {
-  translate: 0 -4px;
+  translate: 0 -2px;
   filter: brightness(1.1);
 }
 .request-history-series {
@@ -34,10 +34,6 @@
 .request-history-series .history-bar-fill {
   max-width: 22px;
   margin-inline: auto;
-}
-.dark .request-history-series {
-  --sb-good: #10b981;
-  --sb-empty: #475569;
 }
 @media (prefers-reduced-motion: reduce) {
   .status-history-bars .history-bar-fill {

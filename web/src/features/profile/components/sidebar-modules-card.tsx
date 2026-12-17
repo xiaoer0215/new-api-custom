@@ -303,7 +303,7 @@ export function SidebarModulesCard() {
           <Button variant='outline' onClick={handleReset}>
             {t('Reset to Default')}
           </Button>
-          <Button variant='violet' onClick={handleSave} disabled={loading}>
+          <Button onClick={handleSave} disabled={loading}>
             {loading ? t('Saving...') : t('Save Changes')}
           </Button>
         </div>

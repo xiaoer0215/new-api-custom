@@ -49,6 +49,7 @@ import { formatBillingCondition } from '../lib/billing-expression/condition-disp
 import { compileBillingExpression } from '../lib/billing-expression/parser'
 import { isBreakdownTierMatched } from '../lib/breakdown-tier-match'
 import {
+  type CachePricingMode,
   getCachePriceLabels,
   getTierCachePricingMode,
 } from '../lib/cache-pricing'
@@ -68,6 +69,7 @@ import type { BillingUsageSchema, BillingUsageUnit } from '../types'
 
 type DynamicPricingBreakdownProps = {
   modelName?: string
+  recordedCacheMode?: CachePricingMode
   billingExpr: string | null | undefined
   /**
    * Label of the tier that fired for the current request. When provided,
@@ -287,6 +289,7 @@ function nextOccurrenceKey(
 
 export function DynamicPricingBreakdown({
   modelName,
+  recordedCacheMode,
   billingExpr,
   matchedTierLabel,
   matchedBillingUnit,
@@ -413,10 +416,12 @@ export function DynamicPricingBreakdown({
       }
       return fields
     }
-    const cacheMode = getTierCachePricingMode(
-      tiers.filter((tier): tier is ParsedTier => !isTaskBreakdownTier(tier)),
-      modelName
-    )
+    const cacheMode =
+      recordedCacheMode ??
+      getTierCachePricingMode(
+        tiers.filter((tier): tier is ParsedTier => !isTaskBreakdownTier(tier)),
+        modelName
+      )
     const fields: BreakdownPriceField[] = BILLING_PRICING_VARS.filter(
       (variable) => {
         if (hideCacheColumns && variable.group === 'cache') return false

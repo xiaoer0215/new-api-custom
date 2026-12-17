@@ -64,6 +64,7 @@ type LogField = {
 /** Mobile summaries use tappable fields; desktop tooltip cells cannot reveal full text on touch. */
 export function CommonLogMobileCard<TData>(props: {
   log: UsageLog
+  combinedGroup?: boolean
   cells: Map<string, Cell<TData, unknown>>
 }) {
   const { t } = useTranslation()
@@ -73,6 +74,9 @@ export function CommonLogMobileCard<TData>(props: {
   const other = parseLogOther(log.other)
   const displayable = isDisplayableLogType(log.type)
   const timing = isTimingLogType(log.type)
+  const groupVisible =
+    props.cells.has('group') ||
+    (props.cells.has('token_name') && props.combinedGroup !== false)
   const model = formatModelName(log)
   const config = getLogTypeConfig(log.type)
   const group = log.group || other?.group || ''
@@ -117,7 +121,7 @@ export function CommonLogMobileCard<TData>(props: {
     group: {
       label: t('Group'),
       value: group,
-      visible: displayable && props.cells.has('token_name') && !!group,
+      visible: displayable && groupVisible && !!group,
       sensitive: true,
     },
   }
@@ -291,7 +295,7 @@ export function CommonLogMobileCard<TData>(props: {
           {groupRatio != null &&
             groupRatio !== 1 &&
             Number.isFinite(groupRatio) &&
-            props.cells.has('token_name') && (
+            groupVisible && (
               <div className='text-muted-foreground col-span-2 [overflow-wrap:anywhere]'>
                 {t('Group Ratio')}: {groupRatio}×
               </div>

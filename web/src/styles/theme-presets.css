@@ -32,6 +32,44 @@ For commercial licensing, please contact support@quantumnous.com
  *   blocks so an explicit user choice overrides the preset's default radius.
  */
 
+[data-theme-preset='desk-blue'] {
+  --primary: #205bdc;
+  --primary-foreground: white;
+  --chart-1: var(--primary);
+}
+.dark [data-theme-preset='desk-blue'] {
+  --primary: #8eb8ff;
+  --primary-foreground: #0e1420;
+}
+[data-theme-preset='custom'] {
+  --primary: var(--accent-on-light, #205bdc);
+  --primary-foreground: #fff;
+  --ring: var(--primary);
+  --chart-1: var(--primary);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-ring: var(--primary);
+}
+
+.dark [data-theme-preset='custom'] {
+  --primary: var(--accent-on-dark, #8eb8ff);
+  --primary-foreground: #000;
+}
+body:is([data-theme-preset='desk-blue'], [data-theme-preset='custom'])
+  [data-slot='button'][data-variant='default'] {
+  background-color: var(--selected-accent, var(--primary));
+  color: var(--selected-accent-foreground, var(--primary-foreground));
+  border-color: color-mix(in srgb, var(--primary) 36%, transparent);
+}
+body:is([data-theme-preset='desk-blue'], [data-theme-preset='custom'])
+  [data-slot='button'][data-variant='default']:hover {
+  background-color: color-mix(
+    in srgb,
+    var(--selected-accent, var(--primary)) 92%,
+    var(--selected-accent-foreground, var(--primary-foreground))
+  );
+}
+
 /* ── Underground ──────────────────────────────────────────────────────── */
 [data-theme-preset='underground'] {
   --primary: oklch(0.5315 0.0694 156.19);
@@ -412,86 +450,8 @@ For commercial licensing, please contact support@quantumnous.com
   --overview-accent-3: var(--chart-3);
 }
 
-/* ── Semantic surface bridge ──────────────────────────────────────────── */
-/* Color presets should tint the surfaces most components actually use, not
- * only primary buttons. These derived tokens keep the app theme-aware without
- * duplicating per-component dark-mode overrides.
- *
- * NOTE: `:not()` contributes its argument's specificity, so this selector
- * resolves to (0,3,0). Presets that define bespoke surfaces below need to
- * either match that specificity or opt out here — the latter is cleaner.
- *
- * Opt-outs:
- *   - `default`: keeps neutral surfaces from :root.
- *   - `anthropic`: warm cream surfaces are a brand choice, NOT a primary-mix
- *     derivation (the Anthropic system deliberately uses warm neutrals for
- *     cards/borders rather than tinting them with the clay accent).
- *   - `simple-large`: keeps intentionally neutral, high-contrast surfaces. */
-[data-theme-preset]:not([data-theme-preset='default']):not(
-  [data-theme-preset='anthropic']
-):not([data-theme-preset='simple-large']) {
-  --card: color-mix(in oklch, var(--primary) 3%, var(--background));
-  --popover: color-mix(in oklch, var(--primary) 5%, var(--background));
-  --muted: color-mix(in oklch, var(--primary) 7%, var(--background));
-  --muted-foreground: color-mix(
-    in oklch,
-    var(--foreground) 68%,
-    var(--primary)
-  );
-  --accent: color-mix(in oklch, var(--primary) 14%, var(--background));
-  --accent-foreground: var(--foreground);
-  --border: color-mix(in oklch, var(--primary) 20%, var(--background));
-  --input: color-mix(in oklch, var(--primary) 22%, var(--background));
-  --sidebar: color-mix(in oklch, var(--primary) 4%, var(--background));
-  --sidebar-accent: color-mix(in oklch, var(--primary) 14%, var(--background));
-  --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: color-mix(in oklch, var(--primary) 18%, var(--background));
-  --success: var(--chart-2);
-  --warning: var(--chart-4);
-  --info: var(--chart-1);
-  --neutral: var(--muted-foreground);
-}
-.dark
-  [data-theme-preset]:not([data-theme-preset='default']):not(
-    [data-theme-preset='anthropic']
-  ):not([data-theme-preset='simple-large']) {
-  --card: color-mix(in oklch, var(--primary) 8%, var(--background));
-  --popover: color-mix(in oklch, var(--primary) 12%, var(--background));
-  --muted: color-mix(in oklch, var(--primary) 12%, var(--background));
-  --muted-foreground: color-mix(
-    in oklch,
-    var(--foreground) 74%,
-    var(--primary)
-  );
-  --accent: color-mix(in oklch, var(--primary) 18%, var(--background));
-  --border: color-mix(in oklch, var(--primary) 24%, var(--background));
-  --input: color-mix(in oklch, var(--primary) 28%, var(--background));
-  --sidebar: color-mix(in oklch, var(--primary) 5%, var(--background));
-  --sidebar-accent: color-mix(in oklch, var(--primary) 18%, var(--background));
-  --sidebar-border: color-mix(in oklch, var(--primary) 22%, var(--background));
-}
-
+/* Accent presets share the neutral surfaces in site-theme.css. */
 /* ── Anthropic ────────────────────────────────────────────────────────── */
-/*
- * Inspired by Anthropic's official brand language: warm cream canvas
- * (#faf9f5) on warm slate ink (#141413), with clay/coral (#d97757) as the
- * single primary accent. The dormant accent palette (olive, sky, fig,
- * cactus) is wired into chart and semantic tokens.
- *
- * Defining counter-positioning: a tinted (non-white) canvas with warm
- * neutral cards and borders — NOT primary-tinted surfaces. This is the
- * brand's deliberate counter-positioning against every cool-gray AI tool.
- *
- * Anthropic is opted out of the semantic surface bridge above so these
- * bespoke warm-neutral surface tokens win the cascade. Without the opt-out,
- * the bridge selector (specificity 0,3,0 because of `:not()`) would override
- * this block (specificity 0,1,0) and tint every surface with the clay
- * accent — producing the peach/pink look that doesn't match Anthropic.
- *
- * OKLCH hue 95 = warm yellow-cream (matches #faf9f5 family);
- * OKLCH hue 60 = warm slate (matches #141413 family);
- * OKLCH hue 38 = clay/coral (matches #d97757).
- */
 [data-theme-preset='anthropic'] {
   /* Canvas + ink — the defining pair. */
   --background: oklch(0.984 0.004 95); /* ≈ #faf9f5 cream */

@@ -12,8 +12,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { SidebarMenuButton, useSidebar } from '@/components/ui/sidebar'
-import { localizedNavigationHref } from '@/i18n/language-routing'
 import { useIsSidebarModuleVisible } from '@/hooks/use-sidebar-config'
+import { localizedNavigationHref } from '@/i18n/language-routing'
 
 import type { arrangeSidebarItems } from '../lib/sidebar-sections'
 import type { NavItem, NavLink } from '../types'
@@ -30,8 +30,13 @@ const connectionGuides = [
   title,
   url: '/connect/' + slug,
   icon: ({ className }: { className?: string }) => (
-    <img className={`guide-nav-icon ${className ?? ''}`} width='18' height='18' alt=''
-      src={`/sub2api-docs/agent-icons/${slug}.${slug === 'cc-switch' ? 'png' : 'svg'}`} />
+    <img
+      className={`guide-nav-icon ${className ?? ''}`}
+      width='18'
+      height='18'
+      alt=''
+      src={`/sub2api-docs/agent-icons/${slug}.${slug === 'cc-switch' ? 'png' : 'svg'}`}
+    />
   ),
 }))
 
@@ -77,12 +82,19 @@ export function SidebarWorkspace(props: {
       <WorkspaceSection
         section='build'
         title={t('Create & integrate')}
-        items={showGuides ? [...build, {
-          title: t('Connection guides'),
-          icon: Plug,
-          keepGroupedWhenCollapsed: true,
-          items: connectionGuides,
-        }] : build}
+        items={
+          showGuides
+            ? [
+                ...build,
+                {
+                  title: t('Connection guides'),
+                  icon: Plug,
+                  keepGroupedWhenCollapsed: true,
+                  items: connectionGuides,
+                },
+              ]
+            : build
+        }
       />
       <WorkspaceSection
         section='monitor'

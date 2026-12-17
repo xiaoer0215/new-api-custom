@@ -23,11 +23,67 @@ For commercial licensing, please contact support@quantumnous.com
  * provider without breaking React Fast Refresh boundaries.
  */
 
+export const DESK_BLUE = '#205bdc'
+export const isHexColor = (value: string) => /^#[a-f\d]{6}$/i.test(value)
+
+function rgbChannels(value: string) {
+  const hex = isHexColor(value) ? value : DESK_BLUE
+  return [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
+}
+
+function relativeLuminance(channels: number[]) {
+  const linear = channels.map((channel) => {
+    const normalized = channel / 255
+    return normalized <= 0.04045
+      ? normalized / 12.92
+      : ((normalized + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+}
+
+// Use the closest tint or shade that reaches 4.5:1 on the active sidebar
+// surface. The original picker value is kept separately for solid buttons.
+export function readableAccent(value: string, mode: 'light' | 'dark') {
+  const dark = mode === 'dark'
+  const color = rgbChannels(value)
+  const base = rgbChannels(dark ? '#1d232b' : '#fcfcfd')
+  const opacity = dark ? 0.12 : 0.08
+  for (let step = 0; step <= 100; step++) {
+    const tone = color.map((v) =>
+      Math.round(v + (((dark ? 255 : 0) - v) * step) / 100)
+    )
+    const surface = base.map((v, i) => v * (1 - opacity) + tone[i] * opacity)
+    const ink = relativeLuminance(tone) + 0.05
+    const paper = relativeLuminance(surface) + 0.05
+    if ((dark ? ink / paper : paper / ink) >= 4.5) {
+      return `#${tone.map((v) => v.toString(16).padStart(2, '0')).join('')}`
+    }
+  }
+  return dark ? '#ffffff' : '#000000'
+}
+
+export function readableForeground(value: string) {
+  const luminance = relativeLuminance(rgbChannels(value))
+  const contrastWithBlack = (luminance + 0.05) / 0.05
+  const contrastWithWhite = 1.05 / (luminance + 0.05)
+  return contrastWithBlack >= contrastWithWhite ? '#000000' : '#ffffff'
+}
+
 export const THEME_PRESETS = [
   {
     value: 'default',
     name: 'Default',
     swatches: ['#c84c39', '#fff0ec'],
+  },
+  {
+    value: 'desk-blue',
+    name: 'Desk Blue',
+    swatches: [DESK_BLUE, '#edf4ff'],
+  },
+  {
+    value: 'custom',
+    name: 'Custom',
+    swatches: [DESK_BLUE, '#e0e7ff'],
   },
   {
     // Inspired by Anthropic's official brand language: warm cream canvas

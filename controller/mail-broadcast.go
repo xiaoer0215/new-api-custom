@@ -36,6 +36,7 @@ type MailBroadcastRequest struct {
 	Content         string `json:"content"`
 	IsHTML          bool   `json:"is_html"`
 	DryRun          bool   `json:"dry_run"`
+	InboxCategory   string `json:"inbox_category"`
 	InboxSubjectZh  string `json:"inbox_subject_zh"`
 	InboxContentZh  string `json:"inbox_content_zh"`
 	InboxSubjectEn  string `json:"inbox_subject_en"`
@@ -232,7 +233,7 @@ func renderSiteMessageContent(content string, target model.MailBroadcastTarget, 
 	return content
 }
 
-func createBroadcastSiteMessage(req MailBroadcastRequest, target model.MailBroadcastTarget, now int64, batchId string, baseURL string) {
+func createBroadcastSiteMessage(req MailBroadcastRequest, target model.MailBroadcastTarget, now int64, batchId string, baseURL string) error {
 	titleZh := strings.TrimSpace(req.InboxSubjectZh)
 	contentZh := strings.TrimSpace(req.InboxContentZh)
 	titleEn := strings.TrimSpace(req.InboxSubjectEn)
@@ -249,16 +250,13 @@ func createBroadcastSiteMessage(req MailBroadcastRequest, target model.MailBroad
 	if contentEn == "" {
 		contentEn = req.Content
 	}
-	_ = model.CreateSiteMessageWithMeta(
-		target.Id,
-		renderSiteMessageContent(titleZh, target, baseURL),
-		renderSiteMessageContent(contentZh, target, baseURL),
-		renderSiteMessageContent(titleEn, target, baseURL),
-		renderSiteMessageContent(contentEn, target, baseURL),
-		now,
-		batchId,
-		"mail_broadcast",
-	)
+	return model.CreateCategorizedSiteMessage(model.SiteMessage{
+		UserId: target.Id, TitleZh: renderSiteMessageContent(titleZh, target, baseURL),
+		ContentZh: renderSiteMessageContent(contentZh, target, baseURL),
+		TitleEn:   renderSiteMessageContent(titleEn, target, baseURL),
+		ContentEn: renderSiteMessageContent(contentEn, target, baseURL),
+		CreatedAt: now, BatchId: batchId, Source: "mail_broadcast", Category: req.InboxCategory,
+	})
 }
 
 func AdminSendMailBroadcast(c *gin.Context) {
@@ -282,6 +280,10 @@ func AdminSendMailBroadcast(c *gin.Context) {
 	}
 	req.Subject = strings.TrimSpace(req.Subject)
 	req.Content = strings.TrimSpace(req.Content)
+	if req.SendSiteMessage && req.InboxCategory != "" && !model.ValidSiteMessageCategory(req.InboxCategory) {
+		common.ApiErrorMsg(c, "invalid site message category")
+		return
+	}
 	if !req.SendEmail && !req.SendSiteMessage {
 		common.ApiErrorMsg(c, "at least one delivery channel is required")
 		return
@@ -318,8 +320,14 @@ func AdminSendMailBroadcast(c *gin.Context) {
 	failures := make([]string, 0)
 	for _, target := range targets {
 		if req.SendSiteMessage {
-			createBroadcastSiteMessage(req, target, now, batchId, baseURL)
-			siteMessageSent++
+			if err := createBroadcastSiteMessage(req, target, now, batchId, baseURL); err != nil {
+				failed++
+				if len(failures) < 20 {
+					failures = append(failures, fmt.Sprintf("User #%d: platform message delivery failed", target.Id))
+				}
+			} else {
+				siteMessageSent++
+			}
 		}
 		if !req.SendEmail {
 			continue

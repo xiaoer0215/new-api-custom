@@ -39,8 +39,10 @@ export function BalanceNotice() {
   if (!user || !data || isError) return null
   const notice = getBalanceNotice(data.profile, data.account)
   if (!notice) return null
+  const severity =
+    notice === 'subscription' || data.profile.quota <= 0 ? 'danger' : 'warning'
   return (
-    <div className='balance-notice' role='status'>
+    <div className='balance-notice' data-severity={severity} role='status'>
       <Wallet aria-hidden='true' />
       <div className='balance-notice-copy'>
         <span>

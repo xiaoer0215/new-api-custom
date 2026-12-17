@@ -146,7 +146,7 @@ it('applies the selected mobile date range directly and resets pagination while 
   )
 })
 
-it('applies mobile drawer filters only when Search is pressed', async () => {
+it('applies mobile dialog filters only when Search is pressed', async () => {
   const router = await renderMobileFilter()
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Filter' }))
@@ -170,6 +170,32 @@ it('applies mobile drawer filters only when Search is pressed', async () => {
   )
 })
 
+it('switches the quick search target without submitting the previous draft or exposing admin fields', async () => {
+  const router = await renderMobileFilter()
+  const user = userEvent.setup()
+  await user.type(screen.getByPlaceholderText('Model Name'), 'draft-model')
+  await user.click(screen.getByRole('combobox', { name: 'Search field' }))
+  expect(
+    screen.queryByRole('option', { name: 'Username' })
+  ).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('option', { name: 'Channel ID' })
+  ).not.toBeInTheDocument()
+  await user.click(await screen.findByRole('option', { name: 'Request ID' }))
+  await user.type(
+    screen.getByRole('textbox', { name: 'Request ID' }),
+    'example-id{Enter}'
+  )
+  await waitFor(() =>
+    expect(router.state.location.search).toMatchObject({
+      requestId: 'example-id',
+      group: 'default',
+      page: 1,
+    })
+  )
+  expect(router.state.location.search).not.toHaveProperty('model')
+})
+
 it('keeps all quick actions visible without opening a menu', async () => {
   await renderMobileFilter()
   const user = userEvent.setup()
@@ -179,11 +205,12 @@ it('keeps all quick actions visible without opening a menu', async () => {
   expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Hide' }))
   expect(screen.getByRole('button', { name: 'Show' })).toBeVisible()
-  screen.getByRole('button', { name: 'Show' }).focus()
-  for (const name of ['Filter', 'Search', 'Export', 'View']) {
-    await user.tab()
-    expect(screen.getByRole('button', { name })).toHaveFocus()
-  }
+  screen.getByRole('button', { name: 'Search' }).focus()
+  await user.tab()
+  expect(screen.getByPlaceholderText('Model Name')).toHaveFocus()
+  screen.getByRole('button', { name: 'Filter' }).focus()
+  await user.tab()
+  expect(screen.getByRole('button', { name: 'View' })).toHaveFocus()
 })
 
 function LoadingFixture(props: { loading: boolean; onSearch: () => void }) {
@@ -252,35 +279,47 @@ it('places the end action between Search and View on desktop', () => {
   expect(names.slice(-4)).toEqual(['Reset', 'Search', 'Export', 'View'])
 })
 
-it('collapses only date and statistics while keeping the right-hand quick actions visible', async () => {
+it('opens the account breakdown and disables access to the balance when hidden', async () => {
+  await renderMobileFilter()
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Account left' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Account left' })
+  expect(within(dialog).getByText('Total account quota')).toBeVisible()
+  expect(within(dialog).getByText('Cumulative usage')).toBeVisible()
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await user.click(screen.getByRole('button', { name: 'Hide' }))
+  expect(screen.getByRole('button', { name: 'Account left' })).toBeDisabled()
+  expect(screen.queryByRole('img', { name: 'Cost trend' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Show' }))
+  expect(screen.getByRole('button', { name: 'Account left' })).toBeEnabled()
+})
+
+it('collapses statistics while keeping the date range and quick actions visible', async () => {
   await renderMobileFilter()
   const user = userEvent.setup()
   const date =
     screen
       .getByRole('button', { name: /^\d{4}-\d{2}/ })
       .getAttribute('aria-label') ?? ''
-  expect(await screen.findByText('Usage')).toBeVisible()
+  expect(await screen.findByText("Today's usage")).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Collapse' }))
   expect(screen.getByRole('button', { name: 'Expand' })).toHaveAttribute(
     'aria-expanded',
     'false'
   )
-  expect(screen.queryByRole('button', { name: date })).not.toBeInTheDocument()
-  expect(screen.queryByText('Usage')).not.toBeInTheDocument()
-  const actions = screen.getByRole('group', { name: 'Actions' })
+  expect(screen.getByRole('button', { name: date })).toBeVisible()
+  expect(screen.queryByText("Today's usage")).not.toBeInTheDocument()
   for (const name of ['Hide', 'Filter', 'Search', 'Export', 'View']) {
-    expect(within(actions).getByRole('button', { name })).toBeVisible()
+    expect(screen.getByRole('button', { name })).toBeVisible()
   }
-  expect(
-    within(actions).queryByRole('button', { name: 'Expand' })
-  ).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Expand' }))
   expect(screen.getByRole('button', { name: 'Collapse' })).toHaveAttribute(
     'aria-expanded',
     'true'
   )
   expect(screen.getByRole('button', { name: date })).toBeVisible()
-  expect(await screen.findByText('Usage')).toBeVisible()
+  expect(await screen.findByText("Today's usage")).toBeVisible()
 })
 
 it.each([
@@ -312,6 +351,45 @@ it.each([
     })
   }
 )
+
+it('opens the usage calendar as a modal and applies 30 local dates with no 5-hour shortcut', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 11, 15, 13))
+  const user = userEvent.setup()
+  const onChange = vi.fn()
+  render(<CompactDateTimeRangePicker short onChange={onChange} />)
+  await user.click(screen.getByRole('button', { name: 'Date Range' }))
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Date Range' })
+  )
+  expect(dialog.queryByRole('button', { name: 'Last 5 hours' })).toBeNull()
+  expect(dialog.getAllByRole('grid').length).toBeGreaterThan(0)
+  await user.click(dialog.getByRole('button', { name: 'Last 30 days' }))
+  expect(onChange).toHaveBeenCalledWith({
+    start: new Date(2026, 10, 16),
+    end: new Date(2026, 11, 15, 23, 59, 59, 999),
+  })
+})
+
+it('cancels an invalid custom range without navigating', async () => {
+  const user = userEvent.setup()
+  const onChange = vi.fn()
+  render(
+    <CompactDateTimeRangePicker
+      short
+      start={new Date(2026, 11, 5)}
+      end={new Date(2026, 11, 6)}
+      onChange={onChange}
+    />
+  )
+  await user.click(screen.getByRole('button'))
+  fireEvent.change(screen.getByLabelText('End Time'), {
+    target: { value: '2026-12-01T00:00:00' },
+  })
+  expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(onChange).not.toHaveBeenCalled()
+})
 
 it('keeps the seconds of the current range when it is confirmed again', async () => {
   const user = userEvent.setup()

@@ -17,10 +17,9 @@ export default defineConfig(({ envMode }) => {
 
   const isProd = envMode === 'production'
   const devProxy = Object.fromEntries(
-    (['/api', '/v1beta', '/v1', '/mj', '/pg', '/uploads'] as const).map((key) => [
-      key,
-      { target: serverUrl, changeOrigin: true },
-    ])
+    (['/api', '/v1beta', '/v1', '/mj', '/pg', '/uploads'] as const).map(
+      (key) => [key, { target: serverUrl, changeOrigin: true }]
+    )
   ) as Record<string, { target: string; changeOrigin: boolean }>
 
   return {
@@ -73,7 +72,9 @@ export default defineConfig(({ envMode }) => {
     source: {
       define: {
         'import.meta.env.VITE_REACT_APP_VERSION': JSON.stringify(
-          process.env.VITE_REACT_APP_VERSION || env.rawPublicVars.VITE_REACT_APP_VERSION || ''
+          process.env.VITE_REACT_APP_VERSION ||
+            env.rawPublicVars.VITE_REACT_APP_VERSION ||
+            ''
         ),
       },
       entry: {

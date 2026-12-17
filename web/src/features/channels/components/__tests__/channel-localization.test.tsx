@@ -162,7 +162,7 @@ test.each(languages)(
     ).toHaveTextContent('0')
     expect(
       within(dialog).getByText(
-        i18n.t('{{count}} matching channels', { count: 0 })
+        i18n.t('{{count}} enabled channels', { count: 0 })
       )
     ).toHaveTextContent('0')
     if (language !== 'en') {

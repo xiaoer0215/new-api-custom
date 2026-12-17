@@ -82,6 +82,12 @@ import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useUpdateOption } from '../hooks/use-update-option'
 import type { LogCleanupTask } from '../types'
+import {
+  getLogCleanupDateDaysAgo,
+  getLogCleanupMaxDate,
+  isLogCleanupTimestampAllowed,
+  LOG_RETENTION_DAYS,
+} from './log-retention'
 
 const logSettingsSchema = z.object({
   LogConsumeEnabled: z.boolean(),
@@ -116,8 +122,6 @@ type ServerLogInfo = {
   newest_time?: string
 }
 
-const HOURS_IN_DAY = 24
-
 function formatBytes(bytes: number, decimals = 2): string {
   if (!bytes || Number.isNaN(bytes)) return '0 Bytes'
   if (bytes === 0) return '0 Bytes'
@@ -131,27 +135,10 @@ function formatBytes(bytes: number, decimals = 2): string {
   }`
 }
 
-const getDateHoursAgo = (hours: number) => {
-  const date = new Date()
-  date.setHours(date.getHours() - hours)
-  return date
-}
-
-const getDateDaysAgo = (days: number) => getDateHoursAgo(days * HOURS_IN_DAY)
-
 const quickSelectOptions = [
-  {
-    label: '24 hours ago',
-    getValue: () => getDateHoursAgo(24),
-  },
-  {
-    label: '7 days ago',
-    getValue: () => getDateDaysAgo(7),
-  },
-  {
-    label: '30 days ago',
-    getValue: () => getDateDaysAgo(30),
-  },
+  { label: '90 days ago', days: 90 },
+  { label: '180 days ago', days: 180 },
+  { label: '365 days ago', days: 365 },
 ]
 
 function isActiveLogCleanupTask(task: LogCleanupTask | null) {
@@ -170,7 +157,8 @@ export function LogSettingsSection({
   const errorEnabled = defaultValues?.ErrorLogEnabled ?? defaultErrorEnabled
   const exportEnabled =
     defaultValues?.['log_setting.user_export_enabled'] ?? true
-  const retentionDays = defaultValues?.['system_task_setting.retention_days'] ?? 30
+  const retentionDays =
+    defaultValues?.['system_task_setting.retention_days'] ?? 30
   const maxRangeDays = defaultValues?.['log_setting.max_range_days'] ?? 30
   const form = useForm<LogSettingsFormValues>({
     resolver: zodResolver(logSettingsSchema),
@@ -186,7 +174,7 @@ export function LogSettingsSection({
   })
 
   const [purgeDate, setPurgeDate] = useState<Date | undefined>(() =>
-    getDateDaysAgo(30)
+    getLogCleanupDateDaysAgo(LOG_RETENTION_DAYS)
   )
   const [isStartingLogCleanup, setIsStartingLogCleanup] = useState(false)
   const [logCleanupTask, setLogCleanupTask] = useState<LogCleanupTask | null>(
@@ -218,7 +206,14 @@ export function LogSettingsSection({
         max_range_days: maxRangeDays,
       },
     })
-  }, [consumeEnabled, errorEnabled, exportEnabled, maxRangeDays, retentionDays, form])
+  }, [
+    consumeEnabled,
+    errorEnabled,
+    exportEnabled,
+    maxRangeDays,
+    retentionDays,
+    form,
+  ])
 
   useEffect(() => {
     fetchServerLogInfo()
@@ -249,6 +244,9 @@ export function LogSettingsSection({
     if (!purgeDate) return null
     return Math.floor(purgeDate.getTime() / 1000)
   }, [purgeDate])
+  const maxDateTime = getLogCleanupMaxDate()
+  const canCleanLogs =
+    purgeTimestamp !== null && isLogCleanupTimestampAllowed(purgeTimestamp)
 
   const formattedPurgeDate = useMemo(() => {
     if (!purgeDate) return ''
@@ -312,7 +310,11 @@ export function LogSettingsSection({
         values.log_setting.max_range_days,
         maxRangeDays,
       ],
-      ['system_task_setting.retention_days', values.system_task_setting.retention_days, retentionDays],
+      [
+        'system_task_setting.retention_days',
+        values.system_task_setting.retention_days,
+        retentionDays,
+      ],
     ] as const) {
       if (value !== previous) {
         updates.push(updateOption.mutateAsync({ key, value }))
@@ -343,6 +345,10 @@ export function LogSettingsSection({
       toast.error(t('Select a timestamp before clearing logs.'))
       return
     }
+    if (!canCleanLogs) {
+      toast.error(t('Only logs older than 90 days can be deleted.'))
+      return
+    }
 
     setShowConfirmDialog(true)
   }
@@ -350,6 +356,10 @@ export function LogSettingsSection({
   const handleCleanLogs = async () => {
     if (!purgeTimestamp) {
       toast.error(t('Select a timestamp before clearing logs.'))
+      return
+    }
+    if (!canCleanLogs) {
+      toast.error(t('Only logs older than 90 days can be deleted.'))
       return
     }
 
@@ -381,6 +391,13 @@ export function LogSettingsSection({
       serverLogCleanupValue < 1
     ) {
       toast.error(t('Please enter a valid number'))
+      return
+    }
+    if (
+      serverLogCleanupMode === 'by_days' &&
+      serverLogCleanupValue < LOG_RETENTION_DAYS
+    ) {
+      toast.error(t('Only logs older than 90 days can be deleted.'))
       return
     }
 
@@ -564,15 +581,24 @@ export function LogSettingsSection({
                   'Remove all log entries created before the selected timestamp.'
                 )}
               </p>
+              <p className='text-muted-foreground mt-1 text-xs'>
+                {t('Only logs older than 90 days can be deleted.')}
+              </p>
             </div>
-            <DateTimePicker value={purgeDate} onChange={setPurgeDate} />
+            <DateTimePicker
+              value={purgeDate}
+              onChange={setPurgeDate}
+              maxDateTime={maxDateTime}
+            />
             <div className='flex flex-wrap gap-3'>
               {quickSelectOptions.map((option) => (
                 <Button
                   key={option.label}
                   type='button'
                   variant='outline'
-                  onClick={() => setPurgeDate(option.getValue())}
+                  onClick={() =>
+                    setPurgeDate(getLogCleanupDateDaysAgo(option.days))
+                  }
                 >
                   {t(option.label)}
                 </Button>
@@ -581,7 +607,9 @@ export function LogSettingsSection({
                 type='button'
                 variant='destructive'
                 onClick={handleRequestCleanLogs}
-                disabled={isStartingLogCleanup || logCleanupActive}
+                disabled={
+                  isStartingLogCleanup || logCleanupActive || !canCleanLogs
+                }
               >
                 {isStartingLogCleanup || logCleanupActive
                   ? t('Cleaning...')
@@ -678,9 +706,16 @@ export function LogSettingsSection({
                       { value: 'by_days', label: t('Retain last N days') },
                     ]}
                     value={serverLogCleanupMode}
-                    onValueChange={(value) =>
-                      value !== null && setServerLogCleanupMode(value)
-                    }
+                    onValueChange={(value) => {
+                      if (value === null) return
+                      setServerLogCleanupMode(value)
+                      if (
+                        value === 'by_days' &&
+                        serverLogCleanupValue < LOG_RETENTION_DAYS
+                      ) {
+                        setServerLogCleanupValue(LOG_RETENTION_DAYS)
+                      }
+                    }}
                   >
                     <SelectTrigger className='w-[160px]'>
                       <SelectValue />
@@ -705,7 +740,11 @@ export function LogSettingsSection({
                   </Label>
                   <Input
                     type='number'
-                    min={1}
+                    min={
+                      serverLogCleanupMode === 'by_days'
+                        ? LOG_RETENTION_DAYS
+                        : 1
+                    }
                     max={serverLogCleanupMode === 'by_count' ? 1000 : 3650}
                     value={serverLogCleanupValue}
                     onChange={(event) =>
@@ -747,7 +786,8 @@ export function LogSettingsSection({
                               {
                                 value: serverLogCleanupValue,
                               }
-                            )}
+                            )}{' '}
+                        {t('Only logs older than 90 days can be deleted.')}
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -787,6 +827,7 @@ export function LogSettingsSection({
                 : t(
                     'This will permanently remove log entries before the selected timestamp.'
                   )}{' '}
+              {t('Only logs older than 90 days can be deleted.')}{' '}
               {t('This action cannot be undone.')}
             </AlertDialogDescription>
           </AlertDialogHeader>

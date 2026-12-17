@@ -33,25 +33,22 @@ export function AdminCache({
     ...new Set([...Object.keys(usage).map(Number), ...names.keys()]),
   ].sort((a, b) => (usage[b]?.input ?? 0) - (usage[a]?.input ?? 0))
   return (
-    <Card className='gap-0 rounded-[.3rem] p-0 shadow-none'>
+    <Card className='gap-0 rounded-lg p-0 shadow-none'>
       <div className='flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 text-xs'>
         <span className='text-muted-foreground'>
           {t('All channels')} · {t('Cache hit rate')}
         </span>
-        <strong className='text-base tabular-nums'>
+        <strong className='text-base font-semibold tabular-nums'>
           {query.isPending ? '…' : rate(total)}
         </strong>
         <Tabs
           value={period}
           onValueChange={(value) => setPeriod(String(value))}
         >
-          <TabsList
-            className='rounded-[.3rem]'
-            aria-label={t('Cache hit rate')}
-          >
+          <TabsList className='rounded-lg' aria-label={t('Cache hit rate')}>
             {windows.map((w) => (
               <TabsTrigger
-                className='rounded-[.3rem] px-2 text-xs'
+                className='rounded-lg px-2 text-xs'
                 key={w}
                 value={w}
               >
@@ -69,7 +66,7 @@ export function AdminCache({
           </Button>
         )}
         <Button
-          className='ml-auto h-7 rounded-[.3rem]'
+          className='ml-auto h-7 rounded-lg'
           size='sm'
           variant='outline'
           aria-expanded={open}
@@ -136,7 +133,7 @@ export function RetryTrace({
     },
   })
   return (
-    <Card className='gap-3 rounded-[.3rem] p-4 shadow-none'>
+    <Card className='gap-3 rounded-lg p-4 shadow-none'>
       <form
         className='flex flex-wrap items-center gap-2'
         onSubmit={(event) => {

@@ -31,7 +31,6 @@ import {
 } from '@/lib/avatar'
 import { formatCompactNumber, formatQuota } from '@/lib/format'
 import { getRoleLabel } from '@/lib/roles'
-import { cn } from '@/lib/utils'
 
 import { getDisplayName } from '../lib'
 import type { UserProfile } from '../types'
@@ -50,24 +49,23 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
 
   if (loading) {
     return (
-      <Card data-card-hover='false' className='gap-0 overflow-hidden py-0'>
-        <CardContent className='p-4 sm:p-5'>
-          <div className='flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left'>
-            <Skeleton className='h-16 w-16 rounded-2xl' />
-            <div className='space-y-3'>
-              <div className='flex flex-col items-center gap-2 sm:flex-row sm:justify-start'>
+      <Card
+        data-card-hover='false'
+        className='grid min-w-0 items-center gap-0 overflow-hidden py-0 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]'
+      >
+        <CardContent className='min-w-0 p-4 sm:p-5'>
+          <div className='flex items-center gap-3 sm:gap-4'>
+            <Skeleton className='size-12 shrink-0 rounded-full' />
+            <div className='min-w-0 flex-1 space-y-2'>
+              <div className='flex flex-wrap items-center gap-2'>
                 <Skeleton className='h-8 w-48' />
                 <Skeleton className='h-5 w-16' />
               </div>
-              <div className='flex flex-col items-center gap-1 sm:flex-row sm:justify-start sm:gap-4'>
-                <Skeleton className='h-4 w-24' />
-                <Skeleton className='h-4 w-40' />
-                <Skeleton className='h-4 w-20' />
-              </div>
+              <Skeleton className='h-4 w-56 max-w-full' />
             </div>
           </div>
         </CardContent>
-        <div className='border-t'>
+        <div className='min-w-0 border-t xl:border-s xl:border-t-0'>
           <div className='divide-border/60 grid grid-cols-1 divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0'>
             {['balance', 'usage', 'requests'].map((key) => (
               <div key={key} className='px-4 py-3.5 sm:px-5 sm:py-4'>
@@ -94,10 +92,10 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
   const groupLabel = (() => {
     const group = String(profile.group || '').trim()
     if (!group || group.toLowerCase() === 'default') {
-      return 'Ferr'
+      return t('Default group')
     }
     if (group.toLowerCase() === 'svip' || group.toLowerCase() === 'pro') {
-      return 'Pro'
+      return 'PRO'
     }
     return group
   })()
@@ -132,17 +130,14 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
   ]
 
   return (
-    <Card data-card-hover='false' className='gap-0 overflow-hidden py-0'>
-      <CardContent className='p-3 sm:p-5'>
-        <div className='flex items-center gap-3 text-left sm:gap-4'>
-          <div
-            className={cn(
-              'relative shrink-0 rounded-full p-[2px]',
-              isProMember &&
-                'bg-gradient-to-br from-amber-200 via-yellow-400 to-orange-500 shadow-[0_0_0_2px_rgba(251,191,36,0.22),0_8px_24px_rgba(245,158,11,0.18)]'
-            )}
-          >
-            <Avatar className='ring-background h-12 w-12 rounded-full text-sm ring-2 sm:h-16 sm:w-16 sm:text-lg sm:ring-4'>
+    <Card
+      data-card-hover='false'
+      className='grid min-w-0 items-center gap-0 overflow-hidden py-0 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]'
+    >
+      <CardContent className='min-w-0 p-4 sm:p-5'>
+        <div className='flex min-w-0 items-center gap-3 text-left sm:gap-4'>
+          <div className='border-border relative shrink-0 rounded-full border p-0.5'>
+            <Avatar className='ring-background size-12 rounded-full text-sm ring-1 sm:text-base'>
               {avatarUrl && <AvatarImage alt='' src={avatarUrl} />}
               <AvatarFallback
                 className='rounded-full font-semibold text-white'
@@ -152,15 +147,15 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
               </AvatarFallback>
             </Avatar>
             {isProMember ? (
-              <span className='absolute -top-2 -right-2 grid h-6 w-6 place-items-center rounded-full border border-amber-200 bg-amber-400 text-white shadow-sm'>
-                <Crown className='h-3.5 w-3.5' />
+              <span className='border-background bg-primary text-primary-foreground absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full border-2'>
+                <Crown className='size-3' />
               </span>
             ) : null}
           </div>
 
-          <div className='min-w-0 flex-1 space-y-1.5 sm:space-y-3'>
-            <div className='flex min-w-0 items-center gap-2'>
-              <h1 className='truncate text-xl font-semibold tracking-tight sm:text-2xl'>
+          <div className='min-w-0 flex-1'>
+            <div className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1'>
+              <h1 className='truncate text-lg font-semibold tracking-tight sm:text-xl'>
                 {displayName}
               </h1>
               <StatusBadge
@@ -170,37 +165,48 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
               />
             </div>
 
-            <div className='text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:gap-x-4 sm:text-sm'>
-              <span className='truncate'>@{profile.username}</span>
+            <div className='text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs'>
+              <span className='max-w-full min-w-0 truncate'>
+                @{profile.username}
+              </span>
               {profile.email && (
                 <>
-                  <span>{'\u2022'}</span>
-                  <span className='truncate'>{profile.email}</span>
+                  <span aria-hidden='true' className='text-muted-foreground/50'>
+                    ·
+                  </span>
+                  <span className='max-w-full min-w-0 truncate'>
+                    {profile.email}
+                  </span>
                 </>
               )}
-              <span>{'\u2022'}</span>
-              <span className='truncate'>{groupLabel}</span>
+              <span aria-hidden='true' className='text-muted-foreground/50'>
+                ·
+              </span>
+              <span className='max-w-full min-w-0 truncate'>{groupLabel}</span>
             </div>
           </div>
         </div>
       </CardContent>
-      <div className='border-t'>
-        <div className='divide-border/60 grid grid-cols-3 divide-x'>
+      <div className='min-w-0 border-t xl:border-s xl:border-t-0'>
+        <div className='divide-border/60 grid grid-cols-1 divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0'>
           {stats.map((item) => (
-            <div key={item.label} className='min-w-0 px-3 py-3 sm:px-5 sm:py-4'>
+            <div key={item.label} className='min-w-0 px-4 py-3 sm:px-5 sm:py-4'>
               <div className='flex items-center gap-2'>
                 <IconBadge tone={item.tone} size='stat'>
                   <item.icon />
                 </IconBadge>
-                <div className='text-muted-foreground truncate text-xs font-medium tracking-wider uppercase'>
+                <div className='text-muted-foreground truncate text-xs font-medium'>
                   {item.label}
                 </div>
               </div>
 
-              <div className='text-foreground mt-1.5 truncate font-mono text-lg font-bold tracking-tight tabular-nums sm:mt-2 sm:text-2xl'>
+              <div
+                className='text-foreground mt-1.5 truncate text-lg font-semibold tracking-tight tabular-nums sm:text-xl'
+                title={item.value}
+              >
                 {item.value}
               </div>
-              <div className='text-muted-foreground/60 mt-1 hidden text-xs md:block'>
+              <div className='text-muted-foreground mt-1 hidden text-xs md:block xl:sr-only'>
                 {item.description}
               </div>
             </div>

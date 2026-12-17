@@ -18,12 +18,13 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
 import { House, ShieldCheck } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { SiteLogo } from '@/components/layout/components/site-logo'
 import { TelegramGroupButton } from '@/components/telegram-group-button'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
 
@@ -43,6 +44,14 @@ export function ConceptAuthLayout(props: ConceptAuthLayoutProps) {
   const { t } = useTranslation()
   const config = useSystemConfig()
   const { status } = useStatus()
+  const showArtwork = useMediaQuery('(min-width: 801px)')
+  const [darkArtwork, setDarkArtwork] = useState(true)
+  const logo = showArtwork
+    ? (darkArtwork && config.logoDark) || config.defaultLogo
+    : config.logo
+  const customLogo = showArtwork
+    ? config.hasCustomDefaultLogo || Boolean(darkArtwork && config.logoDark)
+    : config.hasCustomLogo
   const isRegister = props.activeTab === 'sign-up'
   let heading = props.title
   if (props.activeTab) {
@@ -64,20 +73,23 @@ export function ConceptAuthLayout(props: ConceptAuthLayoutProps) {
   return (
     <div className='auth-concept' data-register={isRegister}>
       <header className='auth-topbar'>
-        <Link to='/' className='auth-brand' aria-label={config.systemName}>
+        <Link
+          to='/'
+          className='auth-brand'
+          data-dark-artwork={showArtwork && darkArtwork}
+          aria-label={config.systemName}
+        >
           <span
-            className={
-              config.hasCustomLogo ? 'auth-logo auth-logo-custom' : 'auth-logo'
-            }
+            className={customLogo ? 'auth-logo auth-logo-custom' : 'auth-logo'}
           >
             <SiteLogo
-              src={config.logo}
+              src={logo}
               alt={t('Logo')}
-              custom={config.hasCustomLogo}
+              custom={customLogo}
               className='size-full'
             />
           </span>
-          {!config.hasCustomLogo && <span>{config.systemName}</span>}
+          {!customLogo && <span>{config.systemName}</span>}
         </Link>
         <div className='auth-top-right'>
           <Link to='/' className='auth-back'>
@@ -91,7 +103,10 @@ export function ConceptAuthLayout(props: ConceptAuthLayoutProps) {
         </div>
       </header>
       <main className='auth-stage'>
-        <AuthArtwork configuration={status?.auth_artwork_config} />
+        <AuthArtwork
+          configuration={status?.auth_artwork_config}
+          onBackdropChange={showArtwork ? setDarkArtwork : undefined}
+        />
         <div className='auth-group'>
           <section className='auth-card' aria-labelledby='auth-heading'>
             <h1 id='auth-heading'>{heading}</h1>

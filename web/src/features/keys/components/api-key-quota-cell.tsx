@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { Infinity as UnlimitedIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { QuotaDetailsPopover } from '@/components/quota-details-popover'
@@ -37,7 +38,7 @@ type ApiKeyQuotaCellProps = {
 export function ApiKeyQuotaCell(props: ApiKeyQuotaCellProps) {
   const { t, i18n } = useTranslation()
   useSystemConfigStore((state) => state.config.currency)
-  const { meta: currency } = getCurrencyDisplay()
+  const { meta: currency, config } = getCurrencyDisplay()
   const quotaUnit = currency.kind === 'tokens' ? t('Tokens') : currency.symbol
   const used = props.apiKey.used_quota
   const remaining = props.apiKey.remain_quota
@@ -60,10 +61,10 @@ export function ApiKeyQuotaCell(props: ApiKeyQuotaCellProps) {
     remaining <= 0 ||
     (props.apiKey.expired_time !== -1 &&
       props.apiKey.expired_time * 1000 <= props.now)
-  let progressColor = 'text-emerald-500'
+  let progressColor = 'text-(--status-good)'
   if (isInactive) progressColor = 'text-muted-foreground/60'
-  else if (percentage <= 10) progressColor = 'text-rose-500'
-  else if (percentage <= 30) progressColor = 'text-amber-500'
+  else if (percentage <= 10) progressColor = 'text-(--status-error)'
+  else if (percentage <= 30) progressColor = 'text-(--status-caution)'
   const usageDescription = `${t('Used amount')} ${formattedUsed}`
   const remainingDescription = hasProgress
     ? `${t('Remaining')} ${formattedRemaining}; ${t('Remaining percentage')} ${formattedPercentage}%`
@@ -87,6 +88,70 @@ export function ApiKeyQuotaCell(props: ApiKeyQuotaCellProps) {
     })
   }
 
+  const compact = formattedRemaining.length + formattedTotal.length > 17
+  const compactAt =
+    currency.kind === 'tokens' ? 1000 : 1000 * config.quotaPerUnit
+  const inlineAmount = (quota: number) =>
+    formatQuotaWithCurrency(quota, {
+      compact: compact && Math.abs(quota) >= compactAt,
+    })
+  let values
+  if (props.variant === 'card') {
+    values = (
+      <span
+        data-slot='api-key-quota-values'
+        className='grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1 text-sm'
+      >
+        <span className='text-muted-foreground'>
+          {t('Remaining')}
+          <span className='ml-1'>({quotaUnit})</span>
+        </span>
+        <span
+          className={cn(
+            'min-w-0 truncate text-right text-sm leading-5 font-normal tabular-nums',
+            !props.apiKey.unlimited_quota && remaining < 0 && 'text-destructive'
+          )}
+        >
+          {props.apiKey.unlimited_quota ? t('Unlimited') : formattedRemaining}
+        </span>
+        {!props.apiKey.unlimited_quota && (
+          <>
+            <span className='text-muted-foreground'>{t('Used amount')}</span>
+            <span className='text-muted-foreground min-w-0 truncate text-right tabular-nums'>
+              {formattedUsed}
+            </span>
+          </>
+        )}
+      </span>
+    )
+  } else if (props.apiKey.unlimited_quota) {
+    values = (
+      <span className='text-muted-foreground inline-flex items-center gap-1.5 text-[13px]'>
+        <UnlimitedIcon aria-hidden className='size-4' />
+        {t('Unlimited quota')}
+      </span>
+    )
+  } else {
+    values = (
+      <span
+        data-slot='api-key-quota-values'
+        className='inline-flex min-w-0 items-baseline gap-1 text-[13px] whitespace-nowrap tabular-nums'
+      >
+        <span
+          className={cn(
+            'min-w-0 truncate font-semibold',
+            remaining < 0 && 'text-destructive'
+          )}
+        >
+          {inlineAmount(remaining)}
+        </span>
+        <span className='text-muted-foreground text-xs'>/</span>
+        <span className='text-muted-foreground min-w-0 truncate text-xs'>
+          {inlineAmount(total)}
+        </span>
+      </span>
+    )
+  }
   return (
     <QuotaDetailsPopover
       title={`${t('Quota')} (${quotaUnit})`}
@@ -106,9 +171,9 @@ export function ApiKeyQuotaCell(props: ApiKeyQuotaCellProps) {
             )
       }
       className={
-        props.variant === 'card' ? 'space-y-2.5' : 'max-w-45 space-y-1.5'
+        props.variant === 'card' ? 'space-y-2.5' : 'mx-auto max-w-40 space-y-1'
       }
-      triggerClassName={props.variant === 'card' ? 'py-0' : undefined}
+      triggerClassName={props.variant === 'card' ? 'py-0' : 'justify-center'}
       afterTrigger={
         !props.apiKey.unlimited_quota && (
           <Progress
@@ -116,58 +181,15 @@ export function ApiKeyQuotaCell(props: ApiKeyQuotaCellProps) {
             aria-label={t('Remaining percentage')}
             className={cn(
               'w-full [&_[data-slot=progress-indicator]]:bg-current',
+              props.variant !== 'card' &&
+                'h-1 [&_[data-slot=progress-track]]:h-1',
               progressColor
             )}
           />
         )
       }
     >
-      <span
-        data-slot='api-key-quota-values'
-        className={cn(
-          'grid w-full min-w-0 items-baseline gap-x-2 gap-y-1 text-sm',
-          props.variant === 'card'
-            ? 'grid-cols-[auto_minmax(0,1fr)]'
-            : 'grid-cols-2'
-        )}
-      >
-        {props.variant === 'card' && (
-          <span className='text-muted-foreground'>
-            {t('Remaining')}
-            <span className='ml-1'>({quotaUnit})</span>
-          </span>
-        )}
-        <span
-          className={cn(
-            'min-w-0 truncate',
-            props.variant === 'card'
-              ? 'text-right text-sm leading-5 font-normal'
-              : 'text-left font-medium',
-            !props.apiKey.unlimited_quota && 'tabular-nums',
-            !props.apiKey.unlimited_quota &&
-              remaining < 0 &&
-              'text-destructive',
-            remaining === 0 &&
-              !props.apiKey.unlimited_quota &&
-              'text-muted-foreground'
-          )}
-        >
-          {props.apiKey.unlimited_quota ? t('Unlimited') : formattedRemaining}
-        </span>
-        {props.variant === 'card' && !props.apiKey.unlimited_quota && (
-          <span className='text-muted-foreground'>{t('Used amount')}</span>
-        )}
-        {!props.apiKey.unlimited_quota && (
-          <span
-            className={cn(
-              'text-muted-foreground min-w-0 truncate text-right tabular-nums',
-              props.variant === 'card' && 'text-sm leading-5 font-normal'
-            )}
-          >
-            {formattedUsed}
-          </span>
-        )}
-      </span>
+      {values}
     </QuotaDetailsPopover>
   )
 }

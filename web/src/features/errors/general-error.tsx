@@ -76,13 +76,15 @@ export function GeneralError({
     : t('Please try again later.')
 
   return (
-    <div className={cn('h-svh w-full', className)}>
-      <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
+    <div className={cn('error-page min-h-svh w-full', className)}>
+      <div className='bg-card mx-auto flex w-full max-w-md flex-col items-center gap-3 rounded-lg border p-6 text-center sm:p-9'>
         {!minimal && status !== undefined && (
-          <h1 className='text-[7rem] leading-tight font-bold'>{status}</h1>
+          <h1 className='text-primary text-5xl leading-tight font-semibold tracking-tight tabular-nums'>
+            {status}
+          </h1>
         )}
-        <span className='font-medium'>{title}</span>
-        <p className='text-muted-foreground text-center'>
+        <span className='text-lg font-semibold'>{title}</span>
+        <p className='text-muted-foreground text-sm leading-6'>
           {t('We apologize for the inconvenience.')} <br /> {description}
         </p>
         {!minimal && (
@@ -91,7 +93,7 @@ export function GeneralError({
           </p>
         )}
         {!minimal && (
-          <div className='mt-6 flex flex-wrap justify-center gap-4'>
+          <div className='mt-3 flex flex-wrap justify-center gap-2'>
             <Button variant='outline' onClick={() => history.go(-1)}>
               {t('Go Back')}
             </Button>

@@ -22,6 +22,7 @@ import { initReactI18next } from 'react-i18next'
 
 import { convertDetectedLanguage } from './languages'
 import en from './locales/en.json'
+import { parseLocalizedPath } from './localized-urls'
 
 type LocaleResource = typeof en
 type LocaleModule = { default: LocaleResource }
@@ -108,6 +109,11 @@ i18n
   .use(initReactI18next)
   .init({
     resources,
+    // Start loading the requested locale before the first route resolves.
+    lng:
+      typeof window === 'undefined'
+        ? undefined
+        : (parseLocalizedPath(window.location.pathname).language ?? undefined),
     partialBundledLanguages: true,
     fallbackLng: 'en',
     supportedLngs: [

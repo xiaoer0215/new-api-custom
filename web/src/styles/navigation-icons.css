@@ -1,0 +1,173 @@
+/* Only the strokes inside a navigation glyph move. Its outline stays anchored. */
+.navigation-pulse path:not(:first-child) {
+  opacity: 0;
+}
+.navigation-rows
+  :is(
+    [data-slot='sidebar-menu-button'],
+    [data-slot='sidebar-menu-sub-button']
+  ):is(:hover, :focus-visible)
+  > svg:first-child {
+  color: var(--nav-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .navigation-rows
+    :is(
+      [data-slot='sidebar-menu-button'],
+      [data-slot='sidebar-menu-sub-button']
+    ):is(:hover, :focus-visible)
+    > svg:first-child {
+    &.navigation-pulse path:first-child {
+      opacity: 0.24;
+    }
+    &.navigation-pulse path:nth-child(2) {
+      opacity: 1;
+      stroke-dasharray: 1;
+      animation: nav-write 820ms linear both;
+      --path-length: 1;
+    }
+    &.navigation-pulse path:last-child {
+      stroke-dasharray: 0.001 1;
+      animation: nav-pulse-head 820ms linear;
+    }
+
+    &.lucide-chart-no-axes-column-increasing path,
+    &.lucide-plug path:is(:nth-child(2), :nth-child(4)) {
+      transform-box: fill-box;
+      transform-origin: bottom;
+      animation: nav-bar 440ms ease-out both;
+    }
+    &.lucide-chart-no-axes-column-increasing path:nth-child(2) {
+      animation-delay: 80ms;
+    }
+    &.lucide-chart-no-axes-column-increasing path:last-child {
+      animation-delay: 160ms;
+    }
+
+    &.lucide-layout-dashboard rect,
+    &.lucide-network rect,
+    &.lucide-messages-square path,
+    &.lucide-server line,
+    &.lucide-image circle,
+    &.lucide-key-round circle {
+      animation: nav-ink 410ms ease-in-out;
+    }
+    &.lucide-square-terminal path:last-of-type {
+      animation: nav-blink 340ms steps(2) 2;
+    }
+    &.lucide-mail path:first-child {
+      transform-box: fill-box;
+      transform-origin: top;
+      animation: nav-envelope 580ms ease-in-out;
+    }
+    &.lucide-settings path:first-child {
+      transform-origin: center;
+      animation: nav-gear 540ms ease-in-out;
+    }
+    &.lucide-gift :is(rect, path:nth-child(3)) {
+      animation: nav-lid 530ms ease-in-out;
+    }
+
+    &.lucide-file-text path:nth-child(n + 3),
+    &.lucide-list-checks path:nth-child(n + 4),
+    &.lucide-shield-check path:last-child,
+    &.lucide-ticket-check path:last-child,
+    &.lucide-square-terminal path:first-child,
+    &.lucide-crown path:last-child,
+    &.lucide-image path {
+      --path-length: 10;
+      stroke-dasharray: var(--path-length);
+      animation: nav-write 460ms ease-out both;
+    }
+    &.lucide-image path {
+      --path-length: 22;
+    }
+    &.lucide-file-text path:nth-child(n + 3) {
+      --path-length: -9;
+      stroke-dasharray: 9;
+    }
+    &.lucide-key-round path,
+    &.lucide-wallet path:first-child {
+      --path-length: 66;
+      stroke-dasharray: 66;
+      animation: nav-write 600ms ease-out both;
+    }
+    &:is(.lucide-layout-dashboard, .lucide-network, .lucide-messages-square)
+      > :nth-child(2),
+    &.lucide-file-text path:nth-child(4),
+    &.lucide-list-checks path:nth-child(4) {
+      animation-delay: 85ms;
+    }
+    &:is(.lucide-layout-dashboard, .lucide-network) > :nth-child(3),
+    &.lucide-file-text path:nth-child(5),
+    &.lucide-server line:last-child {
+      animation-delay: 170ms;
+    }
+    &.lucide-layout-dashboard rect:last-child {
+      animation-delay: 255ms;
+    }
+  }
+}
+
+@keyframes nav-write {
+  from {
+    stroke-dashoffset: var(--path-length);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes nav-pulse-head {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 0;
+  }
+  8%,
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -1;
+  }
+}
+@keyframes nav-bar {
+  from {
+    transform: scaleY(0.18);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes nav-ink {
+  0%,
+  100% {
+    fill: currentColor;
+    fill-opacity: 0;
+  }
+  45% {
+    fill: currentColor;
+    fill-opacity: 0.42;
+  }
+}
+@keyframes nav-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes nav-envelope {
+  45% {
+    transform: scaleY(-0.45);
+  }
+}
+@keyframes nav-gear {
+  to {
+    transform: rotate(60deg);
+  }
+}
+@keyframes nav-lid {
+  42% {
+    transform: translateY(-1.75px);
+  }
+}

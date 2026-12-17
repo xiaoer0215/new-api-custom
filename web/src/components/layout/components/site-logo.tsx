@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useState, type SyntheticEvent } from 'react'
 
+import { DEFAULT_LOGO } from '@/lib/constants'
 import { cropSiteLogo } from '@/lib/crop-site-logo'
 import { normalizeSiteAssetUrl } from '@/lib/site-asset-url'
 import { cn } from '@/lib/utils'
@@ -29,17 +30,25 @@ type SiteLogoProps = {
   alt: string
   custom: boolean
   className?: string
+  onShapeChange?: (wide: boolean) => void
 }
 
 export function SiteLogo(props: SiteLogoProps) {
   const [cropped, setCropped] = useState<{ source: string; url: string }>()
+  const [failed, setFailed] = useState<string>()
   let displayedSource = props.src
   if (props.custom) {
     displayedSource = croppedLogos.get(props.src) || props.src
     if (cropped?.source === props.src) displayedSource = cropped.url
   }
 
+  if (failed === props.src) displayedSource = DEFAULT_LOGO
+
   function handleLoad(event: SyntheticEvent<HTMLImageElement>) {
+    const image = event.currentTarget
+    props.onShapeChange?.(
+      props.custom && image.naturalWidth > 2 * image.naturalHeight
+    )
     if (!props.custom || displayedSource !== props.src) return
     const url = cropSiteLogo(event.currentTarget)
     if (!url) return
@@ -54,6 +63,7 @@ export function SiteLogo(props: SiteLogoProps) {
       alt={props.alt}
       className={cn('object-contain', props.className)}
       onLoad={handleLoad}
+      onError={() => setFailed(props.src)}
     />
   )
 }

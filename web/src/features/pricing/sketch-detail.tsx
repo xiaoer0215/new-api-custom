@@ -1,17 +1,30 @@
 import { useQuery } from '@tanstack/react-query'
-import { Copy, Coins, Network, Activity, Boxes } from 'lucide-react'
+import {
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  Code2,
+  KeyRound,
+  Copy,
+  Coins,
+  Network,
+  Activity,
+  Boxes,
+} from 'lucide-react'
 import { useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import { getPerfMetrics } from '@/features/performance-metrics/api'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
+import { localizedNavigationHref } from '@/i18n/language-routing'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { CodeSamplesSection } from './components/model-details-api'
 import { ModelDetailsPerformance } from './components/model-details-performance'
 import { availabilityHistoryHours } from './hooks/use-sketch-metrics'
+import { availabilityCarryMs } from './lib/availability-bars'
 import { catalogModelName, getPricingModelIcon } from './lib/catalog-model'
 import type { PricingModel } from './types'
 
@@ -92,39 +105,32 @@ export function SketchDetail({
   const recentAge = latestPoint
     ? Math.max(0, Date.now() - latestPoint.ts * 1000)
     : Number.POSITIVE_INFINITY
-  let liveStatus = t('No recent usage')
-  if (model.available === false) liveStatus = t('Unavailable')
-  else if (recentAge < 48 * 60 * 60 * 1000) {
-    liveStatus =
-      (latestPoint?.success_rate ?? 100) < 95
-        ? t('Degraded performance recently')
-        : t('Running normally')
-  }
-  let statusDotClass = 'bg-slate-400'
-  if (model.available === false) statusDotClass = 'bg-red-500'
-  else if (recentAge < 48 * 60 * 60 * 1000) {
-    statusDotClass =
-      (latestPoint?.success_rate ?? 100) < 95
-        ? 'bg-amber-500'
-        : 'bg-emerald-500'
-  }
-  if (!showAvailabilityBars && model.available !== false) {
-    liveStatus = t('Operational', { context: 'catalog' })
-    statusDotClass = 'bg-emerald-500'
-  }
-  const badgeColors: Record<string, string> = {
-    'bg-emerald-500': 'border-emerald-200 bg-emerald-50 text-emerald-800',
-    'bg-amber-500': 'border-amber-200 bg-amber-50 text-amber-800',
-    'bg-red-500': 'border-red-200 bg-red-50 text-red-800',
-    'bg-slate-400': 'border-slate-200 bg-slate-50 text-slate-600',
-  }
+  const recent = recentAge < availabilityCarryMs
+  let state: 'unavailable' | 'available' | 'idle' | 'degraded' | 'healthy' =
+    'healthy'
+  if (model.available === false) state = 'unavailable'
+  else if (!showAvailabilityBars) state = 'available'
+  else if (!recent) state = 'idle'
+  else if ((latestPoint?.success_rate ?? 100) < 95) state = 'degraded'
+  const liveStatus = {
+    unavailable: t('Unavailable'),
+    available: t('Operational', { context: 'catalog' }),
+    idle: t('No recent usage'),
+    degraded: t('Degraded performance recently'),
+    healthy: t('Running normally'),
+  }[state]
+  const badgeColor = {
+    unavailable: 'bg-(--status-error)/10 text-destructive',
+    available: 'bg-(--status-good)/10 text-success',
+    healthy: 'bg-(--status-good)/10 text-success',
+    degraded: 'bg-(--status-caution)/15 text-warning',
+    idle: 'bg-muted text-muted-foreground',
+  }[state]
   const statusBadge = (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${badgeColors[statusDotClass]}`}
+      className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium ${badgeColor}`}
     >
-      <i
-        className={`size-1.5 rounded-full ${statusDotClass} ${recentAge < 48 * 3600000 ? 'motion-safe:animate-pulse' : ''}`}
-      />
+      <i className='size-1.5 rounded-full bg-current' aria-hidden />
       {liveStatus}
     </span>
   )
@@ -132,7 +138,10 @@ export function SketchDetail({
   const activeRatio = active
     ? (model.group_ratio?.[active] ?? ratio[active] ?? 1)
     : 1
-  const relativePrice = `${activeRatio < 1 ? '−' : '+'}${Math.abs((1 - activeRatio) * 100).toFixed(0)}%`
+  const relativePrice =
+    activeRatio === 1
+      ? '0%'
+      : `${activeRatio < 1 ? '−' : '+'}${Math.abs((1 - activeRatio) * 100).toFixed(0)}%`
   let modelType = t('LLM')
   if (model.quota_type !== 0) {
     modelType = model.quota_type === 1 ? t('Per Request') : t('Type')
@@ -144,28 +153,43 @@ export function SketchDetail({
       m.model_name !== model.model_name
   )
   return (
-    <article className='[&_section>h2]:after:bg-border min-w-0 [&_section>h2]:flex [&_section>h2]:items-center [&_section>h2]:gap-2 [&_section>h2]:font-bold [&_section>h2]:after:h-px [&_section>h2]:after:flex-1'>
-      <nav className='flex gap-2 text-[13px] font-semibold text-slate-800 dark:text-slate-200'>
-        <button type='button' onClick={back}>
+    <article className='min-w-0 [&_section>h2]:flex [&_section>h2]:items-center [&_section>h2]:gap-2 [&_section>h2]:text-base [&_section>h2]:font-semibold'>
+      <nav
+        aria-label={t('Model Price')}
+        className='flex min-w-0 items-center gap-2 text-[13px]'
+      >
+        <button
+          type='button'
+          onClick={back}
+          className='bg-card text-muted-foreground hover:border-primary/30 hover:text-primary inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 font-medium transition-colors'
+        >
+          <ArrowLeft className='size-3.5 rtl:rotate-180' aria-hidden />
           {t('Model Price')}
-        </button>{' '}
-        / {catalogModelName(model.model_name)}
+        </button>
+        <ChevronRight
+          className='text-muted-foreground/60 size-3.5 shrink-0 rtl:rotate-180'
+          aria-hidden
+        />
+        <span aria-current='page' className='truncate font-medium'>
+          {catalogModelName(model.model_name)}
+        </span>
       </nav>
-      <header className='mt-5 flex items-start gap-3.5'>
-        <span className='catalog-brand grid size-11 shrink-0 place-items-center rounded-[0.4rem] border bg-white'>
+      <header className='mt-5 flex items-start gap-3.5 sm:items-center'>
+        <span className='catalog-brand bg-card grid size-12 shrink-0 place-items-center rounded-md border'>
           {getLobeIcon(getPricingModelIcon(model), 22)}
         </span>
         <div className='min-w-0'>
-          <h1 className='text-[26px] leading-tight font-bold tracking-tight [overflow-wrap:anywhere] sm:text-[32px]'>
+          <h1 className='text-[22px] leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-[26px]'>
             {catalogModelName(model.model_name)} API
           </h1>
           <div className='mt-1 flex flex-wrap items-center gap-2'>
-            <code className='text-[13px] text-[#626d7b]'>
+            <code className='text-muted-foreground max-w-full truncate text-[13px]'>
               {model.model_name}
             </code>
             <button
               type='button'
               aria-label={t('Copy model name')}
+              className='text-muted-foreground hover:bg-muted hover:text-primary grid size-6 place-items-center rounded-md'
               onClick={() => void copyToClipboard(model.model_name)}
             >
               <Copy size={13} />
@@ -174,32 +198,31 @@ export function SketchDetail({
           </div>
         </div>
       </header>
-      <div className='mt-5 max-w-3xl'>
-        <p className='text-muted-foreground text-[14.5px] leading-7'>
+      <div className='mt-3 max-w-3xl'>
+        <p className='text-muted-foreground text-sm leading-6'>
           {model.description || billingMode}
         </p>
       </div>
-      <div className='mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_300px]'>
-        <div className='min-w-0 space-y-8'>
+      <div className='mt-6 grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]'>
+        <div className='min-w-0 space-y-6'>
           <section>
             <div className='mb-3 flex flex-wrap items-baseline justify-between gap-2'>
-              <h2 className='inline-flex items-center gap-2 font-bold'>
-                <Coins aria-hidden className='size-4 text-rose-500' /> API{' '}
+              <h2 className='inline-flex items-center gap-2 font-semibold'>
+                <Coins aria-hidden className='text-primary size-4' /> API{' '}
                 {t('Pricing')}
               </h2>
-              <span className='bg-border h-px flex-1 self-center' />
-              <small>
+              <small className='text-muted-foreground text-xs'>
                 {unit} · {active && name(active)} ×{activeRatio.toFixed(2)}
               </small>
             </div>
-            <div className='overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm'>
+            <div className='border-border bg-card overflow-x-auto rounded-lg border'>
               <table className='w-full text-left [&_td_span]:inline-flex [&_td_span]:flex-col-reverse [&_td_span]:items-start'>
                 <thead>
                   <tr>
                     {detailTiers.length > 1 && (
                       <th
                         key='input-length-tier'
-                        className='border-b border-slate-200 bg-slate-50 px-3 py-3 text-left text-xs font-semibold text-slate-600'
+                        className='border-border bg-muted/50 text-muted-foreground border-b px-3 py-3 text-left text-xs font-medium'
                       >
                         {t('Tier')}
                       </th>
@@ -207,7 +230,7 @@ export function SketchDetail({
                     {labels.map((l) => (
                       <th
                         key={l}
-                        className='border-b border-slate-200 bg-slate-50 px-3 py-3 text-left text-xs font-semibold text-slate-600'
+                        className='border-border bg-muted/50 text-muted-foreground border-b px-3 py-3 text-left text-xs font-medium'
                       >
                         {l}
                       </th>
@@ -219,9 +242,9 @@ export function SketchDetail({
                     detailTiers.map((tier) => (
                       <tr
                         key={tier.label}
-                        className='border-b border-slate-100 last:border-0'
+                        className='border-border border-b last:border-0'
                       >
-                        <th className='px-3 py-3 text-left text-sm font-medium text-slate-800'>
+                        <th className='text-foreground px-3 py-3 text-left text-sm font-medium'>
                           {tier.label}
                         </th>
                         {tier.prices.map((value, index) => (
@@ -232,7 +255,7 @@ export function SketchDetail({
                       </tr>
                     ))
                   ) : (
-                    <tr className='border-b border-slate-100 last:border-0'>
+                    <tr className='border-border border-b last:border-0'>
                       {prices(active ?? 'all').map((value, index) => (
                         <td key={labels[index]} className='px-3 py-3 text-sm'>
                           {value}
@@ -246,20 +269,20 @@ export function SketchDetail({
           </section>
           <section>
             <h2 className='mb-3'>
-              <Network aria-hidden className='size-4 text-blue-500' />
+              <Network aria-hidden className='text-primary size-4' />
               {t('Groups')}
             </h2>
-            <div className='overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm'>
+            <div className='border-border bg-card overflow-x-auto rounded-lg border'>
               <table className='w-full text-left'>
                 <thead>
                   <tr>
-                    <th className='border-b border-slate-200 bg-slate-50 px-3 py-3 text-left text-xs font-semibold text-slate-600'>
+                    <th className='border-border bg-muted/50 text-muted-foreground border-b px-3 py-3 text-left text-xs font-medium'>
                       {t('Group')}
                     </th>
-                    <th className='border-b border-slate-200 bg-slate-50 px-3 py-3 text-left text-xs font-semibold text-slate-600'>
+                    <th className='border-border bg-muted/50 text-muted-foreground border-b px-3 py-3 text-left text-xs font-medium'>
                       {t('Ratio')}
                     </th>
-                    <th className='border-b border-slate-200 bg-slate-50 px-3 py-3 text-left text-xs font-semibold text-slate-600'>
+                    <th className='border-border bg-muted/50 text-muted-foreground border-b px-3 py-3 text-left text-xs font-medium'>
                       {t('Actions')}
                     </th>
                   </tr>
@@ -268,24 +291,29 @@ export function SketchDetail({
                   {related.map((k) => (
                     <tr
                       key={k}
-                      className={`border-b border-slate-100 last:border-0 ${k === active ? 'bg-rose-50/70 dark:bg-rose-950/30' : ''}`}
+                      className={`border-border border-b last:border-0 ${k === active ? 'bg-primary/5' : ''}`}
                     >
                       <td className='px-3 py-3 text-sm'>
                         {name(k)}
-                        <code className='block text-[10px] text-[#778078]'>
-                          {k}
-                        </code>
+                        {name(k) !== k && (
+                          <code className='text-muted-foreground block text-[11px]'>
+                            {k}
+                          </code>
+                        )}
                       </td>
-                      <td className='px-3 py-3 font-mono text-sm'>
-                        ×{(ratio[k] ?? 1).toFixed(2)}
+                      <td className='px-3 py-3 text-sm tabular-nums'>
+                        ×{(model.group_ratio?.[k] ?? ratio[k] ?? 1).toFixed(2)}
                       </td>
                       <td className='px-3 py-3'>
                         <button
                           type='button'
                           disabled={k === active}
-                          className='rounded-[0.3rem] border bg-white px-2 py-1 text-xs'
+                          className='bg-card text-foreground hover:border-primary/40 hover:text-primary disabled:text-primary inline-flex min-h-7 items-center justify-center gap-1 rounded-md border px-2 py-1 text-xs font-medium disabled:border-transparent disabled:bg-transparent'
                           onClick={() => setGroup(k)}
                         >
+                          {k === active && (
+                            <Check className='size-3.5' aria-hidden />
+                          )}
                           {k === active
                             ? t('Current group')
                             : t('Switch group')}
@@ -300,19 +328,22 @@ export function SketchDetail({
           {showAvailabilityBars && (
             <section>
               <h2 className='mb-3'>
-                <Activity aria-hidden className='size-4 text-emerald-500' />
-                {t('Live status')}{' '}
-                <small className='ml-auto text-xs font-normal text-slate-500'>
+                <Activity aria-hidden className='text-primary size-4' />
+                {t('Live status')}
+                <small className='text-muted-foreground text-xs font-normal'>
                   {t('Last 7 days')}
                 </small>
               </h2>
-              <div className='overflow-hidden rounded-xl bg-white shadow-sm'>
+              <div className='bg-card overflow-hidden rounded-lg'>
                 <ModelDetailsPerformance
                   showAvailabilityBars={showAvailabilityBars}
                   model={model}
                   group={active}
                   weeklyGroup={weeklyGroup}
                   weeklyLoading={ranking.isLoading}
+                  weeklyEnd={ranking.data?.data.window_end}
+                  weeklyError={ranking.isError}
+                  onRetry={() => void ranking.refetch()}
                   variant='compact'
                 />
               </div>
@@ -333,15 +364,15 @@ export function SketchDetail({
           {siblings.length > 0 && (
             <section>
               <h2 className='mb-3'>
-                <Boxes aria-hidden className='size-4 text-amber-500' />
+                <Boxes aria-hidden className='text-primary size-4' />
                 {t('Model series')}
               </h2>
-              <ul className='rounded-xl border border-slate-200 bg-white py-1 shadow-sm'>
+              <ul className='border-border bg-card rounded-lg border py-1'>
                 {siblings.map((m) => (
                   <li key={m.model_name}>
                     <button
                       type='button'
-                      className='flex w-full items-center gap-3 px-4 py-3 text-left text-sm font-semibold hover:bg-[#fafbfc]'
+                      className='hover:bg-muted/50 flex w-full items-center gap-3 px-4 py-3 text-left text-sm font-medium'
                       onClick={() => open(m.model_name)}
                     >
                       <span className='catalog-brand grid size-6 place-items-center rounded border'>
@@ -365,12 +396,12 @@ export function SketchDetail({
             </section>
           )}
         </div>
-        <aside className='space-y-4 lg:sticky lg:top-18'>
-          <div className='overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm'>
-            <h2 className='border-b bg-[#f8f9fb] px-3.5 py-2 text-[12.5px] font-bold text-[#09090b]'>
+        <aside className='min-w-0 space-y-3 lg:sticky lg:top-20'>
+          <div className='border-border bg-card overflow-hidden rounded-lg border'>
+            <h2 className='bg-muted/50 border-b px-4 py-3 text-sm font-semibold'>
               {t('Model information')}
             </h2>
-            <dl className='divide-border divide-y text-[12.5px]'>
+            <dl className='divide-border divide-y text-[13px]'>
               {[
                 [t('Model ID'), model.model_name],
                 [t('Vendor'), model.vendor_name || '—'],
@@ -381,25 +412,25 @@ export function SketchDetail({
               ].map(([label, value]) => (
                 <div
                   key={label}
-                  className='flex items-start justify-between gap-3 px-3.5 py-2'
+                  className='flex items-start justify-between gap-3 px-4 py-2.5'
                 >
-                  <dt className='shrink-0 text-[#626d7b]'>{label}</dt>
+                  <dt className='text-muted-foreground shrink-0'>{label}</dt>
                   <dd
-                    className={`min-w-0 text-right font-medium ${label === t('Model ID') ? 'font-mono text-[12px] break-all' : ''} ${label === t('Compared to official') && activeRatio < 1 ? 'font-mono font-semibold text-[#d0342c]' : ''}`}
+                    className={`min-w-0 text-right font-medium ${label === t('Model ID') ? 'font-mono text-[12px] break-all' : ''} ${label === t('Compared to official') && activeRatio < 1 ? 'text-success font-mono font-semibold' : ''}`}
                   >
                     {label === t('Status') ? statusBadge : value}
                   </dd>
                 </div>
               ))}
-              <div className='px-3.5 py-2'>
-                <dt className='text-[#626d7b]'>
+              <div className='px-4 py-2.5'>
+                <dt className='text-muted-foreground'>
                   {t('Supported endpoint formats')}
                 </dt>
                 <dd className='mt-1.5 flex flex-wrap gap-1'>
                   {(model.supported_endpoint_types ?? []).map((endpoint) => (
                     <code
                       key={endpoint}
-                      className='rounded-[0.3rem] border border-[#e1e5eb] bg-[#fafbfc] px-1.5 py-0.5 font-mono text-[11px] text-[#252c36]'
+                      className='border-border bg-muted/50 text-foreground rounded-md border px-1.5 py-0.5 font-mono text-[11px]'
                     >
                       {endpoint}
                     </code>
@@ -408,10 +439,10 @@ export function SketchDetail({
               </div>
             </dl>
             <a
-              href='/keys'
-              className='m-3.5 inline-flex h-8 w-[calc(100%-1.75rem)] items-center justify-center rounded-[0.4rem] bg-[#18181b] px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-zinc-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white'
+              href={localizedNavigationHref('/keys')}
+              className='bg-primary text-primary-foreground hover:bg-primary/90 mx-4 my-3.5 flex min-h-9 items-center justify-center gap-2 rounded-md px-3 text-[13px] font-medium transition-colors'
             >
-              {t('Create API Key')}
+              <KeyRound className='size-4' aria-hidden /> {t('Create API Key')}
             </a>
           </div>
           <Button
@@ -422,7 +453,7 @@ export function SketchDetail({
               samplesRef.current?.scrollIntoView({ block: 'start' })
             }}
           >
-            {t('Code samples')}
+            <Code2 className='size-4' aria-hidden /> {t('Code samples')}
           </Button>
         </aside>
       </div>

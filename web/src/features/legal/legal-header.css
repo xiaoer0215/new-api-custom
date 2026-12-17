@@ -2,8 +2,13 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  color: color-mix(in srgb, var(--foreground) 35%, #17936c);
-  mask-image: radial-gradient(ellipse at center, transparent 7%, #000 57%, transparent 90%);
+  color: var(--primary);
+  mask-image: radial-gradient(
+    ellipse at center,
+    transparent 7%,
+    #000 57%,
+    transparent 90%
+  );
 }
 
 .legal-header-lights i {
@@ -15,10 +20,17 @@
 }
 
 @keyframes legal-square-pulse {
-  0%, 100% { opacity: 0.08 }
-  50% { opacity: 0.48 }
+  0%,
+  100% {
+    opacity: 0.08;
+  }
+  50% {
+    opacity: 0.2;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .legal-header-lights i { animation: none }
+  .legal-header-lights i {
+    animation: none;
+  }
 }

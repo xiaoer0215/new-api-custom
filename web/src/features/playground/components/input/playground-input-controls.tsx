@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { SendIcon, SquareIcon } from 'lucide-react'
+import { ArrowUpIcon, SquareIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -69,6 +69,7 @@ export function PlaygroundInputControls({
 
   const renderSelector = () => (
     <ModelGroupSelector
+      className='max-w-full max-sm:gap-1 max-sm:px-1.5 max-sm:[&>span:nth-of-type(2)]:block max-sm:[&>span:nth-of-type(2)]:max-w-14 max-sm:[&>span:nth-of-type(2)]:truncate'
       selectedModel={modelValue}
       models={models}
       onModelChange={onModelChange}
@@ -92,32 +93,30 @@ export function PlaygroundInputControls({
       </PromptInputButton>
     ) : (
       <PromptInputButton
-        className='bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground h-8 px-3 font-medium shadow-sm'
+        className='bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-primary/70 disabled:text-primary-foreground size-9 rounded-lg px-0 font-medium shadow-sm'
         disabled={!canSubmit}
         type='submit'
         variant='default'
       >
-        <SendIcon size={16} />
-        <span className='hidden sm:inline'>{t('Send')}</span>
-        <span className='sr-only sm:hidden'>{t('Send')}</span>
+        <ArrowUpIcon size={16} />
+        <span className='sr-only'>{t('Send')}</span>
       </PromptInputButton>
     )
 
   return (
-    <div className='flex w-full flex-col gap-2.5 md:flex-row md:items-center md:justify-between'>
-      <div className='flex min-w-0 items-center justify-end md:hidden'>
+    <div className='@container/controls flex w-full min-w-0 flex-wrap items-center gap-x-1 gap-y-2'>
+      <div className='flex w-full min-w-0 items-center @min-[300px]/controls:w-auto @min-[300px]/controls:max-w-[calc(100%-166px)] @min-[570px]/controls:max-w-[62%]'>
         {renderSelector()}
       </div>
-
-      <div className='flex items-center justify-between gap-2 md:justify-start'>
+      <div className='flex min-w-0 items-center @min-[570px]/controls:ms-2 @min-[570px]/controls:border-s @min-[570px]/controls:ps-2'>
         {tools}
-        <div className='flex items-center gap-1.5 md:hidden'>
-          {renderSubmitButton()}
-        </div>
       </div>
-
-      <div className='hidden min-w-0 items-center gap-2 md:flex'>
-        {renderSelector()}
+      <div className='ms-auto flex items-center gap-3'>
+        {!shouldShowStop && (
+          <span className='text-muted-foreground hidden text-xs @min-[730px]/controls:inline'>
+            Enter ↵
+          </span>
+        )}
         {renderSubmitButton()}
       </div>
     </div>

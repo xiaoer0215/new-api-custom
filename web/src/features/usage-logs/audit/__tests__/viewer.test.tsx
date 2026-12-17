@@ -625,6 +625,11 @@ it.each([10, 100])(
       defaultOptions: { queries: { retry: false } },
     })
     await renderAuditLogs(client)
+    expect(screen.getByRole('tab', { name: 'Audit Logs' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    expect(screen.getByRole('heading', { name: 'Usage Logs' })).toBeVisible()
     expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute(
       'aria-selected',
       'true'

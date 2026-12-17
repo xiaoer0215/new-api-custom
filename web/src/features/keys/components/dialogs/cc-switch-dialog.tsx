@@ -215,7 +215,11 @@ export function CCSwitchDialog(props: Props) {
       : `sk-${props.tokenKey}`
     const url = buildCCSwitchURL(app, name, models, key)
     window.location.assign(url)
-    toast.info(t('If the app does not open, install the desktop client and allow the browser to open it.'))
+    toast.info(
+      t(
+        'If the app does not open, install the desktop client and allow the browser to open it.'
+      )
+    )
   }
 
   return (
@@ -228,9 +232,20 @@ export function CCSwitchDialog(props: Props) {
       bodyClassName='space-y-4'
       footer={
         <>
-          {status?.show_client_downloads && <Button variant='ghost' render={<a href={downloads.ccSwitch} target='_blank' rel='noopener noreferrer' />}>
-            {t('Download')} CC Switch
-          </Button>}
+          {status?.show_client_downloads && (
+            <Button
+              variant='ghost'
+              render={
+                <a
+                  href={downloads.ccSwitch}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                />
+              }
+            >
+              {t('Download')} CC Switch
+            </Button>
+          )}
           <Button variant='outline' onClick={() => props.onOpenChange(false)}>
             {t('Cancel')}
           </Button>

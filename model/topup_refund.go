@@ -150,7 +150,14 @@ func RecordTopUpRefund(tradeNo string, actorID, actorRole int, requestID, amount
 		if err := reverseAffiliateCommission(tx, &order, order.RefundedCents+cents); err != nil {
 			return err
 		}
-		return tx.Create(&refund).Error
+		if err := tx.Create(&refund).Error; err != nil {
+			return err
+		}
+		value := inboxQuota(debit)
+		notifyAccountEvent(tx, user.Id, "billing", "wallet.refund", "退款记录已更新", "Refund recorded",
+			"已登记一笔退款，本次扣回钱包额度 "+value+"。实际到账时间以支付机构为准。",
+			"A refund was recorded and "+value+" was deducted from your wallet. The payment provider determines when the refund arrives.")
+		return nil
 	})
 	if err != nil {
 		if reservedQuota > 0 {

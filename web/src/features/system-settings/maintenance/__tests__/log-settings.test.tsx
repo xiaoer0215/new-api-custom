@@ -124,6 +124,28 @@ test('the page shows the log modules in order, each with its own controls', asyn
   ).toBeVisible()
 })
 
+test('history cleanup only offers cutoffs at least 90 days old', async () => {
+  await renderSettings()
+  const cleanup = screen.getByRole('group', { name: 'Clean history logs' })
+
+  expect(
+    within(cleanup).getByRole('button', { name: '90 days ago' })
+  ).toBeVisible()
+  expect(
+    within(cleanup).getByRole('button', { name: '180 days ago' })
+  ).toBeVisible()
+  expect(
+    within(cleanup).getByRole('button', { name: '365 days ago' })
+  ).toBeVisible()
+  expect(
+    within(cleanup).queryByRole('button', { name: '30 days ago' })
+  ).not.toBeInTheDocument()
+  expect(within(cleanup).getByLabelText('Time')).toHaveAttribute('max')
+  expect(
+    within(cleanup).getByText('Only logs older than 90 days can be deleted.')
+  ).toBeVisible()
+})
+
 test('confirming a history cleanup starts the task and shows its progress in that module', async () => {
   const user = userEvent.setup()
   vi.spyOn(api, 'post').mockResolvedValue({

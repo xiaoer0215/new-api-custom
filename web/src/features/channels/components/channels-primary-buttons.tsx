@@ -27,7 +27,6 @@ import {
   DollarSign,
   ScanSearch,
   ListChecks,
-  SortAsc,
   RefreshCw,
   ArrowUpFromLine,
   Boxes,
@@ -35,7 +34,6 @@ import {
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { QualitySettings } from '@/features/channel-monitor/quality-settings'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import {
@@ -54,6 +52,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { QualitySettings } from '@/features/channel-monitor/quality-settings'
 import { NodeSyncIndicator } from '@/features/system-info/components/node-sync-indicator'
 import {
   ADMIN_PERMISSION_ACTIONS,
@@ -79,8 +78,6 @@ export function ChannelsPrimaryButtons() {
     setPriorityActionContainer,
     enableTagMode,
     setEnableTagMode,
-    idSort,
-    setIdSort,
     batchMode,
     setBatchMode,
     upstream,
@@ -100,11 +97,6 @@ export function ChannelsPrimaryButtons() {
   const handleTagModeToggle = (checked: boolean) => {
     localStorage.setItem('enable-tag-mode', String(checked))
     setEnableTagMode(checked)
-  }
-
-  const handleIdSortToggle = (checked: boolean) => {
-    localStorage.setItem('channels-id-sort', String(checked))
-    setIdSort(checked)
   }
 
   const handleBatchModeToggle = (checked: boolean) => {
@@ -141,18 +133,6 @@ export function ChannelsPrimaryButtons() {
             id='tag-mode'
             checked={enableTagMode}
             onCheckedChange={handleTagModeToggle}
-          />
-        </div>
-
-        <div className='hidden items-center gap-2 rounded-md border px-3 py-1.5 sm:flex'>
-          <SortAsc className='text-muted-foreground h-4 w-4' />
-          <Label htmlFor='id-sort' className='cursor-pointer text-sm'>
-            {t('Sort by ID')}
-          </Label>
-          <Switch
-            id='id-sort'
-            checked={idSort}
-            onCheckedChange={handleIdSortToggle}
           />
         </div>
 
@@ -200,7 +180,15 @@ export function ChannelsPrimaryButtons() {
 
         {/* More Actions */}
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant='outline' size='sm' aria-label={t('More actions')} />}>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant='outline'
+                size='sm'
+                aria-label={t('More actions')}
+              />
+            }
+          >
             <MoreHorizontal className='h-4 w-4' />
           </DropdownMenuTrigger>
           <DropdownMenuContent align='end' className='w-56'>
@@ -221,15 +209,6 @@ export function ChannelsPrimaryButtons() {
             >
               <Tags className='mr-2 h-4 w-4' />
               {t('Tag Mode')}
-            </DropdownMenuCheckboxItem>
-
-            <DropdownMenuCheckboxItem
-              className='sm:hidden'
-              checked={idSort}
-              onCheckedChange={handleIdSortToggle}
-            >
-              <SortAsc className='mr-2 h-4 w-4' />
-              {t('Sort by ID')}
             </DropdownMenuCheckboxItem>
 
             <DropdownMenuSeparator className='sm:hidden' />
@@ -269,7 +248,9 @@ export function ChannelsPrimaryButtons() {
                 }}
               >
                 {t('Auto-detect balance query methods')}
-                <DropdownMenuShortcut><ScanSearch className='h-4 w-4' /></DropdownMenuShortcut>
+                <DropdownMenuShortcut>
+                  <ScanSearch className='h-4 w-4' />
+                </DropdownMenuShortcut>
               </DropdownMenuItem>
             )}
 

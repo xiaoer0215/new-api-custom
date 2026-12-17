@@ -36,17 +36,8 @@ import { cn } from '@/lib/utils'
 import { getFirstResponseTimeColor, getResponseTimeColor } from '../lib/format'
 import type { LogOtherData } from '../types'
 
-/**
- * Softened fills for the full-height timing bar. The bar sits directly beside
- * dense numeric text, so the saturated `dotColorMap` tones (tuned for small
- * dots and badges) read as too high-contrast at that size; a translucent fill
- * keeps the status legible while matching the page's muted palette.
- */
 const barColorMap: Record<StatusVariant, string> = {
   ...dotColorMap,
-  success: 'bg-success/90',
-  warning: 'bg-warning/80',
-  danger: 'bg-destructive/80',
   neutral: 'bg-neutral/80',
 }
 
@@ -87,7 +78,7 @@ export function TimingMetricsCell(props: TimingMetricsCellProps) {
   const labels = (
     <div
       className={cn(
-        'flex min-h-8 min-w-0 flex-col justify-center gap-0.5 text-xs leading-tight',
+        'flex min-h-8 min-w-0 flex-col justify-center text-xs leading-[18px]',
         props.compact &&
           'min-h-0 flex-row flex-wrap items-center gap-x-2.5 gap-y-1'
       )}
@@ -106,7 +97,12 @@ export function TimingMetricsCell(props: TimingMetricsCellProps) {
           <span className='text-muted-foreground shrink-0'>
             {t('First token')}
           </span>
-          <span className={cn('tabular-nums', textColorMap[firstTokenVariant])}>
+          <span
+            className={cn(
+              'font-semibold tabular-nums',
+              textColorMap[firstTokenVariant]
+            )}
+          >
             {firstTokenLabel}
           </span>
         </div>
@@ -122,7 +118,12 @@ export function TimingMetricsCell(props: TimingMetricsCellProps) {
           />
         )}
         <span className='text-muted-foreground shrink-0'>{t('Duration')}</span>
-        <span className={cn('tabular-nums', textColorMap[totalTimeVariant])}>
+        <span
+          className={cn(
+            'font-semibold tabular-nums',
+            textColorMap[totalTimeVariant]
+          )}
+        >
           {totalTimeLabel}
         </span>
       </div>
@@ -140,7 +141,7 @@ export function TimingMetricsCell(props: TimingMetricsCellProps) {
       <span
         aria-hidden
         className={cn(
-          'flex w-1 shrink-0 flex-col overflow-hidden rounded-full',
+          'flex w-[3px] shrink-0 flex-col overflow-hidden rounded-full',
           !showFirstToken && barColorMap[totalTimeVariant]
         )}
       >
@@ -191,8 +192,10 @@ export function StreamTpsCell(props: StreamTpsCellProps) {
     >
       <span
         className={cn(
-          'inline-flex items-center gap-1 font-medium',
-          props.isStream ? 'text-info' : 'text-muted-foreground'
+          'inline-flex items-center gap-1',
+          props.compact ? 'text-[13px] leading-5' : 'font-medium',
+          !props.compact &&
+            (props.isStream ? 'text-info' : 'text-muted-foreground')
         )}
       >
         {streamLabel}
@@ -221,7 +224,7 @@ export function StreamTpsCell(props: StreamTpsCellProps) {
       </span>
       {(!props.compact ||
         (props.isStream && props.tokensPerSecond != null)) && (
-        <span className='text-muted-foreground px-0.5 tabular-nums'>
+        <span className='text-muted-foreground px-0.5 leading-[18px] tabular-nums'>
           {tpsLabel}
         </span>
       )}

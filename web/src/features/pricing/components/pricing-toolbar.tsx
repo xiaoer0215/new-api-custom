@@ -227,7 +227,7 @@ export function PricingToolbar(props: PricingToolbarProps) {
                   variant='outline'
                   aria-label={t('Group')}
                   aria-expanded={groupPickerOpen}
-                  className='h-9 w-full shrink-0 justify-start gap-2 rounded-md border-slate-200 bg-slate-50 px-3 text-xs sm:w-[230px]'
+                  className='border-border bg-card h-9 w-full shrink-0 justify-start gap-2 rounded-md px-3 text-xs sm:w-[230px]'
                 />
               }
             >
@@ -238,7 +238,7 @@ export function PricingToolbar(props: PricingToolbarProps) {
                 {selectedGroupName}
               </span>
               {selectedGroupRatio !== undefined && (
-                <span className='shrink-0 rounded-sm border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700'>
+                <span className='text-success shrink-0 rounded-sm border border-(--status-good)/20 bg-(--status-good)/10 px-1.5 py-0.5 text-[11px] font-medium'>
                   ×{selectedGroupRatio.toFixed(2)}
                 </span>
               )}
@@ -427,30 +427,32 @@ export function PricingToolbar(props: PricingToolbarProps) {
                   {sortLabels[props.sortBy as SortOption] || t('Sort')}
                 </span>
               </DropdownMenuTrigger>
-<DropdownMenuContent align='end' className='w-44'>
-              {sortGroups.map((group, index) => (
-                <Fragment key={group.id}>
-                  {index > 0 && <DropdownMenuSeparator />}
-                  <DropdownMenuGroup>
-                    {group.entries.map(([value, label]) => (
-                      <DropdownMenuItem
-                        key={value}
-                        onClick={() => props.onSortChange(value)}
-                        className='gap-2'
-                      >
-                        <Check
-                          className={cn(
-                            'size-4 shrink-0',
-                            props.sortBy === value ? 'opacity-100' : 'opacity-0'
-                          )}
-                        />
-                        {label}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuGroup>
-                </Fragment>
-              ))}
-            </DropdownMenuContent>
+              <DropdownMenuContent align='end' className='w-44'>
+                {sortGroups.map((group, index) => (
+                  <Fragment key={group.id}>
+                    {index > 0 && <DropdownMenuSeparator />}
+                    <DropdownMenuGroup>
+                      {group.entries.map(([value, label]) => (
+                        <DropdownMenuItem
+                          key={value}
+                          onClick={() => props.onSortChange(value)}
+                          className='gap-2'
+                        >
+                          <Check
+                            className={cn(
+                              'size-4 shrink-0',
+                              props.sortBy === value
+                                ? 'opacity-100'
+                                : 'opacity-0'
+                            )}
+                          />
+                          {label}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuGroup>
+                  </Fragment>
+                ))}
+              </DropdownMenuContent>
             </DropdownMenu>
 
             <DataTableViewModeToggle

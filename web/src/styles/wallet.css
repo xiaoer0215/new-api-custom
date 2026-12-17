@@ -673,8 +673,6 @@
 
 /* Complete wallet surface aligned to wallet-screenshot-style-preview.html. */
 .wallet-page {
-  gap: 20px !important;
-  max-width: 1280px !important;
   color: #263548;
 }
 .wallet-page-heading h2::before {

@@ -3,7 +3,9 @@ package controller
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -70,4 +72,16 @@ func TestSystemTaskInvalidFiltersAreRejected(t *testing.T) {
 			assert.JSONEq(t, `{"success":false,"message":"invalid system task filters"}`, recorder.Body.String())
 		})
 	}
+}
+
+func TestCreateLogCleanupSystemTaskRejectsCutoffsInsideNinetyDayWindow(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	target := time.Now().Add(-30 * 24 * time.Hour).Unix()
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/system-task/log-cleanup?target_timestamp="+strconv.FormatInt(target, 10), nil)
+
+	CreateLogCleanupSystemTask(ctx)
+
+	assert.Equal(t, http.StatusBadRequest, recorder.Code)
+	assert.Contains(t, recorder.Body.String(), "Only logs older than 90 days can be deleted.")
 }

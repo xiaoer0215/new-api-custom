@@ -4,7 +4,9 @@ import { ReceiptText, ChevronDown, CircleHelp, MoveUpRight } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { SiteLogo } from '@/components/layout/components/site-logo'
 import { useStatus } from '@/hooks/use-status'
+import { useSystemConfig } from '@/hooks/use-system-config'
 import { toIntlLocale } from '@/i18n/languages'
 import { getDocsUrl } from '@/lib/docs-url'
 
@@ -51,6 +53,7 @@ export function PricingSketchFooter(props: {
 }) {
   const { t, i18n } = useTranslation()
   const { status } = useStatus()
+  const { logo, hasCustomLogo } = useSystemConfig()
   const [openQuestion, setOpenQuestion] = useState<number | null>(null)
   const locale = toIntlLocale(i18n.language)
   const month = new Intl.DateTimeFormat(locale, {
@@ -66,18 +69,18 @@ export function PricingSketchFooter(props: {
   return (
     <>
       <section className='mx-auto grid w-full max-w-[1440px] gap-5 px-4 pt-4 pb-12 sm:px-6 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]'>
-        <div className='rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900'>
+        <div className='border-border bg-card rounded-xl border p-5'>
           <div className='mb-4 flex items-center gap-3'>
-            <span className='grid size-9 shrink-0 place-items-center rounded-md bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'>
+            <span className='bg-primary/8 text-primary grid size-9 shrink-0 place-items-center rounded-md'>
               <ReceiptText className='size-4' aria-hidden='true' />
             </span>
             <div>
-              <h2 className='text-base font-bold text-slate-900 dark:text-slate-100'>
+              <h2 className='text-foreground text-base font-semibold'>
                 {t('Billing guide')}
               </h2>
             </div>
           </div>
-          <div className='divide-y divide-slate-200 dark:divide-slate-700'>
+          <div className='divide-border divide-y'>
             {FAQ_ITEMS.map(([question, answer], index) => {
               const isOpen = openQuestion === index
               return (
@@ -86,22 +89,22 @@ export function PricingSketchFooter(props: {
                     type='button'
                     aria-expanded={isOpen}
                     onClick={() => setOpenQuestion(isOpen ? null : index)}
-                    className={`flex w-full items-center gap-3 rounded-md px-2 py-3 text-left text-sm font-semibold transition-colors ${isOpen ? 'bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200' : 'text-slate-800 hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-slate-800'}`}
+                    className={`flex w-full items-center gap-3 rounded-md px-2 py-3 text-left text-sm font-medium transition-colors ${isOpen ? 'bg-primary/8 text-primary' : 'text-foreground hover:bg-muted/50'}`}
                   >
                     <span
-                      className={`grid size-6 shrink-0 place-items-center rounded border text-[11px] font-semibold tabular-nums ${isOpen ? 'border-rose-200 bg-white text-rose-700 dark:border-rose-800 dark:bg-slate-900 dark:text-rose-300' : 'border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'}`}
+                      className={`grid size-6 shrink-0 place-items-center rounded border text-[11px] font-semibold tabular-nums ${isOpen ? 'border-primary/20 bg-card text-primary' : 'border-border bg-card text-muted-foreground'}`}
                     >
                       {String(index + 1).padStart(2, '0')}
                     </span>
                     <span className='min-w-0 flex-1'>{t(question)}</span>
                     <ChevronDown
-                      className={`size-4 shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                      className={`text-muted-foreground size-4 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
                     />
                   </button>
                   {isOpen && (
-                    <div className='ml-11 flex gap-2.5 px-2 pt-2 pb-3 text-[13px] leading-6 text-slate-600 dark:text-slate-300'>
+                    <div className='text-muted-foreground ml-11 flex gap-2.5 px-2 pt-2 pb-3 text-[13px] leading-6'>
                       <CircleHelp
-                        className='mt-1 size-4 shrink-0 text-rose-600 dark:text-rose-300'
+                        className='text-primary mt-1 size-4 shrink-0'
                         aria-hidden='true'
                       />
                       <p>{t(answer)}</p>
@@ -113,17 +116,17 @@ export function PricingSketchFooter(props: {
           </div>
         </div>
 
-        <div className='rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900'>
+        <div className='border-border bg-card rounded-xl border p-5'>
           <div className='mb-3 flex items-center justify-between gap-3'>
-            <h2 className='text-base font-bold text-slate-900 dark:text-slate-100'>
+            <h2 className='text-foreground text-base font-semibold'>
               {t('Recent price updates')}
             </h2>
-            <span className='font-mono text-xs text-slate-500 dark:text-slate-400'>
+            <span className='text-muted-foreground font-mono text-xs'>
               {month}
             </span>
           </div>
           {props.activity.length > 0 ? (
-            <ol className='divide-y divide-dashed divide-slate-200 dark:divide-slate-700'>
+            <ol className='divide-border divide-y divide-dashed'>
               {props.activity.map((entry) => (
                 <li
                   key={`${entry.kind}:${entry.name}:${entry.at}`}
@@ -131,27 +134,27 @@ export function PricingSketchFooter(props: {
                 >
                   <time
                     dateTime={entry.at}
-                    className='pt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400'
+                    className='text-muted-foreground pt-0.5 font-mono text-xs'
                   >
                     {date(entry.at)}
                   </time>
-                  <p className='text-[13px] leading-5 text-slate-700 dark:text-slate-200'>
+                  <p className='text-muted-foreground text-[13px] leading-5'>
                     {getActivityMessage(entry, t)}
                   </p>
                 </li>
               ))}
             </ol>
           ) : (
-            <p className='py-6 text-sm text-slate-500 dark:text-slate-400'>
+            <p className='text-muted-foreground py-6 text-sm'>
               {t('No recent price updates.')}
             </p>
           )}
           <Link
             to='/pricing'
-            search={true}
+            search
             resetScroll={false}
             hash='price-activity'
-            className='mt-2 inline-flex items-center gap-1 text-sm font-semibold text-slate-700 hover:text-slate-950 hover:underline dark:text-slate-300 dark:hover:text-white'
+            className='text-muted-foreground hover:text-primary mt-2 inline-flex items-center gap-1 text-sm font-semibold hover:underline'
           >
             {t('View all price activity')}
             <MoveUpRight className='size-3.5' aria-hidden='true' />
@@ -159,20 +162,19 @@ export function PricingSketchFooter(props: {
         </div>
       </section>
 
-      <footer className='border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950'>
+      <footer className='border-border bg-card border-t'>
         <div className='mx-auto flex max-w-[1440px] flex-col gap-8 px-4 py-8 sm:px-6 md:flex-row md:items-start md:justify-between'>
           <div className='max-w-sm'>
-            <div className='flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100'>
-              <img
-                src='/favicon.ico'
+            <div className='text-foreground flex items-center gap-2 text-sm font-semibold'>
+              <SiteLogo
+                src={logo}
                 alt=''
-                width={28}
-                height={28}
-                className='size-7 object-contain'
+                custom={hasCustomLogo}
+                className='h-7 max-w-28'
               />
               {t('Model catalog')}
             </div>
-            <p className='mt-3 text-sm leading-6 text-slate-500 dark:text-slate-400'>
+            <p className='text-muted-foreground mt-3 text-sm leading-6'>
               {t(
                 'Browse model pricing, supported groups, and billing details.'
               )}
@@ -208,7 +210,7 @@ export function PricingSketchFooter(props: {
               },
             ].map((column) => (
               <div key={column.title} className='flex flex-col gap-2'>
-                <h3 className='mb-1 text-xs font-semibold text-slate-500 dark:text-slate-400'>
+                <h3 className='text-muted-foreground mb-1 text-xs font-semibold'>
                   {column.title}
                 </h3>
                 {column.links.map(([label, href, hash]) =>
@@ -218,7 +220,7 @@ export function PricingSketchFooter(props: {
                       href={href}
                       target='_blank'
                       rel='noreferrer'
-                      className='text-sm text-slate-700 hover:text-emerald-700 dark:text-slate-300 dark:hover:text-emerald-300'
+                      className='text-muted-foreground hover:text-primary text-sm'
                     >
                       {label}
                     </a>
@@ -237,7 +239,7 @@ export function PricingSketchFooter(props: {
                       search={hash ? true : undefined}
                       resetScroll={!hash}
                       hash={hash}
-                      className='text-sm text-slate-700 hover:text-emerald-700 dark:text-slate-300 dark:hover:text-emerald-300'
+                      className='text-muted-foreground hover:text-primary text-sm'
                     >
                       {label}
                     </Link>
@@ -247,8 +249,8 @@ export function PricingSketchFooter(props: {
             ))}
           </nav>
         </div>
-        <div className='border-t border-slate-200 dark:border-slate-800'>
-          <div className='mx-auto flex max-w-[1440px] flex-col gap-2 px-4 py-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:text-slate-400'>
+        <div className='border-border border-t'>
+          <div className='text-muted-foreground mx-auto flex max-w-[1440px] flex-col gap-2 px-4 py-4 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-6'>
             <span>© {new Date().getFullYear()}</span>
           </div>
         </div>

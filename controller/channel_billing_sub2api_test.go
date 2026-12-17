@@ -4,8 +4,10 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/glebarez/sqlite"
@@ -14,6 +16,96 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
+
+func TestRefreshScheduledOpenAIBalance(t *testing.T) {
+	setupSub2APIBalanceTest(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Path {
+		case "/v1/dashboard/billing/subscription":
+			_, _ = w.Write([]byte(`{"hard_limit_usd":25,"has_payment_method":true}`))
+		case "/v1/dashboard/billing/usage":
+			_, _ = w.Write([]byte(`{"total_usage":310}`))
+		default:
+			http.NotFound(w, req)
+		}
+	}))
+	defer server.Close()
+	settings := `{"balance_query_method":"openai"}`
+	channel := &model.Channel{Type: constant.ChannelTypeOpenAI, BaseURL: &server.URL, Key: "test", Setting: &settings, Balance: 30, BalanceUpdatedTime: 1}
+	require.NoError(t, model.DB.Create(channel).Error)
+	require.Empty(t, channel.MonitorBalanceProtocol(), "snapshot support must not change automatic recovery")
+	require.NoError(t, refreshScheduledBalance(context.Background(), channel))
+	accounts, err := model.GetUpstreamMonitorAccounts(context.Background())
+	require.NoError(t, err)
+	require.Len(t, accounts, 1)
+	require.NotNil(t, accounts[0].Amount)
+	assert.InDelta(t, 21.9, *accounts[0].Amount, 1e-9)
+	assert.Greater(t, accounts[0].ReadAt, int64(1))
+	assert.Equal(t, "ok", accounts[0].Status)
+}
+
+func TestScheduledBalanceSkipsExcludedChannels(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer server.Close()
+	negative := int64(-1)
+	invalid := "{"
+	unsupported := `{"balance_query_method":"none"}`
+	for _, tc := range []struct {
+		name    string
+		change  func(*model.Channel)
+		wantErr bool
+	}{
+		{"default before first read", func(c *model.Channel) { c.BalanceUpdatedTime = 0 }, false},
+		{"manual pause", func(c *model.Channel) { c.Status = common.ChannelStatusManuallyDisabled }, false},
+		{"multi key", func(c *model.Channel) { c.ChannelInfo.IsMultiKey = true }, false},
+		{"manual exclusion", func(c *model.Channel) { c.OtherInfo = `{"channel_monitor_manual_block":true}` }, false},
+		{"negative priority", func(c *model.Channel) { c.Priority = &negative }, false},
+		{"other provider", func(c *model.Channel) { c.Type = constant.ChannelTypeTaskPlugin }, false},
+		{"unrecognized method", func(c *model.Channel) { c.Setting = &unsupported }, false},
+		{"malformed method", func(c *model.Channel) { c.Setting = &invalid }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			channel := &model.Channel{Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, BaseURL: &server.URL, Key: "test", BalanceUpdatedTime: 1}
+			tc.change(channel)
+			err := refreshScheduledBalance(context.Background(), channel)
+			if tc.wantErr {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Zero(t, hits.Load())
+		})
+	}
+}
+
+func TestScheduledBalanceFailureRetainsLastReading(t *testing.T) {
+	setupSub2APIBalanceTest(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer server.Close()
+	channel := &model.Channel{Type: constant.ChannelTypeOpenAI, BaseURL: &server.URL, Key: "test", Balance: 17.25, BalanceUpdatedTime: 123,
+		OtherInfo: `{"balance_detail":{"amount":17.25,"currency":"USD"}}`}
+	require.NoError(t, model.DB.Create(channel).Error)
+	err := refreshScheduledBalance(context.Background(), channel)
+	require.Error(t, err)
+	recordBuiltinBalance(channel, channelBalanceResult{}, err)
+	accounts, err := model.GetUpstreamMonitorAccounts(context.Background())
+	require.NoError(t, err)
+	require.Len(t, accounts, 1)
+	require.NotNil(t, accounts[0].Amount)
+	assert.Equal(t, "failed", accounts[0].Status)
+	assert.Equal(t, 17.25, *accounts[0].Amount)
+	assert.Equal(t, int64(123), accounts[0].ReadAt)
+	var stored model.Channel
+	require.NoError(t, model.DB.First(&stored, channel.Id).Error)
+	assert.Equal(t, common.ChannelStatusEnabled, stored.Status)
+	assert.Equal(t, 17.25, stored.Balance)
+}
 
 func TestDetectBalanceMethod(t *testing.T) {
 	for _, tc := range []struct {

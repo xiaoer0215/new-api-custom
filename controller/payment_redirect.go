@@ -34,7 +34,7 @@ func consoleSubscriptionRedirectByTradeNo(tradeNo string, query string) string {
 	if err != nil || plan == nil {
 		return consoleWalletRedirect(query)
 	}
-	if plan.ShowInMemberUpgrade {
+	if plan.IsMemberUpgradePlan() {
 		return consoleMemberUpgradeRedirect(query)
 	}
 	return consoleWalletRedirect(query)

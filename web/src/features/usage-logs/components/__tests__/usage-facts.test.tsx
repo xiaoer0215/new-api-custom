@@ -64,7 +64,12 @@ function makeLog(other: LogOtherData): UsageLog {
   }
 }
 
-function renderDetails(other: LogOtherData, promptTokens = 0): QueryClient {
+function renderDetails(
+  other: LogOtherData,
+  promptTokens = 0,
+  overrides: Partial<UsageLog> = {},
+  isAdmin = false
+): QueryClient {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -79,8 +84,8 @@ function renderDetails(other: LogOtherData, promptTokens = 0): QueryClient {
   render(
     <QueryClientProvider client={queryClient}>
       <DetailsDialog
-        log={{ ...makeLog(other), prompt_tokens: promptTokens }}
-        isAdmin={false}
+        log={{ ...makeLog(other), prompt_tokens: promptTokens, ...overrides }}
+        isAdmin={isAdmin}
         isRoot={false}
         open
         onOpenChange={() => undefined}
@@ -93,6 +98,27 @@ function renderDetails(other: LogOtherData, promptTokens = 0): QueryClient {
 function rowValue(label: string): string | null {
   return screen.getByText(label).nextElementSibling?.textContent ?? null
 }
+
+test('skips incomplete routing events without hiding the remaining timeline or billing details', () => {
+  const queryClient = renderDetails(
+    {
+      admin_info: {
+        request_policy: JSON.parse(
+          '[null,{"attempt":1,"channel_id":65},{"attempt":1,"channel_id":65,"elapsed_ms":7381,"decision":{"action":"success","source":"upstream","reason":"request_completed"}}]'
+        ),
+      },
+    },
+    66,
+    {},
+    true
+  )
+  const dialog = screen.getByRole('dialog')
+  expect(dialog).toHaveTextContent('Request completed')
+  expect(dialog).toHaveTextContent('7381 ms')
+  expect(dialog).toHaveTextContent('req-1')
+  expect(dialog).toHaveTextContent('Total Cost')
+  queryClient.clear()
+})
 
 test('shows the recorded request and response models in log details', () => {
   const queryClient = renderDetails({
@@ -107,6 +133,125 @@ test('shows the recorded request and response models in log details', () => {
   expect(rowValue('Upstream Model')).toBe('mapped-model')
   expect(screen.getByText('unexpected-model')).toBeVisible()
   queryClient.clear()
+})
+
+test.each([true, false])(
+  'keeps the cache prices and total together and limits channel metadata to admins (admin %s)',
+  (admin) => {
+    const queryClient = renderDetails(
+      {
+        billing_mode: 'tiered_expr',
+        matched_tier: 'base',
+        expr_b64: Buffer.from(
+          'tier("base", p * 4 + c * 20 + cr * 0.2 + cc * 5)'
+        ).toString('base64'),
+        group_ratio: 0.2,
+        cache_tokens: 11988,
+        cache_creation_tokens: 742597,
+        cache_creation_tokens_5m: 742597,
+        request_path: '/v1/messages',
+        reasoning_effort: 'high',
+        frt: 6000,
+        admin_info: {
+          use_channel: [63, 65],
+          request_policy: [
+            {
+              attempt: 1,
+              channel_id: 65,
+              elapsed_ms: 26,
+              group: 'Claude_K1',
+              decision: {
+                action: 'select',
+                reason: 'channel_selected',
+                source: 'routing',
+              },
+            },
+            {
+              attempt: 1,
+              channel_id: 65,
+              elapsed_ms: 7381,
+              group: 'Claude_K1',
+              decision: {
+                action: 'success',
+                reason: 'request_completed',
+                source: 'upstream',
+              },
+            },
+          ],
+          usage_billing_path: 'billing-usage-anthropic',
+        },
+      },
+      66,
+      {
+        model_name: 'claude-sonnet-4-5',
+        username: 'demo-operator',
+        token_name: 'demo-token',
+        completion_tokens: 107,
+        channel: 65,
+        channel_name: 'Example Cloud',
+        is_stream: true,
+        use_time: 8,
+        quota: 371779,
+      },
+      admin
+    )
+    const dialog = screen.getByRole('dialog')
+    for (const [amount, price] of [
+      ['66', '$4/M'],
+      ['107', '$20/M'],
+      ['11,988', '$0.2/M'],
+      ['742,597', '$5/M'],
+    ]) {
+      expect(within(dialog).getByText(amount).parentElement).toHaveTextContent(
+        price
+      )
+    }
+    expect(dialog).toHaveTextContent('0.2000x')
+    expect(dialog).toHaveTextContent('$0.743558')
+    expect(dialog).toHaveTextContent('FRT: 6.0s')
+    expect(dialog).toHaveTextContent('demo-token')
+    for (const value of [
+      'demo-operator',
+      'Example Cloud',
+      '63 → 65',
+      'Channel selected',
+      'Request completed',
+      '7381 ms',
+      '26 ms',
+      'billing-usage-anthropic',
+    ]) {
+      expect(dialog.textContent?.includes(value)).toBe(admin)
+    }
+    queryClient.clear()
+  }
+)
+
+test('uses the recorded cache lifetime even when a mapped model name suggests another provider', () => {
+  const client = renderDetails(
+    {
+      billing_mode: 'tiered_expr',
+      matched_tier: 'base',
+      expr_b64: btoa('tier("base", p * 4 + c * 20 + cr * 0.2 + cc * 5)'),
+      cache_creation_tokens: 742597,
+      cache_creation_tokens_5m: 742597,
+      billing_tokens: { p: 66, c: 107, cc: 742597 },
+    },
+    66,
+    { model_name: 'gpt-5.5' }
+  )
+  expect(
+    screen.getByRole('columnheader', { name: 'Cache Write (5m)' })
+  ).toBeVisible()
+  expect(screen.getByText('$5/M').parentElement).toHaveTextContent(
+    'Cache Write (5m)'
+  )
+  expect(
+    within(
+      screen.getByRole('group', { name: 'Billable token breakdown' })
+    ).getByText('Cache Write (5m)')
+  ).toBeVisible()
+  expect(screen.queryByText('Cache Write (30m)')).toBeNull()
+  client.clear()
 })
 
 test('splits OpenAI cache writes into 30-minute and 12-hour rows with their prices', () => {
@@ -131,10 +276,10 @@ test('splits OpenAI cache writes into 30-minute and 12-hour rows with their pric
     'Cache Write (12h)'
   )
   expect(screen.queryByText('Cache Write')).toBeNull()
-  expect(screen.getByText('$12.5/M').previousElementSibling).toHaveTextContent(
+  expect(screen.getByText('$12.5/M').parentElement).toHaveTextContent(
     'Cache Write (30m)'
   )
-  expect(screen.getByText('$25/M').previousElementSibling).toHaveTextContent(
+  expect(screen.getByText('$25/M').parentElement).toHaveTextContent(
     'Cache Write (12h)'
   )
   queryClient.clear()
@@ -181,10 +326,10 @@ test('shows matching GPT cache duration labels in billing details and the tier t
   expect(
     screen.getByRole('columnheader', { name: 'Cache Write (12h)' })
   ).toBeVisible()
-  expect(screen.getByText('$5/M').previousElementSibling).toHaveTextContent(
+  expect(screen.getByText('$5/M').parentElement).toHaveTextContent(
     'Cache Write (30m)'
   )
-  expect(screen.getByText('$10/M').previousElementSibling).toHaveTextContent(
+  expect(screen.getByText('$10/M').parentElement).toHaveTextContent(
     'Cache Write (12h)'
   )
   const billable = within(
@@ -288,7 +433,7 @@ describe('usage facts billing details', () => {
     queryClients.length = 0
   })
 
-  test('renders one raw-key row per usage fact before total cost', () => {
+  test('shows the total cost above the raw usage parameters', () => {
     const expression = 'tier("720P", u("seconds") * 5)'
     queryClients.push(
       renderDetails({
@@ -312,7 +457,7 @@ describe('usage facts billing details', () => {
     const usageHeader = screen.getByText('Usage parameters')
     const totalCost = screen.getByText('Total Cost')
     expect(
-      usageHeader.compareDocumentPosition(totalCost) &
+      totalCost.compareDocumentPosition(usageHeader) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
   })

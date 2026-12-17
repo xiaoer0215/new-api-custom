@@ -26,15 +26,19 @@ export function NotFoundError() {
   const navigate = useNavigate()
   const { history } = useRouter()
   return (
-    <div className='h-svh'>
-      <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
-        <h1 className='text-[7rem] leading-tight font-bold'>404</h1>
-        <span className='font-medium'>{t('Oops! Page Not Found!')}</span>
-        <p className='text-muted-foreground text-center'>
+    <div className='error-page min-h-svh'>
+      <div className='bg-card mx-auto flex w-full max-w-md flex-col items-center gap-3 rounded-lg border p-6 text-center sm:p-9'>
+        <h1 className='text-primary text-5xl leading-tight font-semibold tracking-tight tabular-nums'>
+          404
+        </h1>
+        <span className='text-lg font-semibold'>
+          {t('Oops! Page Not Found!')}
+        </span>
+        <p className='text-muted-foreground text-sm leading-6'>
           {t("It seems like the page you're looking for")} <br />
           {t('does not exist or might have been removed.')}
         </p>
-        <div className='mt-6 flex gap-4'>
+        <div className='mt-3 flex flex-wrap justify-center gap-2'>
           <Button variant='outline' onClick={() => history.go(-1)}>
             {t('Go Back')}
           </Button>

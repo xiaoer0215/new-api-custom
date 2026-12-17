@@ -75,7 +75,7 @@ export function MonitorTabs({
     return () => observer.disconnect()
   }, [tab])
   return (
-    <div className='flex min-w-0 flex-1 items-center'>
+    <div className='console-tabs flex min-w-0 flex-1 items-center'>
       <div
         ref={viewport}
         className='no-scrollbar min-w-0 flex-1 overflow-x-auto'
@@ -123,7 +123,7 @@ export function MonitorTabs({
                 size='icon-sm'
                 variant='ghost'
                 aria-label={t('More')}
-                className='shrink-0 rounded-[.3rem]'
+                className='shrink-0 rounded-lg'
               />
             }
           >

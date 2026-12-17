@@ -73,6 +73,7 @@ import { ChannelPriorityContext } from './channel-priority-context'
 import {
   ChannelPriorityHandle,
   ChannelPriorityModeToggle,
+  ChannelSortControl,
   ChannelPriorityStatus,
 } from './channel-priority-controls'
 import { ChannelPriorityDropHint } from './channel-priority-drop-hint'
@@ -505,12 +506,21 @@ export function ChannelsTable() {
     <ChannelPriorityContext.Provider value={dragControls}>
       {priorityActionContainer &&
         createPortal(
-          <ChannelPriorityModeToggle
-            active={reorderActive}
-            viewMode={viewMode}
-            reason={dragReason}
-            onChange={() => setReorderEnabled((value) => !value)}
-          />,
+          <>
+            <ChannelSortControl
+              field={sortField}
+              desc={sortDesc}
+              onChange={(field, desc) =>
+                handleSortingChange([{ id: field, desc }])
+              }
+            />
+            <ChannelPriorityModeToggle
+              active={reorderActive}
+              viewMode={viewMode}
+              reason={dragReason}
+              onChange={() => setReorderEnabled((value) => !value)}
+            />
+          </>,
           priorityActionContainer
         )}
       <ChannelPriorityDropHint
@@ -535,6 +545,12 @@ export function ChannelsTable() {
             'No channels available. Create your first channel to get started.'
           )}
           skeletonKeyPrefix='channel-skeleton'
+          tableClassName='console-table channel-table'
+          getColumnClassName={(id) =>
+            id === 'select' || id === 'id' || id === 'actions'
+              ? 'text-center [&>div]:justify-center'
+              : ''
+          }
           enableCardView
           viewMode={viewMode}
           onViewModeChange={setViewMode}

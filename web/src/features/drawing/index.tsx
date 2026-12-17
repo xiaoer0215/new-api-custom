@@ -1,4 +1,5 @@
-﻿import {
+﻿import { Link } from '@tanstack/react-router'
+import {
   ChevronLeft,
   ChevronRight,
   Download,
@@ -12,7 +13,6 @@
   Upload,
   ZoomIn,
 } from 'lucide-react'
-import { Link } from '@tanstack/react-router'
 import {
   type ChangeEvent,
   type DragEvent,
@@ -136,7 +136,9 @@ export function Drawing() {
       setBooting(true)
       const payload = await getDrawingInit()
       if (!payload.success) {
-        throw new Error(payload.message || t('Failed to load drawing configuration'))
+        throw new Error(
+          payload.message || t('Failed to load drawing configuration')
+        )
       }
 
       const nextConfig = payload.data || {}
@@ -674,33 +676,22 @@ export function Drawing() {
   return (
     <div className='drawing-page-shell'>
       <div className='drawing-page-header'>
-        <div>
-          <div className='drawing-page-badge'>
-            <Sparkles size={14} />
-            {t('AI Drawing')}
-          </div>
-          <div className='drawing-page-hero-copy'>
-            <div className='drawing-page-hero-copy-title'>
-              {t(
-                'Your ideas start turning into finished images the moment inspiration appears.'
-              )}
-            </div>
-            <div className='drawing-page-hero-copy-summary'>
-              {t(
-                'Combine prompts, reference images, aspect ratios, and image sizes freely. Available models are synced automatically from the backend drawing configuration so every idea can become a visible result faster.'
-              )}
-            </div>
-          </div>
-        </div>
-
+        <h1 className='drawing-page-title'>
+          <Sparkles
+            aria-hidden='true'
+            className='text-primary size-5 shrink-0'
+          />
+          {t('AI Drawing')}
+        </h1>
         <Button
           variant='outline'
-          className='rounded-2xl'
+          aria-label={t('Refresh Configuration')}
+          title={t('Refresh Configuration')}
           onClick={() => void loadInit()}
           disabled={booting}
         >
           <RefreshCw className={cn('size-4', booting && 'animate-spin')} />
-          {t('Refresh Configuration')}
+          <span className='hidden sm:inline'>{t('Refresh Configuration')}</span>
         </Button>
       </div>
 
@@ -708,17 +699,19 @@ export function Drawing() {
         <Card className='drawing-panel-card gap-0 py-0'>
           <CardContent className='drawing-panel-body'>
             <div className='drawing-form-stack'>
-              {!configError && <div className='drawing-config-pills'>
-                {configBadges.map((item) => (
-                  <Badge
-                    key={item.key}
-                    variant='outline'
-                    className={item.className}
-                  >
-                    {item.label}
-                  </Badge>
-                ))}
-              </div>}
+              {!configError && (
+                <div className='drawing-config-pills'>
+                  {configBadges.map((item) => (
+                    <Badge
+                      key={item.key}
+                      variant='outline'
+                      className={item.className}
+                    >
+                      {item.label}
+                    </Badge>
+                  ))}
+                </div>
+              )}
 
               {!config.enabled ? (
                 <Empty className='border-0 px-0 py-10'>
@@ -727,15 +720,22 @@ export function Drawing() {
                       <ImageIcon />
                     </EmptyMedia>
                     <EmptyTitle>
-                      {configError ? t('Failed to load drawing configuration') : t('Drawing is not configured yet')}
+                      {configError
+                        ? t('Failed to load drawing configuration')
+                        : t('Drawing is not configured yet')}
                     </EmptyTitle>
                     <EmptyDescription>
-                      {configError || t(
-                        'Drawing is disabled, or the drawing group and models have not been configured yet in the backend.'
-                      )}
+                      {configError ||
+                        t(
+                          'Drawing is disabled, or the drawing group and models have not been configured yet in the backend.'
+                        )}
                     </EmptyDescription>
                     {canConfigureDrawing && (
-                      <Link to='/system-settings/content/$section' params={{ section: 'drawing' }} className='text-sm underline'>
+                      <Link
+                        to='/system-settings/content/$section'
+                        params={{ section: 'drawing' }}
+                        className='text-sm underline'
+                      >
                         {t('Drawing settings')}
                       </Link>
                     )}
@@ -760,7 +760,7 @@ export function Drawing() {
                       placeholder={t(
                         'For example: an orange cat wearing metallic headphones sitting on a neon rainy street at night, cinematic, ultra detailed.'
                       )}
-                      className='bg-muted/45 min-h-[180px] rounded-2xl border-0 px-4 py-4 text-sm shadow-none'
+                      className='bg-muted/45 min-h-[180px] rounded-lg border-0 px-4 py-4 text-sm shadow-none'
                     />
                   </div>
 
@@ -1025,11 +1025,9 @@ export function Drawing() {
             </div>
 
             <div className='drawing-preview-stage'>
-              <div className='drawing-preview-glow' />
-
               {submitting && (
                 <div className='drawing-preview-empty'>
-                  <LoaderCircle className='size-8 animate-spin text-amber-500' />
+                  <LoaderCircle className='text-primary size-8 animate-spin' />
                   <div className='text-foreground text-sm font-semibold'>
                     {t('Generating image, please wait')}
                   </div>
@@ -1044,7 +1042,9 @@ export function Drawing() {
                   </div>
                 </div>
               )}
-              {!submitting && activeRecord && activeRecord.images.length === 1 && (
+              {!submitting &&
+                activeRecord &&
+                activeRecord.images.length === 1 && (
                   <div className='drawing-single-preview'>
                     <img
                       src={activeRecord.images[0].src}
@@ -1082,8 +1082,10 @@ export function Drawing() {
                       ) : null}
                     </div>
                   </div>
-              )}
-              {!submitting && activeRecord && activeRecord.images.length !== 1 && (
+                )}
+              {!submitting &&
+                activeRecord &&
+                activeRecord.images.length !== 1 && (
                   <div className='drawing-preview-grid'>
                     {activeRecord.images.map((image, index) => (
                       <div key={image.id} className='drawing-preview-grid-item'>
@@ -1119,11 +1121,12 @@ export function Drawing() {
                       </div>
                     ))}
                   </div>
-              )}
+                )}
               {!submitting && !activeRecord && (
                 <div className='drawing-preview-empty'>
-                  <div className='drawing-preview-orb' />
-                  <ImageIcon className='size-8' />
+                  <span className='bg-primary/8 text-primary grid size-11 place-items-center rounded-lg'>
+                    <ImageIcon className='size-5' aria-hidden='true' />
+                  </span>
                   <div className='text-foreground text-sm font-semibold'>
                     {t('Your generated images will appear here')}
                   </div>

@@ -21,6 +21,7 @@ import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import ReactDOM from 'react-dom/client'
 
+import { homePageQuery } from '@/features/home/api'
 import { languageRewrite } from '@/i18n/language-routing'
 import { parseLocalizedPath } from '@/i18n/localized-urls'
 import { installBuildMetadata } from '@/lib/build-metadata'
@@ -88,6 +89,12 @@ const queryClient = createAppQueryClient(() => {
   void router.navigate({ to: '/500' })
 })
 
+// Start the public home page in parallel with setup and status checks.
+if (parseLocalizedPath(window.location.pathname).pathname === '/') {
+  void queryClient.prefetchQuery(homePageQuery)
+  void import('@/features/home').catch(reloadAfterChunkLoadFailure)
+}
+
 // Create a new router instance
 const router = createRouter({
   rewrite: languageRewrite,
@@ -106,7 +113,7 @@ declare module '@tanstack/react-router' {
 
 function applyBrowserTranslationSetting(status: Record<string, unknown>) {
   const disabled = Boolean(status.browser_translate_disabled)
-  const root = document.getElementById('root')
+  const root = document.querySelector<HTMLElement>('#root')
   const meta = document.querySelector('meta[name="google"]')
   if (root) {
     if (disabled) {

@@ -454,9 +454,12 @@ export async function getChannel(id: number): Promise<GetChannelResponse> {
 export async function getChannelOps(
   autoBan?: boolean
 ): Promise<ChannelOpsResponse> {
-  const res = await api.get('/api/channel/ops', channelActionConfig({
-    params: autoBan === undefined ? undefined : { auto_ban: autoBan },
-  }))
+  const res = await api.get(
+    '/api/channel/ops',
+    channelActionConfig({
+      params: autoBan === undefined ? undefined : { auto_ban: autoBan },
+    })
+  )
   return res.data
 }
 
@@ -1038,13 +1041,24 @@ export async function updateAllChannelsBalance(): Promise<{
 
 /** Progress of an update of all balances. */
 export async function startBalanceDetection(): Promise<{ task_id: string }> {
-  const res = await api.post('/api/channel/balance/detect', {}, channelActionConfig())
+  const res = await api.post(
+    '/api/channel/balance/detect',
+    {},
+    channelActionConfig()
+  )
   return requireServerSuccess(res.data).data
 }
 
-export async function getBalanceDetection(taskId: string): Promise<ChannelBalanceTask & {
-  result?: { configured: number; unmatched: number; skipped: number; failed: number }
-}> {
+export async function getBalanceDetection(taskId: string): Promise<
+  ChannelBalanceTask & {
+    result?: {
+      configured: number
+      unmatched: number
+      skipped: number
+      failed: number
+    }
+  }
+> {
   const res = await api.get(
     `/api/channel/balance/detect/task/${encodeURIComponent(taskId)}`,
     channelActionConfig({ disableDuplicate: true })

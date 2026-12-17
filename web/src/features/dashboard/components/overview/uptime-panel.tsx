@@ -33,9 +33,9 @@ import { cn } from '@/lib/utils'
 import { PanelWrapper } from '../ui/panel-wrapper'
 
 const STATUS_COLOR_MAP: Record<number, string> = {
-  1: 'bg-[#34d399]',
-  0: 'bg-red-500',
-  2: 'bg-amber-500',
+  1: 'bg-(--status-good)',
+  0: 'bg-(--status-error)',
+  2: 'bg-(--status-caution)',
   3: 'bg-blue-500',
 }
 const DEFAULT_STATUS_COLOR = 'bg-muted-foreground/40'
@@ -175,35 +175,22 @@ export function UptimePanel() {
                             {[...monitor.history]
                               .sort((a, b) => a.time.localeCompare(b.time))
                               .slice(-40)
-                              .map((heartbeat) => (
-                                <span
-                                  key={heartbeat.time}
-                                  tabIndex={0}
-                                  className={cn(
-                                    'min-w-0 flex-1 rounded-[2px] transition-opacity hover:opacity-70 focus:outline-2 focus:outline-blue-500',
-                                    STATUS_COLOR_MAP[heartbeat.status] ??
-                                      DEFAULT_STATUS_COLOR
-                                  )}
-                                  title={
-                                    heartbeat.time +
-                                    ' · ' +
-                                    t(
-                                      heartbeat.status === 1
-                                        ? 'Operational'
-                                        : 'Incident'
-                                    )
-                                  }
-                                  aria-label={
-                                    heartbeat.time +
-                                    ' · ' +
-                                    t(
-                                      heartbeat.status === 1
-                                        ? 'Operational'
-                                        : 'Incident'
-                                    )
-                                  }
-                                />
-                              ))}
+                              .map((heartbeat) => {
+                                const label = `${heartbeat.time} · ${t(heartbeat.status === 1 ? 'Operational' : 'Incident')}`
+                                return (
+                                  <span
+                                    key={heartbeat.time}
+                                    tabIndex={0}
+                                    className={cn(
+                                      'min-w-0 flex-1 rounded-[2px] transition-opacity hover:opacity-70 focus:outline-2 focus:outline-blue-500',
+                                      STATUS_COLOR_MAP[heartbeat.status] ??
+                                        DEFAULT_STATUS_COLOR
+                                    )}
+                                    title={label}
+                                    aria-label={label}
+                                  />
+                                )
+                              })}
                           </div>
                           <p className='text-muted-foreground mt-2 text-[11px]'>
                             {t('Recent monitoring checks')}

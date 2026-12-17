@@ -63,7 +63,6 @@ type ApiKeyGroupCellProps = {
   ratio?: GroupRatio
   displayName?: string
   models?: string[]
-  shouldReduceMotion: boolean
   locked?: boolean
 }
 
@@ -166,12 +165,7 @@ export function ApiKeyGroupCell(props: ApiKeyGroupCellProps) {
       <>
         <AutoGroupIcon />
         <StatusBadge label={t('Cross-group')} variant='info' copyable={false} />
-        <GroupRatioBadge
-          ratio={props.ratio}
-          isAuto
-          compact
-          shouldReduceMotion={props.shouldReduceMotion}
-        />
+        <GroupRatioBadge ratio={props.ratio} isAuto compact />
       </>
     )
     display = props.apiKey ? (

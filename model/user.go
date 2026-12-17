@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/netip"
 	"strconv"
 	"strings"
 
@@ -1631,12 +1632,37 @@ func GetRootUser() (user *User) {
 	return user
 }
 
-func UpdateUserLastLoginAt(id int, ip string) {
-	if err := DB.Model(&User{}).Where("id = ?", id).Updates(map[string]any{
-		"last_login_at": common.GetTimestamp(),
-		"last_login_ip": ip,
-	}).Error; err != nil {
-		common.SysLog(common.LogText("failed to update user last login data: %s", err.Error()))
+// The timestamp write serializes concurrent sign-ins before we compare IPs,
+// including on SQLite which does not support SELECT FOR UPDATE.
+func RecordSuccessfulLogin(id int, ip, method string) {
+	current, _ := netip.ParseAddr(strings.TrimSpace(ip))
+	current = current.Unmap()
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&User{}).Where("id = ?", id).Update("last_login_at", common.GetTimestamp()).Error; err != nil {
+			return err
+		}
+		if !current.IsValid() || current.IsUnspecified() {
+			return nil
+		}
+		var account User
+		if err := tx.Select("last_login_ip").First(&account, id).Error; err != nil {
+			return err
+		}
+		previous, _ := netip.ParseAddr(strings.TrimSpace(account.LastLoginIP))
+		previous = previous.Unmap()
+		if previous == current {
+			return nil
+		}
+		if err := tx.Model(&User{}).Where("id = ?", id).Update("last_login_ip", current.String()).Error; err != nil {
+			return err
+		}
+		if previous.IsValid() && !previous.IsUnspecified() {
+			notifyLoginIPChange(tx, id, method, current.String())
+		}
+		return nil
+	})
+	if err != nil {
+		common.SysError(common.LogText("failed to update user last login data: %s", err.Error()))
 	}
 }
 

@@ -458,7 +458,9 @@ export function normalizeGeminiGenerateContentResponse(
     })
   })
 
-  const feedback = isPlainObject(body.promptFeedback) ? body.promptFeedback : body.prompt_feedback
+  const feedback = isPlainObject(body.promptFeedback)
+    ? body.promptFeedback
+    : body.prompt_feedback
   const promptFeedback = isPlainObject(feedback) ? feedback : null
 
   return {
@@ -621,10 +623,13 @@ export function normalizeDrawingErrorMessage(
 
   const loweredMessage = rawMessage.toLowerCase()
   if (
-    loweredMessage === 'the selected drawing models are no longer available, please choose again' ||
+    loweredMessage ===
+      'the selected drawing models are no longer available, please choose again' ||
     loweredMessage === 'no available models in the current drawing group'
   ) {
-    return t('No configured drawing model is available. An administrator can select an active group and model in Drawing settings.')
+    return t(
+      'No configured drawing model is available. An administrator can select an active group and model in Drawing settings.'
+    )
   }
   if (loweredMessage === 'please select a drawing group in drawing settings') {
     return t('Please select drawing group')

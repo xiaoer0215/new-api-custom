@@ -116,15 +116,15 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
     kind === 'requests' ? formatNumber(v) : formatCredits(v)
   return (
     <div className='grid items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_340px]'>
-      <Card className='order-2 min-w-0 gap-4 rounded-md shadow-none sm:order-1'>
-        <CardHeader className='flex flex-wrap items-start justify-between gap-3'>
+      <Card className='order-2 min-w-0 gap-5 shadow-none sm:order-1 sm:py-5'>
+        <CardHeader className='flex flex-wrap items-start justify-between gap-3 sm:px-5'>
           <div>
             <CardTitle
               role='heading'
               aria-level={3}
-              className='flex items-center gap-2 text-base'
+              className='flex items-center gap-2 text-[15px] font-semibold'
             >
-              <Activity className='text-muted-foreground size-4' />
+              <Activity className='text-primary size-4' />
               {t('Usage at a glance')}
             </CardTitle>
             <p className='text-muted-foreground mt-1 text-xs'>
@@ -138,7 +138,7 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
             </TabsList>
           </Tabs>
         </CardHeader>
-        <CardContent className='min-w-0'>
+        <CardContent className='min-w-0 sm:px-5'>
           <div className='grid grid-cols-3 gap-2 sm:gap-4'>
             {[
               ['Credits', totals.credits, 'credits'],
@@ -147,18 +147,18 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
             ].map(([label, v, k]) => (
               <div
                 key={label}
-                className='min-w-0 not-first:border-l not-first:pl-3'
+                className='min-w-0 not-first:border-s not-first:ps-3 sm:not-first:ps-5'
               >
                 <div className='text-muted-foreground text-xs'>{label}</div>
                 {loading ? (
                   <Skeleton className='mt-2 h-6 w-16' />
                 ) : (
-                  <div className='mt-2 text-lg font-semibold tabular-nums sm:text-2xl'>
+                  <div className='mt-1.5 text-lg font-semibold tracking-tight tabular-nums sm:text-2xl'>
                     {query.isError ? '—' : number(Number(v), String(k))}
                   </div>
                 )}
                 {k === 'credits' && !query.isError && !loading && (
-                  <p className='mt-1 text-xs text-blue-600 dark:text-blue-300'>
+                  <p className='text-muted-foreground mt-1 text-xs tabular-nums'>
                     {money(Number(v))}
                   </p>
                 )}
@@ -167,7 +167,9 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
           </div>
           <div className='mt-6 flex flex-wrap items-center justify-between gap-2'>
             <div className='flex flex-wrap items-baseline gap-2'>
-              <strong className='text-sm'>{t('Usage trend')}</strong>
+              <strong className='text-sm font-semibold'>
+                {t('Usage trend')}
+              </strong>
               <span className='text-muted-foreground text-[11px]'>
                 {metric === 'all'
                   ? t('Left: Credits / Tokens · Right: requests')
@@ -177,7 +179,7 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
             <div
               role='group'
               aria-label={t('Trend metric')}
-              className='grid w-full grid-cols-2 gap-1 sm:flex sm:w-auto'
+              className='flex w-full flex-wrap gap-1 sm:w-auto'
             >
               {[
                 { key: 'all', name: t('All'), color: '#64748b' },
@@ -186,16 +188,13 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
                 <Button
                   key={s.key}
                   size='xs'
-                  variant='outline'
+                  variant='ghost'
                   aria-pressed={metric === s.key}
-                  style={{
-                    borderColor: metric === s.key ? s.color : undefined,
-                  }}
-                  className='bg-card aria-pressed:bg-muted rounded-sm'
+                  className='text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground h-7 gap-1.5 px-2 text-xs font-medium'
                   onClick={() => setMetric(s.key)}
                 >
                   <span
-                    className='size-2 rounded-xs'
+                    className='size-1.5 rounded-full'
                     style={{ background: s.color }}
                   />
                   {s.name}
@@ -225,7 +224,7 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
               }
             />
           )}
-          <dl className='bg-muted mt-3 grid grid-cols-1 divide-y rounded-sm px-3 sm:grid-cols-4 sm:divide-x sm:divide-y-0 sm:px-0'>
+          <dl className='mt-3 grid grid-cols-2 gap-y-3 border-t pt-4 sm:grid-cols-4 sm:divide-x'>
             {[
               [
                 t('Daily average'),
@@ -248,10 +247,10 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
             ].map(([l, v]) => (
               <div
                 key={l}
-                className='flex items-baseline justify-between gap-3 py-2.5 sm:block sm:px-3'
+                className='min-w-0 pe-2 even:ps-3 sm:not-first:ps-4 sm:last:pe-0'
               >
                 <dt className='text-muted-foreground text-xs'>{l}</dt>
-                <dd className='shrink-0 text-sm font-semibold tabular-nums sm:mt-1'>
+                <dd className='mt-1 text-[15px] font-semibold tabular-nums'>
                   {v}
                 </dd>
               </div>
@@ -259,23 +258,31 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
           </dl>
         </CardContent>
       </Card>
-      <Card className='order-1 gap-3 rounded-md shadow-none sm:order-2'>
-        <CardHeader>
-          <CardTitle className='flex items-center gap-2 text-sm'>
-            <Wallet className='size-4 text-[#df735d]' />
+      <Card className='order-1 min-w-0 gap-4 shadow-none sm:order-2 sm:py-5'>
+        <CardHeader className='sm:px-5'>
+          <CardTitle className='flex items-center gap-2 text-[15px] font-semibold'>
+            <Wallet className='text-primary size-4' />
             {t('Available Credits')}
           </CardTitle>
         </CardHeader>
-        <CardContent className='flex min-w-0 grow flex-col'>
-          <div className='text-4xl font-semibold tracking-tight tabular-nums'>
+        <CardContent className='flex min-w-0 grow flex-col sm:px-5'>
+          <div className='text-[32px] leading-10 font-semibold tracking-tight tabular-nums'>
             {formatCredits(remain)}
           </div>
-          <p className='mt-2 text-xs text-blue-600 dark:text-blue-300'>
+          <p className='text-muted-foreground mt-2 text-xs tabular-nums'>
             {money(remain)}
           </p>
           <div className='mt-3 flex justify-between gap-3 text-sm'>
             <span className='text-muted-foreground'>{t('Runway')}</span>
-            <strong>{runway}</strong>
+            <strong
+              className={
+                recent > 0 && remain < recent && !loading && !query.isError
+                  ? 'text-destructive font-medium'
+                  : 'font-medium'
+              }
+            >
+              {runway}
+            </strong>
           </div>
           <div className='my-3 grid grid-cols-2 gap-4 border-y py-3'>
             {[
@@ -284,7 +291,7 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
             ].map(([l, v]) => (
               <div key={l}>
                 <div className='text-muted-foreground text-xs'>{l}</div>
-                <strong className='mt-1 block text-sm tabular-nums'>
+                <strong className='mt-1 block text-[15px] font-semibold tabular-nums'>
                   {(query.isError || loading) && l === t('Last 24h usage')
                     ? '—'
                     : formatCredits(Number(v))}
@@ -308,7 +315,9 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
               </div>
             ) : (
               <ChartContainer
-                config={{ credits: { label: 'Credits', color: '#ed8068' } }}
+                config={{
+                  credits: { label: 'Credits', color: 'var(--primary)' },
+                }}
                 className='absolute inset-0 aspect-auto h-full w-full'
               >
                 <ComposedChart
@@ -323,17 +332,27 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
                       x2='0'
                       y2='1'
                     >
-                      <stop stopColor='#ed8068' stopOpacity={0.18} />
-                      <stop offset='1' stopColor='#ed8068' stopOpacity={0} />
+                      <stop stopColor='var(--primary)' stopOpacity={0.18} />
+                      <stop
+                        offset='1'
+                        stopColor='var(--primary)'
+                        stopOpacity={0}
+                      />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke='var(--border)' strokeOpacity={0.7} />
+                  <CartesianGrid
+                    vertical={false}
+                    stroke='var(--border)'
+                    strokeOpacity={0.75}
+                    strokeDasharray='3 4'
+                  />
                   <XAxis
                     dataKey='date'
-                    interval={0}
+                    interval='preserveStartEnd'
+                    minTickGap={8}
                     tickLine={false}
                     axisLine={false}
-                    tick={{ fontSize: 9 }}
+                    tick={{ fontSize: 10 }}
                     height={20}
                   />
                   <YAxis
@@ -359,7 +378,7 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
                   <Area
                     dataKey='credits'
                     type='monotone'
-                    stroke='#ed8068'
+                    stroke='var(--primary)'
                     strokeWidth={1.8}
                     fill='url(#dashboard-wallet-fill)'
                     isAnimationActive={false}
@@ -368,10 +387,7 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
               </ChartContainer>
             )}
           </div>
-          <Button
-            className='w-full rounded-sm bg-blue-600 text-white hover:bg-blue-700'
-            render={<Link to='/wallet' />}
-          >
+          <Button className='mt-1 w-full' render={<Link to='/wallet' />}>
             {t('Wallet')}
           </Button>
           <p className='text-muted-foreground mt-2 text-center text-[11px]'>

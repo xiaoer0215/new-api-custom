@@ -72,3 +72,22 @@ test('keeps the current time when the time field is emptied', () => {
   expect(onChange).not.toHaveBeenCalled()
   expect(field).toHaveValue('20:30:45')
 })
+
+test('clamps a selected time to the maximum allowed date and time', () => {
+  const onChange = vi.fn()
+  const maxDateTime = new Date(2026, 9, 11, 12, 30, 0)
+  render(
+    <DateTimePicker
+      value={new Date(2026, 9, 11, 11, 0, 0)}
+      maxDateTime={maxDateTime}
+      onChange={onChange}
+    />
+  )
+  const field = screen.getByLabelText('Time')
+
+  expect(field).toHaveAttribute('max', '12:30:00')
+  fireEvent.change(field, { target: { value: '13:00:00' } })
+
+  expect(onChange).toHaveBeenLastCalledWith(maxDateTime)
+  expect(field).toHaveValue('12:30:00')
+})

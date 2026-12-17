@@ -72,7 +72,7 @@ export function CookieConsent() {
 
   return (
     <section
-      className='cookie-consent bg-card text-card-foreground fixed bottom-4 left-1/2 z-50 grid max-h-[calc(100svh-32px)] w-[calc(100%-32px)] max-w-[900px] -translate-x-1/2 gap-x-6 gap-y-3 overflow-y-auto rounded-md border p-4 shadow-lg sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto]'
+      className='cookie-consent bg-card text-card-foreground fixed bottom-4 left-1/2 z-50 grid max-h-[calc(100svh-32px)] w-[calc(100%-32px)] max-w-[900px] -translate-x-1/2 gap-x-6 gap-y-3 overflow-y-auto rounded-md border p-4 shadow-sm sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto]'
       aria-label={t('Cookie settings')}
     >
       <div>
@@ -115,7 +115,6 @@ export function CookieConsent() {
           {t('Only necessary')}
         </Button>
         <Button
-          variant='info'
           className='h-auto min-h-8 px-2 py-2 text-xs whitespace-normal'
           onClick={() => choose('analytics')}
         >

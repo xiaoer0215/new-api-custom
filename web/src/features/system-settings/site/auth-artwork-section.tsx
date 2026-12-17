@@ -195,7 +195,7 @@ export function AuthArtworkSection(props: { defaultValue: string }) {
           </p>
           <p className='mt-3'>
             {t(
-              'The SVG covers the entire left panel, aligned to the top. For a 740 × 960 canvas, keep y=0..144 solid background only for the system logo. Do not shift or shrink the whole artwork. Other aspect ratios may crop the edges. Static shapes, gradients and filters are supported; scripts, external resources and animations are not. Maximum: 256 KiB per SVG, 1 MiB total.'
+              'The SVG covers the entire left panel, aligned to the top. For a 740 × 960 canvas, keep y=0..144 solid background only for the system logo. Do not shift or shrink the whole artwork. Other aspect ratios may crop the edges. Shapes, gradients, filters and declarative SVG animations are supported. Scripts and external resources are blocked. Limit each SVG to 256 KiB and the total to 1 MiB.'
             )}
           </p>
           <label htmlFor={`${id}-example`} className='mt-4 block font-medium'>

@@ -342,9 +342,6 @@ func migrateDB() error {
 		{"ObservedUpstreamRate", &ObservedUpstreamRate{}},
 		{"AccountNotificationSettings", &AccountNotificationSettings{}},
 		{"AccountReminder", &AccountReminder{}},
-		{"AccountOAuthTemplate", &AccountOAuthTemplate{}},
-		{"CredentialInspection", &CredentialInspection{}},
-		{"ExcelGrantSettings", &ExcelGrantSettings{}},
 		{"UpstreamLogin", &UpstreamLogin{}},
 		{"UpstreamSite", &UpstreamSite{}},
 		{"UpstreamSitePreferences", &UpstreamSitePreferences{}},
@@ -495,9 +492,6 @@ func migrateDBFast() error {
 		{&ObservedUpstreamRate{}, "ObservedUpstreamRate"},
 		{&AccountNotificationSettings{}, "AccountNotificationSettings"},
 		{&AccountReminder{}, "AccountReminder"},
-		{&AccountOAuthTemplate{}, "AccountOAuthTemplate"},
-		{&CredentialInspection{}, "CredentialInspection"},
-		{&ExcelGrantSettings{}, "ExcelGrantSettings"},
 		{&UpstreamLogin{}, "UpstreamLogin"},
 		{&UpstreamSite{}, "UpstreamSite"},
 		{&UpstreamSitePreferences{}, "UpstreamSitePreferences"},
@@ -657,8 +651,11 @@ func migrateClickHouseLogDB() error {
 
 func clickHouseLogTTLDays() int {
 	ttlDays := common.GetEnvOrDefault("LOG_SQL_CLICKHOUSE_TTL_DAYS", 0)
-	if ttlDays < 0 {
+	if ttlDays <= 0 {
 		return 0
+	}
+	if ttlDays < MinimumLogRetentionDays {
+		return MinimumLogRetentionDays
 	}
 	return ttlDays
 }

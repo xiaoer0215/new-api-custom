@@ -55,13 +55,13 @@ import { useLogsViewScope, type LogsViewAccess } from './usage-logs-provider'
 const route = getRouteApi('/_authenticated/usage-logs/$section')
 
 const logTypeRowTint: Record<number, string> = {
-  [LOG_TYPE_ENUM.ERROR]: 'bg-rose-50/40 dark:bg-rose-950/20',
+  [LOG_TYPE_ENUM.ERROR]: 'bg-(--status-error)/5',
   [LOG_TYPE_ENUM.REFUND]: 'bg-blue-50/30 dark:bg-blue-950/15',
 }
 
 // Warning tint for logs where a quota conversion saturated (admin-only marker).
 // Takes precedence over the per-type tint since it flags a billing anomaly.
-const quotaSaturationRowTint = 'bg-amber-50/60 dark:bg-amber-950/25'
+const quotaSaturationRowTint = 'bg-(--status-caution)/10'
 
 function getColumnVisibilityStorageKey(
   logCategory: LogCategory,
@@ -165,6 +165,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
       'logs',
       logCategory,
       viewAccess,
+      userId,
       pagination.pageIndex + 1,
       pagination.pageSize,
       columnFilters,
@@ -190,7 +191,8 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
     placeholderData: (previousData, previousQuery) => {
       if (
         previousQuery?.queryKey[1] === logCategory &&
-        previousQuery.queryKey[2] === viewAccess
+        previousQuery.queryKey[2] === viewAccess &&
+        previousQuery.queryKey[3] === userId
       ) {
         return previousData
       }
@@ -230,6 +232,13 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
   return (
     <DataTablePage
       table={table}
+      fixedHeight={!isCommon}
+      paginationInFooter={!isCommon}
+      className={
+        isCommon
+          ? '[&>div:last-child]:bg-card min-w-0 shrink-0 space-y-0 sm:space-y-0 [&>div:last-child]:rounded-b-lg [&>div:last-child]:border [&>div:last-child]:border-t-0 max-md:[&>div:last-child]:px-3 max-md:[&>div:last-child]:pb-2'
+          : undefined
+      }
       compactPagination={isMobile && isCommon}
       columns={columns as ColumnDef<Record<string, unknown>>[]}
       isLoading={isLoadingData}
@@ -239,9 +248,11 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
         'No usage logs available. Logs will appear here once API calls are made.'
       )}
       skeletonKeyPrefix='usage-log-skeleton'
-      applyHeaderSize
+      applyHeaderSize={!isCommon}
       tableClassName={cn(
-        '[&_[data-slot=table]]:text-[13px] [&_[data-slot=table]_td]:text-[13px] [&_[data-slot=table]_td_*]:text-[13px] [&_[data-slot=table]_th]:text-[13px] [&_[data-slot=table]_th_*]:text-[13px]'
+        isCommon
+          ? 'console-table rounded-none border-b-0 [&_td]:text-center [&_th]:px-2 [&_td]:whitespace-nowrap [&_td]:text-[13px] [&_td]:px-2 @max-[1060px]/usage:[&_th]:px-1 @max-[1060px]/usage:[&_td]:px-1'
+          : '[&_[data-slot=table]]:text-[13px] [&_[data-slot=table]_td]:text-[13px] [&_[data-slot=table]_td_*]:text-[13px] [&_[data-slot=table]_th]:text-[13px] [&_[data-slot=table]_th_*]:text-[13px]'
       )}
       mobile={
         <UsageLogsMobileList

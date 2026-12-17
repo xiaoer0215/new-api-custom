@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import {
   Ban,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Ellipsis,
@@ -80,6 +79,14 @@ import {
 } from './api'
 import { ChannelGroups } from './channel-groups'
 import {
+  ChannelTag,
+  DispatchBadge,
+  FlowRole,
+  HealthBadge,
+  StabilityPriority,
+  SuccessRate,
+} from './channel-status'
+import {
   EditableChannelName,
   RenameChannelDialog,
 } from './editable-channel-name'
@@ -105,18 +112,17 @@ const WINDOWS = ['1h', '6h', '12h', '24h', '7d']
 const MONITOR_PAGE_SIZE = 10
 const pinnedActionsClass = 'bg-card sticky right-0 z-10 text-center border-l'
 const STABILITY_COLUMNS = [
-  { label: 'Channel name', width: 274, mobile: true },
+  { label: 'Channel name', width: 208, mobile: true },
   { label: 'ID', width: 64, mobile: true },
   { label: 'Group', width: 112, mobile: true },
-  { label: 'Balance', width: 122, mobile: true },
-  { label: 'Health', width: 154, mobile: true },
-  { label: 'Dispatch status', width: 116, mobile: true },
-  { label: '5-minute success rate', width: 152, mobile: true },
-  { label: 'Window success rate', width: 152, mobile: false },
+  { label: 'Balance', width: 154, mobile: true },
+  { label: 'Health', width: 88, mobile: true },
+  { label: '5-minute success rate', width: 138, mobile: true },
+  { label: 'Window success rate', width: 138, mobile: false },
   { label: 'Average response', width: 98, mobile: false },
   { label: 'Cache hit rate', width: 96, mobile: true },
-  { label: 'Quality tests', width: 210, mobile: true },
-  { label: 'Stability priority', width: 128, mobile: true },
+  { label: 'Quality tests', width: 154, mobile: true },
+  { label: 'Stability priority', width: 108, mobile: true },
   { label: 'Flow role', width: 112, mobile: true },
   { label: 'Channel sync', width: 112, mobile: false },
   { label: 'Final priority', width: 112, mobile: true },
@@ -124,7 +130,7 @@ const STABILITY_COLUMNS = [
   { label: '5-minute failures', width: 96, mobile: true },
   { label: 'Window requests', width: 96, mobile: false },
   { label: 'Trend', width: 112, mobile: false },
-  { label: 'Actions', width: 74, mobile: true },
+  { label: 'Actions', width: 68, mobile: true },
 ] as const
 type StabilityColumn = (typeof STABILITY_COLUMNS)[number]['label']
 const HIDDEN_COLUMNS_KEY = 'channel-monitor.stability.compact-columns-v1'
@@ -362,7 +368,6 @@ const ZH: Record<string, string> = {
   'Standby blocked': '待命阻断',
   'No healthy standby': '无健康备用渠道',
   Excluded: '已排除',
-  Dispatching: '调度中',
   'Custom upstream error': '自定义上游错误',
   'The service is temporarily unavailable. Please try again later.':
     '当前服务暂时不可用，请稍后重试',
@@ -460,8 +465,6 @@ const EMPTY_SETTINGS: ChannelMonitorSettings = {
   manual_fuse_channel_until: {},
 }
 
-const percent = (value?: number) =>
-  Math.max(0, Math.min(100, Number(value || 0)))
 const isAutoDispatchBlocked = (item: ChannelMonitorChannelStats) =>
   item.dispatch_mode === 'matched_block' ||
   item.dispatch_mode === 'balance_insufficient'
@@ -541,19 +544,12 @@ function normalizeSettings(
       value?.dynamic_priority_channel_reset_at || {},
   }
 }
-function percentColor(value: number, danger?: boolean) {
-  if (danger) return '#dc2626'
-  if (value < 60) return '#dc2626'
-  if (value < 90) return '#d97706'
-  return '#16a34a'
-}
-
 function scoreColor(value: number) {
-  if (value < 0) return '#334155'
+  if (value < 0) return 'var(--muted-foreground)'
   if (value < 40) return '#4f46e5'
-  if (value < 70) return '#dc2626'
-  if (value < 90) return '#d97706'
-  return '#16a34a'
+  if (value < 70) return 'var(--destructive)'
+  if (value < 90) return 'var(--warning)'
+  return 'var(--success)'
 }
 
 function RateCell({
@@ -566,72 +562,32 @@ function RateCell({
   errors: number
 }) {
   const { t, i18n } = useTranslation()
-  const value = percent(rate)
+  const locale = toIntlLocale(i18n.language)
+  const number = new Intl.NumberFormat(locale)
+  const details = `${t('Requests')} ${number.format(total || 0)} · ${t('Failed')} ${number.format(errors || 0)}`
+  const count = (n: number) =>
+    n >= 10000
+      ? n.toLocaleString(locale, {
+          notation: 'compact',
+          maximumSignificantDigits: 3,
+        })
+      : number.format(n || 0)
   return (
-    <TableCell className='text-left'>
-      <div className='flex items-center gap-2 font-medium'>
-        <span
-          className={cn(
-            'min-w-12',
-            total > 0 && value < 90 && 'text-destructive'
-          )}
-        >
-          {total > 0 ? `${value.toFixed(1)}%` : '—'}
-        </span>
-        <div className='bg-muted h-1 w-12 overflow-hidden rounded-sm'>
-          <div
-            className={cn(
-              'h-full',
-              value < 90 ? 'bg-destructive' : 'bg-emerald-500'
-            )}
-            style={{ width: total > 0 ? `${value}%` : 0 }}
-          />
-        </div>
-      </div>
-      <div className='text-muted-foreground mt-1 text-xs'>
-        {t('Requests')}{' '}
-        {(total || 0).toLocaleString(toIntlLocale(i18n.language))} ·{' '}
-        <span className={errors ? 'text-destructive' : ''}>
-          {t('Failed')} {errors || 0}
+    <TableCell>
+      <SuccessRate value={rate} total={total} />
+      <div
+        className='text-muted-foreground mt-0.5 truncate text-xs leading-4'
+        title={details}
+      >
+        <span className='sr-only'>{details}</span>
+        <span aria-hidden>
+          {count(total)} ·{' '}
+          <span className={errors ? 'text-destructive' : ''}>
+            {t('Failed')} {count(errors)}
+          </span>
         </span>
       </div>
     </TableCell>
-  )
-}
-function PercentBar({
-  value,
-  total,
-  danger,
-}: {
-  value?: number
-  total?: number
-  danger?: boolean
-}) {
-  if (total !== undefined && Number(total) <= 0) {
-    return (
-      <span className='text-muted-foreground inline-flex w-28 justify-center'>
-        -
-      </span>
-    )
-  }
-  const v = percent(value)
-  const color = percentColor(v, danger)
-  return (
-    <div
-      className='relative h-4 w-28 overflow-hidden rounded-[4px] border'
-      style={{ background: `${color}18`, borderColor: `${color}66` }}
-    >
-      <div
-        className='absolute inset-y-0 left-0 rounded-[4px]'
-        style={{ width: `${v}%`, background: color }}
-      />
-      <span
-        className='relative z-10 flex h-full items-center justify-center text-[11px] font-bold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.55)]'
-        style={{ color: '#fff' }}
-      >
-        {v.toFixed(1)}%
-      </span>
-    </div>
   )
 }
 
@@ -641,11 +597,11 @@ function ScorePill({ value }: { value?: number }) {
   return (
     <Badge
       variant='outline'
-      className='min-w-12 justify-center rounded-md font-extrabold'
+      className='min-w-12 justify-center rounded-md font-semibold'
       style={{
         color,
-        background: `${color}1f`,
-        borderColor: `${color}4d`,
+        background: `color-mix(in srgb, ${color} 10%, transparent)`,
+        borderColor: `color-mix(in srgb, ${color} 22%, transparent)`,
       }}
     >
       {Number.isFinite(n) ? Math.round(n) : '-'}
@@ -682,9 +638,9 @@ function TrendBars({ item }: { item: ChannelMonitorChannelStats }) {
           (rawBar.success_count || 0) + (rawBar.error_count || 0)
         const total = Number(rawBar.total_count ?? fallbackTotal)
         const rate = Number(bar.success_rate ?? 100)
-        let color = total === 0 ? '#e5e7eb' : '#52c41a'
-        if (total > 0 && rate < 60) color = '#ff4d4f'
-        else if (total > 0 && rate < 80) color = '#faad14'
+        let color = total === 0 ? 'var(--border)' : 'var(--status-good)'
+        if (total > 0 && rate < 60) color = 'var(--status-error)'
+        else if (total > 0 && rate < 90) color = 'var(--status-caution)'
         return (
           <span
             key={`${(bar as { index?: number }).index ?? idx}`}
@@ -695,260 +651,6 @@ function TrendBars({ item }: { item: ChannelMonitorChannelStats }) {
         )
       })}
     </div>
-  )
-}
-
-function HealthBadge({
-  item,
-  t,
-}: {
-  item: ChannelMonitorChannelStats
-  t: (key: string) => string
-}) {
-  const total = Number(item.recent_total_count ?? item.total_count ?? 0)
-  const rate =
-    total > 0
-      ? Number(item.recent_success_rate ?? item.success_rate ?? 0)
-      : Number(item.success_rate ?? 100)
-  const slowDispatch = [
-    'heavy_divert',
-    'relay_downgrade',
-    'slow_divert',
-    'slow_divert_l1',
-    'slow_divert_l2',
-    'slow_divert_l3',
-    'slow_divert_l4',
-    'slow_block',
-  ].includes(item.dispatch_mode)
-  const backendWarning = item.status === 'orange' && slowDispatch
-  const backendFailure = item.status === 'red' && item.channel_status === 1
-  let text = t('Normal')
-  let className =
-    'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-  if (item.dispatch_mode === 'rate_limit_429') {
-    text = t('429 temporary')
-    className =
-      'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-  } else if (total <= 0 && !backendFailure) {
-    text = t('No data')
-    className =
-      'border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-  } else if (
-    rate < 60 ||
-    backendFailure ||
-    item.dispatch_mode === 'manual_fuse' ||
-    item.dispatch_mode === 'matched_block' ||
-    item.dispatch_mode === 'balance_insufficient' ||
-    item.dispatch_mode === 'slow_block'
-  ) {
-    text = t('Abnormal')
-    className =
-      'border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300'
-  } else if (rate >= 99 && !backendWarning) text = t('Excellent')
-  else if (rate < 90 || backendWarning || item.status === 'orange') {
-    text = t('Warning')
-    className =
-      'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-  }
-  return (
-    <Badge variant='outline' className={className}>
-      {text}
-    </Badge>
-  )
-}
-
-function FlowRole({
-  item,
-  t,
-}: {
-  item: ChannelMonitorChannelStats
-  t: (key: string) => string
-}) {
-  if (item.dispatch_mode === 'rate_limit_429') {
-    return (
-      <Badge
-        variant='outline'
-        className='border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-      >
-        {item.dispatch_mode_label || t('429 temporary')}
-      </Badge>
-    )
-  }
-  if (item.dispatch_mode === 'matched_block') {
-    return (
-      <Badge
-        variant='outline'
-        className='border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300'
-      >
-        {item.dispatch_mode_label || t('Matched block')}
-      </Badge>
-    )
-  }
-  if (item.dispatch_mode === 'balance_insufficient') {
-    return (
-      <Badge
-        variant='outline'
-        className='border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300'
-      >
-        {item.dispatch_mode_label || t('Balance insufficient throttled')}
-      </Badge>
-    )
-  }
-  if (
-    item.dispatch_mode === 'excluded' ||
-    Number(item.config_priority) < 0 ||
-    Number(item.effective_priority) < 0
-  ) {
-    return (
-      <Badge
-        variant='outline'
-        className='border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-      >
-        {item.dispatch_mode_label || t('Manual fuse')}
-      </Badge>
-    )
-  }
-  if (item.channel_status !== 1) {
-    return (
-      <Badge
-        variant='outline'
-        className='border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-      >
-        {item.dispatch_mode_label || t('Manual fuse')}
-      </Badge>
-    )
-  }
-  const total = Number(item.total_count || 0)
-  const score = Number(item.dispatch_score ?? item.effective_priority ?? 0)
-  const coldStart = total <= 0
-  const text = coldStart ? t('Cold start') : t('Health dispatch')
-  let className =
-    'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-  if (coldStart) {
-    className =
-      'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300'
-  } else if (score >= 90) {
-    className =
-      'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-  }
-  return (
-    <Badge variant='outline' className={className}>
-      {text} {coldStart ? '' : `${score.toFixed(1)}%`}
-    </Badge>
-  )
-}
-
-function DispatchBadge({
-  item,
-  t,
-}: {
-  item: ChannelMonitorChannelStats
-  t: (key: string) => string
-}) {
-  const mode = item.dispatch_mode || 'normal'
-  const labelMap: Record<string, string> = {
-    normal: 'Normal dispatch',
-    rate_limit_429: '429 temporary',
-    primary: 'Main flow',
-    secondary: 'Secondary flow',
-    relay: 'Relay flow',
-    matched_block: 'Matched block',
-    balance_insufficient: 'Balance insufficient throttled',
-    manual_fuse: 'Manual fuse',
-    slow_divert: 'Slow divert',
-    slow_divert_l1: 'Slow divert I',
-    slow_divert_l2: 'Slow divert II',
-    slow_divert_l3: 'Slow divert III',
-    slow_divert_l4: 'Slow divert IV',
-    slow_block: 'Slow block',
-    diverting: 'Diverting',
-    relay_downgrade: 'Relay downgrade',
-    heavy_divert: 'Heavy divert',
-    secondary_takeover: 'Secondary takeover',
-    relay_takeover: 'Relay takeover',
-    disaster_coflow: 'Disaster co-flow',
-    all_recover: 'Recovery',
-    all_probe: 'Disaster probe',
-    primary_probe: 'Main flow probe',
-    secondary_probe: 'Secondary flow probe',
-    relay_probe: 'Relay flow probe',
-    primary_waiting: 'Primary waiting',
-    secondary_waiting: 'Secondary waiting',
-    relay_waiting: 'Relay waiting',
-    standby: 'Standby',
-    standby_blocked: 'Standby blocked',
-    no_healthy_standby: 'No healthy standby',
-    excluded: 'Excluded',
-  }
-  const colorMap: Record<string, string> = {
-    primary:
-      'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
-    secondary:
-      'border-purple-300 bg-purple-50 text-purple-700 dark:border-purple-800 dark:bg-purple-950/40 dark:text-purple-300',
-    secondary_takeover:
-      'border-purple-300 bg-purple-50 text-purple-700 dark:border-purple-800 dark:bg-purple-950/40 dark:text-purple-300',
-    relay:
-      'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300',
-    relay_takeover:
-      'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300',
-    standby:
-      'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300',
-  }
-  const redModes = [
-    'matched_block',
-    'balance_insufficient',
-    'manual_fuse',
-    'slow_divert_l3',
-    'slow_divert_l4',
-    'slow_block',
-    'relay_downgrade',
-    'heavy_divert',
-    'automatic_block',
-    'manual_block',
-    'empty_circuit',
-  ]
-  const orangeModes = [
-    'disaster_coflow',
-    'all_recover',
-    'all_probe',
-    'diverting',
-    'slow_divert',
-    'slow_divert_l1',
-    'slow_divert_l2',
-    'no_healthy_standby',
-    'rate_limit_429',
-    'empty_penalty',
-    'empty_degraded',
-    'half_open',
-    'recovering',
-  ]
-  let className =
-    colorMap[mode] ||
-    'border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-  if (redModes.includes(mode)) {
-    className =
-      'border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300'
-  } else if (orangeModes.includes(mode)) {
-    className =
-      'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-  }
-  return (
-    <Badge variant='outline' className={className}>
-      {[
-        'automatic_block',
-        'manual_block',
-        'matched_block',
-        'balance_insufficient',
-        'rate_limit_429',
-        'empty_circuit',
-        'empty_penalty',
-        'empty_degraded',
-        'half_open',
-        'recovering',
-      ].includes(mode) && item.dispatch_mode_label
-        ? item.dispatch_mode_label
-        : t(labelMap[mode] || 'Dispatching')}
-    </Badge>
   )
 }
 
@@ -997,9 +699,7 @@ export function ChannelMonitorPage({
       isVisible(label) &&
       label !== 'ID' &&
       label !== 'Group' &&
-      label !== 'Balance' &&
-      (label !== 'Trend' || !isVisible('Average response')) &&
-      (label !== 'Dispatch status' || !isVisible('Health'))
+      (label !== 'Trend' || !isVisible('Average response'))
   )
   useEffect(() => {
     try {
@@ -1757,7 +1457,7 @@ export function ChannelMonitorPage({
         </DropdownMenu>
       </SectionPageLayout.Actions>
       <SectionPageLayout.Content>
-        <div className='@container w-full min-w-0 space-y-3 pb-8'>
+        <div className='channel-monitor @container w-full min-w-0 space-y-3 pb-8 sm:space-y-4'>
           <MonitorOverview
             rows={visibleChannels}
             balances={balances}
@@ -1777,7 +1477,7 @@ export function ChannelMonitorPage({
           {admin && tab === 'stability' && (
             <AdminCache channels={channels} cache={cache} />
           )}
-          <Card className='min-w-0 gap-0 rounded-[.3rem] py-0 shadow-none'>
+          <Card className='min-w-0 gap-0 py-0 shadow-none'>
             <CardContent className='min-w-0 p-0'>
               <Tabs
                 className='min-w-0 gap-0'
@@ -1803,7 +1503,7 @@ export function ChannelMonitorPage({
                           <Button
                             size='sm'
                             variant='outline'
-                            className='shrink-0 rounded-[.3rem]'
+                            className='shrink-0 rounded-lg'
                             aria-label={t('Toggle columns')}
                           />
                         }
@@ -1850,7 +1550,7 @@ export function ChannelMonitorPage({
                 </div>
                 <div
                   className={cn(
-                    'grid grid-cols-2 items-center gap-2 border-b p-3 [&>div>*]:mb-0',
+                    'grid grid-cols-2 items-center gap-2 p-3 sm:px-4 [&>div>*]:mb-0',
                     tab === 'stability'
                       ? '@4xl:grid-cols-[1.5fr_1fr_1fr_6rem_auto_auto]'
                       : '@4xl:grid-cols-[1.5fr_1fr_1fr_6rem_auto]'
@@ -1880,7 +1580,7 @@ export function ChannelMonitorPage({
                     </Label>
                     <NativeSelect
                       id='monitor-group'
-                      className='bg-background w-full rounded-[.3rem]'
+                      className='bg-background w-full rounded-lg'
                       value={group || '__all__'}
                       onChange={(event) => {
                         const value = event.target.value
@@ -1953,7 +1653,7 @@ export function ChannelMonitorPage({
                       }}
                     >
                       <SelectTrigger
-                        className='h-7 w-auto rounded-[.3rem] text-xs'
+                        className='h-7 w-auto rounded-lg text-xs'
                         aria-label={t('Quality tests')}
                       >
                         <SelectValue>
@@ -1984,7 +1684,7 @@ export function ChannelMonitorPage({
                 </div>
                 <TabsContent value='stability' className='min-w-0'>
                   {!stabilityRows.length && (
-                    <div className='text-muted-foreground border-t p-8 text-center text-sm'>
+                    <div className='text-muted-foreground border-t p-8 text-center text-sm md:hidden'>
                       {t('No data')}
                     </div>
                   )}
@@ -1995,7 +1695,10 @@ export function ChannelMonitorPage({
                       const excluded = isDispatchExcluded(item)
                       const autoBlocked = isAutoDispatchBlocked(item)
                       return (
-                        <Card key={item.channel_id} className='overflow-hidden'>
+                        <Card
+                          key={item.channel_id}
+                          className='overflow-hidden py-0'
+                        >
                           <CardContent className='space-y-3 p-3'>
                             <div className='flex items-start justify-between gap-2'>
                               <div className='min-w-0'>
@@ -2030,10 +1733,15 @@ export function ChannelMonitorPage({
                                 </div>
                                 <div className='mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs'>
                                   {isVisible('Group') && (
-                                    <ChannelGroups group={item.group} />
+                                    <ChannelGroups group={item.group} compact />
                                   )}
                                   {isVisible('Balance') && balances.allowed && (
                                     <ChannelBalance
+                                      lastRequestAt={
+                                        item.last_request_at ??
+                                        item.last_seen_at
+                                      }
+                                      onRefresh={balances.refreshChannel}
                                       account={balances.accounts.get(
                                         item.channel_id
                                       )}
@@ -2064,7 +1772,10 @@ export function ChannelMonitorPage({
                                       />
                                     }
                                   >
-                                    <Settings2 className='size-3.5' />
+                                    <Settings2
+                                      aria-label={t('Edit')}
+                                      className='size-3.5'
+                                    />
                                   </DropdownMenuTrigger>
                                   <DropdownMenuContent
                                     align='end'
@@ -2159,22 +1870,26 @@ export function ChannelMonitorPage({
                                 </DropdownMenu>
                               )}
                             </div>
-                            {isVisible('Quality tests') && (
-                              <QualityResult
-                                compact
-                                id={item.channel_id}
-                                row={quality.data?.get(item.channel_id)}
-                              />
-                            )}
-                            <div className='flex flex-wrap items-center gap-2'>
-                              {isVisible('Health') && (
-                                <HealthBadge item={item} t={t} />
+                            <div className='flex min-w-0 items-center justify-between gap-3 empty:hidden'>
+                              {(isVisible('Health') ||
+                                isVisible('Flow role')) && (
+                                <div className='flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5'>
+                                  {isVisible('Health') && (
+                                    <HealthBadge item={item} t={t} />
+                                  )}
+                                  {isVisible('Flow role') && (
+                                    <FlowRole item={item} t={t} />
+                                  )}
+                                </div>
                               )}
-                              {isVisible('Flow role') && (
-                                <FlowRole item={item} t={t} />
-                              )}
-                              {isVisible('Dispatch status') && (
-                                <DispatchBadge item={item} t={t} />
+                              {isVisible('Quality tests') && (
+                                <div className='max-w-[55%] min-w-0 text-right only:max-w-full'>
+                                  <QualityResult
+                                    compact
+                                    id={item.channel_id}
+                                    row={quality.data?.get(item.channel_id)}
+                                  />
+                                </div>
                               )}
                             </div>
                             <div className='grid grid-cols-2 gap-2 text-xs'>
@@ -2194,7 +1909,7 @@ export function ChannelMonitorPage({
                                     {t('Stability priority')}
                                   </div>
                                   <div className='mt-1'>
-                                    <FlowRole item={item} t={t} />
+                                    <StabilityPriority item={item} t={t} />
                                   </div>
                                 </div>
                               )}
@@ -2204,13 +1919,9 @@ export function ChannelMonitorPage({
                                     {t('5-minute success rate')}
                                   </div>
                                   <div className='mt-1'>
-                                    <PercentBar
+                                    <SuccessRate
                                       value={recentRate}
                                       total={item.recent_total_count}
-                                      danger={
-                                        Number(item.recent_error_count || 0) >
-                                          0 && recentRate < 90
-                                      }
                                     />
                                   </div>
                                 </div>
@@ -2244,7 +1955,7 @@ export function ChannelMonitorPage({
                   <div className='hidden overflow-x-auto border-y md:block'>
                     <Table
                       withContainer={false}
-                      className='[&_th]:text-muted-foreground table-fixed tabular-nums [&_[data-slot=badge]]:h-[22px] [&_[data-slot=badge]]:rounded-[.3rem] [&_[data-slot=badge]]:px-1.5 [&_[data-slot=badge]]:text-[11px] [&_tbody_tr]:bg-(--table-row) [&_tbody_tr:hover_td]:bg-(--table-header-hover) [&_td]:px-2 [&_td]:py-2.5 [&_td]:text-[13px] [&_td:first-child]:pl-4 [&_th]:h-9 [&_th]:bg-(--table-header) [&_th]:px-2 [&_th]:text-xs [&_th:first-child]:pl-4'
+                      className='console-table table-fixed tabular-nums [&_tbody_tr]:bg-(--table-row) [&_tbody_tr:hover_td]:bg-(--table-header-hover) [&_td]:h-16 [&_td]:px-2 [&_td]:py-2 [&_td]:text-center [&_td]:text-[13px] [&_td]:leading-5 [&_th]:px-2 [&_th]:py-2 [&_th]:leading-4 [&_th]:whitespace-normal'
                       style={{
                         minWidth: visibleColumns.reduce(
                           (sum, column) => sum + column.width,
@@ -2260,8 +1971,7 @@ export function ChannelMonitorPage({
                               scope='col'
                               style={{ width }}
                               className={cn(
-                                'text-left',
-                                label === 'Stability priority' && 'text-center',
+                                'text-center',
                                 label === 'Channel name' &&
                                   'sticky left-0 z-10 bg-(--table-header)!',
                                 label === 'Actions' && pinnedActionsClass
@@ -2273,14 +1983,21 @@ export function ChannelMonitorPage({
                               {label === 'Channel name' &&
                                 isVisible('Group') &&
                                 ` / ${t('Group')}`}
-                              {label === 'Health' &&
-                                isVisible('Dispatch status') &&
-                                ` / ${t('Dispatch status')}`}
                             </TableHead>
                           ))}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
+                        {!stabilityRows.length && (
+                          <TableRow>
+                            <TableCell
+                              colSpan={visibleColumns.length}
+                              className='text-muted-foreground h-20 text-center'
+                            >
+                              {t('No data')}
+                            </TableCell>
+                          </TableRow>
+                        )}
                         {stabilityRows.map((item) => {
                           const configPriority = Number(
                             item.config_priority || 0
@@ -2294,8 +2011,8 @@ export function ChannelMonitorPage({
                           const autoBlocked = isAutoDispatchBlocked(item)
                           return (
                             <TableRow key={item.channel_id}>
-                              <TableCell className='sticky left-0 z-10 bg-(--table-row) text-left'>
-                                <div className='flex min-w-0 items-center gap-1'>
+                              <TableCell className='sticky left-0 z-10 bg-(--table-row)'>
+                                <div className='flex min-w-0 items-center justify-center gap-1.5'>
                                   <EditableChannelName
                                     name={item.channel_name || ''}
                                     onEdit={() => editChannelName(item)}
@@ -2322,33 +2039,29 @@ export function ChannelMonitorPage({
                                     </button>
                                   ) : null}
                                 </div>
-                                <div className='mt-1 flex flex-wrap items-center gap-1.5 text-xs [&_li]:rounded-[.3rem] [&_li]:border [&_li]:text-[11px]'>
-                                  {isVisible('Group') && (
-                                    <ChannelGroups group={item.group} />
-                                  )}
-                                  {isVisible('Balance') && (
-                                    <span className='text-muted-foreground whitespace-nowrap'>
-                                      {t('Balance')}{' '}
-                                      <ChannelBalance
-                                        account={balances.accounts.get(
-                                          item.channel_id
-                                        )}
-                                      />
-                                    </span>
-                                  )}
-                                </div>
-                              </TableCell>
-                              {(isVisible('Health') ||
-                                isVisible('Dispatch status')) && (
-                                <TableCell>
-                                  <div className='flex flex-wrap items-center gap-1'>
-                                    {isVisible('Health') && (
-                                      <HealthBadge item={item} t={t} />
-                                    )}
-                                    {isVisible('Dispatch status') && (
-                                      <DispatchBadge item={item} t={t} />
-                                    )}
+                                {isVisible('Group') && (
+                                  <div className='mt-1 flex min-w-0 items-center justify-center'>
+                                    <ChannelGroups group={item.group} compact />
                                   </div>
+                                )}
+                              </TableCell>
+                              {isVisible('Balance') && (
+                                <TableCell>
+                                  <ChannelBalance
+                                    stacked
+                                    lastRequestAt={
+                                      item.last_request_at ?? item.last_seen_at
+                                    }
+                                    onRefresh={balances.refreshChannel}
+                                    account={balances.accounts.get(
+                                      item.channel_id
+                                    )}
+                                  />
+                                </TableCell>
+                              )}
+                              {isVisible('Health') && (
+                                <TableCell>
+                                  <HealthBadge item={item} t={t} />
                                 </TableCell>
                               )}
                               {isVisible('5-minute success rate') && (
@@ -2385,7 +2098,7 @@ export function ChannelMonitorPage({
                                 </TableCell>
                               )}
                               {isVisible('Quality tests') && (
-                                <TableCell className='text-left [&_[data-table-text]]:text-[11px]'>
+                                <TableCell>
                                   <QualityResult
                                     compact
                                     id={item.channel_id}
@@ -2395,7 +2108,7 @@ export function ChannelMonitorPage({
                               )}
                               {isVisible('Stability priority') && (
                                 <TableCell className='text-center'>
-                                  <FlowRole item={item} t={t} />
+                                  <StabilityPriority item={item} t={t} />
                                 </TableCell>
                               )}
                               {isVisible('Flow role') && (
@@ -2405,24 +2118,15 @@ export function ChannelMonitorPage({
                               )}
                               {isVisible('Channel sync') && (
                                 <TableCell>
-                                  {synced ? (
-                                    <Badge
-                                      variant='outline'
-                                      className='gap-1 text-emerald-600'
-                                    >
-                                      <CheckCircle2 className='size-3' />
-                                      {t('Synced')}
-                                    </Badge>
-                                  ) : (
-                                    <Badge variant='secondary'>
-                                      {t('Syncing')}
-                                    </Badge>
-                                  )}
+                                  <ChannelTag
+                                    tone={synced ? 'healthy' : 'info'}
+                                    label={synced ? t('Synced') : t('Syncing')}
+                                  />
                                 </TableCell>
                               )}
                               {isVisible('Final priority') && (
                                 <TableCell>
-                                  <ScorePill value={finalPriority} />
+                                  {Math.round(finalPriority)}
                                 </TableCell>
                               )}
                               {isVisible('5-minute requests') && (
@@ -2444,8 +2148,13 @@ export function ChannelMonitorPage({
                                     <DropdownMenuTrigger
                                       render={
                                         <Button
-                                          size='sm'
-                                          variant='outline'
+                                          size='icon-sm'
+                                          variant='ghost'
+                                          aria-label={
+                                            rowTesting[item.channel_id]
+                                              ? t('Testing')
+                                              : t('Edit')
+                                          }
                                           disabled={
                                             busy ||
                                             Boolean(rowTesting[item.channel_id])
@@ -2453,14 +2162,22 @@ export function ChannelMonitorPage({
                                         />
                                       }
                                     >
-                                      {rowTesting[item.channel_id]
-                                        ? t('Testing')
-                                        : t('Edit')}
+                                      {rowTesting[item.channel_id] ? (
+                                        <RefreshCw className='size-4 motion-safe:animate-spin' />
+                                      ) : (
+                                        <Ellipsis className='size-4' />
+                                      )}
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent
                                       align='end'
-                                      className='w-36'
+                                      className='w-44'
                                     >
+                                      <DropdownMenuItem
+                                        onClick={() => editChannelName(item)}
+                                      >
+                                        {t('Edit channel name')}
+                                      </DropdownMenuItem>
+                                      <DropdownMenuSeparator />
                                       <DropdownMenuItem
                                         disabled={Boolean(
                                           rowTesting[item.channel_id]
@@ -2580,7 +2297,7 @@ export function ChannelMonitorPage({
                     </CardHeader>
                     <CardContent className='p-0'>
                       <div className='overflow-x-auto rounded-lg border-0'>
-                        <Table className='min-w-[1200px]'>
+                        <Table className='console-table min-w-[1200px]'>
                           <TableHeader>
                             <TableRow>
                               <TableHead>{t('Group')}</TableHead>
@@ -2612,7 +2329,7 @@ export function ChannelMonitorPage({
                                   {item.channel_count || 0}
                                 </TableCell>
                                 <TableCell>
-                                  <PercentBar
+                                  <SuccessRate
                                     value={item.success_rate}
                                     total={item.total_count}
                                   />
@@ -2627,7 +2344,7 @@ export function ChannelMonitorPage({
                                     </Badge>
                                     <Badge
                                       variant='outline'
-                                      className='text-emerald-600'
+                                      className='text-success'
                                     >
                                       {item.green_count || 0}
                                     </Badge>
@@ -2635,11 +2352,11 @@ export function ChannelMonitorPage({
                                 </TableCell>
                                 <TableCell>
                                   {item.total_count || 0} /{' '}
-                                  <span className='text-red-500'>
+                                  <span className='text-destructive'>
                                     {item.error_count || 0}
                                   </span>
                                 </TableCell>
-                                <TableCell className='text-red-500'>
+                                <TableCell className='text-destructive'>
                                   {item.failed_model_count || 0}
                                 </TableCell>
                                 <TableCell>
@@ -2680,7 +2397,7 @@ export function ChannelMonitorPage({
                           {t('Total quota')}
                         </CardTitle>
                       </CardHeader>
-                      <CardContent className='text-2xl font-black'>
+                      <CardContent className='text-2xl font-semibold tabular-nums'>
                         {formatBillingCurrencyFromQuota(
                           users?.summary?.total_quota
                         )}
@@ -2692,7 +2409,7 @@ export function ChannelMonitorPage({
                           {t('High balance accounts')}
                         </CardTitle>
                       </CardHeader>
-                      <CardContent className='text-2xl font-black'>
+                      <CardContent className='text-2xl font-semibold tabular-nums'>
                         {users?.summary?.high_balance_count || 0}
                       </CardContent>
                     </Card>
@@ -2702,7 +2419,7 @@ export function ChannelMonitorPage({
                           {t('15 days inactive')}
                         </CardTitle>
                       </CardHeader>
-                      <CardContent className='text-2xl font-black'>
+                      <CardContent className='text-2xl font-semibold tabular-nums'>
                         {users?.summary?.inactive_15_count || 0}
                       </CardContent>
                     </Card>
@@ -2712,7 +2429,7 @@ export function ChannelMonitorPage({
                           {t('30 days inactive')}
                         </CardTitle>
                       </CardHeader>
-                      <CardContent className='text-2xl font-black'>
+                      <CardContent className='text-2xl font-semibold tabular-nums'>
                         {users?.summary?.inactive_30_count || 0}
                       </CardContent>
                     </Card>
@@ -2745,7 +2462,7 @@ export function ChannelMonitorPage({
                         className='mt-4'
                       >
                         <div className='overflow-x-auto rounded-lg border'>
-                          <Table>
+                          <Table className='console-table'>
                             <TableHeader>
                               <TableRow>
                                 <TableHead>ID</TableHead>
@@ -2836,7 +2553,7 @@ export function ChannelMonitorPage({
                     </Button>
                   </div>
                   <div className='overflow-x-auto rounded-lg border'>
-                    <Table>
+                    <Table className='console-table'>
                       <TableHeader>
                         <TableRow>
                           <TableHead className='w-12 text-center'>
@@ -2898,15 +2615,10 @@ export function ChannelMonitorPage({
                             </TableCell>
                             <TableCell>{item.model_name}</TableCell>
                             <TableCell>
-                              <HealthBadge
-                                item={
-                                  item as unknown as ChannelMonitorChannelStats
-                                }
-                                t={t}
-                              />
+                              <HealthBadge item={item} t={t} />
                             </TableCell>
                             <TableCell>
-                              <PercentBar
+                              <SuccessRate
                                 value={item.success_rate}
                                 total={item.total_count}
                               />
@@ -2951,7 +2663,7 @@ export function ChannelMonitorPage({
                     onPageChange={(page) => setTablePage('failed-models', page)}
                   />
                   <div className='overflow-x-auto rounded-lg border'>
-                    <Table>
+                    <Table className='console-table'>
                       <TableHeader>
                         <TableRow>
                           <TableHead>{t('Channel')}</TableHead>
@@ -2967,12 +2679,7 @@ export function ChannelMonitorPage({
                               {item.channel_name || item.channel_id}
                             </TableCell>
                             <TableCell>
-                              <HealthBadge
-                                item={
-                                  item as unknown as ChannelMonitorChannelStats
-                                }
-                                t={t}
-                              />
+                              <HealthBadge item={item} t={t} />
                             </TableCell>
                             <TableCell>{item.error_count || 0}</TableCell>
                             <TableCell className='max-w-xl'>
@@ -2996,7 +2703,7 @@ export function ChannelMonitorPage({
 
                 <TabsContent value='priority' className='mt-4'>
                   <div className='overflow-x-auto rounded-lg border'>
-                    <Table>
+                    <Table className='console-table'>
                       <TableHeader>
                         <TableRow>
                           <TableHead>{t('Channel')}</TableHead>
@@ -3023,21 +2730,16 @@ export function ChannelMonitorPage({
                               <ScorePill value={item.effective_priority} />
                             </TableCell>
                             <TableCell>
-                              <DispatchBadge
-                                item={
-                                  item as unknown as ChannelMonitorChannelStats
-                                }
-                                t={t}
-                              />
+                              <DispatchBadge item={item} t={t} />
                             </TableCell>
                             <TableCell>
-                              <PercentBar
+                              <SuccessRate
                                 value={item.success_rate}
                                 total={item.total_count}
                               />
                             </TableCell>
                             <TableCell>
-                              <PercentBar
+                              <SuccessRate
                                 value={item.recovery_success_rate}
                                 total={item.recovery_total_count}
                               />
@@ -3083,7 +2785,7 @@ export function ChannelMonitorPage({
                           {t('Auto downgrading')}
                         </CardTitle>
                       </CardHeader>
-                      <CardContent className='text-2xl font-black'>
+                      <CardContent className='text-2xl font-semibold tabular-nums'>
                         {
                           autoPriorityEvents.filter(
                             (x) => x.event_type === t('Auto downgrading')
@@ -3097,7 +2799,7 @@ export function ChannelMonitorPage({
                           {t('Recovered')}
                         </CardTitle>
                       </CardHeader>
-                      <CardContent className='text-2xl font-black'>
+                      <CardContent className='text-2xl font-semibold tabular-nums'>
                         {
                           autoPriorityEvents.filter(
                             (x) => x.event_type === t('Recovered')
@@ -3111,7 +2813,7 @@ export function ChannelMonitorPage({
                           {t('Manual fuse')}
                         </CardTitle>
                       </CardHeader>
-                      <CardContent className='text-2xl font-black'>
+                      <CardContent className='text-2xl font-semibold tabular-nums'>
                         {
                           autoPriorityEvents.filter(
                             (x) => x.event_type === t('Manual fuse')
@@ -3128,7 +2830,7 @@ export function ChannelMonitorPage({
                     </CardHeader>
                     <CardContent className='p-0'>
                       <div className='overflow-x-auto rounded-lg border-0'>
-                        <Table className='min-w-[1100px]'>
+                        <Table className='console-table min-w-[1100px]'>
                           <TableHeader>
                             <TableRow>
                               <TableHead>{t('Event')}</TableHead>
@@ -3157,7 +2859,7 @@ export function ChannelMonitorPage({
                                   <ScorePill value={item.after} />
                                 </TableCell>
                                 <TableCell>
-                                  <PercentBar
+                                  <SuccessRate
                                     value={item.success_rate}
                                     total={item.total_count}
                                   />
@@ -3187,7 +2889,7 @@ export function ChannelMonitorPage({
                     </CardHeader>
                     <CardContent className='p-0'>
                       <div className='overflow-x-auto rounded-lg border-0'>
-                        <Table className='min-w-[1200px]'>
+                        <Table className='console-table min-w-[1200px]'>
                           <TableHeader>
                             <TableRow>
                               <TableHead>{t('Reason')}</TableHead>
@@ -3235,7 +2937,7 @@ export function ChannelMonitorPage({
                     </CardHeader>
                     <CardContent className='p-0'>
                       <div className='overflow-x-auto rounded-lg border-0'>
-                        <Table className='min-w-[1100px]'>
+                        <Table className='console-table min-w-[1100px]'>
                           <TableHeader>
                             <TableRow>
                               <TableHead>{t('Channel')}</TableHead>
@@ -3258,7 +2960,7 @@ export function ChannelMonitorPage({
                                 </TableCell>
                                 <TableCell>{item.model_name}</TableCell>
                                 <TableCell>
-                                  <PercentBar
+                                  <SuccessRate
                                     value={item.success_rate}
                                     total={item.total_count}
                                   />
@@ -3312,7 +3014,7 @@ export function ChannelMonitorPage({
                     </CardHeader>
                     <CardContent className='p-0'>
                       <div className='overflow-x-auto rounded-lg border-0'>
-                        <Table className='min-w-[1200px]'>
+                        <Table className='console-table min-w-[1200px]'>
                           <TableHeader>
                             <TableRow>
                               <TableHead>{t('Channel')}</TableHead>
@@ -3336,13 +3038,13 @@ export function ChannelMonitorPage({
                                   <ScorePill value={item.health_score} />
                                 </TableCell>
                                 <TableCell>
-                                  <PercentBar
+                                  <SuccessRate
                                     value={item.success_rate}
                                     total={item.total_count}
                                   />
                                 </TableCell>
                                 <TableCell>
-                                  <PercentBar
+                                  <SuccessRate
                                     value={item.recent_success_rate}
                                     total={item.recent_total_count}
                                   />
@@ -3379,7 +3081,7 @@ export function ChannelMonitorPage({
                         </CardTitle>
                       </CardHeader>
                       <CardContent>
-                        <div className='text-2xl font-black'>
+                        <div className='text-2xl font-semibold tabular-nums'>
                           {settings.dynamic_priority_enabled
                             ? t('Enabled')
                             : t('Disabled')}
@@ -3395,7 +3097,7 @@ export function ChannelMonitorPage({
                           {t('Diverting')}
                         </CardTitle>
                       </CardHeader>
-                      <CardContent className='text-2xl font-black'>
+                      <CardContent className='text-2xl font-semibold tabular-nums'>
                         {dispatchingCount}
                       </CardContent>
                     </Card>
@@ -3405,13 +3107,13 @@ export function ChannelMonitorPage({
                           {t('Manual fuse')}
                         </CardTitle>
                       </CardHeader>
-                      <CardContent className='text-2xl font-black'>
+                      <CardContent className='text-2xl font-semibold tabular-nums'>
                         {fusedCount}
                       </CardContent>
                     </Card>
                   </div>
                   <div className='overflow-x-auto rounded-lg border'>
-                    <Table className='min-w-[1200px]'>
+                    <Table className='console-table min-w-[1200px]'>
                       <TableHeader>
                         <TableRow>
                           <TableHead>{t('Channel')}</TableHead>
@@ -3649,7 +3351,7 @@ export function ChannelMonitorPage({
                               </CardTitle>
                             </CardHeader>
                             <CardContent>
-                              <PercentBar
+                              <SuccessRate
                                 value={historyChannel.success_rate}
                                 total={historyChannel.total_count}
                               />
@@ -3662,7 +3364,7 @@ export function ChannelMonitorPage({
                               </CardTitle>
                             </CardHeader>
                             <CardContent>
-                              <PercentBar
+                              <SuccessRate
                                 value={historyChannel.recent_success_rate}
                                 total={historyChannel.recent_total_count}
                               />
@@ -3674,7 +3376,7 @@ export function ChannelMonitorPage({
                                 {t('Window requests')}
                               </CardTitle>
                             </CardHeader>
-                            <CardContent className='text-2xl font-black'>
+                            <CardContent className='text-2xl font-semibold tabular-nums'>
                               {historyChannel.total_count || 0}
                             </CardContent>
                           </Card>
@@ -3684,7 +3386,7 @@ export function ChannelMonitorPage({
                                 {t('Failed requests')}
                               </CardTitle>
                             </CardHeader>
-                            <CardContent className='text-2xl font-black'>
+                            <CardContent className='text-2xl font-semibold tabular-nums'>
                               {historyChannel.error_count || 0}
                             </CardContent>
                           </Card>
@@ -4203,7 +3905,7 @@ export function ChannelMonitorPage({
                   </div>
 
                   <div className='overflow-x-auto rounded-md border'>
-                    <Table className='min-w-[1460px] table-fixed text-xs'>
+                    <Table className='console-table min-w-[1460px] table-fixed text-xs'>
                       <TableHeader>
                         <TableRow>
                           <TableHead className='w-[72px] text-center'>

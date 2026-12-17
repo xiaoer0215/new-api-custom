@@ -2,7 +2,11 @@ export function codexProfileName(origin: string) {
   return 'site-' + new URL(origin).host.replace(/[^a-z0-9-]/gi, '-')
 }
 
-export function codexProfileCommand(platform: string, origin: string, model: string) {
+export function codexProfileCommand(
+  platform: string,
+  origin: string,
+  model: string
+) {
   const profile = codexProfileName(origin)
   const config = [
     'model_provider = "site_gateway"',
@@ -26,7 +30,7 @@ export function codexProfileCommand(platform: string, origin: string, model: str
       "  $config = @'",
       config,
       "'@",
-      '  $config += [Environment]::NewLine + \'http_headers = { Authorization = "Bearer \' + $token + \'" }\'',
+      "  $config += [Environment]::NewLine + 'http_headers = { Authorization = \"Bearer ' + $token + '\" }'",
       '  [IO.Directory]::CreateDirectory($dir) | Out-Null',
       '  $temp = Join-Path $dir ([IO.Path]::GetRandomFileName())',
       '  try {',

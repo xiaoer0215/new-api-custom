@@ -21,7 +21,10 @@ import { useEffect, useMemo, useRef } from 'react'
 
 import { cn } from '@/lib/utils'
 
-import { watchHomeNavigationContrast, type HomeBackdrop } from './home-navigation-contrast'
+import {
+  watchHomeNavigationContrast,
+  type HomeBackdrop,
+} from './home-navigation-contrast'
 
 export type HtmlContentVariant = 'inline' | 'isolated'
 
@@ -229,17 +232,23 @@ function IsolatedHtmlContent(props: {
       wrapper.querySelectorAll('span[data-site-origin]').forEach((element) => {
         element.textContent = window.location.origin
       })
-      wrapper.querySelectorAll<HTMLAnchorElement>('a[data-site-docs]').forEach((link) => {
-        let url = new URL(link.href)
-        try {
-          const docs = new URL(docsUrl, window.location.origin)
-          if (['http:', 'https:'].includes(docs.protocol) && props.docsUrl !== '/docs') url = docs
-        } catch {
-          // Keep the sanitized, localized documentation link.
-        }
-        link.href = url.href
-        if (link.hasAttribute('data-show-url')) link.textContent = url.href
-      })
+      wrapper
+        .querySelectorAll<HTMLAnchorElement>('a[data-site-docs]')
+        .forEach((link) => {
+          let url = new URL(link.href)
+          try {
+            const docs = new URL(docsUrl, window.location.origin)
+            if (
+              ['http:', 'https:'].includes(docs.protocol) &&
+              props.docsUrl !== '/docs'
+            )
+              url = docs
+          } catch {
+            // Keep the sanitized, localized documentation link.
+          }
+          link.href = url.href
+          if (link.hasAttribute('data-show-url')) link.textContent = url.href
+        })
     }
 
     const contentTemplate = document.createElement('template')
@@ -253,13 +262,18 @@ function IsolatedHtmlContent(props: {
 
     if (!props.inheritTheme) {
       const stopContrast = watchHomeNavigationContrast(
-        container, shadowRoot, props.onLogoBackdropChange
+        container,
+        shadowRoot,
+        props.onLogoBackdropChange
       )
       // Desktop page zoom changes the CSS viewport relative to the browser
       // window even on high-DPI screens where resolution alone is ambiguous.
       const syncZoom = () => {
         const ratio = window.outerWidth / window.innerWidth
-        container.toggleAttribute('data-quarter-zoom', Math.abs(ratio - 0.25) < 0.01)
+        container.toggleAttribute(
+          'data-quarter-zoom',
+          Math.abs(ratio - 0.25) < 0.01
+        )
       }
       syncZoom()
       window.addEventListener('resize', syncZoom)
@@ -280,7 +294,12 @@ function IsolatedHtmlContent(props: {
     })
 
     return () => observer.disconnect()
-  }, [props.html, props.inheritTheme, props.docsUrl, props.onLogoBackdropChange])
+  }, [
+    props.html,
+    props.inheritTheme,
+    props.docsUrl,
+    props.onLogoBackdropChange,
+  ])
 
   return (
     <div ref={containerRef} className={cn('block w-full', props.className)} />

@@ -30,6 +30,11 @@ import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
+import {
   Command,
   CommandEmpty,
   CommandGroup,
@@ -51,17 +56,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { useMediaQuery } from '@/hooks'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { resolveModelProvider } from '@/lib/model-provider'
 import { cn } from '@/lib/utils'
 
-import {
-  AUTO_GROUP_FRAME_CLASS_NAME,
-  AutoGroupIcon,
-  GroupRatioBadge,
-} from './auto-group-visuals'
+import { AutoGroupIcon, GroupRatioBadge } from './auto-group-visuals'
 
 export type ApiKeyGroupOption = {
   value: string
@@ -128,9 +127,9 @@ function groupCategoryIcon(name: string, icon?: string, size = 18) {
 
 function availabilityBarClass(status: string, hasData: boolean) {
   if (!hasData) return 'bg-muted-foreground/20'
-  if (status === 'red') return 'bg-red-500'
-  if (status === 'orange') return 'bg-amber-500'
-  return 'bg-emerald-500'
+  if (status === 'red') return 'bg-(--status-error)'
+  if (status === 'orange') return 'bg-(--status-caution)'
+  return 'bg-(--status-good)'
 }
 
 const EMPTY_AVAILABILITY = {
@@ -158,7 +157,6 @@ export function ApiKeyGroupCombobox({
   const [searchValue, setSearchValue] = useState('')
   const [activeCategory, setActiveCategory] = useState('all')
   const [draftValue, setDraftValue] = useState(value)
-  const shouldReduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const selectedOption = options.find((option) => option.value === value)
   const selectedProvider = selectedOption
     ? getOptionProvider(selectedOption, t('Blend'))
@@ -256,7 +254,12 @@ export function ApiKeyGroupCombobox({
 
   const triggerContent = (
     <>
-      <span className='flex min-w-0 flex-1 items-center justify-between gap-2 sm:gap-3'>
+      <span
+        className={cn(
+          'flex min-w-0 flex-1 items-center justify-between',
+          compactTrigger ? 'gap-2' : 'gap-3 sm:gap-4'
+        )}
+      >
         {selectedOption?.value === 'auto' ? (
           <AutoGroupIcon compact={compactTrigger} />
         ) : (
@@ -271,16 +274,18 @@ export function ApiKeyGroupCombobox({
             </span>
           )
         )}
-        <span className='min-w-0'>
-          <span className='block truncate font-medium'>
+        <span className='min-w-0 flex-1 text-center'>
+          <span
+            title={selectedOption?.label}
+            className='block truncate text-[13px] font-medium'
+          >
             {selectedOption?.label || placeholder || t('Select a group')}
           </span>
         </span>
-        <span className='hidden sm:block'>
+        <span className='inline-flex shrink-0'>
           <GroupRatioBadge
             ratio={selectedOption?.ratio}
-            isAuto={false}
-            shouldReduceMotion={shouldReduceMotion}
+            isAuto={selectedOption?.value === 'auto'}
           />
         </span>
       </span>
@@ -294,26 +299,18 @@ export function ApiKeyGroupCombobox({
   const triggerButton = (
     <Button
       type='button'
-      variant='outline'
+      variant={compactTrigger ? 'ghost' : 'outline'}
       role={compactTrigger ? 'button' : 'combobox'}
       aria-expanded={open}
       aria-label={triggerAriaLabel}
-      data-auto-group-effect={
-        selectedOption?.value === 'auto' ? 'trigger' : undefined
-      }
       disabled={disabled}
       className={cn(
         'api-key-group-palette',
         compactTrigger
-          ? 'border-border hover:border-primary/60 hover:bg-primary/5 relative h-9 min-h-9 w-full max-w-full justify-between gap-1 rounded-md px-2 py-1 text-start shadow-none transition-colors'
-          : 'border-input bg-muted/40 hover:bg-muted/55 hover:text-foreground active:bg-background data-popup-open:border-ring data-popup-open:bg-background data-popup-open:ring-ring/20 relative h-auto min-h-14 w-full justify-between gap-2 rounded-lg px-3 py-2 text-start shadow-none transition-[background-color,border-color,box-shadow] duration-150 data-popup-open:ring-[3px] sm:min-h-20 sm:gap-3 sm:px-4 sm:py-3',
-        selectionMode === 'inline' && 'min-h-9 rounded-md py-1.5 sm:min-h-9 sm:py-1.5',
-        selectedOption?.value === 'auto' &&
-          cn(
-            AUTO_GROUP_FRAME_CLASS_NAME,
-            'selected-group-edge-glow',
-            'hover:border-primary/55 data-popup-open:border-primary/55 data-popup-open:ring-primary/20'
-          )
+          ? 'border-border bg-muted/30 hover:bg-muted/70 hover:border-input focus-visible:outline-solid focus-visible:outline-ring focus-visible:ring-0 focus-visible:border-input relative mx-auto h-9 min-h-9 w-full max-w-[286px] justify-between gap-1 rounded-md px-2 py-1 text-start shadow-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2'
+          : 'border-input bg-muted/40 dark:bg-muted/40 dark:hover:bg-muted/75 dark:border-input hover:bg-muted/55 hover:text-foreground active:bg-background data-popup-open:border-ring data-popup-open:bg-background data-popup-open:ring-ring/20 relative h-11 min-h-10 w-full justify-between gap-2 rounded-md px-3 py-2 text-start shadow-none transition-[background-color,border-color,box-shadow] duration-150 data-popup-open:ring-[3px] sm:gap-3 sm:px-4',
+        selectionMode === 'inline' &&
+          'min-h-9 rounded-md py-1.5 sm:min-h-9 sm:py-1.5'
       )}
     />
   )
@@ -341,7 +338,7 @@ export function ApiKeyGroupCombobox({
         disablePointerDismissal
       >
         <DialogTrigger render={triggerButton}>{triggerContent}</DialogTrigger>
-        <DialogContent className='api-key-group-palette flex h-[min(840px,calc(100dvh-3rem))] max-h-[calc(100dvh-3rem)] min-h-0 w-[min(760px,calc(100vw-2rem))] max-w-none flex-col gap-0 overflow-hidden rounded-xl p-0 sm:w-[760px] sm:max-w-[760px]'>
+        <DialogContent className='api-key-group-palette flex h-[min(840px,calc(100dvh-3rem))] max-h-[calc(100dvh-3rem)] min-h-0 w-[min(760px,calc(100vw-2rem))] max-w-none flex-col gap-0 overflow-hidden rounded-xl p-0 sm:w-[min(760px,calc(100vw-2rem))] sm:max-w-[760px]'>
           <DialogHeader className='border-b px-5 py-5 pr-12 text-left sm:px-6'>
             <DialogTitle className='text-lg'>{t('Select a group')}</DialogTitle>
             <DialogDescription>
@@ -433,26 +430,21 @@ export function ApiKeyGroupCombobox({
                   const provider = getOptionProvider(option, t('Blend'))
                   const isSelected = draftValue === option.value
                   const availability = option.availability ?? EMPTY_AVAILABILITY
+                  let rateColor = 'text-muted-foreground'
+                  if (Number.isFinite(availability.rate)) {
+                    if (availability.rate < 70) rateColor = 'text-destructive'
+                    else if (availability.rate < 90) rateColor = 'text-warning'
+                    else rateColor = 'text-success'
+                  }
                   return (
                     <button
                       key={option.value}
                       type='button'
                       aria-pressed={isSelected}
-                      data-auto-group-effect={
-                        isSelected && option.value === 'auto'
-                          ? 'option'
-                          : undefined
-                      }
                       onClick={() => setDraftValue(option.value)}
                       className={cn(
                         'border-input bg-background hover:bg-muted/50 flex min-h-[108px] w-full flex-col items-stretch gap-3 rounded-lg border px-4 py-4 text-left transition-colors sm:px-5',
-                        isSelected && 'border-primary/55 bg-primary/5',
-                        isSelected &&
-                          option.value === 'auto' &&
-                          cn(
-                            AUTO_GROUP_FRAME_CLASS_NAME,
-                            'selected-group-edge-glow'
-                          )
+                        isSelected && 'bg-primary/5'
                       )}
                     >
                       <span className='flex w-full items-center gap-4'>
@@ -489,11 +481,7 @@ export function ApiKeyGroupCombobox({
                             </span>
                           </span>
                         </span>
-                        <GroupRatioBadge
-                          ratio={option.ratio}
-                          isAuto={false}
-                          shouldReduceMotion={shouldReduceMotion}
-                        />
+                        <GroupRatioBadge ratio={option.ratio} isAuto={false} />
                         {isSelected && (
                           <Check
                             aria-hidden='true'
@@ -522,7 +510,12 @@ export function ApiKeyGroupCombobox({
                             />
                           ))}
                         </span>
-                        <span className='w-12 shrink-0 text-right font-mono text-xs font-semibold text-emerald-600 tabular-nums dark:text-emerald-400'>
+                        <span
+                          className={cn(
+                            'w-12 shrink-0 text-right text-xs font-semibold tabular-nums',
+                            rateColor
+                          )}
+                        >
                           {Number.isFinite(availability.rate)
                             ? `${availability.rate.toFixed(1)}%`
                             : '--'}
@@ -627,18 +620,11 @@ export function ApiKeyGroupCombobox({
                   <CommandItem
                     key={option.value}
                     value={option.value}
-                    data-auto-group-effect={
-                      isSelected ? 'option' : undefined
-                    }
                     onSelect={() => handleSelect(option.value)}
                     className={cn(
                       'data-[selected=true]:bg-muted relative items-center gap-2 rounded-lg px-3 py-3 transition-colors',
                       isSelected &&
-                        cn(
-                          AUTO_GROUP_FRAME_CLASS_NAME,
-                          'selected-group-edge-glow',
-                          'border-primary/35 data-[selected=true]:border-primary/55'
-                        )
+                        'bg-primary/6 data-[selected=true]:bg-primary/10'
                     )}
                   >
                     {option.value === 'auto' ? (
@@ -658,11 +644,7 @@ export function ApiKeyGroupCombobox({
                         {option.label}
                       </span>
                     </span>
-                    <GroupRatioBadge
-                      ratio={option.ratio}
-                      isAuto={false}
-                      shouldReduceMotion={shouldReduceMotion}
-                    />
+                    <GroupRatioBadge ratio={option.ratio} isAuto={false} />
                     {isSelected && (
                       <Check
                         aria-hidden='true'
@@ -681,7 +663,11 @@ export function ApiKeyGroupCombobox({
 
   if (selectionMode === 'inline') {
     return (
-      <Collapsible open={open} onOpenChange={handleOpenChange} className='grid min-w-0 gap-1'>
+      <Collapsible
+        open={open}
+        onOpenChange={handleOpenChange}
+        className='grid min-w-0 gap-1'
+      >
         <CollapsibleTrigger
           ref={inlineTrigger}
           disabled={disabled}

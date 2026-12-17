@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test, vi } from 'vitest'
@@ -52,20 +53,24 @@ function CellHarness(props: {
   group: string
   ratio?: number | string
   crossGroupRetry?: boolean
-  shouldReduceMotion?: boolean
 }) {
   return (
     <I18nextProvider i18n={i18n}>
-      <ApiKeysProvider>
-        <TooltipProvider>
-          <ApiKeyGroupCell
-            group={props.group}
-            ratio={props.ratio}
-            crossGroupRetry={props.crossGroupRetry ?? false}
-            shouldReduceMotion={props.shouldReduceMotion ?? false}
-          />
-        </TooltipProvider>
-      </ApiKeysProvider>
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { enabled: false } } })
+        }
+      >
+        <ApiKeysProvider>
+          <TooltipProvider>
+            <ApiKeyGroupCell
+              group={props.group}
+              ratio={props.ratio}
+              crossGroupRetry={props.crossGroupRetry ?? false}
+            />
+          </TooltipProvider>
+        </ApiKeysProvider>
+      </QueryClientProvider>
     </I18nextProvider>
   )
 }
@@ -90,20 +95,25 @@ describe('API key group table cell', () => {
     api.updateApiKey.mockResolvedValue({ success: true, data: key })
     render(
       <I18nextProvider i18n={i18n}>
-        <ApiKeysProvider>
-          <TooltipProvider>
-            <ApiKeyGroupCell
-              apiKey={key as Parameters<typeof ApiKeyGroupCell>[0]['apiKey']}
-              group='default'
-              groupOptions={[
-                { value: 'default', label: 'default', models: [] },
-                { value: 'vip', label: 'vip', models: [] },
-              ]}
-              crossGroupRetry={false}
-              shouldReduceMotion={false}
-            />
-          </TooltipProvider>
-        </ApiKeysProvider>
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { enabled: false } } })
+          }
+        >
+          <ApiKeysProvider>
+            <TooltipProvider>
+              <ApiKeyGroupCell
+                apiKey={key as Parameters<typeof ApiKeyGroupCell>[0]['apiKey']}
+                group='default'
+                groupOptions={[
+                  { value: 'default', label: 'default', models: [] },
+                  { value: 'vip', label: 'vip', models: [] },
+                ]}
+                crossGroupRetry={false}
+              />
+            </TooltipProvider>
+          </ApiKeysProvider>
+        </QueryClientProvider>
       </I18nextProvider>
     )
     await user.click(screen.getByRole('button', { name: /Select a group/ }))
@@ -119,7 +129,7 @@ describe('API key group table cell', () => {
       })
     )
   })
-  test('keeps the group and compact localized multiplier together with one subtle flowing edge', () => {
+  test('keeps the group and compact localized multiplier together without a decorative border', () => {
     const { container } = render(
       <CellHarness group='auto' ratio='自动' crossGroupRetry />
     )
@@ -132,20 +142,10 @@ describe('API key group table cell', () => {
     expect(multiplier).not.toHaveTextContent('Ratio')
     expect(container).not.toHaveTextContent('自动')
     expect(container.querySelector('[data-auto-group-frame]')).toBeNull()
-    const flow = container.querySelector('[data-auto-group-flow-border]')
-    expect(flow).toHaveClass('auto-group-flow-border-subtle')
-    expect(flow).toHaveAttribute('aria-hidden', 'true')
+    expect(container.querySelector('[data-auto-group-flow-border]')).toBeNull()
     expect(group.closest('[data-api-key-group-cell]')).toContainElement(
       multiplier
     )
-  })
-
-  test('keeps the automatic tag visible but static when reduced motion is requested', () => {
-    const { container } = render(
-      <CellHarness group='auto' ratio='Auto' shouldReduceMotion />
-    )
-    expect(screen.getByText('Auto')).toBeInTheDocument()
-    expect(container.querySelector('[data-auto-group-flow-border]')).toBeNull()
   })
 
   test('does not invent a multiplier while automatic ratio data is unavailable', () => {
@@ -155,12 +155,12 @@ describe('API key group table cell', () => {
   })
 
   test.each([
-    [0.8, 'bg-info/10', 'text-info', 'border-info/30'],
-    [1, 'bg-muted', 'text-muted-foreground', 'border-muted-foreground/30'],
-    [3, 'bg-warning/10', 'text-warning', 'border-warning/30'],
+    [0.8, 'bg-info/10', 'text-info'],
+    [1, 'bg-muted', 'text-muted-foreground'],
+    [3, 'bg-warning/10', 'text-warning'],
   ])(
-    'preserves the original %s multiplier color in the compact layout',
-    (ratio, background, color, border) => {
+    'shows the %s multiplier with its semantic color and no outline',
+    (ratio, background, color) => {
       const { container } = render(
         <CellHarness group='default' ratio={ratio} />
       )
@@ -168,8 +168,7 @@ describe('API key group table cell', () => {
       expect(multiplier).toHaveClass(
         background,
         color,
-        border,
-        'rounded-full',
+        'border-transparent',
         'tabular-nums',
         'h-5',
         'min-w-12'
@@ -185,8 +184,9 @@ describe('API key group table cell', () => {
     expect(screen.getByText('User Group')).toBeInTheDocument()
     expect(screen.getByText('Inherited')).toBeInTheDocument()
     expect(screen.getByText('Inherited').parentElement).toHaveClass(
-      'border-muted-foreground/30',
-      'rounded-full'
+      'bg-muted',
+      'text-muted-foreground',
+      'border-transparent'
     )
     expect(screen.queryByText('1x')).not.toBeInTheDocument()
     await userEvent.tab()

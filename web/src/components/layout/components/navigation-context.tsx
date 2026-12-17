@@ -1,8 +1,9 @@
 import { useLocation } from '@tanstack/react-router'
-import { ChevronRight, PanelsTopLeft, LayoutDashboard } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { useSidebarView } from '@/hooks/use-sidebar-view'
+import { resolvePageTitleKey } from '@/lib/document-title'
 
 import { checkIsActive } from '../lib/url-utils'
 
@@ -14,24 +15,23 @@ export function NavigationContext() {
     group.items.flatMap((item) => item.items ?? [item])
   )
   const current = items.find((item) => checkIsActive(href, item))
-  const Icon = current?.icon ?? LayoutDashboard
+  const path = href.split(/[?#]/, 1)[0]
+  let titleKey = resolvePageTitleKey(path)
+  if (path === '/usage-logs/common') titleKey = 'Usage Logs'
+  else if (/^\/ticket(?:\/|$)/.test(path)) titleKey = 'Ticket center'
+  else if (/^\/console\/site_message(?:\/|$)/.test(path)) {
+    titleKey = 'Message inbox'
+  }
+  const title = titleKey ? t(titleKey) : (current?.title ?? t('Console'))
   return (
     <nav className='navigation-context' aria-label={t('Quick links')}>
-      <PanelsTopLeft
-        aria-hidden='true'
-        className='text-muted-foreground size-4 shrink-0'
-      />
       <span className='navigation-context-parent'>{t('Workspace')}</span>
       <ChevronRight
         aria-hidden='true'
         className='text-muted-foreground/60 size-3 shrink-0'
       />
-      <Icon
-        aria-hidden='true'
-        className='size-4 shrink-0 text-[var(--nav-accent)]'
-      />
       <span className='min-w-0 truncate font-bold' aria-current='page'>
-        {current?.title ?? t('Console')}
+        {title}
       </span>
     </nav>
   )

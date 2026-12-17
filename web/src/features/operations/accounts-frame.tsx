@@ -39,7 +39,7 @@ export function AccountsFrame(props: {
       {props.actions &&
         headerActions &&
         createPortal(props.actions, headerActions)}
-      <div className='shrink-0 border-b px-4 pt-4 pb-2 sm:px-6'>
+      <div className='shrink-0 border-b px-3 pt-3 pb-2 sm:px-5 sm:pt-5'>
         <nav aria-label={t('Accounts and upstreams')}>
           <div className='text-muted-foreground mb-2 flex items-center gap-1.5 text-xs'>
             <Link
@@ -56,7 +56,7 @@ export function AccountsFrame(props: {
           </div>
           <div
             ref={list}
-            className='bg-muted/60 relative flex w-fit max-w-full [scrollbar-width:none] items-center gap-1 overflow-x-auto rounded-lg border p-1'
+            className='relative flex w-fit max-w-full [scrollbar-width:none] items-center gap-1 overflow-x-auto'
           >
             {accountPages.map((page) => (
               <Link
@@ -65,7 +65,7 @@ export function AccountsFrame(props: {
                 aria-current={page === active ? 'page' : undefined}
                 className={`inline-flex h-8 shrink-0 items-center rounded-md px-3 text-[13px] font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-inset pointer-coarse:min-h-10 ${
                   page === active
-                    ? 'bg-background text-foreground ring-border shadow-xs ring-1'
+                    ? 'bg-primary/8 text-primary'
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 }`}
               >
@@ -81,11 +81,11 @@ export function AccountsFrame(props: {
           </div>
         )}
       </div>
-      <div className='min-h-0 min-w-0 flex-1 overflow-auto p-4 sm:p-6'>
+      <div className='min-h-0 min-w-0 flex-1 overflow-auto p-3 sm:p-5'>
         <div
           className={
             props.narrow
-              ? 'mx-auto w-full max-w-6xl space-y-5'
+              ? 'w-full min-w-0 space-y-5'
               : 'w-full min-w-0 space-y-4'
           }
         >

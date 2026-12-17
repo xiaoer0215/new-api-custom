@@ -23,6 +23,17 @@ import { HeaderLogo } from '../header-logo'
 import { SiteLogo } from '../site-logo'
 
 describe('SiteLogo', () => {
+  it('falls back to the bundled logo and retries a replacement custom image', () => {
+    const { rerender } = render(
+      <SiteLogo src='/missing.png' alt='Logo' custom />
+    )
+    const image = screen.getByRole('img', { name: 'Logo' })
+    fireEvent.error(image)
+    expect(image).toHaveAttribute('src', '/logo.png')
+    rerender(<SiteLogo src='/new.png' alt='Logo' custom />)
+    expect(image).toHaveAttribute('src', '/new.png')
+  })
+
   it.each(['white', 'transparent'] as const)(
     'crops %s margins from a custom logo and resets when its source changes',
     (background) => {

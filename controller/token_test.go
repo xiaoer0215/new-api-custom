@@ -710,6 +710,7 @@ func TestAddTokenReturnsTheSecretAndAllowsRetrievalDuringWindow(t *testing.T) {
 	stored, err := model.GetTokenByIds(created.ID, 1)
 	require.NoError(t, err)
 	assert.Equal(t, "once", stored.KeyRevealPolicy)
+	assert.Equal(t, common.TokenStatusEnabled, stored.Status)
 	assert.Equal(t, stored.GetFullKey(), created.Key)
 
 	fetchCtx, fetchRecorder := newAuthenticatedContext(t, http.MethodPost, "/api/token/"+strconv.Itoa(created.ID)+"/key", nil, 1)
@@ -717,6 +718,25 @@ func TestAddTokenReturnsTheSecretAndAllowsRetrievalDuringWindow(t *testing.T) {
 	GetTokenKey(fetchCtx)
 	fetchResponse := decodeAPIResponse(t, fetchRecorder)
 	assert.True(t, fetchResponse.Success, fetchResponse.Message)
+}
+
+func TestAddTokenCanStartDisabled(t *testing.T) {
+	setupTokenControllerTestDB(t)
+	ctx, recorder := newAuthenticatedContext(t, http.MethodPost, "/api/token/", map[string]any{
+		"name": "staged", "expired_time": -1, "unlimited_quota": true, "status": common.TokenStatusDisabled,
+	}, 1)
+	AddToken(ctx)
+
+	response := decodeAPIResponse(t, recorder)
+	require.True(t, response.Success, response.Message)
+	var created struct {
+		ID int `json:"id"`
+	}
+	require.NoError(t, common.Unmarshal(response.Data, &created))
+	stored, err := model.GetTokenByIds(created.ID, 1)
+	require.NoError(t, err)
+	assert.Equal(t, common.TokenStatusDisabled, stored.Status)
+	assert.Equal(t, "once", stored.KeyRevealPolicy)
 }
 
 func TestAddTokenCanRequireLoginPasswordForLaterReveal(t *testing.T) {

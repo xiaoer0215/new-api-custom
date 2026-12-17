@@ -20,13 +20,12 @@ import type { Row } from '@tanstack/react-table'
 import {
   Trash2,
   Edit,
-  Power,
-  PowerOff,
   ExternalLink,
   ArrowRightLeft,
   Copy,
   Link,
   Loader2,
+  Power,
 } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -53,10 +52,17 @@ import { sendToFluent } from '@/features/chat/lib/send-to-fluent'
 import { encodeChannelConnectionInfo } from '@/lib/channel-connection-info'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { handleServerError } from '@/lib/handle-server-error'
+import { cn } from '@/lib/utils'
 
 import { requirePasswordReveal, updateApiKeyStatus } from '../api'
-import { API_KEY_STATUS, ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants'
-import { apiKeySchema } from '../types'
+import {
+  API_KEY_STATUS,
+  API_KEY_STATUSES,
+  ERROR_MESSAGES,
+  SUCCESS_MESSAGES,
+} from '../constants'
+import { apiKeySchema, type ApiKey } from '../types'
+import { ApiKeyQuickStart } from './api-keys-cells'
 import { useApiKeys } from './api-keys-provider'
 import { useCompensationTokenIds } from './compensation-token'
 
@@ -73,12 +79,101 @@ function getServerAddress(): string {
   return window.location.origin
 }
 
+export function ApiKeyStatusAction({
+  apiKey,
+  menu = false,
+}: {
+  apiKey: ApiKey
+  menu?: boolean
+}) {
+  const { t } = useTranslation()
+  const { triggerRefresh } = useApiKeys()
+  const isEnabled = apiKey.status === API_KEY_STATUS.ENABLED
+  const [isTogglingStatus, setIsTogglingStatus] = useState(false)
+  const toggleLabel = isEnabled ? t('Disable') : t('Enable')
+  const config = API_KEY_STATUSES[apiKey.status]
+  if (!config) return <span>—</span>
+
+  const handleToggleStatus = async (
+    event?: React.MouseEvent<HTMLButtonElement>
+  ) => {
+    event?.stopPropagation()
+    const newStatus = isEnabled
+      ? API_KEY_STATUS.DISABLED
+      : API_KEY_STATUS.ENABLED
+
+    setIsTogglingStatus(true)
+    try {
+      const result = await updateApiKeyStatus(apiKey.id, newStatus)
+      if (result.success) {
+        const message = isEnabled
+          ? t(SUCCESS_MESSAGES.API_KEY_DISABLED)
+          : t(SUCCESS_MESSAGES.API_KEY_ENABLED)
+        toast.success(message)
+        triggerRefresh()
+      } else {
+        handleServerError(result, t(ERROR_MESSAGES.STATUS_UPDATE_FAILED))
+      }
+    } catch (error) {
+      handleServerError(error, t(ERROR_MESSAGES.UNEXPECTED))
+    } finally {
+      setIsTogglingStatus(false)
+    }
+  }
+
+  if (menu) {
+    return (
+      <DropdownMenuItem
+        disabled={isTogglingStatus}
+        onClick={() => void handleToggleStatus()}
+      >
+        {toggleLabel}
+        <DropdownMenuShortcut>
+          <Power size={16} />
+        </DropdownMenuShortcut>
+      </DropdownMenuItem>
+    )
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type='button'
+            onClick={handleToggleStatus}
+            disabled={isTogglingStatus}
+            aria-label={toggleLabel}
+            className={cn(
+              'inline-flex min-h-7 cursor-pointer items-center justify-center gap-1.5 rounded text-[13px] whitespace-nowrap hover:underline focus-visible:ring-2 focus-visible:outline-none',
+              isEnabled && 'text-success',
+              config.variant === 'neutral' && 'text-muted-foreground',
+              config.variant === 'danger' && 'text-destructive',
+              config.variant === 'warning' && 'text-warning'
+            )}
+          />
+        }
+      >
+        {isTogglingStatus ? (
+          <Loader2 className='size-3 animate-spin' />
+        ) : (
+          <span aria-hidden className='size-1.5 rounded-full bg-current' />
+        )}
+        {t(config.label)}
+      </TooltipTrigger>
+      <TooltipContent>{toggleLabel}</TooltipContent>
+    </Tooltip>
+  )
+}
+
 type DataTableRowActionsProps<TData> = {
   row: Row<TData>
+  showStatusAction?: boolean
 }
 
 export function DataTableRowActions<TData>({
   row,
+  showStatusAction = false,
 }: DataTableRowActionsProps<TData>) {
   const { t } = useTranslation()
   const apiKey = apiKeySchema.parse(row.original)
@@ -92,15 +187,12 @@ export function DataTableRowActions<TData>({
     resolveRealKey,
     loadingKeys,
   } = useApiKeys()
-  const isEnabled = apiKey.status === API_KEY_STATUS.ENABLED
   const compensationTokenIds = useCompensationTokenIds()
   const isCompensationToken = compensationTokenIds.has(apiKey.id)
   const { chatPresets, serverAddress } = useChatPresets()
-  const [isTogglingStatus, setIsTogglingStatus] = useState(false)
   const isRealKeyLoading = Boolean(loadingKeys[apiKey.id])
 
   const hasChatPresets = chatPresets.length > 0
-  const toggleLabel = isEnabled ? t('Disable') : t('Enable')
 
   async function openImport(target: 'cc-switch' | 'magpie' | 'ai-helper') {
     const realKey = await resolveRealKey(apiKey.id, apiKey.key_reveal_policy)
@@ -151,64 +243,9 @@ export function DataTableRowActions<TData>({
     [resolveRealKey, apiKey.id, apiKey.key_reveal_policy, serverAddress, t]
   )
 
-  const handleToggleStatus = async (
-    event?: React.MouseEvent<HTMLButtonElement>
-  ) => {
-    event?.stopPropagation()
-    const newStatus = isEnabled
-      ? API_KEY_STATUS.DISABLED
-      : API_KEY_STATUS.ENABLED
-
-    setIsTogglingStatus(true)
-    try {
-      const result = await updateApiKeyStatus(apiKey.id, newStatus)
-      if (result.success) {
-        const message = isEnabled
-          ? t(SUCCESS_MESSAGES.API_KEY_DISABLED)
-          : t(SUCCESS_MESSAGES.API_KEY_ENABLED)
-        toast.success(message)
-        triggerRefresh()
-      } else {
-        handleServerError(result, t(ERROR_MESSAGES.STATUS_UPDATE_FAILED))
-      }
-    } catch (error) {
-      handleServerError(error, t(ERROR_MESSAGES.UNEXPECTED))
-    } finally {
-      setIsTogglingStatus(false)
-    }
-  }
-
-  let statusIcon = <Power className='size-4' />
-  if (isTogglingStatus) {
-    statusIcon = <Loader2 className='size-4 animate-spin' />
-  } else if (isEnabled) {
-    statusIcon = <PowerOff className='size-4' />
-  }
-
   return (
-    <div className='-ml-1.5 flex items-center gap-1'>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              onClick={handleToggleStatus}
-              disabled={isTogglingStatus}
-              aria-label={toggleLabel}
-              className={
-                isEnabled
-                  ? 'text-destructive hover:text-destructive'
-                  : 'text-emerald-600 hover:text-emerald-600 dark:text-emerald-400 dark:hover:text-emerald-400'
-              }
-            />
-          }
-        >
-          {statusIcon}
-        </TooltipTrigger>
-        <TooltipContent>{toggleLabel}</TooltipContent>
-      </Tooltip>
-
+    <div className='text-muted-foreground flex items-center justify-center gap-0.5'>
+      <ApiKeyQuickStart apiKey={apiKey} />
       <Tooltip>
         <TooltipTrigger
           render={
@@ -251,15 +288,18 @@ export function DataTableRowActions<TData>({
             <Copy size={16} />
           </DropdownMenuShortcut>
         </DropdownMenuItem>
-        {showAIHelper && <DropdownMenuItem
-          disabled={isRealKeyLoading}
-          onClick={() => openImport('ai-helper')}
-        >
-          {t('Import to AI Helper')}
-          <DropdownMenuShortcut>
-            <ArrowRightLeft size={16} />
-          </DropdownMenuShortcut>
-        </DropdownMenuItem>}
+        {showStatusAction && <ApiKeyStatusAction apiKey={apiKey} menu />}
+        {showAIHelper && (
+          <DropdownMenuItem
+            disabled={isRealKeyLoading}
+            onClick={() => openImport('ai-helper')}
+          >
+            {t('Import to AI Helper')}
+            <DropdownMenuShortcut>
+              <ArrowRightLeft size={16} />
+            </DropdownMenuShortcut>
+          </DropdownMenuItem>
+        )}
         {!apiKey.key_reveal_policy && (
           <DropdownMenuItem
             onClick={async () => {
@@ -315,7 +355,11 @@ export function DataTableRowActions<TData>({
         >
           {t('CC Switch')}
           <DropdownMenuShortcut>
-            <img src='/sub2api-docs/agent-icons/cc-switch.png' alt='' className='size-4 object-contain' />
+            <img
+              src='/sub2api-docs/agent-icons/cc-switch.png'
+              alt=''
+              className='size-4 object-contain'
+            />
           </DropdownMenuShortcut>
         </DropdownMenuItem>
         {showMagpie && (
@@ -325,7 +369,11 @@ export function DataTableRowActions<TData>({
           >
             {t('Import to magpie')}
             <DropdownMenuShortcut>
-              <img src='/sub2api-docs/agent-icons/magpie.svg' alt='' className='size-4 dark:invert' />
+              <img
+                src='/sub2api-docs/agent-icons/magpie.svg'
+                alt=''
+                className='size-4 dark:invert'
+              />
             </DropdownMenuShortcut>
           </DropdownMenuItem>
         )}

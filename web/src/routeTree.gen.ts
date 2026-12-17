@@ -45,9 +45,6 @@ import { Route as StatusIndexRouteImport } from './routes/status/index'
 import { Route as authUserResetRouteImport } from './routes/(auth)/user/reset'
 import { Route as AuthenticatedAdminAccountOpsRouteImport } from './routes/_authenticated/admin/account-ops'
 import { Route as AuthenticatedAdminChannelOperationsRouteImport } from './routes/_authenticated/admin/channel-operations'
-import { Route as AuthenticatedAdminCredentialGuardRouteImport } from './routes/_authenticated/admin/credential-guard'
-import { Route as AuthenticatedAdminExcelGrantsRouteImport } from './routes/_authenticated/admin/excel-grants'
-import { Route as AuthenticatedAdminOpsAutomationRouteImport } from './routes/_authenticated/admin/ops-automation'
 import { Route as AuthenticatedAdminOpsCenterRouteImport } from './routes/_authenticated/admin/ops-center'
 import { Route as AuthenticatedAdminPromptAuditRouteImport } from './routes/_authenticated/admin/prompt-audit'
 import { Route as AuthenticatedAdminRiskControlRouteImport } from './routes/_authenticated/admin/risk-control'
@@ -296,24 +293,6 @@ const AuthenticatedAdminChannelOperationsRoute =
   AuthenticatedAdminChannelOperationsRouteImport.update({
     id: '/admin/channel-operations',
     path: '/admin/channel-operations',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedAdminCredentialGuardRoute =
-  AuthenticatedAdminCredentialGuardRouteImport.update({
-    id: '/admin/credential-guard',
-    path: '/admin/credential-guard',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedAdminExcelGrantsRoute =
-  AuthenticatedAdminExcelGrantsRouteImport.update({
-    id: '/admin/excel-grants',
-    path: '/admin/excel-grants',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedAdminOpsAutomationRoute =
-  AuthenticatedAdminOpsAutomationRouteImport.update({
-    id: '/admin/ops-automation',
-    path: '/admin/ops-automation',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedAdminOpsCenterRoute =
@@ -750,9 +729,6 @@ export interface FileRoutesByFullPath {
   '/user/reset': typeof authUserResetRoute
   '/admin/account-ops': typeof AuthenticatedAdminAccountOpsRoute
   '/admin/channel-operations': typeof AuthenticatedAdminChannelOperationsRoute
-  '/admin/credential-guard': typeof AuthenticatedAdminCredentialGuardRoute
-  '/admin/excel-grants': typeof AuthenticatedAdminExcelGrantsRoute
-  '/admin/ops-automation': typeof AuthenticatedAdminOpsAutomationRoute
   '/admin/ops-center': typeof AuthenticatedAdminOpsCenterRoute
   '/admin/prompt-audit': typeof AuthenticatedAdminPromptAuditRoute
   '/admin/risk-control': typeof AuthenticatedAdminRiskControlRoute
@@ -852,9 +828,6 @@ export interface FileRoutesByTo {
   '/user/reset': typeof authUserResetRoute
   '/admin/account-ops': typeof AuthenticatedAdminAccountOpsRoute
   '/admin/channel-operations': typeof AuthenticatedAdminChannelOperationsRoute
-  '/admin/credential-guard': typeof AuthenticatedAdminCredentialGuardRoute
-  '/admin/excel-grants': typeof AuthenticatedAdminExcelGrantsRoute
-  '/admin/ops-automation': typeof AuthenticatedAdminOpsAutomationRoute
   '/admin/ops-center': typeof AuthenticatedAdminOpsCenterRoute
   '/admin/prompt-audit': typeof AuthenticatedAdminPromptAuditRoute
   '/admin/risk-control': typeof AuthenticatedAdminRiskControlRoute
@@ -961,9 +934,6 @@ export interface FileRoutesById {
   '/(auth)/user/reset': typeof authUserResetRoute
   '/_authenticated/admin/account-ops': typeof AuthenticatedAdminAccountOpsRoute
   '/_authenticated/admin/channel-operations': typeof AuthenticatedAdminChannelOperationsRoute
-  '/_authenticated/admin/credential-guard': typeof AuthenticatedAdminCredentialGuardRoute
-  '/_authenticated/admin/excel-grants': typeof AuthenticatedAdminExcelGrantsRoute
-  '/_authenticated/admin/ops-automation': typeof AuthenticatedAdminOpsAutomationRoute
   '/_authenticated/admin/ops-center': typeof AuthenticatedAdminOpsCenterRoute
   '/_authenticated/admin/prompt-audit': typeof AuthenticatedAdminPromptAuditRoute
   '/_authenticated/admin/risk-control': typeof AuthenticatedAdminRiskControlRoute
@@ -1069,9 +1039,6 @@ export interface FileRouteTypes {
     | '/user/reset'
     | '/admin/account-ops'
     | '/admin/channel-operations'
-    | '/admin/credential-guard'
-    | '/admin/excel-grants'
-    | '/admin/ops-automation'
     | '/admin/ops-center'
     | '/admin/prompt-audit'
     | '/admin/risk-control'
@@ -1171,9 +1138,6 @@ export interface FileRouteTypes {
     | '/user/reset'
     | '/admin/account-ops'
     | '/admin/channel-operations'
-    | '/admin/credential-guard'
-    | '/admin/excel-grants'
-    | '/admin/ops-automation'
     | '/admin/ops-center'
     | '/admin/prompt-audit'
     | '/admin/risk-control'
@@ -1279,9 +1243,6 @@ export interface FileRouteTypes {
     | '/(auth)/user/reset'
     | '/_authenticated/admin/account-ops'
     | '/_authenticated/admin/channel-operations'
-    | '/_authenticated/admin/credential-guard'
-    | '/_authenticated/admin/excel-grants'
-    | '/_authenticated/admin/ops-automation'
     | '/_authenticated/admin/ops-center'
     | '/_authenticated/admin/prompt-audit'
     | '/_authenticated/admin/risk-control'
@@ -1627,27 +1588,6 @@ declare module '@tanstack/react-router' {
       path: '/admin/channel-operations'
       fullPath: '/admin/channel-operations'
       preLoaderRoute: typeof AuthenticatedAdminChannelOperationsRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/admin/credential-guard': {
-      id: '/_authenticated/admin/credential-guard'
-      path: '/admin/credential-guard'
-      fullPath: '/admin/credential-guard'
-      preLoaderRoute: typeof AuthenticatedAdminCredentialGuardRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/admin/excel-grants': {
-      id: '/_authenticated/admin/excel-grants'
-      path: '/admin/excel-grants'
-      fullPath: '/admin/excel-grants'
-      preLoaderRoute: typeof AuthenticatedAdminExcelGrantsRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/admin/ops-automation': {
-      id: '/_authenticated/admin/ops-automation'
-      path: '/admin/ops-automation'
-      fullPath: '/admin/ops-automation'
-      preLoaderRoute: typeof AuthenticatedAdminOpsAutomationRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/admin/ops-center': {
@@ -2245,9 +2185,6 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedTicketRoute: typeof AuthenticatedTicketRouteWithChildren
   AuthenticatedAdminAccountOpsRoute: typeof AuthenticatedAdminAccountOpsRoute
   AuthenticatedAdminChannelOperationsRoute: typeof AuthenticatedAdminChannelOperationsRoute
-  AuthenticatedAdminCredentialGuardRoute: typeof AuthenticatedAdminCredentialGuardRoute
-  AuthenticatedAdminExcelGrantsRoute: typeof AuthenticatedAdminExcelGrantsRoute
-  AuthenticatedAdminOpsAutomationRoute: typeof AuthenticatedAdminOpsAutomationRoute
   AuthenticatedAdminOpsCenterRoute: typeof AuthenticatedAdminOpsCenterRoute
   AuthenticatedAdminPromptAuditRoute: typeof AuthenticatedAdminPromptAuditRoute
   AuthenticatedAdminRiskControlRoute: typeof AuthenticatedAdminRiskControlRoute
@@ -2305,10 +2242,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminAccountOpsRoute: AuthenticatedAdminAccountOpsRoute,
   AuthenticatedAdminChannelOperationsRoute:
     AuthenticatedAdminChannelOperationsRoute,
-  AuthenticatedAdminCredentialGuardRoute:
-    AuthenticatedAdminCredentialGuardRoute,
-  AuthenticatedAdminExcelGrantsRoute: AuthenticatedAdminExcelGrantsRoute,
-  AuthenticatedAdminOpsAutomationRoute: AuthenticatedAdminOpsAutomationRoute,
   AuthenticatedAdminOpsCenterRoute: AuthenticatedAdminOpsCenterRoute,
   AuthenticatedAdminPromptAuditRoute: AuthenticatedAdminPromptAuditRoute,
   AuthenticatedAdminRiskControlRoute: AuthenticatedAdminRiskControlRoute,

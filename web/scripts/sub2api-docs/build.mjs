@@ -11,7 +11,9 @@ if (!checkout || !tooling) {
   )
 }
 const here = path.dirname(fileURLToPath(import.meta.url))
-const downloads = JSON.parse(readFileSync(path.join(here, '../../src/lib/client-downloads.json'), 'utf8'))
+const downloads = JSON.parse(
+  readFileSync(path.join(here, '../../src/lib/client-downloads.json'), 'utf8')
+)
 const src = path.resolve(checkout, 'frontend/src')
 const require = createRequire(path.resolve(tooling, 'package.json'))
 const { build } = await import(
@@ -58,54 +60,102 @@ await build({
       transform(code, id) {
         const file = id.replaceAll('\\', '/')
         if (file.endsWith('/utils/magpieImport.ts')) {
-          return code.replace("'https://usemagpie.ai/#get'", JSON.stringify(downloads.magpie))
+          return code.replace(
+            "'https://usemagpie.ai/#get'",
+            JSON.stringify(downloads.magpie)
+          )
         }
         if (file.endsWith('/components/docs/AgentBrandIcon.vue')) {
-          const mobileIcons = /<!-- Chatbox mark -->[\s\S]*?(?=<!-- Fallback terminal mark -->)/
-          if (!mobileIcons.test(code)) throw new Error('Mobile app icon template changed')
-          return code.replace(mobileIcons, `<img
+          const mobileIcons =
+            /<!-- Chatbox mark -->[\s\S]*?(?=<!-- Fallback terminal mark -->)/
+          if (!mobileIcons.test(code))
+            throw new Error('Mobile app icon template changed')
+          return code.replace(
+            mobileIcons,
+            `<img
             v-else-if="['chatbox', 'kelivo', 'rikkahub', 'cherry-studio'].includes(iconKey)"
             :src="'./agent-icons/' + iconKey + '.png'" :data-icon-size="size"
-            class="docs-mobile-app-icon" alt="" />\n  `)
+            class="docs-mobile-app-icon" alt="" />\n  `
+          )
         }
         if (file.endsWith('/components/connect/ConnectAgentGrid.vue')) {
-          return code.replace('<UIcon', '<Icon').replace('name="i-lucide-arrow-right"', 'name="arrowRight"')
-            .replace('import AgentBrandIcon from \'@/components/docs/AgentBrandIcon.vue\'', "import Icon from '@/components/icons/Icon.vue'")
-            .replace('<AgentBrandIcon :icon-key="item.iconKey" :platform="item.platform" size="md" />',
-              '<img class="docs-agent-mark" :src="\'./agent-icons/\' + item.id + \'.svg\'" alt="" />')
+          return code
+            .replace('<UIcon', '<Icon')
+            .replace('name="i-lucide-arrow-right"', 'name="arrowRight"')
+            .replace(
+              "import AgentBrandIcon from '@/components/docs/AgentBrandIcon.vue'",
+              "import Icon from '@/components/icons/Icon.vue'"
+            )
+            .replace(
+              '<AgentBrandIcon :icon-key="item.iconKey" :platform="item.platform" size="md" />',
+              '<img class="docs-agent-mark" :src="\'./agent-icons/\' + item.id + \'.svg\'" alt="" />'
+            )
         }
         if (file.endsWith('/components/docs/AgentSetupGuide.vue')) {
-          const cardIcon = '<AgentBrandIcon :icon-key="agent.iconKey" :platform="agent.platform" size="md" />'
-          if (!code.includes(cardIcon)) throw new Error('Agent card template changed')
-          const importHeading = /({{ t\('docs\.agentSetup\.(?:magpieDetailTitle|ccsCompactTitle)', \{ agent: activeAgent\.name \}\) }})/g
-          return code.replace(/:href="(catalog\.ccSwitchUrl|MAGPIE_DOWNLOAD_URL)"/g,
-            'v-show="appStore?.showClientDownloads" :href="$1"').replace(importHeading, `$1 <span v-if="hasLiveKey" class="guide-status">{{ t('docs.agentSetup.paramKeyAutoFilled') }}</span>`).replace(cardIcon,
-            '<img class="docs-agent-mark" :src="agent.id === \'ccswitch-ecosystem\' ? ccSwitchCardLogo : \'./agent-icons/\' + agent.id + \'.svg\'" alt="" />')
-            .replace('import AgentBrandIcon from', "import ccSwitchCardLogo from '@/assets/docs/ccswitch/cc-switch-logo.png'\nimport AgentBrandIcon from")
-            .replaceAll(/<AgentBrandIcon icon-key="(ccswitch|magpie)" size="sm"(?: inherit-color)? \/>/g,
-              (_, brand) => brand === 'ccswitch'
-                ? '<img class="connect-inline-mark" :src="ccSwitchCardLogo" alt="" />'
-                : '<span class="connect-inline-mark docs-magpie-mark" aria-hidden="true"></span>')
+          const cardIcon =
+            '<AgentBrandIcon :icon-key="agent.iconKey" :platform="agent.platform" size="md" />'
+          if (!code.includes(cardIcon))
+            throw new Error('Agent card template changed')
+          const importHeading =
+            /({{ t\('docs\.agentSetup\.(?:magpieDetailTitle|ccsCompactTitle)', \{ agent: activeAgent\.name \}\) }})/g
+          return code
+            .replace(
+              /:href="(catalog\.ccSwitchUrl|MAGPIE_DOWNLOAD_URL)"/g,
+              'v-show="appStore?.showClientDownloads" :href="$1"'
+            )
+            .replace(
+              importHeading,
+              `$1 <span v-if="hasLiveKey" class="guide-status">{{ t('docs.agentSetup.paramKeyAutoFilled') }}</span>`
+            )
+            .replace(
+              cardIcon,
+              '<img class="docs-agent-mark" :src="agent.id === \'ccswitch-ecosystem\' ? ccSwitchCardLogo : \'./agent-icons/\' + agent.id + \'.svg\'" alt="" />'
+            )
+            .replace(
+              'import AgentBrandIcon from',
+              "import ccSwitchCardLogo from '@/assets/docs/ccswitch/cc-switch-logo.png'\nimport AgentBrandIcon from"
+            )
+            .replaceAll(
+              /<AgentBrandIcon icon-key="(ccswitch|magpie)" size="sm"(?: inherit-color)? \/>/g,
+              (_, brand) =>
+                brand === 'ccswitch'
+                  ? '<img class="connect-inline-mark" :src="ccSwitchCardLogo" alt="" />'
+                  : '<span class="connect-inline-mark docs-magpie-mark" aria-hidden="true"></span>'
+            )
         }
         if (file.endsWith('/views/public/DocsView.vue')) {
           const button = /<UButton\s+v-if="showBackToTop"[\s\S]*?<\/UButton>/
-          const brand = /<router-link to="\/home"[^>]*>\s*<img :src="siteLogo[^>]*\/>\s*<span class="truncate">{{ siteName }}<\/span>\s*<\/router-link>/
-          if (!button.test(code)) throw new Error('Back-to-top template changed')
+          const brand =
+            /<router-link to="\/home"[^>]*>\s*<img :src="siteLogo[^>]*\/>\s*<span class="truncate">{{ siteName }}<\/span>\s*<\/router-link>/
+          if (!button.test(code))
+            throw new Error('Back-to-top template changed')
           if (!brand.test(code)) throw new Error('Docs brand template changed')
-          return code.replace(button, `<Teleport to="body">
+          return code
+            .replace(
+              button,
+              `<Teleport to="body">
             <button v-if="showBackToTop" type="button" class="docs-back-to-top"
               data-testid="docs-back-to-top" :aria-label="t('docs.backToTop')" :title="t('docs.backToTop')" @click="scrollToTop">
               <Icon name="arrowUp" size="md" aria-hidden="true" />
               <span>{{ t('docs.backToTop') }}</span>
             </button>
-          </Teleport>`)
-            .replace(brand, `<router-link to="/home" class="docs-site-brand flex min-w-0 items-center gap-2 font-semibold tracking-tight text-highlighted" :aria-label="siteName">
+          </Teleport>`
+            )
+            .replace(
+              brand,
+              `<router-link to="/home" class="docs-site-brand flex min-w-0 items-center gap-2 font-semibold tracking-tight text-highlighted" :aria-label="siteName">
               <img :src="displayedSiteLogo" alt="" class="docs-site-logo" :class="{ 'docs-site-logo-custom': appStore.hasCustomLogo }" @load="fitSiteLogo" />
               <span v-if="!appStore.hasCustomLogo" class="truncate">{{ siteName }}</span>
-            </router-link>`)
-            .replace('<script setup lang="ts">', `<script setup lang="ts">
-import { cropSiteLogo } from 'docs-site-logo'`)
-            .replace(/const siteLogo = computed\([^\n]+\)/, `$&
+            </router-link>`
+            )
+            .replace(
+              '<script setup lang="ts">',
+              `<script setup lang="ts">
+import { cropSiteLogo } from 'docs-site-logo'`
+            )
+            .replace(
+              /const siteLogo = computed\([^\n]+\)/,
+              `$&
 const croppedSiteLogo = ref<{ source: string; url: string }>()
 const displayedSiteLogo = computed(() => {
   const cropped = croppedSiteLogo.value
@@ -117,21 +167,43 @@ function fitSiteLogo(event: Event) {
   if (!appStore.hasCustomLogo || image.getAttribute('src') !== siteLogo.value) return
   const url = cropSiteLogo(image)
   if (url) croppedSiteLogo.value = { source: siteLogo.value, url }
-}`)
-            .replace(/<button\s+type="button"\s+data-testid="docs-search-trigger"[\s\S]*?<\/button>/, '')
-            .replace(/<nav\b[^>]*:aria-label="t\('docs.title'\)"[\s\S]*?<\/nav>/, '')
-            .replace("'integrations', 'account', 'reference'", "'integrations', 'reference'")
-            .replace(/(<router-link v-for="category in categories"[\s\S]*?<\/router-link>)/,
-              '<nav class="docs-category-list" :aria-label="t(\'docs.navigation\')">$1</nav>')
-            .replace('@click="openCategoryForTab(category)"', '@click="openCategoryForTab(category); mobileOpen = false"')
-            .replace('</header>', `<router-link to="/dashboard" class="docs-console-link">{{ t('docs.api') }}</router-link>
-            </header>`)
+}`
+            )
+            .replace(
+              /<button\s+type="button"\s+data-testid="docs-search-trigger"[\s\S]*?<\/button>/,
+              ''
+            )
+            .replace(
+              /<nav\b[^>]*:aria-label="t\('docs.title'\)"[\s\S]*?<\/nav>/,
+              ''
+            )
+            .replace(
+              "'integrations', 'account', 'reference'",
+              "'integrations', 'reference'"
+            )
+            .replace(
+              /(<router-link v-for="category in categories"[\s\S]*?<\/router-link>)/,
+              '<nav class="docs-category-list" :aria-label="t(\'docs.navigation\')">$1</nav>'
+            )
+            .replace(
+              '@click="openCategoryForTab(category)"',
+              '@click="openCategoryForTab(category); mobileOpen = false"'
+            )
+            .replace(
+              '</header>',
+              `<router-link to="/dashboard" class="docs-console-link">{{ t('docs.api') }}</router-link>
+            </header>`
+            )
         }
-        if (!id.replaceAll('\\', '/').endsWith('/data/agentSetupGuides.ts'))
-          {return}
+        if (!id.replaceAll('\\', '/').endsWith('/data/agentSetupGuides.ts')) {
+          return
+        }
         // The Claude Desktop verification example uses x-api-key, which /v1/models accepts.
         return code
-          .replace('    ccSwitchUrl,', `    ccSwitchUrl: ${JSON.stringify(downloads.ccSwitch)},`)
+          .replace(
+            '    ccSwitchUrl,',
+            `    ccSwitchUrl: ${JSON.stringify(downloads.ccSwitch)},`
+          )
           .replaceAll(/'\/v1\/(?:account\/key|sub2api\/key)'/g, "'/v1/models'")
           .replaceAll(
             /'\/v1\/(?:account\/summary|sub2api\/account)'/g,
@@ -143,7 +215,7 @@ function fitSiteLogo(event: Event) {
         const name = id.slice(6)
         const fn = localizedExports[guideModules.indexOf(name)]
         const source = JSON.stringify(
-          path.join(src, 'data', `${name  }.ts`).replaceAll('\\', '/')
+          path.join(src, 'data', `${name}.ts`).replaceAll('\\', '/')
         )
         const result =
           name === 'apiDocs'
@@ -155,8 +227,13 @@ function fitSiteLogo(event: Event) {
         export function ${fn}(locale, ...args) { return localize(${result}, locale) }`
       },
       generateBundle(_options, bundle) {
-        this.emitFile({ type: 'asset', fileName: 'agent-icons/cc-switch.png',
-          source: readFileSync(path.join(src, 'assets/docs/ccswitch/cc-switch-logo.png')) })
+        this.emitFile({
+          type: 'asset',
+          fileName: 'agent-icons/cc-switch.png',
+          source: readFileSync(
+            path.join(src, 'assets/docs/ccswitch/cc-switch-logo.png')
+          ),
+        })
         const files = Object.values(bundle)
         const entry = files.find(
           (item) => item.type === 'chunk' && item.isEntry
@@ -178,8 +255,8 @@ function fitSiteLogo(event: Event) {
     dedupe: ['vue', 'vue-i18n', 'vue-router'],
     alias: [
       ...guideModules.map((name) => ({
-        find: `@/data/${  name}`,
-        replacement: `\0docs:${  name}`,
+        find: `@/data/${name}`,
+        replacement: `\0docs:${name}`,
         customResolver: (id) => id,
       })),
       ...[
@@ -189,7 +266,10 @@ function fitSiteLogo(event: Event) {
         '@/composables/useSiteTheme',
       ].map((find) => ({ find, replacement: adapter })),
       { find: '@/api/modelPlaza', replacement: path.join(here, 'plaza.js') },
-      { find: 'docs-site-logo', replacement: path.resolve(here, '../../src/lib/crop-site-logo.ts') },
+      {
+        find: 'docs-site-logo',
+        replacement: path.resolve(here, '../../src/lib/crop-site-logo.ts'),
+      },
       {
         find: '@/components/common/LocaleSwitcher.vue',
         replacement: path.join(here, 'locale-switcher.js'),

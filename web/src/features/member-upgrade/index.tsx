@@ -34,6 +34,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { HtmlContent } from '@/components/html-content'
 import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -63,6 +64,7 @@ import { useStatus } from '@/hooks/use-status'
 import { api } from '@/lib/api'
 import { getUserAvatarFallback, getUserAvatarUrl } from '@/lib/avatar'
 import { ROLE } from '@/lib/roles'
+import { parseSiteFlag } from '@/lib/site-flag'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -74,16 +76,6 @@ type FaqItem = {
 type BenefitItem = {
   title: string
   description: string
-}
-
-function toBool(value: unknown, defaultValue = false) {
-  if (typeof value === 'boolean') return value
-  if (typeof value === 'string') {
-    const normalized = value.trim().toLowerCase()
-    if (['true', '1', 'yes', 'on'].includes(normalized)) return true
-    if (['false', '0', 'no', 'off'].includes(normalized)) return false
-  }
-  return defaultValue
 }
 
 function parseFaq(value: unknown, fallback: FaqItem[]): FaqItem[] {
@@ -191,18 +183,13 @@ function GroupIconPreview({
       </div>
     )
   }
-  if (isInlineSvgMarkup(trimmed)) {
-    return (
-      <div
-        className={cn('grid h-28 w-full place-items-center', className)}
-        dangerouslySetInnerHTML={{ __html: sanitizeInlineSvgMarkup(trimmed) }}
-      />
-    )
-  }
+  const src = isInlineSvgMarkup(trimmed)
+    ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(sanitizeInlineSvgMarkup(trimmed))}`
+    : trimmed
   return (
     <div className={cn('grid h-28 w-full place-items-center', className)}>
       <img
-        src={trimmed}
+        src={src}
         alt={fallback}
         className='block max-h-full max-w-full object-contain'
         referrerPolicy='no-referrer'
@@ -339,8 +326,8 @@ export function MemberUpgrade() {
   const [purchaseOpen, setPurchaseOpen] = useState(false)
   const [selectedPlan, setSelectedPlan] = useState<PlanRecord | null>(null)
 
-  const enabled = toBool(status?.MemberUpgradeEnabled, true)
-  const adminOnly = toBool(status?.MemberUpgradeAdminOnly, false)
+  const enabled = parseSiteFlag(status?.MemberUpgradeEnabled, true)
+  const adminOnly = parseSiteFlag(status?.MemberUpgradeAdminOnly, false)
   const isAdmin = (authUser?.role || 0) >= ROLE.ADMIN
 
   const contentLocale = getMemberUpgradeContentLocale(
@@ -401,15 +388,7 @@ export function MemberUpgrade() {
         'PRO plans and benefits are subject to the current page description.'
       ),
     }))
-  }, [
-    contentLocale,
-    localizeBackendText,
-    status?.MemberUpgradeFAQ,
-    status?.MemberUpgradeFAQEn,
-    status?.MemberUpgradeFAQZh,
-    status?.MemberUpgradeFAQZhTW,
-    t,
-  ])
+  }, [contentLocale, localizeBackendText, status, t])
 
   const statusFields = status as Record<string, unknown> | undefined
   const fallbackBalanceTitle = t('Balance conversion note')
@@ -457,8 +436,7 @@ export function MemberUpgrade() {
   }
   const rawBalanceContent = normalizeProText(balanceFields.content).trim()
   const balanceTitle = normalizeProText(balanceFields.title).trim()
-  const balanceContent = rawBalanceContent
-  const balanceConversionEnabled = toBool(
+  const balanceConversionEnabled = parseSiteFlag(
     status?.MemberBalanceConversionEnabled,
     true
   )
@@ -755,13 +733,11 @@ export function MemberUpgrade() {
       'Your PRO benefits have expired. Renew to keep PRO display and preferential rates.'
     )
   }
-  let statusTone = 'bg-muted/60 text-muted-foreground'
+  let statusTone = 'bg-muted/30 text-muted-foreground'
   if (active) {
-    statusTone =
-      'bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-200'
+    statusTone = 'bg-success/10 text-success'
   } else if (latestMemberEndTime > 0) {
-    statusTone =
-      'bg-rose-500/10 text-rose-700 dark:bg-rose-500/15 dark:text-rose-200'
+    statusTone = 'bg-destructive/10 text-destructive'
   }
   const primaryActionLabel = active
     ? t('View current benefits')
@@ -845,13 +821,7 @@ export function MemberUpgrade() {
       icon: defaultBenefits[index % defaultBenefits.length].icon,
     }))
     return configured.length > 0 ? configured : defaultBenefits
-  }, [
-    contentLocale,
-    defaultBenefits,
-    status?.MemberUpgradeBenefitsEn,
-    status?.MemberUpgradeBenefitsZh,
-    status?.MemberUpgradeBenefitsZhTW,
-  ])
+  }, [contentLocale, defaultBenefits, status])
 
   if (!enabled && !statusLoading) {
     return (
@@ -888,7 +858,7 @@ export function MemberUpgrade() {
       <SectionPageLayout>
         <SectionPageLayout.Title>{t('Upgrade to PRO')}</SectionPageLayout.Title>
         <SectionPageLayout.Content>
-          <div className='mx-auto grid w-full max-w-7xl gap-4'>
+          <div className='grid w-full gap-4'>
             <Skeleton className='h-52 w-full rounded-[8px]' />
             <div className='grid gap-4 lg:grid-cols-3'>
               <Skeleton className='h-56 rounded-[8px]' />
@@ -932,82 +902,46 @@ export function MemberUpgrade() {
           </Button>
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
-          <div className='relative min-h-full px-1 pt-1 pb-24 sm:px-2 lg:px-4'>
-            <div className='relative z-10 mx-auto flex max-w-6xl flex-col gap-16'>
-              <section className='border-border/70 bg-card relative overflow-hidden rounded-[10px] border shadow-sm'>
-                {active ? (
-                  <div className='from-primary/10 pointer-events-none absolute inset-0 bg-gradient-to-br via-transparent to-transparent' />
-                ) : null}
-                <div className='relative flex flex-col items-start justify-between gap-8 px-6 py-7 sm:px-8 lg:flex-row lg:items-center lg:px-10'>
-                  <div className='flex w-full min-w-0 items-center gap-5 lg:w-auto'>
-                    <div
-                      className={cn(
-                        'relative h-16 w-16 shrink-0 rounded-full p-[2px]',
-                        active &&
-                          'bg-gradient-to-br from-amber-200 via-yellow-400 to-orange-500 shadow-[0_0_0_2px_rgba(251,191,36,0.22),0_8px_24px_rgba(245,158,11,0.18)]'
-                      )}
-                    >
-                      <Avatar className='ring-background h-full w-full rounded-full ring-2'>
+          <div className='relative min-h-full pb-5'>
+            <div className='relative z-10 flex w-full min-w-0 flex-col gap-5 sm:gap-6 [&_h2]:text-[17px] [&_h2]:leading-6'>
+              <section className='border-primary/15 from-card via-card to-primary/8 overflow-hidden rounded-lg border bg-linear-to-br'>
+                <div className='flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between'>
+                  <div className='flex min-w-0 items-center gap-3 sm:gap-4'>
+                    <div className='border-border relative h-12 w-12 shrink-0 rounded-full border p-0.5 sm:h-14 sm:w-14'>
+                      <Avatar className='ring-background h-full w-full rounded-full ring-1'>
                         {avatarUrl && <AvatarImage alt='' src={avatarUrl} />}
                         <AvatarFallback className='font-semibold'>
                           {avatarFallback}
                         </AvatarFallback>
                       </Avatar>
                       {active ? (
-                        <span className='border-border bg-card text-primary absolute -top-1 -right-1 grid h-6 w-6 place-items-center rounded-full border shadow-sm'>
-                          <Crown className='h-3.5 w-3.5' />
+                        <span className='border-background bg-success text-success-foreground absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full border-2'>
+                          <Crown className='size-3' />
                         </span>
                       ) : null}
                     </div>
-                    <div className='min-w-0 flex-1'>
-                      <div className='mb-2 flex flex-wrap items-center gap-2'>
-                        <span className='truncate text-xl font-bold tracking-tight sm:text-2xl'>
+                    <div className='min-w-0'>
+                      <div className='flex flex-wrap items-center gap-2'>
+                        <span className='truncate text-lg font-semibold tracking-tight sm:text-xl'>
                           {displayName}
                         </span>
                         <Badge
                           variant={active ? 'default' : 'secondary'}
-                          className='rounded-[5px] px-2.5 py-0.5 text-xs'
+                          className='rounded-md px-2 py-0.5 text-xs'
                         >
                           {active ? <Crown className='h-3 w-3' /> : null}
                           {active ? t('PRO Member') : t('Standard User')}
                         </Badge>
                       </div>
-                      <div className='text-muted-foreground flex flex-wrap items-center gap-x-5 gap-y-2 text-sm'>
-                        <span className='inline-flex items-center gap-1.5'>
-                          <CalendarClock className='text-primary h-4 w-4' />
-                          {t('Valid until')}:
-                          <strong className='text-foreground font-semibold'>
-                            {active ? validUntil : t('No active plan')}
-                          </strong>
-                        </span>
-                        <span className='bg-border hidden h-4 w-px sm:block' />
-                        <span className='inline-flex items-center gap-1.5'>
-                          <BadgeCheck className='text-primary h-4 w-4' />
-                          {t('Current plan')}:
-                          <strong className='text-foreground font-semibold'>
-                            {currentPlanName}
-                          </strong>
-                        </span>
-                        <span className='bg-border hidden h-4 w-px md:block' />
-                        <span className='inline-flex items-center gap-1.5'>
-                          <TrendingDown className='text-primary h-4 w-4' />
-                          {t('Current rate')}:
-                          <strong className='text-primary font-semibold'>
-                            {active
-                              ? t('PRO preferential rate')
-                              : t('Standard rate')}
-                          </strong>
-                        </span>
-                      </div>
                     </div>
                   </div>
 
-                  <div className='flex w-full shrink-0 flex-row gap-3 sm:w-auto'>
+                  <div className='flex w-full shrink-0 flex-row gap-2 sm:w-auto'>
                     {!active ? (
                       <Button
-                        className='h-11 flex-1 rounded-[6px] px-5 sm:flex-none'
+                        className='h-9 flex-1 rounded-md px-4 sm:flex-none'
                         onClick={() =>
-                          document.getElementById('pricing')?.scrollIntoView({
+                          document.querySelector('#pricing')?.scrollIntoView({
                             behavior: 'smooth',
                             block: 'start',
                           })
@@ -1018,9 +952,9 @@ export function MemberUpgrade() {
                     ) : null}
                     <Button
                       variant='outline'
-                      className='h-11 flex-1 rounded-[6px] px-5 sm:flex-none'
+                      className='h-9 flex-1 rounded-md px-4 sm:flex-none'
                       onClick={() =>
-                        document.getElementById('faq')?.scrollIntoView({
+                        document.querySelector('#faq')?.scrollIntoView({
                           behavior: 'smooth',
                           block: 'start',
                         })
@@ -1030,188 +964,157 @@ export function MemberUpgrade() {
                     </Button>
                   </div>
                 </div>
+
+                <dl className='grid grid-cols-1 border-t sm:grid-cols-3'>
+                  {[
+                    {
+                      label: t('Current plan'),
+                      value: currentPlanName,
+                      icon: BadgeCheck,
+                    },
+                    {
+                      label: t('Valid until'),
+                      value:
+                        active || latestMemberEndTime > 0 ? validUntil : '—',
+                      icon: CalendarClock,
+                    },
+                    {
+                      label: t('Current rate'),
+                      value: active
+                        ? t('PRO preferential rate')
+                        : t('Standard rate'),
+                      icon: TrendingDown,
+                    },
+                  ].map((item, index) => (
+                    <div
+                      key={item.label}
+                      className={cn(
+                        'flex min-w-0 items-start gap-2.5 px-4 py-3 sm:px-5',
+                        index > 0 && 'border-t sm:border-t-0 sm:border-l'
+                      )}
+                    >
+                      <item.icon className='text-muted-foreground mt-0.5 size-4 shrink-0' />
+                      <div className='min-w-0'>
+                        <dt className='text-muted-foreground text-xs'>
+                          {item.label}
+                        </dt>
+                        <dd className='mt-0.5 truncate text-sm font-medium'>
+                          {item.value}
+                        </dd>
+                      </div>
+                    </div>
+                  ))}
+                </dl>
+
                 <div
                   className={cn(
-                    'flex items-start gap-3 border-t px-6 py-4 text-sm leading-6 sm:px-8',
-                    active
-                      ? 'border-primary/20 bg-primary/10 text-primary'
-                      : 'bg-muted/50 text-muted-foreground'
+                    'flex items-start gap-2.5 border-t px-4 py-3 text-sm leading-6 sm:px-5',
+                    statusTone
                   )}
                 >
                   {active ? (
-                    <ShieldCheck className='mt-0.5 h-5 w-5 shrink-0' />
+                    <ShieldCheck className='mt-0.5 size-4 shrink-0' />
                   ) : (
-                    <Info className='mt-0.5 h-5 w-5 shrink-0' />
+                    <Info className='mt-0.5 size-4 shrink-0' />
                   )}
                   <span>{statusDescription}</span>
                 </div>
               </section>
 
-              <header className='pt-2 text-center'>
-                <div className='border-primary/20 bg-card text-primary mx-auto mb-6 grid h-16 w-16 place-items-center rounded-[8px] border shadow-sm'>
-                  <Crown className='h-8 w-8' />
-                </div>
-                <h1 className='text-3xl font-extrabold tracking-tight sm:text-4xl lg:text-5xl'>
-                  {active
-                    ? t('Your PRO benefits are active.')
-                    : t('Upgrade to PRO')}
-                </h1>
-                <p className='text-muted-foreground mx-auto mt-5 max-w-2xl text-base leading-7'>
-                  {active
-                    ? t('Your PRO benefits are active with preferential rates.')
-                    : t(
-                        'After activation, your page identity switches to PRO and the validity period is shown clearly. PRO base rates are lower for long-term display and better usage costs.'
-                      )}
-                </p>
-              </header>
-
-              {!active ? (
-                <section className='mx-auto grid w-full max-w-4xl gap-5 md:grid-cols-2'>
-                  <div className='border-border bg-card rounded-[10px] border p-7 opacity-90 shadow-sm sm:p-8'>
-                    <div className='mb-6 flex items-center gap-4 border-b pb-5'>
-                      <div className='bg-muted text-muted-foreground grid h-12 w-12 place-items-center rounded-full'>
-                        <ShieldCheck className='h-6 w-6' />
-                      </div>
-                      <div>
-                        <div className='text-muted-foreground text-xs font-semibold'>
-                          {t('Current Status')}
-                        </div>
-                        <div className='text-xl font-bold'>
-                          {t('Standard User')}
-                        </div>
-                      </div>
-                    </div>
-                    <div className='text-muted-foreground space-y-4 text-sm'>
-                      <div className='flex items-start gap-3'>
-                        <Check className='mt-0.5 h-4 w-4 shrink-0' />
-                        <span>
-                          {t('Page remains in standard user display.')}
-                        </span>
-                      </div>
-                      <div className='flex items-start gap-3'>
-                        <Check className='mt-0.5 h-4 w-4 shrink-0' />
-                        <span>
-                          {t('Validity information is shown after activation.')}
-                        </span>
-                      </div>
-                      <div className='flex items-start gap-3'>
-                        <Check className='mt-0.5 h-4 w-4 shrink-0' />
-                        <span>
-                          {t('Status information is basic before upgrade.')}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className='border-primary/20 bg-card relative rounded-[10px] border p-7 shadow-xl sm:p-8'>
-                    <div className='bg-primary/5 pointer-events-none absolute inset-0 rounded-[10px]' />
-                    <div className='relative mb-6 flex items-center gap-4 border-b pb-5'>
-                      <div className='bg-primary text-primary-foreground grid h-14 w-14 place-items-center rounded-full shadow-md'>
-                        <Crown className='h-7 w-7' />
-                      </div>
-                      <div>
-                        <div className='text-primary text-xs font-semibold tracking-wider uppercase'>
-                          {t('Upgrade to PRO')}
-                        </div>
-                        <div className='text-primary text-2xl font-bold'>
-                          {t('PRO premium member')}
-                        </div>
-                      </div>
-                    </div>
-                    <div className='text-muted-foreground relative space-y-5 text-sm'>
-                      <div className='border-primary/20 bg-primary/10 flex items-start gap-3 rounded-[6px] border p-4'>
-                        <Check className='text-primary mt-0.5 h-5 w-5 shrink-0' />
-                        <span className='text-foreground font-medium'>
-                          {t('Page identity display switches to PRO.')}
-                        </span>
-                      </div>
-                      <div className='flex items-start gap-3'>
-                        <Check className='text-primary mt-0.5 h-5 w-5 shrink-0' />
-                        <span>
-                          {t(
-                            'PRO base rates are lower and future usage is more cost-efficient.'
-                          )}
-                        </span>
-                      </div>
-                      <div className='flex items-start gap-3'>
-                        <Check className='text-primary mt-0.5 h-5 w-5 shrink-0' />
-                        <span>
-                          {t('Validity period is clearly displayed above.')}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </section>
-              ) : (
-                <section className='border-primary/20 bg-card relative mx-auto w-full max-w-4xl overflow-hidden rounded-[10px] border p-7 shadow-xl sm:p-10'>
-                  <div className='bg-primary/10 pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full blur-3xl' />
-                  <div className='relative flex flex-col items-center gap-8 md:flex-row'>
-                    <div className='flex-1 text-center md:text-left'>
-                      <h2 className='text-2xl font-bold'>
-                        {t('Your PRO benefits are active.')}
-                      </h2>
-                      <p className='text-muted-foreground mt-3 leading-7'>
-                        {statusDescription}
-                      </p>
-                      <div className='bg-primary/10 text-primary mt-5 inline-flex items-center gap-2 rounded-lg px-4 py-2 font-semibold'>
-                        <CalendarClock className='h-5 w-5' />
-                        {t('Valid until')}: {validUntil}
-                      </div>
-                    </div>
-                    <div className='border-primary bg-card text-primary relative grid h-36 w-36 shrink-0 place-items-center rounded-[6px] border-4 shadow-lg sm:h-40 sm:w-40'>
-                      <Crown className='h-20 w-20' />
-                    </div>
-                  </div>
-                </section>
-              )}
-
               {balanceConversionEnabled &&
               !active &&
               balanceTitle &&
               rawBalanceContent ? (
-                <section className='mx-auto flex w-full max-w-4xl items-start gap-5 rounded-[8px] border-l-4 border-amber-500 bg-amber-50/70 p-6 shadow-sm dark:bg-amber-900/10'>
-                  <div className='grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'>
-                    <Gift className='h-5 w-5' />
+                <section className='flex w-full items-start gap-3 rounded-md border border-(--status-caution)/25 bg-(--status-caution)/5 p-4'>
+                  <div className='text-warning grid size-9 shrink-0 place-items-center rounded-md bg-(--status-caution)/10'>
+                    <Gift className='size-4' />
                   </div>
                   <div>
-                    <h3 className='font-semibold text-amber-700 dark:text-amber-400'>
+                    <h3 className='text-warning text-sm font-semibold'>
                       {balanceTitle}
                     </h3>
-                    <div
-                      className='mt-2 text-sm leading-7 whitespace-pre-wrap text-amber-800/80 dark:text-amber-200/80'
-                      dangerouslySetInnerHTML={{ __html: balanceContent }}
+                    <HtmlContent
+                      className='text-muted-foreground mt-1 text-sm leading-6 whitespace-pre-wrap'
+                      content={rawBalanceContent}
                     />
                   </div>
                 </section>
-              ) : (
-                <section id='pricing' className='scroll-mt-24 pt-2'>
-                  <div className='border-primary/20 bg-card mx-auto max-w-4xl rounded-[8px] border p-6 text-center shadow-sm'>
-                    <ShieldCheck className='text-primary mx-auto h-8 w-8' />
-                    <h3 className='mt-3 text-lg font-semibold'>
+              ) : null}
+
+              {active ? (
+                <section
+                  id='pricing'
+                  className='border-success/25 bg-success/5 flex scroll-mt-24 items-start gap-3 rounded-md border p-4'
+                >
+                  <ShieldCheck className='text-success mt-0.5 size-4 shrink-0' />
+                  <div>
+                    <h3 className='text-sm font-semibold'>
                       {t('PRO is already active')}
                     </h3>
-                    <p className='text-muted-foreground mx-auto mt-2 max-w-xl text-sm leading-6'>
+                    <p className='text-muted-foreground mt-1 text-sm leading-6'>
                       {t(
                         'Your current PRO benefits are active. Renewal is available after the plan expires.'
                       )}
                     </p>
                   </div>
                 </section>
-              )}
+              ) : null}
+
+              <section>
+                <div className='mb-4 border-b pb-3'>
+                  <h2 className='text-xl font-semibold tracking-tight sm:text-2xl'>
+                    {t('PRO benefits')}
+                  </h2>
+                  <p className='text-muted-foreground mt-1 text-sm'>
+                    {active
+                      ? t(
+                          'Your PRO benefits are active with preferential rates.'
+                        )
+                      : t(
+                          'Activate PRO to display PRO identity and enjoy preferential rates.'
+                        )}
+                  </p>
+                </div>
+                <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-3'>
+                  {featureCards.map((item) => (
+                    <div
+                      key={item.title}
+                      className='border-border bg-card hover:border-foreground/20 rounded-md border p-4 transition-colors'
+                    >
+                      <div className='bg-muted text-muted-foreground mb-3 grid size-9 place-items-center rounded-md'>
+                        <item.icon className='size-4' />
+                      </div>
+                      <h3 className='font-medium'>{item.title}</h3>
+                      <p className='text-muted-foreground mt-1.5 text-sm leading-6'>
+                        {item.desc}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
 
               {!active ? (
                 <section id='pricing' className='scroll-mt-24 pt-2'>
-                  <div className='mb-10 text-center'>
-                    <h2 className='text-3xl font-bold'>
+                  <div className='mb-5 border-b pb-4 sm:flex sm:items-end sm:justify-between sm:gap-6'>
+                    <h2 className='text-xl font-semibold tracking-tight sm:text-2xl'>
                       {active ? t('Subscribe Now') : t('Choose your PRO plan')}
                     </h2>
-                    <p className='text-muted-foreground mt-3'>
+                    <p className='text-muted-foreground mt-1 text-xs leading-5 sm:mt-0 sm:max-w-xl sm:text-right'>
                       {t(
                         'Monthly plans are ideal for first-time upgrades, quarterly plans suit steady use, and annual plans keep PRO active for the long term.'
                       )}
                     </p>
                   </div>
                   {displayPlans.length > 0 ? (
-                    <div className='flex flex-col items-stretch justify-center gap-6 lg:flex-row lg:items-center lg:gap-8'>
+                    <div
+                      className={cn(
+                        'grid items-stretch gap-3',
+                        displayPlans.length === 1 && 'w-full max-w-sm',
+                        displayPlans.length === 2 && 'sm:grid-cols-2',
+                        displayPlans.length >= 3 &&
+                          'sm:grid-cols-2 xl:grid-cols-3'
+                      )}
+                    >
                       {displayPlans.map((item, index) => {
                         const plan = item.plan
                         const planMeta = getPlanDisplayMeta(plan)
@@ -1228,36 +1131,33 @@ export function MemberUpgrade() {
                           <div
                             key={plan.id}
                             className={cn(
-                              'relative flex w-full flex-col rounded-[10px] bg-card',
+                              'relative flex min-w-0 flex-col rounded-md border bg-card p-4 sm:p-5',
                               featured
-                                ? 'border border-primary/20 p-1 shadow-xl lg:w-96 lg:scale-105'
-                                : 'border border-border p-7 shadow-sm transition-all hover:border-primary/30 hover:shadow-md lg:w-72'
+                                ? 'border-primary/50 shadow-sm'
+                                : 'border-border transition-colors hover:border-foreground/20'
                             )}
                           >
-                            {featured ? (
-                              <Badge className='absolute -top-4 left-1/2 z-10 -translate-x-1/2 rounded-[5px] px-4 py-1.5'>
-                                <Sparkles className='h-3 w-3' />
-                                {t('Recommended')}
-                              </Badge>
-                            ) : null}
-                            <div
-                              className={cn(
-                                'flex h-full flex-col',
-                                featured && 'rounded-[8px] p-7 sm:p-8'
-                              )}
-                            >
-                              <h3 className='mb-4 text-2xl font-bold'>
+                            <div className='flex h-full flex-col'>
+                              <div className='mb-3 flex min-h-5 items-center justify-end gap-2'>
+                                {featured ? (
+                                  <Badge className='rounded-md px-2 py-0.5 text-xs'>
+                                    <Sparkles className='size-3' />
+                                    {t('Recommended')}
+                                  </Badge>
+                                ) : null}
+                              </div>
+                              <h3 className='text-lg font-semibold'>
                                 {planTitle}
                               </h3>
-                              <div className='mb-8 flex items-baseline gap-2'>
-                                <span className='text-4xl font-extrabold'>
+                              <div className='mt-2 mb-4 flex items-baseline gap-2'>
+                                <span className='text-3xl font-semibold tracking-tight tabular-nums'>
                                   ${price}
                                 </span>
                                 <span className='text-muted-foreground text-sm'>
                                   / {formatDuration(plan, t)}
                                 </span>
                               </div>
-                              <ul className='text-muted-foreground mb-8 flex-1 space-y-4 text-sm'>
+                              <ul className='text-muted-foreground mb-5 flex-1 space-y-2.5 border-t pt-4 text-sm leading-6'>
                                 {planMeta.bullets.map((label) => (
                                   <li
                                     key={label}
@@ -1265,8 +1165,10 @@ export function MemberUpgrade() {
                                   >
                                     <span
                                       className={cn(
-                                        'mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full',
-                                        featured ? 'bg-primary' : 'bg-border'
+                                        'mt-2 size-1.5 shrink-0 rounded-full',
+                                        featured
+                                          ? 'bg-primary'
+                                          : 'bg-muted-foreground/50'
                                       )}
                                     />
                                     <span>{label}</span>
@@ -1274,7 +1176,7 @@ export function MemberUpgrade() {
                                 ))}
                                 {limit > 0 ? (
                                   <li className='flex items-start gap-3'>
-                                    <span className='bg-border mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full' />
+                                    <span className='bg-muted-foreground/50 mt-2 size-1.5 shrink-0 rounded-full' />
                                     <span>
                                       {t(
                                         'Purchase limit: {{count}}/{{limit}}',
@@ -1290,10 +1192,7 @@ export function MemberUpgrade() {
                               <Button
                                 disabled={reached}
                                 variant={featured ? 'default' : 'outline'}
-                                className={cn(
-                                  'w-full rounded-[6px]',
-                                  featured && 'h-14 text-base font-bold'
-                                )}
+                                className='h-9 w-full rounded-md'
                                 onClick={() => {
                                   setSelectedPlan(item)
                                   setPurchaseOpen(true)
@@ -1309,9 +1208,9 @@ export function MemberUpgrade() {
                       })}
                     </div>
                   ) : (
-                    <div className='border-border bg-card rounded-[10px] border p-10 text-center shadow-sm'>
-                      <ShieldCheck className='text-muted-foreground mx-auto h-10 w-10' />
-                      <h3 className='mt-3 font-semibold'>
+                    <div className='border-border bg-card rounded-md border p-6 text-center'>
+                      <ShieldCheck className='text-muted-foreground mx-auto size-8' />
+                      <h3 className='mt-2 font-medium'>
                         {active
                           ? t('PRO is already active')
                           : t('No PRO plans available')}
@@ -1321,54 +1220,26 @@ export function MemberUpgrade() {
                 </section>
               ) : null}
 
-              <section className='pt-2'>
-                <div className='mb-10 text-center'>
-                  <h2 className='text-3xl font-bold'>{t('PRO benefits')}</h2>
-                  <p className='text-muted-foreground mt-3'>
-                    {t('Your PRO benefits are active with preferential rates.')}
-                  </p>
-                </div>
-                <div className='grid gap-5 sm:grid-cols-2 lg:grid-cols-3'>
-                  {featureCards.map((item) => (
-                    <div
-                      key={item.title}
-                      className='border-border bg-card hover:border-primary/20 rounded-[10px] border p-7 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md'
-                    >
-                      <div className='bg-primary/10 text-primary mb-5 grid h-14 w-14 place-items-center rounded-[8px]'>
-                        <item.icon className='h-7 w-7' />
-                      </div>
-                      <h3 className='text-lg font-bold'>{item.title}</h3>
-                      <p className='text-muted-foreground mt-2 text-sm leading-7'>
-                        {item.desc}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              <section
-                id='faq'
-                className='border-border bg-card scroll-mt-24 rounded-[12px] border p-7 shadow-sm sm:p-10'
-              >
-                <div className='mb-8 text-center md:text-left'>
-                  <h2 className='text-3xl font-bold'>
+              <section id='faq' className='scroll-mt-24 border-t pt-6'>
+                <div className='mb-4 border-b pb-3'>
+                  <h2 className='text-xl font-semibold tracking-tight sm:text-2xl'>
                     {t('Frequently asked questions')}
                   </h2>
-                  <p className='text-muted-foreground mt-3'>
+                  <p className='text-muted-foreground mt-1 text-sm'>
                     {t('Review the most common details before upgrading.')}
                   </p>
                 </div>
-                <div className='grid gap-6 md:grid-cols-2'>
+                <div className='grid gap-3 md:grid-cols-2'>
                   {faqItems.map((item) => (
                     <div
                       key={`${item.question}-${item.answer}`}
-                      className='border-border bg-card rounded-[8px] border p-5 shadow-sm'
+                      className='border-border bg-card rounded-md border p-4'
                     >
-                      <h3 className='flex items-start gap-3 text-base font-bold'>
-                        <MessageCircle className='text-primary mt-0.5 h-5 w-5 shrink-0' />
+                      <h3 className='flex items-start gap-2.5 text-sm font-semibold'>
+                        <MessageCircle className='text-muted-foreground mt-0.5 size-4 shrink-0' />
                         {item.question}
                       </h3>
-                      <p className='text-muted-foreground mt-3 pl-8 text-sm leading-7'>
+                      <p className='text-muted-foreground mt-2 pl-[26px] text-sm leading-6'>
                         {item.answer}
                       </p>
                     </div>
@@ -1430,7 +1301,7 @@ export function MemberUpgrade() {
                       className='bg-primary text-primary-foreground hover:bg-primary/90'
                       onClick={() => {
                         document
-                          .getElementById(active ? 'comparison' : 'pricing')
+                          .querySelector(active ? '#comparison' : '#pricing')
                           ?.scrollIntoView({
                             behavior: 'smooth',
                             block: 'start',
@@ -1442,7 +1313,7 @@ export function MemberUpgrade() {
                     <Button
                       variant='secondary'
                       onClick={() => {
-                        document.getElementById('faq')?.scrollIntoView({
+                        document.querySelector('#faq')?.scrollIntoView({
                           behavior: 'smooth',
                           block: 'start',
                         })
@@ -1676,7 +1547,7 @@ export function MemberUpgrade() {
             </section>
 
             {!active ? (
-              <section id='pricing' className='scroll-mt-24 space-y-4'>
+              <section className='scroll-mt-24 space-y-4'>
                 <div className='flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between'>
                   <div>
                     <h2 className='text-xl font-semibold'>
@@ -1800,7 +1671,7 @@ export function MemberUpgrade() {
                 )}
               </section>
             ) : (
-              <section id='pricing' className='scroll-mt-24 space-y-4'>
+              <section className='scroll-mt-24 space-y-4'>
                 <Card data-card-hover='false' className='shadow-sm'>
                   <CardContent className='py-10 text-center'>
                     <ShieldCheck className='text-primary mx-auto h-10 w-10' />
@@ -1823,16 +1694,16 @@ export function MemberUpgrade() {
                   <CardTitle>{balanceTitle}</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div
+                  <HtmlContent
                     className='text-muted-foreground text-sm leading-7 whitespace-pre-wrap'
-                    dangerouslySetInnerHTML={{ __html: balanceContent }}
+                    content={rawBalanceContent}
                   />
                 </CardContent>
               </Card>
             ) : null}
 
             {faqItems.length > 0 ? (
-              <section id='faq' className='scroll-mt-24 space-y-4'>
+              <section className='scroll-mt-24 space-y-4'>
                 <div>
                   <h2 className='text-xl font-semibold'>
                     {t('Frequently asked questions')}

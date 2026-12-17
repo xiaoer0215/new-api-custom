@@ -56,6 +56,36 @@ const baseApiKey: ApiKey = {
   allow_user_quota_query: false,
 }
 
+describe('API key model restrictions', () => {
+  test('respects the enabled flag even when legacy data includes a list', () => {
+    const key = { ...baseApiKey, model_limits: 'alpha,beta' }
+    const disabled = transformApiKeyToFormDefaults(key, [], 2)
+    expect(transformFormDataToPayload(disabled)).toMatchObject({
+      model_limits_enabled: false,
+      model_limits: '',
+    })
+    const enabled = transformApiKeyToFormDefaults(
+      { ...key, model_limits_enabled: true },
+      [],
+      2
+    )
+    expect(enabled.model_limits_enabled).toBe(true)
+    expect(enabled.model_limits).toEqual(['alpha', 'beta'])
+    expect(
+      transformFormDataToPayload({ ...enabled, model_limits_enabled: false })
+        .model_limits
+    ).toBe('')
+  })
+  test('requires a selection when a user turns on restrictions', () => {
+    const data = {
+      ...getApiKeyFormDefaultValues(false),
+      name: 'production',
+      model_limits_enabled: true,
+    }
+    expect(getApiKeyFormSchema(t).safeParse(data).success).toBe(false)
+  })
+})
+
 describe('API key Auto group form mapping', () => {
   test('treats legacy token responses without auto_groups as inheritance', () => {
     const legacyApiKey: Record<string, unknown> = { ...baseApiKey }
@@ -139,7 +169,10 @@ describe('API key Auto group form mapping', () => {
       auto_groups: ['vip', 'default'],
     }
 
-    assert.deepEqual(transformFormDataToPayload(custom).auto_groups, ['vip', 'default'])
+    assert.deepEqual(transformFormDataToPayload(custom).auto_groups, [
+      'vip',
+      'default',
+    ])
     assert.equal(
       transformFormDataToPayload({ ...custom, cross_group_retry: false })
         .cross_group_retry,

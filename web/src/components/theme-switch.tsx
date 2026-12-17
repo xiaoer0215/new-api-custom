@@ -37,7 +37,7 @@ import { useAuthStore } from '@/stores/auth-store'
 export function ThemeSwitch(props: { onOpenSettings?: () => void } = {}) {
   const { t } = useTranslation()
   const { resolvedTheme, setTheme } = useTheme()
-  const { customization, setPreset } = useThemeCustomization()
+  const { customization, setPreset, customAccent } = useThemeCustomization()
   const isAdmin = useAuthStore(
     (state) => (state.auth.user?.role ?? 0) >= ROLE.ADMIN
   )
@@ -115,12 +115,20 @@ export function ThemeSwitch(props: { onOpenSettings?: () => void } = {}) {
             {THEME_PRESETS.map((preset) => (
               <DropdownMenuItem
                 key={preset.value}
-                onClick={() => setPreset(preset.value)}
+                onClick={() => {
+                  setPreset(preset.value)
+                  if (preset.value === 'custom') props.onOpenSettings?.()
+                }}
               >
                 <span
                   aria-hidden='true'
                   className='size-3 rounded-xs border'
-                  style={{ background: preset.swatches[0] }}
+                  style={{
+                    background:
+                      preset.value === 'custom'
+                        ? customAccent
+                        : preset.swatches[0],
+                  }}
                 />
                 {t(`preset.${preset.value}`)}
                 {customization.preset === preset.value && (

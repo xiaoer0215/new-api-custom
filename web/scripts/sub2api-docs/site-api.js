@@ -128,7 +128,7 @@ export function siteApiPages(pages, locale, origin) {
     const isAsr = page.id === 'deepseek-asr'
     if (isAsr || page.id === 'deepseek-tts') {
       const path = isAsr ? '/v1/audio/transcriptions' : '/v1/audio/speech'
-      page.description = `POST ${  path}`
+      page.description = `POST ${path}`
       page.sections = [
         endpoint(
           'request',
@@ -164,10 +164,11 @@ export function siteApiPages(pages, locale, origin) {
       ]
     }
     page.sections = page.sections.filter((s) => !unavailable.has(s.id))
-    if (page.summaryCards)
-      {page.summaryCards = page.summaryCards.filter(
+    if (page.summaryCards) {
+      page.summaryCards = page.summaryCards.filter(
         (c) => !unavailable.has(c.sectionId)
-      )}
+      )
+    }
     for (const s of page.sections) {
       if (['nano-edit', 'responses-result', 'messages-result'].includes(s.id)) {
         s.paragraphs = s.paragraphs.filter(
@@ -177,20 +178,22 @@ export function siteApiPages(pages, locale, origin) {
             )
         )
       }
-      if (s.id === 'bearer')
-        {s.paragraphs = [
+      if (s.id === 'bearer') {
+        s.paragraphs = [
           l(
             '在 Authorization 请求头中发送 Bearer sk-…，使用本站令牌调用模型。',
             'Send your site API key in the Authorization header as Bearer sk-….'
           ),
-        ]}
-      if (s.id === 'independent-tools')
-        {s.paragraphs = [
+        ]
+      }
+      if (s.id === 'independent-tools') {
+        s.paragraphs = [
           l(
             '语音识别与合成使用音频接口。图片文字识别使用支持图片输入的聊天模型。',
             'Use the audio endpoints for transcription and speech synthesis. For text extraction, use a chat model that accepts images.'
           ),
-        ]}
+        ]
+      }
     }
   }
   return pages

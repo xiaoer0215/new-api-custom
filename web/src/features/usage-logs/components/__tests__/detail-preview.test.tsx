@@ -142,7 +142,10 @@ test('keeps log details open when the parent refreshes with unchanged data', asy
   const { rerender } = render(<DetailPreview other={other} isAdmin />, {
     wrapper,
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Per-call · $0.25' }))
+  const button = screen.getByRole('button', { name: 'Log Details req-1' })
+  expect(button).toHaveTextContent('View')
+  expect(button).toHaveAttribute('title', 'Per-call · $0.25')
+  fireEvent.click(button)
   expect(await screen.findByRole('dialog')).toBeVisible()
   rerender(<DetailPreview other={other} isAdmin />)
   expect(screen.getByRole('dialog')).toBeVisible()
@@ -203,7 +206,7 @@ test.each([
     ...other,
     admin_info: { task_plugin: plugin },
   })
-  expect(preview.textContent).toBe(expected)
+  expect(preview).toHaveAttribute('title', expected)
 })
 
 test.each([
@@ -242,7 +245,7 @@ test.each([
       matched_tier: tier,
       expr_b64: btoa(expression),
     })
-    expect(preview.textContent).toBe(expected)
+    expect(preview).toHaveAttribute('title', expected)
   }
 )
 
@@ -261,7 +264,7 @@ test.each([
       matched_tier: 'recorded',
       expr_b64: expr,
     })
-    expect(preview.textContent).toBe('Dynamic Pricing · recorded')
+    expect(preview).toHaveAttribute('title', 'Dynamic Pricing · recorded')
   }
 )
 
@@ -278,13 +281,12 @@ test.each([false, true])(
           : 'tier("base", p * 2 + c * 10)'
       ),
     })
-    expect(preview.textContent).toBe(
+    expect(preview).toHaveAttribute(
+      'title',
       'Dynamic Pricing · Special billing expression'
     )
     await act(() => i18n.changeLanguage('zh'))
-    expect(
-      screen.getByRole('button', { name: '动态计费 · 特殊计费表达式' })
-    ).toBeVisible()
+    expect(screen.getByTitle('动态计费 · 特殊计费表达式')).toBeVisible()
   }
 )
 
@@ -311,7 +313,7 @@ test('top-up content_parts render in the viewer language', async () => {
   )
 })
 
-test('quota saturation remains first and only billing adds to the counter', () => {
+test('quota saturation remains visible without a billing count', () => {
   const preview = renderPreview({
     model_price: 0.25,
     admin_info: {
@@ -324,7 +326,7 @@ test('quota saturation remains first and only billing adds to the counter', () =
       },
     },
   })
-  expect(preview.textContent).toBe('Quota clamped+1')
+  expect(preview.textContent).toBe('Quota clamped')
 })
 
 test.each([true, false])(
@@ -334,7 +336,7 @@ test.each([true, false])(
       { model_price: 0.25, admin_info: { task_plugin: plugin } },
       isAdmin
     )
-    expect(preview.textContent).toBe('Per-call · $0.25')
+    expect(preview).toHaveAttribute('title', 'Per-call · $0.25')
     fireEvent.click(preview)
     const dialog = within(await screen.findByRole('dialog'))
     if (isAdmin) {
@@ -403,7 +405,7 @@ test.each([
       model_price: 0,
       admin_info: { task_plugin: plugin },
     })
-    expect(preview.textContent).toBe(expected)
+    expect(preview).toHaveAttribute('title', expected)
   }
 )
 
@@ -429,11 +431,9 @@ test('task log prices use localized unit labels from pricing metadata', async ()
     expr_b64: btoa('tier("images", u("images") * 0.25)'),
     matched_tier: 'images',
   })
-  expect(preview).toHaveTextContent('images · images $0.25/image')
+  expect(preview).toHaveAttribute('title', 'images · images $0.25/image')
   await act(() => i18n.changeLanguage('zh-CN'))
-  expect(
-    screen.getByRole('button', { name: /images · images/ })
-  ).toHaveTextContent('images · images $0.25/张')
+  expect(screen.getByTitle('images · images $0.25/张')).toBeVisible()
 })
 
 test('task log prices select the executing provider’s schema', () => {
@@ -469,7 +469,7 @@ test('task log prices select the executing provider’s schema', () => {
       task_plugin: { key: 'beta', name: 'Beta', version: '1.0.0' },
     },
   })
-  expect(preview).toHaveTextContent('images · images $0.25/image')
+  expect(preview).toHaveAttribute('title', 'images · images $0.25/image')
 })
 
 test.each(['missing schema', 'unsupported expression', 'unknown tier'])(
@@ -496,7 +496,8 @@ test.each(['missing schema', 'unsupported expression', 'unknown tier'])(
       expr_b64: Buffer.from(expression).toString('base64'),
       matched_tier: scenario === 'unknown tier' ? 'old' : 'music',
     })
-    expect(preview.textContent).toBe(
+    expect(preview).toHaveAttribute(
+      'title',
       `Dynamic Pricing · ${scenario === 'unknown tier' ? 'old' : 'music'}`
     )
   }

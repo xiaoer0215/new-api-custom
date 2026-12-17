@@ -21,11 +21,16 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from 'react'
 
 import {
+  DESK_BLUE,
+  isHexColor,
+  readableAccent,
+  readableForeground,
   CONTENT_LAYOUT_VALUES,
   type ContentLayout,
   DEFAULT_THEME_CUSTOMIZATION,
@@ -57,6 +62,8 @@ function applyAttribute(name: string, value: string | null) {
 type ThemeCustomizationContextType = {
   defaults: ThemeCustomization
   customization: ThemeCustomization
+  customAccent: string
+  setCustomAccent: (value: string) => void
   setPreset: (preset: ThemePreset) => void
   setRadius: (radius: ThemeRadius) => void
   setScale: (scale: ThemeScale) => void
@@ -71,6 +78,8 @@ type ThemeCustomizationContextType = {
 const FALLBACK_CONTEXT: ThemeCustomizationContextType = {
   defaults: DEFAULT_THEME_CUSTOMIZATION,
   customization: DEFAULT_THEME_CUSTOMIZATION,
+  customAccent: DESK_BLUE,
+  setCustomAccent: () => {},
   setPreset: () => {},
   setRadius: () => {},
   setScale: () => {},
@@ -90,6 +99,13 @@ export function ThemeCustomizationProvider(props: {
       THEME_STORAGE_KEYS.preset,
       THEME_PRESET_VALUES,
       DEFAULT_THEME_CUSTOMIZATION.preset
+    )
+  )
+  const [customAccent, _setCustomAccent] = useState<string>(() =>
+    readThemePreference<string>(
+      THEME_STORAGE_KEYS.accent,
+      isHexColor,
+      DESK_BLUE
     )
   )
   const [localRadius, _setRadius] = useState<ThemeRadius>(() =>
@@ -117,14 +133,38 @@ export function ThemeCustomizationProvider(props: {
     )
   )
 
-  // Mirror state to the <body> via data-* attributes so theme-presets.css can
-  // override CSS variables at the right cascade layer.
-  useEffect(() => {
+  // Keep the first render and subsequent changes in sync before paint.
+  useLayoutEffect(() => {
+    if (preset === 'custom') {
+      document.body.style.setProperty('--selected-accent', customAccent)
+      document.body.style.setProperty(
+        '--accent-on-light',
+        readableAccent(customAccent, 'light')
+      )
+      document.body.style.setProperty(
+        '--accent-on-dark',
+        readableAccent(customAccent, 'dark')
+      )
+      document.body.style.setProperty(
+        '--selected-accent-foreground',
+        readableForeground(customAccent)
+      )
+    }
+    applyAttribute(
+      'data-theme-accent',
+      preset === 'custom' ? customAccent : null
+    )
     applyAttribute(
       'data-theme-preset',
       preset === DEFAULT_THEME_CUSTOMIZATION.preset ? null : preset
     )
-  }, [preset])
+    return () => {
+      document.body.style.removeProperty('--selected-accent')
+      document.body.style.removeProperty('--accent-on-light')
+      document.body.style.removeProperty('--accent-on-dark')
+      document.body.style.removeProperty('--selected-accent-foreground')
+    }
+  }, [preset, customAccent])
 
   // Ignore retired font preferences so all presets share the same UI font.
   useEffect(() => {
@@ -132,21 +172,21 @@ export function ThemeCustomizationProvider(props: {
     writeThemePreference(THEME_STORAGE_KEYS.font, null)
   }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     applyAttribute(
       'data-theme-radius',
       radius === DEFAULT_THEME_CUSTOMIZATION.radius ? null : radius
     )
   }, [radius])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     applyAttribute(
       'data-theme-scale',
       scale === DEFAULT_THEME_CUSTOMIZATION.scale ? null : scale
     )
   }, [scale])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     applyAttribute('data-theme-content-layout', contentLayout)
   }, [contentLayout])
 
@@ -157,6 +197,16 @@ export function ThemeCustomizationProvider(props: {
       value === DEFAULT_THEME_CUSTOMIZATION.preset ? null : value
     )
   }, [])
+
+  const setCustomAccent = useCallback(
+    (value: string) => {
+      if (!isHexColor(value)) return
+      _setCustomAccent(value)
+      writeThemePreference(THEME_STORAGE_KEYS.accent, value)
+      setPreset('custom')
+    },
+    [setPreset]
+  )
 
   const setRadius = useCallback((value: ThemeRadius) => {
     _setRadius(value)
@@ -183,6 +233,8 @@ export function ThemeCustomizationProvider(props: {
   }, [])
 
   const resetCustomization = useCallback(() => {
+    _setCustomAccent(DESK_BLUE)
+    writeThemePreference(THEME_STORAGE_KEYS.accent, null)
     setPreset(DEFAULT_THEME_CUSTOMIZATION.preset)
     setRadius(DEFAULT_THEME_CUSTOMIZATION.radius)
     setScale(DEFAULT_THEME_CUSTOMIZATION.scale)
@@ -193,6 +245,8 @@ export function ThemeCustomizationProvider(props: {
     () => ({
       defaults: DEFAULT_THEME_CUSTOMIZATION,
       customization: { preset, radius, scale, contentLayout },
+      customAccent,
+      setCustomAccent,
       setPreset,
       setRadius,
       setScale,
@@ -200,6 +254,8 @@ export function ThemeCustomizationProvider(props: {
       resetCustomization,
     }),
     [
+      customAccent,
+      setCustomAccent,
       preset,
       radius,
       scale,

@@ -26,11 +26,11 @@ import { z } from 'zod'
 
 import { Dialog } from '@/components/dialog'
 import { PasswordInput } from '@/components/password-input'
-import { Turnstile } from '@/components/turnstile'
 import {
   PasswordConfirmationStatus,
   PasswordStrength,
 } from '@/components/password-strength'
+import { Turnstile } from '@/components/turnstile'
 import { Button } from '@/components/ui/button'
 import {
   Form,

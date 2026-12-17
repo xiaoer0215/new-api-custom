@@ -72,6 +72,17 @@ func TestClickHouseLogTTLExpression(t *testing.T) {
 	assert.Equal(t, "toDateTime(created_at) + INTERVAL 30 DAY DELETE", clickHouseLogTTLExpression(30))
 }
 
+func TestClickHouseLogTTLConfigurationKeepsAtLeastNinetyDays(t *testing.T) {
+	t.Setenv("LOG_SQL_CLICKHOUSE_TTL_DAYS", "7")
+	assert.Equal(t, MinimumLogRetentionDays, clickHouseLogTTLDays())
+
+	t.Setenv("LOG_SQL_CLICKHOUSE_TTL_DAYS", "90")
+	assert.Equal(t, 90, clickHouseLogTTLDays())
+
+	t.Setenv("LOG_SQL_CLICKHOUSE_TTL_DAYS", "0")
+	assert.Zero(t, clickHouseLogTTLDays(), "zero continues to disable automatic expiration")
+}
+
 func TestClickHouseLogTTLClause(t *testing.T) {
 	assert.Equal(t, "", clickHouseLogTTLClause(0))
 	assert.Equal(t, "\nTTL toDateTime(created_at) + INTERVAL 7 DAY DELETE", clickHouseLogTTLClause(7))

@@ -33,15 +33,19 @@ import type {
   PerformanceSeriesPoint,
 } from '@/features/performance-metrics/types'
 import { toIntlLocale } from '@/i18n/languages'
-import type { GroupDisplayName } from '@/lib/group-display'
+import { getGroupDisplayName, type GroupDisplayName } from '@/lib/group-display'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 import { useAvailabilityHistory } from '../hooks/use-sketch-metrics'
-import { buildAvailabilityBars } from '../lib/availability-bars'
+import {
+  buildAvailabilityBars,
+  buildWeeklyAvailabilityBars,
+} from '../lib/availability-bars'
 import type { UptimeDayPoint } from '../lib/mock-stats'
 import type { PricingModel } from '../types'
 import { LatencyTrendChart, UptimeTrendChart } from './model-details-charts'
+import { UptimeSparkline } from './model-details-uptime-sparkline'
 
 function StatCard(props: {
   icon: React.ComponentType<{ className?: string }>
@@ -52,23 +56,21 @@ function StatCard(props: {
 }) {
   const Icon = props.icon
   return (
-    <div className='bg-background flex flex-col gap-1 rounded-lg border p-3'>
-      <span className='text-muted-foreground inline-flex items-center gap-1.5 text-[10px] font-medium tracking-wider uppercase'>
+    <div className='bg-card flex min-w-0 flex-col gap-1.5 rounded-lg border p-3'>
+      <span className='text-muted-foreground inline-flex items-center gap-1.5 text-xs font-medium'>
         <Icon className='size-3' />
         {props.label}
       </span>
       <span
         className={cn(
-          'text-foreground font-mono text-lg font-semibold tabular-nums',
+          'text-foreground text-lg font-semibold tabular-nums sm:text-xl',
           props.valueClassName
         )}
       >
         {props.value}
       </span>
       {props.hint && (
-        <span className='text-muted-foreground/70 text-[11px]'>
-          {props.hint}
-        </span>
+        <span className='text-muted-foreground text-[11px]'>{props.hint}</span>
       )}
     </div>
   )
@@ -107,11 +109,16 @@ export function ModelDetailsPerformance(props: {
   variant?: 'full' | 'compact'
   weeklyGroup?: PerformanceGroup
   weeklyLoading?: boolean
+  weeklyEnd?: number
+  weeklyError?: boolean
+  onRetry?: () => void
 }) {
   const { t, i18n } = useTranslation()
   const weekly = props.variant === 'compact'
   const metricsQuery = useQuery({
-    queryKey: ['perf-metrics', props.model.model_name, props.group],
+    queryKey: props.group
+      ? ['perf-metrics', props.model.model_name, props.group]
+      : ['perf-metrics', props.model.model_name],
     queryFn: async () =>
       requireServerSuccess(
         await getPerfMetrics(props.model.model_name, 24, props.group)
@@ -132,23 +139,43 @@ export function ModelDetailsPerformance(props: {
     historyQuery.data?.data.models.find(
       (entry) => entry.model_name === props.model.model_name
     )?.recent_success_series ?? []
-  const hourlyBars = buildAvailabilityBars(
-    weekly ? (props.weeklyGroup?.series ?? []) : historySeries,
-    Date.now(),
-    weekly ? 7 * 24 : 24
-  )
-  // Six-hour snapshots retain the original hourly carry-forward and expiry.
   const bars = weekly
-    ? hourlyBars.filter((_, index) => index % 6 === 5)
-    : hourlyBars
+    ? buildWeeklyAvailabilityBars(
+        props.weeklyGroup?.series ?? [],
+        props.weeklyEnd ? props.weeklyEnd * 1000 : Date.now()
+      )
+    : buildAvailabilityBars(historySeries)
   if (weekly ? props.weeklyLoading : metricsQuery.isLoading) {
     return (
       <div className='text-muted-foreground rounded-lg border p-6 text-center text-sm'>
-        {t('Performance data is not yet available for this model.')}
+        {t('Loading...')}
       </div>
     )
   }
 
+  if (weekly && props.weeklyError && !props.weeklyGroup) {
+    return (
+      <div
+        role='alert'
+        className='text-muted-foreground flex flex-wrap items-center justify-center gap-3 rounded-lg border p-6 text-sm'
+      >
+        {t('Failed to load performance metrics')}
+        <button
+          type='button'
+          className='text-primary font-medium hover:underline'
+          onClick={props.onRetry}
+        >
+          {t('Retry')}
+        </button>
+      </div>
+    )
+  }
+  const weeklyNote = bars.some((bar) => bar.successRate != null)
+    ? t(
+        'One bar per 6 hours. Idle periods carry the last recorded rate for up to 48 hours.'
+      )
+    : t('Performance data is not yet available for this model.')
+  const chartLabel = weekly ? t('Last 7 days') : t('Availability (last 24h)')
   const avgTps = summary?.avg_tps ?? 0
   const avgLatency = summary?.avg_latency_ms ?? 0
   const successRate = summary?.success_rate ?? Number.NaN
@@ -190,30 +217,53 @@ export function ModelDetailsPerformance(props: {
           <SectionHeader icon={HeartPulse} title={t('Per-group performance')} />
         )}
         <div className='overflow-hidden rounded-lg border'>
-          <div className='grid sm:grid-cols-3 sm:divide-x [&>div]:rounded-none [&>div]:border-0 [&>div]:p-4'>
-            <StatCard
-              icon={HeartPulse}
-              label={weekly ? t('Success rate') : t('24-hour availability')}
-              value={formatUptimePct(successRate)}
-              valueClassName={getSuccessRateTextClass(successRate)}
-            />
-            <StatCard
-              icon={Timer}
-              label={t('Average latency')}
-              value={formatLatency(avgLatency)}
-            />
-            <StatCard
-              icon={Timer}
-              label={t('Throughput short')}
-              value={formatThroughput(avgTps)}
-            />
-          </div>
+          {!weekly &&
+            metricsQuery.data?.data.groups?.map((item) => (
+              <div
+                key={item.group}
+                className='flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 text-sm last:border-b-0'
+              >
+                <span className='min-w-0 truncate font-medium'>
+                  {getGroupDisplayName(
+                    item.group,
+                    props.groupDisplayNames?.[item.group],
+                    i18n.language
+                  )}
+                </span>
+                <UptimeSparkline
+                  series={toUptimeSeries(item.series)}
+                  overallSuccessRate={item.success_rate}
+                  size='sm'
+                  className='max-w-full overflow-x-auto'
+                />
+              </div>
+            ))}
+          {weekly && (
+            <div className='grid grid-cols-3 divide-x [&>div]:rounded-none [&>div]:border-0 [&>div]:p-2.5 sm:[&>div]:p-4'>
+              <StatCard
+                icon={HeartPulse}
+                label={t('Success rate')}
+                value={formatUptimePct(successRate)}
+                valueClassName={getSuccessRateTextClass(successRate)}
+              />
+              <StatCard
+                icon={Timer}
+                label={t('Average latency')}
+                value={formatLatency(avgLatency)}
+              />
+              <StatCard
+                icon={Timer}
+                label={t('Throughput short')}
+                value={formatThroughput(avgTps)}
+              />
+            </div>
+          )}
           {props.showAvailabilityBars !== false && (
             <div className='border-t p-4'>
               {weekly && (
-                <div className='text-muted-foreground mb-2 text-xs'>
-                  {t('Last 7 days')}
-                </div>
+                <p className='text-muted-foreground mb-3 text-xs'>
+                  {weeklyNote}
+                </p>
               )}
               <div
                 className={
@@ -222,23 +272,37 @@ export function ModelDetailsPerformance(props: {
                     : 'flex h-7 items-stretch gap-1'
                 }
                 role='img'
-                aria-label={
-                  weekly ? t('Last 7 days') : t('Availability (last 24h)')
-                }
+                aria-label={chartLabel}
               >
                 {bars.map((bar) => {
-                  let levelClass = 'bg-slate-200 dark:bg-slate-700'
+                  const time = new Date(bar.ts).toLocaleString(
+                    toIntlLocale(i18n.language),
+                    {
+                      month: 'numeric',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    }
+                  )
+                  let label = t('No data')
+                  if (bar.successRate != null) {
+                    const rate = formatUptimePct(bar.successRate)
+                    label = bar.hasRequest
+                      ? rate
+                      : `${t('Last recorded rate')} · ${rate}`
+                  }
+                  let levelClass = 'bg-border'
                   if (bar.successRate != null && bar.successRate >= 95) {
-                    levelClass = 'bg-emerald-500'
+                    levelClass = 'bg-(--status-good)'
                   } else if (bar.successRate != null && bar.successRate >= 80) {
-                    levelClass = 'bg-amber-500'
+                    levelClass = 'bg-(--status-caution)'
                   } else if (bar.successRate != null) {
-                    levelClass = 'bg-red-500'
+                    levelClass = 'bg-(--status-error)'
                   }
                   return (
                     <i
                       key={bar.ts}
-                      title={`${new Date(bar.ts).toLocaleString(toIntlLocale(i18n.language), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · ${bar.successRate != null ? formatUptimePct(bar.successRate) : t('No data')}`}
+                      title={`${time} · ${label}`}
                       className={`min-w-0 flex-1 rounded-[2px] ${levelClass}`}
                     />
                   )
@@ -246,19 +310,19 @@ export function ModelDetailsPerformance(props: {
               </div>
               <div className='text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px]'>
                 <span className='inline-flex items-center gap-1.5'>
-                  <i className='size-2 rounded-sm bg-emerald-500' />
+                  <i className='size-2 rounded-sm bg-(--status-good)' />
                   {t('Success rate')} ≥ 95%
                 </span>
                 <span className='inline-flex items-center gap-1.5'>
-                  <i className='size-2 rounded-sm bg-amber-500' />
+                  <i className='size-2 rounded-sm bg-(--status-caution)' />
                   {t('Success rate')} 80–&lt;95%
                 </span>
                 <span className='inline-flex items-center gap-1.5'>
-                  <i className='size-2 rounded-sm bg-red-500' />
+                  <i className='size-2 rounded-sm bg-(--status-error)' />
                   {t('Success rate')} &lt; 80%
                 </span>
                 <span className='inline-flex items-center gap-1.5'>
-                  <i className='size-2 rounded-sm bg-slate-300 dark:bg-slate-600' />
+                  <i className='bg-border size-2 rounded-sm' />
                   {t('No data')}
                 </span>
               </div>
@@ -288,7 +352,7 @@ export function ModelDetailsPerformance(props: {
             )}
             accent={
               incidentCount > 0 ? (
-                <span className='inline-flex items-center gap-1 text-amber-600 dark:text-amber-400'>
+                <span className='text-warning inline-flex items-center gap-1'>
                   <AlertTriangle className='size-3.5' />
                   {t('{{count}} incidents', {
                     count: incidentCount,
@@ -314,7 +378,7 @@ function SectionHeader(props: {
   return (
     <div className='mb-2 flex flex-wrap items-center justify-between gap-2'>
       <div className='flex min-w-0 items-center gap-2'>
-        <Icon className='text-muted-foreground/70 size-3.5 shrink-0' />
+        <Icon className='text-muted-foreground size-3.5 shrink-0' />
         <div className='min-w-0'>
           <div className='text-foreground text-sm font-semibold'>
             {props.title}

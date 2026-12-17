@@ -389,7 +389,7 @@ function getResetCreditStatusBadge(
 
 function windowLabel(windowData?: CodexRateLimitWindow | null) {
   const percent = clampPercent(windowData?.used_percent)
-  let variant: StatusBadgeProps['variant'] = 'info'
+  let variant: StatusBadgeProps['variant'] = 'success'
   if (percent >= 95) {
     variant = 'danger'
   } else if (percent >= 80) {
@@ -494,7 +494,10 @@ function RateLimitWindow(props: RateLimitWindowProps) {
           <Progress
             value={percent}
             aria-label={`${props.title} usage: ${percent}%`}
-            className='mt-1'
+            className={cn(
+              'mt-1 [&_[data-slot=progress-indicator]]:bg-current',
+              percentTextClassName[variant ?? 'neutral']
+            )}
           />
         ) : (
           <div className='text-muted-foreground mt-1 text-sm'>-</div>

@@ -218,7 +218,6 @@ export function DrawingSettingsSection({
           value: model,
         }))
         setModelOptions(options)
-
       } catch (error) {
         toast.error(
           error instanceof Error

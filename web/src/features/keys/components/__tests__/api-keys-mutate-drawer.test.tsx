@@ -92,7 +92,10 @@ const originalPost = apiClient.post
 const originalPut = apiClient.put
 let renderedDrawer: RenderedDrawer | null = null
 
-function installApiFixtures(createdPayloads: Array<Record<string, unknown>>, hasPassword = true) {
+function installApiFixtures(
+  createdPayloads: Array<Record<string, unknown>>,
+  hasPassword = true
+) {
   apiClient.get = async (url) => {
     switch (url) {
       case '/api/user/self':
@@ -206,7 +209,12 @@ async function waitForCondition(
   })
 }
 
-async function renderCreateDrawer(visibility: { show_ai_helper_import?: boolean; show_profile_password_setup?: boolean } = {}): Promise<void> {
+async function renderCreateDrawer(
+  visibility: {
+    show_ai_helper_import?: boolean
+    show_profile_password_setup?: boolean
+  } = {}
+): Promise<void> {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
@@ -273,7 +281,7 @@ async function renderCreateDrawer(visibility: { show_ai_helper_import?: boolean;
   await act(async () => findButton('Open create drawer', true).click())
   await act(async () =>
     waitForCondition(() => {
-      const saveButton = findButton('Save changes', false)
+      const saveButton = findButton('Create key', false)
       return saveButton !== null && !saveButton.disabled
     }, 'API key drawer did not finish initializing')
   )
@@ -375,13 +383,21 @@ afterAll(() => {
 describe('API keys mutate drawer Auto group integration', () => {
   test('hides disabled entries while keeping passwordless key copying available', async () => {
     installApiFixtures([], false)
-    await renderCreateDrawer({ show_ai_helper_import: false, show_profile_password_setup: false })
-    await changeInput(getControlByLabel<HTMLInputElement>('Name'), 'oauth-key')
-    await act(async () => findButton('Save changes', true).click())
-    await act(async () => waitForCondition(
-      () => document.body.textContent?.includes('Save your API key') === true,
-      'missing created key'
-    ))
+    await renderCreateDrawer({
+      show_ai_helper_import: false,
+      show_profile_password_setup: false,
+    })
+    await changeInput(
+      getControlByLabel<HTMLInputElement>('Key name'),
+      'oauth-key'
+    )
+    await act(async () => findButton('Create key', true).click())
+    await act(async () =>
+      waitForCondition(
+        () => document.body.textContent?.includes('Save your API key') === true,
+        'missing created key'
+      )
+    )
     assert.ok(!document.body.textContent?.includes('Import to AI Helper'))
     assert.ok(!document.body.textContent?.includes('To retrieve future keys'))
     assert.equal(findButton('Copy', true).disabled, false)
@@ -391,13 +407,22 @@ describe('API keys mutate drawer Auto group integration', () => {
     const createdPayloads: Array<Record<string, unknown>> = []
     installApiFixtures(createdPayloads, false)
     await renderCreateDrawer()
-    await changeInput(getControlByLabel<HTMLInputElement>('Name'), 'oauth-key')
-    await act(async () => findButton('Save changes', true).click())
-    await act(async () => waitForCondition(
-      () => document.body.textContent?.includes('To retrieve future keys') === true,
-      'missing passwordless account guidance'
-    ))
-    const toggle = document.querySelector('[role="switch"][aria-label="Allow later key retrieval"]')
+    await changeInput(
+      getControlByLabel<HTMLInputElement>('Key name'),
+      'oauth-key'
+    )
+    await act(async () => findButton('Create key', true).click())
+    await act(async () =>
+      waitForCondition(
+        () =>
+          document.body.textContent?.includes('To retrieve future keys') ===
+          true,
+        'missing passwordless account guidance'
+      )
+    )
+    const toggle = document.querySelector(
+      '[role="switch"][aria-label="Allow later key retrieval"]'
+    )
     assert.ok(toggle)
     assert.equal(toggle.getAttribute('aria-checked'), 'false')
     assert.equal(document.querySelector('input[type="password"]'), null)
@@ -412,8 +437,11 @@ describe('API keys mutate drawer Auto group integration', () => {
     installApiFixtures(createdPayloads)
     await renderCreateDrawer()
 
-    await changeInput(getControlByLabel<HTMLInputElement>('Name'), 'new-key')
-    await act(async () => findButton('Save changes', true).click())
+    await changeInput(
+      getControlByLabel<HTMLInputElement>('Key name'),
+      'new-key'
+    )
+    await act(async () => findButton('Create key', true).click())
     await act(async () =>
       waitForCondition(
         () => document.body.textContent?.includes('Save your API key') === true,
@@ -439,8 +467,11 @@ describe('API keys mutate drawer Auto group integration', () => {
     installApiFixtures(createdPayloads)
     await renderCreateDrawer()
 
-    await changeInput(getControlByLabel<HTMLInputElement>('Name'), 'new-key')
-    await act(async () => findButton('Save changes', true).click())
+    await changeInput(
+      getControlByLabel<HTMLInputElement>('Key name'),
+      'new-key'
+    )
+    await act(async () => findButton('Create key', true).click())
     await act(async () =>
       waitForCondition(
         () => document.body.textContent?.includes('Save your API key') === true,
@@ -486,8 +517,11 @@ describe('API keys mutate drawer Auto group integration', () => {
     installApiFixtures(createdPayloads)
     await renderCreateDrawer()
 
-    await changeInput(getControlByLabel<HTMLInputElement>('Name'), 'new-key')
-    await act(async () => findButton('Save changes', true).click())
+    await changeInput(
+      getControlByLabel<HTMLInputElement>('Key name'),
+      'new-key'
+    )
+    await act(async () => findButton('Create key', true).click())
     await act(async () =>
       waitForCondition(
         () => document.body.textContent?.includes('Save your API key') === true,
@@ -516,8 +550,11 @@ describe('API keys mutate drawer Auto group integration', () => {
     installApiFixtures(createdPayloads)
     await renderCreateDrawer()
 
-    await changeInput(getControlByLabel<HTMLInputElement>('Name'), 'new-key')
-    await act(async () => findButton('Save changes', true).click())
+    await changeInput(
+      getControlByLabel<HTMLInputElement>('Key name'),
+      'new-key'
+    )
+    await act(async () => findButton('Create key', true).click())
     await act(async () =>
       waitForCondition(
         () => document.body.textContent?.includes('Save your API key') === true,
@@ -541,19 +578,37 @@ describe('API keys mutate drawer Auto group integration', () => {
     assert.ok(document.body.textContent?.includes('Open CC Switch'))
   })
 
+  test('hides the model picker until the owner turns on model limits', async () => {
+    installApiFixtures([])
+    await renderCreateDrawer()
+    const toggle = getControlByLabel<HTMLButtonElement>('Model Limits')
+    assert.equal(toggle.getAttribute('aria-checked'), 'false')
+    assert.ok(
+      !document.querySelector('input[aria-label="Search and select models"]')
+    )
+    await act(async () => toggle.click())
+    assert.equal(toggle.getAttribute('aria-checked'), 'true')
+    assert.ok(
+      document.querySelector('input[aria-label="Search and select models"]')
+    )
+  })
+
   test('lets the owner disable account quota queries before creating a key', async () => {
     const createdPayloads: Array<Record<string, unknown>> = []
     installApiFixtures(createdPayloads)
     await renderCreateDrawer()
-    assert.equal(findButton('Advanced Settings', true).getAttribute('aria-expanded'), 'true')
+    assert.ok(document.body.textContent?.includes('Access permissions'))
     const toggle = getControlByLabel<HTMLButtonElement>(
       'Allow querying user quota'
     )
     assert.equal(toggle.getAttribute('aria-checked'), 'true')
     await act(async () => toggle.click())
     assert.equal(toggle.getAttribute('aria-checked'), 'false')
-    await changeInput(getControlByLabel<HTMLInputElement>('Name'), 'restricted')
-    await act(async () => findButton('Save changes', true).click())
+    await changeInput(
+      getControlByLabel<HTMLInputElement>('Key name'),
+      'restricted'
+    )
+    await act(async () => findButton('Create key', true).click())
     await act(async () =>
       waitForCondition(
         () => createdPayloads.length === 1,
@@ -563,6 +618,33 @@ describe('API keys mutate drawer Auto group integration', () => {
     assert.equal(createdPayloads[0]?.allow_user_quota_query, false)
   })
 
+  test('creates an inactive key with a one hour lifetime directly from the dialog', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    await renderCreateDrawer()
+    await changeInput(getControlByLabel<HTMLInputElement>('Key name'), 'staged')
+    const toggle = document.querySelector<HTMLButtonElement>(
+      '[role="switch"][aria-label="Enable immediately after creation"]'
+    )
+    assert.ok(toggle)
+    assert.equal(toggle.getAttribute('aria-checked'), 'true')
+    await act(async () => toggle.click())
+    const before = Math.floor(Date.now() / 1000)
+    await act(async () => findButton('1 Hour', true).click())
+    await act(async () => findButton('Create key', true).click())
+    await act(async () =>
+      waitForCondition(
+        () => createdPayloads.length === 1,
+        'API key was not created'
+      )
+    )
+    assert.equal(createdPayloads[0]?.status, 2)
+    const expiry = Number(createdPayloads[0]?.expired_time)
+    assert.ok(
+      expiry >= before + 3600 && expiry <= Math.floor(Date.now() / 1000) + 3600
+    )
+  })
+
   test('inherits the root Auto order and sends an empty override for every batch-created key', async () => {
     const createdPayloads: Array<Record<string, unknown>> = []
     installApiFixtures(createdPayloads)
@@ -570,15 +652,17 @@ describe('API keys mutate drawer Auto group integration', () => {
 
     const groupTrigger = getControlByLabel<HTMLButtonElement>('Group')
     assert.equal(groupTrigger.textContent?.includes('Automatic routing'), true)
+    const order = document.querySelector('summary')
+    assert.ok(order?.textContent?.includes('Auto group order'))
     assert.ok(findButton('Add Auto group', true))
     assert.equal(
       document.body.textContent?.includes('Cross-group retry'),
       false
     )
 
-    await changeInput(getControlByLabel<HTMLInputElement>('Name'), 'batch')
+    await changeInput(getControlByLabel<HTMLInputElement>('Key name'), 'batch')
     await changeInput(getControlByLabel<HTMLInputElement>('Quantity'), '2')
-    await act(async () => findButton('Save changes', true).click())
+    await act(async () => findButton('Create key', true).click())
     await act(async () =>
       waitForCondition(
         () => createdPayloads.length === 2,
@@ -604,8 +688,8 @@ describe('API keys mutate drawer Auto group integration', () => {
     await selectComboboxOption(groupTrigger, 'Standard access')
     await selectComboboxOption(groupTrigger, 'Automatic routing')
 
-    await changeInput(getControlByLabel<HTMLInputElement>('Name'), 'custom')
-    await act(async () => findButton('Save changes', true).click())
+    await changeInput(getControlByLabel<HTMLInputElement>('Key name'), 'custom')
+    await act(async () => findButton('Create key', true).click())
     await act(async () =>
       waitForCondition(
         () => createdPayloads.length === 1,

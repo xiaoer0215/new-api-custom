@@ -4,6 +4,7 @@ import {
   Bell,
   ChartLine,
   Download,
+  ExternalLink,
   RefreshCw,
   ScanLine,
   Search,
@@ -31,6 +32,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { getChannelMonitorStatus } from '@/features/channel-monitor/api'
 import { updateChannelBalance } from '@/features/channels/api'
 import { toIntlLocale } from '@/i18n/languages'
 import { api } from '@/lib/api'
@@ -79,12 +81,12 @@ export function UpstreamMonitor() {
     queryKey: ['upstream-monitor', enabled],
     enabled: !!server.data,
     queryFn: () => getMonitor(enabled),
-    refetchInterval:60000,
+    refetchInterval: 60000,
   })
   const [keyword, setKeyword] = useState(''),
     [status, setStatus] = useState(''),
     [kind, setKind] = useState(''),
-    [sort, setSort] = useState('id')
+    [sort, setSort] = useState('balance')
   const [page, setPage] = useState(1),
     [days, setDays] = useState(7),
     [currency, setCurrency] = useState(''),
@@ -96,17 +98,51 @@ export function UpstreamMonitor() {
     samples = monitor.data?.samples ?? [],
     rules = monitor.data?.rules ?? [],
     acks = monitor.data?.acks ?? []
+  const dispatch = useQuery({
+    queryKey: ['channel-monitor', 'channels-page'],
+    queryFn: () => getChannelMonitorStatus({ window: '24h' }),
+    enabled: !!server.data && tab === 'overview',
+    staleTime: 30_000,
+    refetchInterval: 30_000,
+  })
+  const exclusions = new Map<number, 'Disabled' | 'Excluded'>()
+  for (const channel of dispatch.data?.data?.channels ?? []) {
+    if (channel.channel_status !== 1) {
+      exclusions.set(channel.channel_id, 'Disabled')
+    } else if (
+      channel.config_priority < 0 ||
+      channel.effective_priority < 0 ||
+      [
+        'excluded',
+        'manual_block',
+        'manual_fuse',
+        'rate_limit_429',
+        'matched_block',
+        'balance_insufficient',
+        'empty_circuit',
+        'standby_blocked',
+      ].includes(channel.dispatch_mode)
+    ) {
+      exclusions.set(channel.channel_id, 'Excluded')
+    }
+  }
   const { days: trend, changes } = summarizeSamples(samples)
   const accountsById = new Map(rows.map((account) => [account.id, account]))
   const observedAccounts = new Set<number>()
   const latestGroups = new Map<number, string>()
   for (const sample of samples) {
     const account = accountsById.get(sample.channel_id)
-    if (sample.rate != null && account?.origin && account.origin === sample.origin &&
-        ['newapi', 'sub2api'].includes(account.kind)) {
+    if (
+      sample.rate != null &&
+      account?.origin &&
+      account.origin === sample.origin &&
+      ['newapi', 'sub2api'].includes(account.kind)
+    ) {
       observedAccounts.add(sample.channel_id)
     }
-    if (sample.rate != null) latestGroups.set(sample.channel_id, sample.group_name ?? '')
+    if (sample.rate != null) {
+      latestGroups.set(sample.channel_id, sample.group_name ?? '')
+    }
   }
   const valid = rows.filter(
     (r) =>
@@ -148,7 +184,11 @@ export function UpstreamMonitor() {
       alertFilter === 'all' || acknowledged(r) === (alertFilter === 'acked')
   )
   const attention = rows
-    .filter((r) => ['failed', 'stale', 'unsupported'].includes(r.status))
+    .filter(
+      (r) =>
+        !exclusions.has(r.id) &&
+        ['failed', 'stale', 'unsupported'].includes(r.status)
+    )
     .sort(
       (a, b) =>
         ['failed', 'unsupported', 'stale'].indexOf(a.status) -
@@ -170,10 +210,17 @@ export function UpstreamMonitor() {
         .includes(keyword.trim().toLowerCase())
   )
   filtered.sort((a, b) => {
+    const availability =
+      Number(exclusions.has(a.id)) - Number(exclusions.has(b.id))
+    if (availability) return availability
     if (sort === 'balance') {
+      const knownA = !a.unlimited && a.amount != null
+      const knownB = !b.unlimited && b.amount != null
+      if (knownA !== knownB) return knownA ? -1 : 1
       return (
         a.unit.localeCompare(b.unit) ||
-        (b.amount ?? -Infinity) - (a.amount ?? -Infinity)
+        (knownA && knownB ? (a.amount ?? 0) - (b.amount ?? 0) : 0) ||
+        a.id - b.id
       )
     }
     return sort === 'recent' ? b.read_at - a.read_at : a.id - b.id
@@ -248,7 +295,10 @@ export function UpstreamMonitor() {
     ],
     [
       t('Rate coverage'),
-      enabled ? rows.filter((r) => r.rate != null || observedAccounts.has(r.id)).length : '—',
+      enabled
+        ? rows.filter((r) => r.rate != null || observedAccounts.has(r.id))
+            .length
+        : '—',
       t('Upstream rate'),
     ],
     [
@@ -276,8 +326,10 @@ export function UpstreamMonitor() {
               size='sm'
               disabled={monitor.isFetching}
               onClick={async () => {
-                await cache.invalidateQueries({ queryKey: ['upstream-key-rate'] })
-                await monitor.refetch()
+                await cache.invalidateQueries({
+                  queryKey: ['upstream-key-rate'],
+                })
+                await Promise.all([monitor.refetch(), dispatch.refetch()])
               }}
             >
               <RefreshCw />
@@ -349,7 +401,10 @@ export function UpstreamMonitor() {
             <NativeSelect
               aria-label={t('Sort')}
               value={sort}
-              onChange={(e) => setSort(e.target.value)}
+              onChange={(e) => {
+                setSort(e.target.value)
+                setPage(1)
+              }}
             >
               <option value='id'>ID</option>
               <option value='recent'>{t('Last balance update')}</option>
@@ -477,13 +532,13 @@ export function UpstreamMonitor() {
                           y={120 - (p.spend / peak) * 105}
                           width={8}
                           height={(p.spend / peak) * 105}
-                          className='fill-amber-400/60'
+                          className='fill-(--status-caution)/60'
                         />
                         <circle
                           cx={x}
                           cy={120 - (p.balance / peak) * 105}
                           r={2}
-                          className='fill-emerald-500'
+                          className='fill-(--status-good)'
                         />
                         {i % Math.ceil(points.length / 7) === 0 && (
                           <text
@@ -505,7 +560,7 @@ export function UpstreamMonitor() {
                   <polyline
                     fill='none'
                     strokeWidth='2'
-                    className='stroke-emerald-500'
+                    className='stroke-(--status-good)'
                     points={points
                       .map(
                         (p, i) =>
@@ -518,22 +573,23 @@ export function UpstreamMonitor() {
                 </svg>
                 <div className='text-muted-foreground mt-2 flex flex-wrap items-center gap-4 text-xs'>
                   <span className='inline-flex items-center gap-1'>
-                    <span aria-hidden className='h-0.5 w-4 bg-emerald-500' />
+                    <span
+                      aria-hidden
+                      className='h-0.5 w-4 bg-(--status-good)'
+                    />
                     {t('Balance')} ({unit})
                   </span>
                   <span className='inline-flex items-center gap-1'>
                     <span
                       aria-hidden
-                      className='h-2 w-3 rounded-sm bg-amber-400/60'
+                      className='h-2 w-3 rounded-sm bg-(--status-caution)/60'
                     />
                     {t('Spend')} ({unit})
                   </span>
                 </div>
               </div>
             ) : (
-              <p className={empty}>
-                {t('Record a snapshot to start the daily trend.')}
-              </p>
+              <p className={empty}>{t('No data yet')}</p>
             )}
           </Card>
           <Card className='gap-3 p-4'>
@@ -592,7 +648,7 @@ export function UpstreamMonitor() {
             )}
           </Card>
 
-          <Table>
+          <Table className='console-table [&_td]:text-center'>
             <TableHeader>
               <TableRow>
                 {[
@@ -614,9 +670,27 @@ export function UpstreamMonitor() {
                 .map((r) => (
                   <TableRow key={r.id}>
                     <TableCell>
-                      <strong>{r.name}</strong>
+                      {r.origin?.startsWith('https://') ? (
+                        <a
+                          href={r.origin}
+                          target='_blank'
+                          rel='noopener noreferrer'
+                          className='text-primary inline-flex items-center gap-1 font-semibold hover:underline'
+                        >
+                          {r.name}
+                          <ExternalLink
+                            className='size-3.5 shrink-0'
+                            aria-hidden
+                          />
+                        </a>
+                      ) : (
+                        <strong>{r.name}</strong>
+                      )}
                       <p className='text-muted-foreground text-xs'>
                         #{r.id} · {r.kind || '—'} {r.remark}
+                        {exclusions.has(r.id) && (
+                          <> · {t(exclusions.get(r.id) ?? 'Excluded')}</>
+                        )}
                       </p>
                     </TableCell>
                     <TableCell>
@@ -647,7 +721,9 @@ export function UpstreamMonitor() {
                     </TableCell>
                     <TableCell>
                       {date(
-                        samples.findLast((s) => s.channel_id === r.id)
+                        [...samples]
+                          .reverse()
+                          .find((s) => s.channel_id === r.id)
                           ?.sampled_at ?? 0
                       )}
                     </TableCell>
@@ -727,14 +803,34 @@ export function UpstreamMonitor() {
               .filter((s) => s.sampled_at >= now - 7 * 86400)
               .map((s) => {
                 const account = accountsById.get(s.channel_id)
-                const group = s.group_name || (!s.channel_name && latestGroups.get(s.channel_id))
+                const group =
+                  s.group_name ||
+                  (!s.channel_name && latestGroups.get(s.channel_id))
                 return (
-                  <div className='flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t py-2 text-sm' key={`${s.channel_id}-${s.sampled_at}`}>
-                    <time className='text-muted-foreground'>{date(s.sampled_at)}</time>
-                    <strong className='break-all'>#{s.channel_id} {s.channel_name || account?.name}</strong>
-                    <span className='break-all'>{s.origin || account?.origin}</span>
-                    <span>{t(s.group_name || s.channel_name ? 'Group' : 'Current group')} · {group || t('Not recorded')}</span>
-                    <span className='whitespace-nowrap tabular-nums'>×{s.from} → ×{s.rate}</span>
+                  <div
+                    className='flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t py-2 text-sm'
+                    key={`${s.channel_id}-${s.sampled_at}`}
+                  >
+                    <time className='text-muted-foreground'>
+                      {date(s.sampled_at)}
+                    </time>
+                    <strong className='break-all'>
+                      #{s.channel_id} {s.channel_name || account?.name}
+                    </strong>
+                    <span className='break-all'>
+                      {s.origin || account?.origin}
+                    </span>
+                    <span>
+                      {t(
+                        s.group_name || s.channel_name
+                          ? 'Group'
+                          : 'Current group'
+                      )}{' '}
+                      · {group || t('Not recorded')}
+                    </span>
+                    <span className='whitespace-nowrap tabular-nums'>
+                      ×{s.from} → ×{s.rate}
+                    </span>
                   </div>
                 )
               })}

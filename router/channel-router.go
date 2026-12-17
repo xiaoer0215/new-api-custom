@@ -71,15 +71,8 @@ func registerChannelRoutes(apiRouter *gin.RouterGroup) {
 }
 
 var channelPermissionRoutes = []permissionRoute{
-	{method: http.MethodGet, path: "/excel-grants", permission: authz.ChannelRead, handler: controller.GetExcelGrantSettings},
-	{method: http.MethodPut, path: "/excel-grants", permission: authz.ChannelSensitiveWrite, handler: controller.SaveExcelGrantSettings},
 	{method: http.MethodGet, path: "/account-ops", permission: authz.ChannelRead, handler: controller.GetAccountNotifications},
 	{method: http.MethodPut, path: "/account-ops", permission: authz.ChannelSensitiveWrite, handler: controller.SaveAccountNotifications},
-	{method: http.MethodGet, path: "/ops-automation", permission: authz.ChannelRead, handler: controller.AccountAutomation},
-	{method: http.MethodPut, path: "/ops-automation", permission: authz.ChannelSensitiveWrite, handler: controller.SaveAccountAutomation},
-	{method: http.MethodGet, path: "/credential-guard", permission: authz.ChannelRead, handler: controller.GetCredentialInspections},
-	{method: http.MethodPut, path: "/credential-guard", permission: authz.ChannelSensitiveWrite, handler: controller.SaveCredentialInspection},
-	{method: http.MethodPost, path: "/credential-guard/:id/probe", permission: authz.ChannelOperate, handler: controller.ProbeAccountCredential},
 	{method: http.MethodGet, path: "/upstream-monitor", permission: authz.ChannelRead, handler: controller.GetUpstreamMonitor},
 	{method: http.MethodPost, path: "/upstream-monitor/sample", permission: authz.ChannelOperate, handler: controller.SampleUpstreamMonitor},
 	{method: http.MethodPut, path: "/upstream-monitor/alerts/:action", permission: authz.ChannelOperate, handler: controller.UpdateUpstreamAlert},

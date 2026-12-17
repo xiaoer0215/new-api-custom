@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -164,9 +165,7 @@ export function QualityResult({
       }),
   })
   if (!row || !canReadResults) {
-    return (
-      <span className='text-muted-foreground text-xs'>{t('Not tested')}</span>
-    )
+    return <Badge className='px-1.5 font-normal'>{t('Not tested')}</Badge>
   }
   const blockedGroups = [
     ...new Set(row.tasks.flatMap((task) => task.blocked_groups || [])),
@@ -231,6 +230,12 @@ export function QualityResult({
   let shortStatus = status
   if (degraded) shortStatus = t('Quality degraded')
   else if (status === t('No degradation')) shortStatus = t('Passed')
+  else if (
+    row.tasks.some((task) => task.last_status.endsWith('_error')) &&
+    !row.tasks.some((task) => task.lease > now || task.next_due <= now)
+  ) {
+    shortStatus = t('Test failed')
+  }
   function nextTestLabel(task: Task) {
     if (task.lease > now) return t('Running')
     if (task.next_due <= now) return t('Queued')
@@ -242,6 +247,29 @@ export function QualityResult({
     pass: t('Passed'),
     marginal: t('Marginal'),
     fail: t('Failed'),
+  }
+  const countsLabel = t('48 h · degraded {{bad}} · passed {{good}}', {
+    bad: total('degraded'),
+    good: total('pass'),
+  })
+  let restrictions = degraded ? t('Monitoring only') : ''
+  if (blockedGroups.length > 0) {
+    restrictions = t('Temporarily blocked groups: {{groups}}', {
+      groups: blockedGroups.join(', '),
+    })
+  }
+  let statusVariant: 'default' | 'success' | 'destructive' | 'info' = 'default'
+  if (shortStatus === t('Passed')) statusVariant = 'success'
+  if (shortStatus === t('Queued') || shortStatus === t('Running')) {
+    statusVariant = 'info'
+  }
+  if (
+    degraded ||
+    shortStatus === t('Quality degraded') ||
+    shortStatus === t('Test failed') ||
+    shortStatus === t('Generation failed')
+  ) {
+    statusVariant = 'destructive'
   }
   const run = detail.data
   const svg = previewURL(run?.svg)
@@ -274,31 +302,44 @@ export function QualityResult({
   return (
     <div
       data-table-text='secondary'
-      className='grid min-w-0 gap-1 text-left text-xs leading-tight whitespace-normal'
+      className={
+        compact
+          ? 'grid min-w-0 justify-items-center gap-0.5 text-center text-xs'
+          : 'grid min-w-0 gap-1 text-left text-xs leading-tight whitespace-normal'
+      }
     >
       <div
         className={
           compact
-            ? 'flex items-center gap-1.5'
+            ? 'flex max-w-full min-w-0 items-center justify-center gap-1.5'
             : 'flex items-center justify-between gap-2'
         }
       >
         <div className='grid min-w-0 justify-items-start gap-1 [overflow-wrap:anywhere]'>
           <Button
             size='sm'
-            variant='outline'
+            variant={compact ? 'ghost' : 'outline'}
             className={
               compact
-                ? 'h-6 max-w-full truncate rounded-[.3rem] px-1.5 text-xs'
+                ? 'h-6 max-w-full min-w-0 px-0 text-xs hover:bg-transparent'
                 : 'h-auto max-w-full justify-start px-2 py-0.5 text-left text-xs whitespace-normal'
             }
-            title={status}
+            title={[status, restrictions].filter(Boolean).join(' · ')}
             onClick={() => {
               setSelected(0)
               setOpen(true)
             }}
           >
-            {compact ? shortStatus : status}
+            {compact ? (
+              <Badge
+                variant={statusVariant}
+                className='max-w-full px-1.5 hover:brightness-95'
+              >
+                <span className='truncate'>{shortStatus}</span>
+              </Badge>
+            ) : (
+              status
+            )}
           </Button>
           {!compact && thumbnail.data && (
             <CandyResult candy={thumbnail.data.candy} />
@@ -325,29 +366,38 @@ export function QualityResult({
           </button>
         )}
       </div>
-      {blockedGroups.length > 0 && (
+      {!compact && restrictions && (
         <span className='text-muted-foreground break-words'>
-          {t('Temporarily blocked groups: {{groups}}', {
-            groups: blockedGroups.join(', '),
-          })}
+          {restrictions}
         </span>
       )}
-      {degraded && !row.tasks.some((task) => task.blocked) && (
-        <span className='text-muted-foreground'>{t('Monitoring only')}</span>
+      {compact ? (
+        <span
+          className='text-muted-foreground max-w-full truncate text-[11px] tabular-nums'
+          title={countsLabel}
+          aria-label={countsLabel}
+        >
+          <span aria-hidden>
+            {t('48h · {{good}} passed · {{bad}} degraded', {
+              good: total('pass'),
+              bad: total('degraded'),
+            })}
+          </span>
+        </span>
+      ) : (
+        <span className='text-muted-foreground whitespace-normal'>
+          {countsLabel}
+        </span>
       )}
-      <span className='text-muted-foreground whitespace-normal'>
-        {t('48 h · degraded {{bad}} · passed {{good}}', {
-          bad: total('degraded'),
-          good: total('pass'),
-        })}
-      </span>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className='max-h-[90dvh] overflow-y-auto'>
           <DialogHeader>
             <DialogTitle>
               #{id} · {t('Quality tests')}
             </DialogTitle>
-            <DialogDescription>{status}</DialogDescription>
+            <DialogDescription>
+              {[status, restrictions, countsLabel].filter(Boolean).join(' · ')}
+            </DialogDescription>
           </DialogHeader>
           <div className='grid gap-1'>
             {row.tasks.map((task) => (

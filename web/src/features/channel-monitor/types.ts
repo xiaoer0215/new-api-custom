@@ -48,6 +48,7 @@ export interface ChannelMonitorChannelStats {
   response_time: number
   test_time: number
   last_seen_at: number
+  last_request_at?: number
   last_error_at: number
   last_error: string
   status: string

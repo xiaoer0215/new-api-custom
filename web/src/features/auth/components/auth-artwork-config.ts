@@ -34,10 +34,71 @@ export const artworkFields = {
 
 export type ArtworkTextField = keyof typeof artworkFields
 
-// Declarative SMIL only. These cannot execute code, touch the DOM, or load
-// anything, so they are safe inside the image sandbox; `set` stays out because
-// it can jump a value without a transition.
-const SMIL_TAGS = new Set(['animate', 'animatetransform', 'animatemotion'])
+// Keep the allowed targets in sync with setting/system_setting/auth_artwork.go.
+const animatedAttributes = new Set([
+  'opacity',
+  'fill',
+  'fill-opacity',
+  'stroke',
+  'stroke-opacity',
+  'stroke-width',
+  'stroke-dasharray',
+  'stroke-dashoffset',
+  'stop-color',
+  'stop-opacity',
+  'color',
+  'flood-color',
+  'flood-opacity',
+  'x',
+  'y',
+  'x1',
+  'x2',
+  'y1',
+  'y2',
+  'cx',
+  'cy',
+  'r',
+  'rx',
+  'ry',
+  'fx',
+  'fy',
+  'width',
+  'height',
+  'offset',
+  'd',
+  'points',
+  'stdDeviation',
+])
+
+function validArtworkAnimation(node: Element) {
+  const target = node.getAttribute('attributeName') ?? ''
+  if (
+    [...node.attributes].some(
+      ({ localName, value }) =>
+        ['href', 'style'].includes(localName.toLowerCase()) ||
+        /url\(/i.test(value)
+    )
+  ) {
+    return false
+  }
+  switch (node.localName) {
+    case 'animate':
+      return animatedAttributes.has(target)
+    case 'animateTransform':
+      return (
+        ['transform', 'gradientTransform', 'patternTransform'].includes(
+          target
+        ) &&
+        ['translate', 'scale', 'rotate', 'skewX', 'skewY'].includes(
+          node.getAttribute('type') ?? ''
+        )
+      )
+    case 'animateMotion':
+      return !target
+    default:
+      return false
+  }
+}
 
 function artworkLanguage(value: string): string {
   const tag = value.trim().replaceAll('_', '-').toLowerCase()
@@ -76,7 +137,7 @@ export function svgImageSource(
     const tag = node.localName.toLowerCase()
     if (
       ['script', 'foreignobject', 'style', 'set'].includes(tag) ||
-      (tag.startsWith('animate') && !SMIL_TAGS.has(tag))
+      (tag.startsWith('animate') && !validArtworkAnimation(node))
     ) {
       return ''
     }

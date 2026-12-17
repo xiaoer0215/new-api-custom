@@ -15,7 +15,7 @@ import type { NavGroup, SidebarView } from '../types'
 export const OPERATIONS_VIEW: SidebarView = {
   id: 'operations',
   pathPattern:
-    /^\/(?:channels|console\/channel_monitor|admin\/(?:ops-center|upstream-monitor|account-ops|channel-operations|ops-automation|credential-guard|excel-grants))(\/|$)/,
+    /^\/(?:channels|console\/channel_monitor|admin\/(?:ops-center|upstream-monitor|account-ops|channel-operations))(\/|$)/,
   parent: { to: '/dashboard/overview', label: 'Back to Dashboard' },
   getNavGroups: (t): NavGroup[] => [
     {

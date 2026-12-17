@@ -257,7 +257,7 @@ function NativeSelect({
           className='gm-control border-input bg-background text-foreground focus:border-ring focus:ring-ring/25 flex min-h-10 w-full min-w-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm font-semibold shadow-sm transition outline-none focus:ring-4 disabled:cursor-not-allowed disabled:opacity-60'
         >
           <span
-            className={`min-w-0 flex-1 truncate ${selectedOptions.length ? '' : 'text-muted-foreground/70'}`}
+            className={`min-w-0 flex-1 truncate ${selectedOptions.length ? '' : 'text-muted-foreground'}`}
           >
             {selectedText}
           </span>
@@ -324,7 +324,7 @@ function NativeSelect({
       value={currentValue}
       disabled={disabled}
       onChange={(event) => onChange?.(event.currentTarget.value)}
-      className={`gm-control border-input bg-background text-foreground focus:border-ring focus:ring-ring/25 h-10 min-w-0 rounded-xl border px-3 py-2 text-sm font-semibold shadow-sm transition outline-none focus:ring-4 disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
+      className={`gm-control border-input bg-background text-foreground focus:border-ring focus:ring-ring/25 h-10 min-w-0 rounded-lg border px-3 py-2 text-sm font-medium transition-colors outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
       style={style}
     >
       {placeholder ? (
@@ -357,7 +357,7 @@ function NativeInputNumber({
       value={value ?? ''}
       disabled={disabled}
       onChange={(event) => onChange?.(Number(event.currentTarget.value))}
-      className='gm-control border-input bg-background text-foreground focus:border-ring focus:ring-ring/25 h-10 min-w-0 rounded-xl border px-3 py-2 text-sm font-semibold shadow-sm transition outline-none focus:ring-4 disabled:cursor-not-allowed disabled:opacity-60'
+      className='gm-control border-input bg-background text-foreground focus:border-ring focus:ring-ring/25 h-10 min-w-0 rounded-lg border px-3 py-2 text-sm font-medium transition-colors outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60'
       style={style}
     />
   )
@@ -678,8 +678,8 @@ function TrendMetric({ value, label, color, mini = false, sub }) {
       <div
         className={
           mini
-            ? 'text-sm leading-none font-bold tabular-nums'
-            : 'text-[15px] leading-none font-bold tabular-nums'
+            ? 'text-sm leading-none font-medium tabular-nums'
+            : 'text-[15px] leading-none font-medium tabular-nums'
         }
         style={{ color }}
       >
@@ -688,14 +688,14 @@ function TrendMetric({ value, label, color, mini = false, sub }) {
       <div
         className={
           mini
-            ? 'text-muted-foreground/70 mt-1 text-[10px] font-medium whitespace-nowrap'
-            : 'text-muted-foreground/70 mt-1 text-[11px] font-medium whitespace-nowrap'
+            ? 'text-muted-foreground mt-1 text-[10px] font-medium whitespace-nowrap'
+            : 'text-muted-foreground mt-1 text-[11px] font-medium whitespace-nowrap'
         }
       >
         {label}
       </div>
       {sub && (
-        <div className='text-muted-foreground/60 mt-0.5 text-[10px] font-medium whitespace-nowrap'>
+        <div className='text-muted-foreground mt-0.5 text-[10px] font-medium whitespace-nowrap'>
           {sub}
         </div>
       )}
@@ -825,7 +825,7 @@ function MonitorHeroIllustration({ compact = false }) {
         </svg>
       </div>
       <div className='bg-primary/20 absolute bottom-8 left-16 h-5 w-20 rounded-full blur-md' />
-      <div className='bg-card/80 absolute bottom-12 left-20 h-9 w-12 rounded-xl shadow-sm' />
+      <div className='bg-card absolute bottom-12 left-20 h-9 w-12 rounded-xl shadow-sm' />
       <div className='bg-primary/35 absolute bottom-8 left-14 h-3 w-24 rounded-full' />
       <div className='bg-primary text-primary-foreground shadow-primary/15 absolute top-20 right-8 flex h-12 w-12 items-center justify-center rounded-2xl shadow-xl'>
         <svg
@@ -892,11 +892,11 @@ function SummaryMetric({ icon, iconClass, value, label, sub }) {
       >
         {icon}
       </div>
-      <div className='text-foreground text-3xl leading-none font-extrabold tracking-tight'>
+      <div className='text-foreground text-3xl leading-none font-semibold tracking-tight'>
         {value}
       </div>
-      <div className='text-foreground/80 mt-3 text-sm font-bold'>{label}</div>
-      <div className='text-muted-foreground/70 mt-1.5 text-xs font-semibold'>
+      <div className='text-foreground/80 mt-3 text-sm font-medium'>{label}</div>
+      <div className='text-muted-foreground mt-1.5 text-xs font-semibold'>
         {sub}
       </div>
     </div>
@@ -942,18 +942,18 @@ function OverviewPanel({ stats, windowKey, t }) {
         ? 'text-amber-500'
         : statusKey === 'red'
           ? 'text-rose-500'
-          : 'text-muted-foreground/70'
+          : 'text-muted-foreground'
   const windowLabel = getWindowLabel(windowKey)
 
   return (
-    <div className='gm-overview-card border-border/80 bg-card/80 mb-7 flex flex-col gap-6 rounded-[22px] border p-6 shadow-sm backdrop-blur-xl lg:flex-row lg:items-center'>
+    <div className='gm-overview-card border-border/80 bg-card mb-7 flex flex-col gap-6 rounded-lg border p-6 lg:flex-row lg:items-center'>
       <MonitorHeroIllustration />
       <div className='border-border/80 flex min-w-[170px] flex-col justify-center lg:h-32 lg:border-r lg:pr-10'>
-        <div className='text-foreground/80 text-sm font-bold'>
+        <div className='text-foreground/80 text-sm font-medium'>
           {t('总体状态')}
         </div>
         <div
-          className={`mt-5 text-3xl font-extrabold tracking-tight ${statusColor}`}
+          className={`mt-5 text-3xl font-semibold tracking-tight ${statusColor}`}
         >
           {statusText}
         </div>
@@ -1093,21 +1093,21 @@ function ModelRow({ ms, baseTime, windowKey }) {
         <div className='divide-border grid w-full grid-cols-2 divide-x text-center sm:w-[220px]'>
           <div>
             <div
-              className={`text-sm font-extrabold ${statusKey === 'empty' ? 'text-muted-foreground/70' : 'text-emerald-500'}`}
+              className={`text-sm font-semibold ${statusKey === 'empty' ? 'text-muted-foreground' : 'text-emerald-500'}`}
             >
               {pct !== null ? `${pct.toFixed(1)}%` : '-'}
             </div>
-            <div className='text-muted-foreground/70 mt-1 text-[10px] font-semibold'>
+            <div className='text-muted-foreground mt-1 text-[10px] font-semibold'>
               {t('可用率')}
             </div>
           </div>
           <div>
             <div
-              className={`text-sm font-extrabold ${errorCount > 0 ? 'text-rose-500' : 'text-muted-foreground'}`}
+              className={`text-sm font-semibold ${errorCount > 0 ? 'text-rose-500' : 'text-muted-foreground'}`}
             >
               {hasRequests ? errorCount.toLocaleString() : '--'}
             </div>
-            <div className='text-muted-foreground/70 mt-1 text-[10px] font-semibold'>
+            <div className='text-muted-foreground mt-1 text-[10px] font-semibold'>
               {hasRequests ? t('失败请求') : t('暂无请求')}
             </div>
           </div>
@@ -1145,7 +1145,7 @@ function GroupRow({ stat, modelStats, windowKey, showModelToggle }) {
   const hasModels = modelStats && modelStats.length > 0
 
   return (
-    <div className='gm-card border-border/80 bg-card/85 hover:border-primary/30 rounded-[18px] border p-7 shadow-sm backdrop-blur-xl transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md'>
+    <div className='gm-card border-border/80 bg-card hover:border-primary/30 rounded-lg border p-7 transition-colors'>
       {/* Card header: icon + group name + badge ... percentage + count */}
       <div className='mb-3 flex items-center justify-between gap-2'>
         {/* Left: group icon + name + status badge */}
@@ -1168,7 +1168,7 @@ function GroupRow({ stat, modelStats, windowKey, showModelToggle }) {
               <rect x='3' y='14' width='7' height='7' />
             </svg>
           </span>
-          <span className='text-foreground truncate text-lg font-extrabold tracking-[-0.2px] whitespace-nowrap'>
+          <span className='text-foreground truncate text-lg font-semibold tracking-[-0.2px] whitespace-nowrap'>
             {stat.group}
           </span>
           <span
@@ -1268,12 +1268,12 @@ function GroupRow({ stat, modelStats, windowKey, showModelToggle }) {
 
 function GlassSection({ title, icon, children }) {
   return (
-    <div className='gm-tw-section border-border/80 bg-card/80 rounded-[22px] border p-7 shadow-sm backdrop-blur-xl'>
+    <div className='gm-tw-section border-border/80 bg-card rounded-lg border p-7'>
       <div className='mb-6 flex items-center gap-2.5'>
         <div className='bg-primary text-primary-foreground flex h-10 w-10 shrink-0 items-center justify-center rounded-xl shadow-sm'>
           {icon}
         </div>
-        <span className='text-foreground text-xl font-extrabold tracking-tight'>
+        <span className='text-foreground text-xl font-semibold tracking-tight'>
           {title}
         </span>
       </div>
@@ -1404,17 +1404,17 @@ function OverviewMetricCard({
           {icon}
         </div>
         <div className='min-w-0'>
-          <div className='text-foreground text-2xl leading-tight font-extrabold tracking-tight'>
+          <div className='text-foreground text-2xl leading-tight font-semibold tracking-tight'>
             {value}
           </div>
-          <div className='text-muted-foreground mt-1 text-xs font-bold'>
+          <div className='text-muted-foreground mt-1 text-xs font-medium'>
             {label}
           </div>
-          <div className='text-muted-foreground/70 mt-1 text-[11px] font-semibold'>
+          <div className='text-muted-foreground mt-1 text-[11px] font-semibold'>
             {sub}
           </div>
           {delta && (
-            <div className='mt-1 text-xs font-bold text-emerald-500'>
+            <div className='mt-1 text-xs font-medium text-emerald-500'>
               {delta}
             </div>
           )}
@@ -1452,10 +1452,10 @@ function StatusOverviewDonut({ rows, totalGroups, t }) {
           style={{ background: donutBg }}
         >
           <div className='bg-card flex h-16 w-16 flex-col items-center justify-center rounded-full text-center shadow-inner'>
-            <div className='text-foreground text-2xl leading-none font-extrabold'>
+            <div className='text-foreground text-2xl leading-none font-semibold'>
               {totalGroups}
             </div>
-            <div className='text-muted-foreground mt-1 text-[10px] font-bold'>
+            <div className='text-muted-foreground mt-1 text-[10px] font-medium'>
               {t('总分组数')}
             </div>
           </div>
@@ -1467,16 +1467,16 @@ function StatusOverviewDonut({ rows, totalGroups, t }) {
               content={`${t(row.label)}\n${row.count} (${row.percent.toFixed(1)}%)`}
             >
               <div className='flex items-center justify-between gap-5 text-sm'>
-                <span className='text-muted-foreground inline-flex items-center gap-2 font-bold'>
+                <span className='text-muted-foreground inline-flex items-center gap-2 font-medium'>
                   <i
                     className='h-3 w-3 rounded-full'
                     style={{ background: colors[row.colorKey] }}
                   />
                   {t(row.label)}
                 </span>
-                <span className='text-foreground font-extrabold'>
+                <span className='text-foreground font-semibold'>
                   {row.count}
-                  <span className='text-muted-foreground/70 ml-3 font-bold'>
+                  <span className='text-muted-foreground ml-3 font-medium'>
                     ({row.percent.toFixed(1)}%)
                   </span>
                 </span>
@@ -1541,13 +1541,13 @@ function SummaryStrip({ stats, windowKey, t }) {
   const availabilityWidth = `${Math.min(100, Math.max(0, successRate))}%`
 
   return (
-    <section className='border-border bg-card mb-5 overflow-hidden rounded-lg border shadow-sm'>
+    <section className='border-border bg-card mb-5 overflow-hidden rounded-lg border'>
       <header className='border-border flex min-h-12 items-center justify-between border-b px-4 py-2 sm:px-5'>
         <div>
-          <h2 className='text-foreground text-sm font-extrabold'>
+          <h2 className='text-foreground text-sm font-semibold'>
             {t('状态概览')}
           </h2>
-          <p className='text-muted-foreground/70 mt-0.5 text-[11px] font-medium'>
+          <p className='text-muted-foreground mt-0.5 text-[11px] font-medium'>
             {t('分组状态监控')}
           </p>
         </div>
@@ -1565,14 +1565,14 @@ function SummaryStrip({ stats, windowKey, t }) {
                 {t('整体可用率')}
               </div>
               <div
-                className='mt-2 text-[34px] leading-none font-extrabold tabular-nums'
+                className='mt-2 text-[34px] leading-none font-semibold tabular-nums'
                 style={{ color: overallStatus.color }}
               >
                 {successRate.toFixed(1)}%
               </div>
             </div>
             <div
-              className='flex items-center gap-2 pt-1 text-xs font-bold'
+              className='flex items-center gap-2 pt-1 text-xs font-medium'
               style={{ color: overallStatus.color }}
             >
               <span
@@ -1591,7 +1591,7 @@ function SummaryStrip({ stats, windowKey, t }) {
               }}
             />
           </div>
-          <div className='text-muted-foreground/70 mt-2 flex items-center justify-between text-[10px] font-medium'>
+          <div className='text-muted-foreground mt-2 flex items-center justify-between text-[10px] font-medium'>
             <span>{windowRangeLabel}</span>
             <span>{t('按监控时段平均')}</span>
           </div>
@@ -1606,10 +1606,10 @@ function SummaryStrip({ stats, windowKey, t }) {
               <div className='text-muted-foreground text-[11px] font-semibold'>
                 {t('监控分组')}
               </div>
-              <div className='text-foreground mt-1 text-xl leading-none font-extrabold tabular-nums'>
+              <div className='text-foreground mt-1 text-xl leading-none font-semibold tabular-nums'>
                 {totalGroups}
               </div>
-              <div className='text-muted-foreground/60 mt-1 text-[10px] font-medium'>
+              <div className='text-muted-foreground mt-1 text-[10px] font-medium'>
                 {t('总分组数')}
               </div>
             </div>
@@ -1622,10 +1622,10 @@ function SummaryStrip({ stats, windowKey, t }) {
               <div className='text-muted-foreground text-[11px] font-semibold'>
                 {t('平均响应时间')}
               </div>
-              <div className='text-foreground mt-1 text-xl leading-none font-extrabold tabular-nums'>
+              <div className='text-foreground mt-1 text-xl leading-none font-semibold tabular-nums'>
                 {Math.max(0, avgUseTime || 0).toFixed(2)}s
               </div>
-              <div className='text-muted-foreground/60 mt-1 text-[10px] font-medium'>
+              <div className='text-muted-foreground mt-1 text-[10px] font-medium'>
                 {windowRangeLabel}
               </div>
             </div>
@@ -1645,14 +1645,14 @@ function SummaryStrip({ stats, windowKey, t }) {
                 {t('告警数量')}
               </div>
               <div
-                className='mt-1 text-xl leading-none font-extrabold tabular-nums'
+                className='mt-1 text-xl leading-none font-semibold tabular-nums'
                 style={{
                   color: alertCount > 0 ? '#f43f5e' : 'var(--foreground)',
                 }}
               >
                 {alertCount}
               </div>
-              <div className='text-muted-foreground/60 mt-1 text-[10px] font-medium'>
+              <div className='text-muted-foreground mt-1 text-[10px] font-medium'>
                 {windowRangeLabel}
               </div>
             </div>
@@ -1671,7 +1671,7 @@ function SummaryStrip({ stats, windowKey, t }) {
               style={{ background: row.color }}
             />
             <span>{t(row.label)}</span>
-            <span className='text-foreground ml-auto font-extrabold tabular-nums'>
+            <span className='text-foreground ml-auto font-semibold tabular-nums'>
               {row.percent.toFixed(1)}%
             </span>
           </div>
@@ -1726,7 +1726,7 @@ function EqualStatusBars({ buckets = [], windowKey = '6h', baseTime = null }) {
           )
         })}
       </div>
-      <div className='text-muted-foreground/70 mt-1 flex justify-between text-[10px] font-bold sm:text-[11px]'>
+      <div className='text-muted-foreground mt-1 flex justify-between text-[10px] font-medium sm:text-[11px]'>
         {getWindowTicks(windowKey, t).map((label) => (
           <span key={label}>{label}</span>
         ))}
@@ -1795,11 +1795,11 @@ function GroupDashboardRow({
           </span>
           <div className='min-w-0'>
             <div className='flex min-w-0 items-center gap-3'>
-              <div className='text-foreground truncate text-base font-extrabold'>
+              <div className='text-foreground truncate text-base font-semibold'>
                 {displayGroupName || stat.group}
               </div>
               <span
-                className='inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-bold'
+                className='inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium'
                 style={{
                   background: cfg.badgeBg,
                   color: cfg.badgeColor,
@@ -1817,11 +1817,11 @@ function GroupDashboardRow({
         </div>
         <div className='hidden w-[250px] shrink-0 grid-cols-2 divide-x text-center sm:grid'>
           <div className='flex min-h-11 flex-col items-center justify-center px-3'>
-            <div className='text-muted-foreground/70 text-[11px] font-semibold whitespace-nowrap'>
+            <div className='text-muted-foreground text-[11px] font-semibold whitespace-nowrap'>
               {t('可用率')}
             </div>
             <div
-              className='mt-1 text-[15px] leading-none font-bold tabular-nums'
+              className='mt-1 text-[15px] leading-none font-medium tabular-nums'
               style={{
                 color:
                   statusKey === 'empty' ? 'var(--muted-foreground)' : '#10b981',
@@ -1831,17 +1831,17 @@ function GroupDashboardRow({
             </div>
           </div>
           <div className='flex min-h-11 flex-col items-center justify-center px-3'>
-            <div className='text-muted-foreground/70 text-[11px] font-semibold whitespace-nowrap'>
+            <div className='text-muted-foreground text-[11px] font-semibold whitespace-nowrap'>
               {t('平均响应时间')}
             </div>
-            <div className='text-foreground mt-1 text-[15px] leading-none font-bold tabular-nums'>
+            <div className='text-foreground mt-1 text-[15px] leading-none font-medium tabular-nums'>
               {responseTimeValue}
             </div>
           </div>
         </div>
         <button
           type='button'
-          className='text-muted-foreground/70 hover:text-foreground/80 mt-1 transition'
+          className='text-muted-foreground hover:text-foreground/80 mt-1 transition'
           onClick={() => setExpanded(!expanded)}
         >
           <svg
@@ -1860,20 +1860,20 @@ function GroupDashboardRow({
 
       <div className='border-border mt-2 grid grid-cols-2 divide-x text-center sm:hidden'>
         <div className='flex min-h-12 flex-col items-center justify-center px-2'>
-          <div className='text-muted-foreground/70 text-[10px] font-semibold'>
+          <div className='text-muted-foreground text-[10px] font-semibold'>
             {t('可用率')}
           </div>
           <div
-            className={`mt-1 text-base font-extrabold ${statusKey === 'empty' ? 'text-muted-foreground/70' : 'text-emerald-500'}`}
+            className={`mt-1 text-base font-semibold ${statusKey === 'empty' ? 'text-muted-foreground' : 'text-emerald-500'}`}
           >
             {pct !== null ? `${pct.toFixed(1)}%` : '-'}
           </div>
         </div>
         <div className='flex min-h-12 flex-col items-center justify-center px-2'>
-          <div className='text-muted-foreground/70 text-[10px] font-semibold'>
+          <div className='text-muted-foreground text-[10px] font-semibold'>
             {t('平均响应时间')}
           </div>
-          <div className='text-foreground mt-1 text-base font-extrabold tabular-nums'>
+          <div className='text-foreground mt-1 text-base font-semibold tabular-nums'>
             {responseTimeValue}
           </div>
         </div>
@@ -2045,8 +2045,8 @@ function MiniTrendPanel({ stats, windowKey, t }) {
       <div
         className={`rounded-xl border px-3 py-2 ${toneMap[tone] || toneMap.slate}`}
       >
-        <div className='text-[10px] font-extrabold opacity-70'>{label}</div>
-        <div className='mt-0.5 text-base font-black'>{value}</div>
+        <div className='text-[10px] font-semibold opacity-70'>{label}</div>
+        <div className='mt-0.5 text-base font-semibold'>{value}</div>
       </div>
     )
   }
@@ -2055,7 +2055,7 @@ function MiniTrendPanel({ stats, windowKey, t }) {
     <div className='border-border/80 bg-card relative overflow-hidden rounded-2xl border px-5 py-4 shadow-sm'>
       <div className='mb-4 flex flex-wrap items-start justify-between gap-3'>
         <div>
-          <div className='text-foreground flex items-center gap-2 text-lg font-black'>
+          <div className='text-foreground flex items-center gap-2 text-lg font-semibold'>
             <span className='bg-primary/5 text-primary inline-flex h-9 w-9 items-center justify-center rounded-xl'>
               <svg
                 width='18'
@@ -2073,11 +2073,11 @@ function MiniTrendPanel({ stats, windowKey, t }) {
               </svg>
             </span>
             <span>{t('请求趋势')}</span>
-            <span className='bg-muted text-muted-foreground rounded-full px-2.5 py-1 text-xs font-black'>
+            <span className='bg-muted text-muted-foreground rounded-full px-2.5 py-1 text-xs font-semibold'>
               {t('近')} {getWindowLabel(windowKey)}
             </span>
           </div>
-          <div className='text-muted-foreground/70 mt-1 text-xs font-semibold'>
+          <div className='text-muted-foreground mt-1 text-xs font-semibold'>
             {t('按时间聚合请求、失败和可用率变化')}
           </div>
         </div>
@@ -2100,7 +2100,7 @@ function MiniTrendPanel({ stats, windowKey, t }) {
         </div>
       </div>
 
-      <div className='text-muted-foreground mb-2 flex flex-wrap items-center gap-4 text-[12px] font-extrabold'>
+      <div className='text-muted-foreground mb-2 flex flex-wrap items-center gap-4 text-[12px] font-semibold'>
         <span className='inline-flex items-center gap-2'>
           <i className='h-2.5 w-2.5 rounded-full bg-emerald-500' />
           {t('成功')}
@@ -2455,11 +2455,11 @@ function DonutPanel({ stats, t, windowKey }) {
   ]
 
   return (
-    <section className='border-border bg-card overflow-hidden rounded-lg border shadow-sm'>
+    <section className='border-border bg-card overflow-hidden rounded-lg border'>
       <header className='border-border flex h-12 items-center justify-between border-b px-4'>
         <div className='flex items-center gap-2.5'>
           <span className='h-4 w-1 rounded-sm bg-emerald-500' />
-          <h2 className='text-foreground text-sm font-extrabold'>
+          <h2 className='text-foreground text-sm font-semibold'>
             {t('可用率分布占比')}
           </h2>
         </div>
@@ -2474,13 +2474,13 @@ function DonutPanel({ stats, t, windowKey }) {
             {t('整体可用率')}
           </div>
           <div
-            className='mt-2 text-[32px] leading-none font-extrabold tabular-nums'
+            className='mt-2 text-[32px] leading-none font-semibold tabular-nums'
             style={{ color: overallStatus.color }}
           >
             {availabilityPct.toFixed(1)}%
           </div>
           <div
-            className='mt-3 flex items-center gap-2 text-[11px] font-bold'
+            className='mt-3 flex items-center gap-2 text-[11px] font-medium'
             style={{ color: overallStatus.color }}
           >
             <span
@@ -2489,7 +2489,7 @@ function DonutPanel({ stats, t, windowKey }) {
             />
             {t(overallStatus.label)}
           </div>
-          <div className='text-muted-foreground/60 mt-1.5 text-[10px] font-medium'>
+          <div className='text-muted-foreground mt-1.5 text-[10px] font-medium'>
             {distribution.total.toLocaleString()} {t('监控时段')}
           </div>
         </div>
@@ -2504,7 +2504,7 @@ function DonutPanel({ stats, t, windowKey }) {
                   />
                   {t(row.label)}
                 </span>
-                <strong className='text-foreground text-xs font-extrabold tabular-nums'>
+                <strong className='text-foreground text-xs font-semibold tabular-nums'>
                   {row.value.toFixed(1)}%
                 </strong>
               </div>
@@ -2537,18 +2537,18 @@ function StatusDistributionPanel({ stats, t }) {
     green: ['运行良好', 'bg-emerald-500/10 text-emerald-500'],
     orange: ['状态缓慢', 'bg-amber-500/10 text-amber-500'],
     red: ['状态异常', 'bg-rose-500/10 text-rose-500'],
-    empty: ['无请求', 'bg-muted/50 text-muted-foreground/70'],
+    empty: ['无请求', 'bg-muted/50 text-muted-foreground'],
   }
   return (
-    <div className='border-border/80 bg-card/85 rounded-2xl border p-4 shadow-sm backdrop-blur-xl'>
-      <div className='text-foreground mb-4 text-sm font-extrabold'>
+    <div className='border-border/80 bg-card rounded-2xl border p-4'>
+      <div className='text-foreground mb-4 text-sm font-semibold'>
         {t('分组状态分布')}
       </div>
       <div className='grid grid-cols-4 gap-2 text-center'>
         {rows.map((row) => (
           <div
             key={row.key}
-            className='bg-card/80 rounded-xl p-3'
+            className='bg-card rounded-xl p-3'
             title={`${t(meta[row.key][0])}: ${row.count} (${row.pct.toFixed(1)}%)`}
           >
             <div
@@ -2557,15 +2557,15 @@ function StatusDistributionPanel({ stats, t }) {
               <span className='h-2 w-2 rounded-full bg-current' />
             </div>
             <div
-              className='text-[11px] font-bold'
+              className='text-[11px] font-medium'
               style={{ color: STATUS_STYLE[row.key].badgeColor }}
             >
               {t(meta[row.key][0])}
             </div>
-            <div className='text-foreground mt-1 text-lg font-extrabold'>
+            <div className='text-foreground mt-1 text-lg font-semibold'>
               {row.count}
             </div>
-            <div className='text-muted-foreground/70 text-[10px] font-semibold'>
+            <div className='text-muted-foreground text-[10px] font-semibold'>
               {row.pct.toFixed(1)}%
             </div>
           </div>
@@ -2579,15 +2579,15 @@ function AlertsPanel({ stats, t }) {
   const alerts = getAlertStats(stats).slice(0, 4)
 
   return (
-    <section className='border-border bg-card overflow-hidden rounded-lg border shadow-sm'>
+    <section className='border-border bg-card overflow-hidden rounded-lg border'>
       <header className='border-border flex h-12 items-center justify-between border-b px-4'>
         <div className='flex items-center gap-2.5'>
           <span className='h-4 w-1 rounded-sm bg-rose-500' />
-          <h2 className='text-foreground text-sm font-extrabold'>
+          <h2 className='text-foreground text-sm font-semibold'>
             {t('告警通知')}
           </h2>
         </div>
-        <span className='flex h-6 min-w-6 items-center justify-center rounded-md bg-rose-500/10 px-1.5 text-[11px] font-extrabold text-rose-500'>
+        <span className='flex h-6 min-w-6 items-center justify-center rounded-md bg-rose-500/10 px-1.5 text-[11px] font-semibold text-rose-500'>
           {alerts.length}
         </span>
       </header>
@@ -2611,18 +2611,18 @@ function AlertsPanel({ stats, t }) {
                 className={`h-2.5 w-1 shrink-0 ${a.status === 'red' ? 'bg-rose-500' : 'bg-amber-500'}`}
               />
               <div className='min-w-0 flex-1'>
-                <div className='text-foreground truncate text-xs font-extrabold'>
+                <div className='text-foreground truncate text-xs font-semibold'>
                   {a.group}{' '}
                   {a.status === 'red' ? t('分组错误率过高') : t('分组响应缓慢')}
                 </div>
-                <div className='text-muted-foreground/70 mt-1 text-[11px] font-medium'>
+                <div className='text-muted-foreground mt-1 text-[11px] font-medium'>
                   {a.pct !== null
                     ? `${t('可用率')} ${a.pct.toFixed(1)}%`
                     : t('暂无请求')}
                 </div>
               </div>
               <span
-                className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${a.status === 'red' ? 'bg-rose-500/10 text-rose-500' : 'bg-amber-500/10 text-amber-500'}`}
+                className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${a.status === 'red' ? 'bg-rose-500/10 text-rose-500' : 'bg-amber-500/10 text-amber-500'}`}
               >
                 {a.status === 'red' ? t('严重') : t('警告')}
               </span>
@@ -4494,19 +4494,16 @@ function AdminGroupMonitorPage() {
   }, [searchKeyword, activeWindowKey])
 
   return (
-    <div className='gm-page-shell gm-tw-page text-foreground mx-auto box-border h-full min-h-0 w-full max-w-7xl flex-1 overflow-x-hidden overflow-y-auto bg-transparent px-3 pt-2 pb-8 sm:px-4 sm:pb-16 md:px-6'>
-      <div className='mb-6 flex flex-col items-stretch justify-between gap-4 sm:mb-9 sm:flex-row sm:items-end'>
+    <div className='gm-page-shell text-foreground box-border h-full min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto p-3 sm:p-5'>
+      <div className='mb-4 flex flex-col items-stretch justify-between gap-3 sm:mb-5 sm:flex-row sm:items-center'>
         <div>
-          <div className='mb-1.5 flex items-center gap-3'>
-            <h1 className='text-foreground text-xl leading-tight font-extrabold sm:text-[30px]'>
-              {t('分组状态监控')}
-            </h1>
-            <span className='bg-primary/10 text-primary inline-flex h-8 w-8 items-center justify-center rounded-xl shadow-sm'>
-              <svg className='h-5 w-5' viewBox='0 0 24 24' fill='currentColor'>
-                <path d='M12 2 20 5.5v6.2c0 5.2-3.1 8.5-8 10.3-4.9-1.8-8-5.1-8-10.3V5.5L12 2Zm3.7 7.2-5 5-2.2-2.2-1.5 1.5 3.7 3.7 6.5-6.5-1.5-1.5Z' />
-              </svg>
-            </span>
-          </div>
+          <h1 className='text-foreground mb-1 flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-[23px] sm:leading-8'>
+            <Activity
+              className='text-primary size-5 shrink-0'
+              aria-hidden='true'
+            />
+            {t('分组状态监控')}
+          </h1>
           <p className='text-muted-foreground m-0 flex items-center gap-2 text-[13px] font-normal'>
             <span className='gm-pulse-dot' />
             {filteredStats.length > 0
@@ -4563,7 +4560,7 @@ function AdminGroupMonitorPage() {
 
       <div className='mb-5 flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4'>
         <div className='flex max-w-full items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0'>
-          <span className='text-muted-foreground mr-1 text-sm font-bold'>
+          <span className='text-muted-foreground mr-1 text-sm font-medium'>
             {t('时间粒度')}:
           </span>
           {getWindowOptions(t)
@@ -4574,7 +4571,7 @@ function AdminGroupMonitorPage() {
                 key={opt.value}
                 type='button'
                 onClick={() => setWindowKey(opt.value)}
-                className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-md border px-3 text-xs font-bold transition sm:px-4 ${
+                className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-md border px-3 text-xs font-medium transition sm:px-4 ${
                   activeWindowKey === opt.value
                     ? 'border-primary bg-primary text-primary-foreground'
                     : 'border-border bg-card text-muted-foreground hover:bg-muted/40'
@@ -4591,7 +4588,7 @@ function AdminGroupMonitorPage() {
         <div className='flex w-full items-center gap-2 sm:w-auto sm:gap-3'>
           <div className='relative min-w-0 flex-1 sm:flex-none'>
             <svg
-              className='text-muted-foreground/70 pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2'
+              className='text-muted-foreground pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2'
               viewBox='0 0 24 24'
               fill='none'
               stroke='currentColor'
@@ -4604,7 +4601,7 @@ function AdminGroupMonitorPage() {
               value={searchKeyword}
               onChange={(e) => setSearchKeyword(e.target.value)}
               placeholder={t('搜索分组名称...')}
-              className='border-border bg-card text-foreground/80 placeholder:text-muted-foreground/70 focus:border-ring focus:ring-ring/20 h-10 w-full rounded-md border pr-4 pl-11 text-sm font-medium transition outline-none focus:ring-2 sm:w-72'
+              className='border-border bg-card text-foreground/80 placeholder:text-muted-foreground focus:border-ring focus:ring-ring/20 h-10 w-full rounded-md border pr-4 pl-11 text-sm font-medium transition outline-none focus:ring-2 sm:w-72'
             />
           </div>
           <button
@@ -4626,7 +4623,7 @@ function AdminGroupMonitorPage() {
           </button>
           <button
             type='button'
-            className='bg-card/85 text-primary hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl shadow-sm sm:flex'
+            className='bg-card text-primary hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl shadow-sm sm:flex'
           >
             <svg
               className='h-5 w-5'
@@ -4652,7 +4649,7 @@ function AdminGroupMonitorPage() {
           <Spin size='large' />
         </div>
       ) : filteredStats.length === 0 ? (
-        <div className='border-border/80 bg-card/80 text-muted-foreground/70 mb-10 rounded-2xl border py-20 text-center text-sm shadow-sm'>
+        <div className='border-border/80 bg-card text-muted-foreground mb-5 rounded-lg border py-14 text-center text-sm'>
           <svg
             width='48'
             height='48'
@@ -4669,8 +4666,8 @@ function AdminGroupMonitorPage() {
             : t('暂无监控数据')}
         </div>
       ) : (
-        <div className='mb-10 space-y-5'>
-          <div className='border-border bg-card overflow-hidden rounded-lg border shadow-sm'>
+        <div className='mb-5 space-y-5'>
+          <div className='border-border bg-card overflow-hidden rounded-lg border'>
             <div className='grid lg:grid-cols-2'>
               {pagedStats.map((stat, index) => (
                 <div
@@ -4716,7 +4713,7 @@ function AdminGroupMonitorPage() {
                       key={page}
                       type='button'
                       onClick={() => setCurrentPage(page)}
-                      className={`h-8 min-w-8 rounded-lg px-2 text-sm font-bold transition ${
+                      className={`h-8 min-w-8 rounded-lg px-2 text-sm font-medium transition ${
                         page === safePage
                           ? 'bg-primary text-primary-foreground shadow-sm'
                           : 'bg-card text-muted-foreground hover:text-primary shadow-sm'
@@ -4814,7 +4811,7 @@ function AdminGroupMonitorPage() {
                       setConfig((c) => ({ ...c, refresh_interval: v }))
                     }
                   />
-                  <span className='text-muted-foreground/70 text-xs'>
+                  <span className='text-muted-foreground text-xs'>
                     {t('最少 10 秒')}
                   </span>
                 </div>
@@ -4829,7 +4826,7 @@ function AdminGroupMonitorPage() {
                     setConfig((c) => ({ ...c, public_visible: v }))
                   }
                 />
-                <span className='text-muted-foreground/70 text-xs'>
+                <span className='text-muted-foreground text-xs'>
                   {t('开启后普通用户也可查看')}
                 </span>
               </div>
@@ -4843,7 +4840,7 @@ function AdminGroupMonitorPage() {
                     setConfig((c) => ({ ...c, model_detail_visible: v }))
                   }
                 />
-                <span className='text-muted-foreground/70 text-xs'>
+                <span className='text-muted-foreground text-xs'>
                   {t('开启后普通用户可展开查看模型详情')}
                 </span>
               </div>
@@ -4860,7 +4857,7 @@ function AdminGroupMonitorPage() {
                     optionList={getWindowOptions(t)}
                     style={{ width: 140 }}
                   />
-                  <span className='text-muted-foreground/70 text-xs'>
+                  <span className='text-muted-foreground text-xs'>
                     {t('用户打开页面时默认显示的时间范围')}
                   </span>
                 </div>
@@ -4905,9 +4902,6 @@ function AdminGroupMonitorPage() {
         .gm-native-spin { display: inline-block; width: 24px; height: 24px; border: 3px solid color-mix(in oklch, var(--primary) 25%, transparent); border-top-color: var(--primary); border-radius: 999px; animation: gm-spin .75s linear infinite; }
         .gm-native-spin-lg { width: 36px; height: 36px; border-width: 4px; }
         .gm-control option { background: Canvas; color: CanvasText; }
-        .gm-tw-page {
-          background: transparent !important;
-        }
 
         @keyframes gm-spin {
           to { transform: rotate(360deg); }
@@ -4922,7 +4916,7 @@ function AdminGroupMonitorPage() {
         .gm-pulse-dot {
           display: inline-block;
           width: 6px; height: 6px;
-          background: #10b981;
+          background: var(--status-good);
           border-radius: 50%;
           position: relative;
           flex-shrink: 0;
@@ -4932,91 +4926,31 @@ function AdminGroupMonitorPage() {
           position: absolute;
           top: -3px; left: -3px; right: -3px; bottom: -3px;
           border-radius: 50%;
-          border: 1px solid #10b981;
+          border: 1px solid var(--status-good);
           animation: gm-pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
         }
 
-        .gm-card:hover {
-          border-color: var(--border) !important;
-          box-shadow: 0 8px 24px color-mix(in oklch, var(--foreground) 6%, transparent);
-          transform: translateY(-1px);
-        }
-
-        .gm-refresh-btn {
-          background: var(--card);
-          border: 1px solid var(--border);
-          padding: 8px 16px;
-          border-radius: 8px;
-          font-size: 13px;
-          font-weight: 500;
-          color: var(--foreground);
-          cursor: pointer;
-          box-shadow: 0 1px 2px color-mix(in oklch, var(--foreground) 4%, transparent);
-          transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          flex-shrink: 0;
-        }
         .gm-refresh-btn:hover:not(:disabled) {
           background: var(--muted);
-          border-color: var(--border);
-          box-shadow: 0 4px 12px color-mix(in oklch, var(--foreground) 6%, transparent);
-          transform: translateY(-1px);
         }
         .gm-refresh-btn:disabled {
           opacity: 0.6;
           cursor: not-allowed;
         }
 
-        @keyframes gm-shine-sweep {
-          0%   { left: -40%; opacity: 0; }
-          10%  { opacity: 1; }
-          70%  { opacity: 1; }
-          100% { left: 120%; opacity: 0; }
+        @media (prefers-reduced-motion: reduce) {
+          .gm-pulse-dot::after { animation: none; }
         }
 
         .gm-timeline-track {
           position: relative;
           overflow: hidden;
         }
-        .gm-timeline-track::after {
-          content: '';
-          position: absolute;
-          top: 0;
-          left: -40%;
-          width: 30%;
-          height: 100%;
-          background: linear-gradient(
-            90deg,
-            transparent 0%,
-            color-mix(in oklch, var(--foreground) 8%, transparent) 20%,
-            color-mix(in oklch, var(--foreground) 18%, transparent) 50%,
-            color-mix(in oklch, var(--foreground) 8%, transparent) 80%,
-            transparent 100%
-          );
-          border-radius: inherit;
-          animation: gm-shine-sweep 4s ease-in-out infinite;
-          pointer-events: none;
-          z-index: 1;
-        }
 
         .gm-grid {
           display: grid;
           grid-template-columns: repeat(2, 1fr);
           gap: 22px;
-        }
-        .gm-equal-bars-track::after {
-          content: '';
-          position: absolute;
-          top: 0;
-          bottom: 0;
-          left: -35%;
-          width: 22%;
-          pointer-events: none;
-          background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--foreground) 18%, transparent), transparent);
-          filter: blur(1px);
-          animation: gm-shine-sweep 4.2s ease-in-out infinite;
         }
         @media (max-width: 768px) {
           .gm-grid {

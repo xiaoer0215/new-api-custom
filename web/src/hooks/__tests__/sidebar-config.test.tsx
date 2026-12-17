@@ -48,7 +48,10 @@ import { api } from '@/lib/api'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { useSidebarConfig } from '../use-sidebar-config'
+import {
+  useIsSidebarModuleVisible,
+  useSidebarConfig,
+} from '../use-sidebar-config'
 import { useSidebarData } from '../use-sidebar-data'
 import { useSidebarView } from '../use-sidebar-view'
 
@@ -66,11 +69,17 @@ afterEach(() => {
   useAuthStore.getState().auth.reset()
 })
 
-function sidebarFor(admin?: object, user?: object, canConfigure = true) {
+function sidebarFor(
+  admin?: object,
+  user?: object,
+  canConfigure = true,
+  status: Record<string, unknown> = {}
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
   client.setQueryData(['status'], {
+    ...status,
     SidebarModulesAdmin: admin ? JSON.stringify(admin) : '',
   })
   useAuthStore.getState().auth.setUser({
@@ -88,31 +97,66 @@ function sidebarFor(admin?: object, user?: object, canConfigure = true) {
     )
   }
   const result = renderHook(
-    () => useSidebarConfig(useSidebarData().navGroups),
+    () => ({
+      groups: useSidebarConfig(useSidebarData().navGroups),
+      membershipVisible: useIsSidebarModuleVisible('/console/member_upgrade'),
+      securityVisible: useIsSidebarModuleVisible('/security'),
+      auditVisible: useIsSidebarModuleVisible('/usage-logs/audit'),
+    }),
     { wrapper: Wrapper }
   )
   return result
 }
 
+describe('membership notification links', () => {
+  it.each([
+    [true, false, true],
+    ['0', 'off', false],
+    ['yes', ' On ', false],
+    ['true', 'no', true],
+    [false, false, false],
+  ])(
+    'honours the same settings as the sidebar for non-admins (%s, %s)',
+    (enabled, adminOnly, visible) => {
+      const { result } = sidebarFor(undefined, undefined, true, {
+        MemberUpgradeEnabled: enabled,
+        MemberUpgradeAdminOnly: adminOnly,
+      })
+      expect(result.current.membershipVisible).toBe(visible)
+      expect(
+        result.current.groups
+          .flatMap((group) => group.items)
+          .some((item) => item.url === '/console/member_upgrade')
+      ).toBe(visible)
+    }
+  )
+})
+
 describe('security sidebar visibility', () => {
-  it('old configurations show Security & Access immediately after Profile and keep API Keys', () => {
+  it('legacy configurations keep both settings tabs accessible through one personal entry', () => {
     const { result } = sidebarFor(
       { personal: { enabled: true, personal: true, topup: true } },
       { personal: { enabled: true, personal: true } }
     )
     expect(
-      result.current
+      result.current.groups
         .find((group) => group.id === 'personal')
         ?.items.map((item) => item.title)
     ).toEqual([
       'Wallet',
-      'Upgrade to PRO',
+      'Red Packets',
+      'PRO membership',
       'Referral Plan',
-      'Profile',
-      'Security & Access',
+      'Settings',
     ])
+    expect(result.current.securityVisible).toBe(true)
     expect(
-      result.current
+      result.current.groups
+        .flatMap((group) => group.items)
+        .find((item) => item.url === '/profile')?.configUrls
+    ).toEqual(['/profile', '/security'])
+    expect(
+      result.current.groups
         .flatMap((group) => group.items)
         .some((item) => item.title === 'API Keys')
     ).toBe(true)
@@ -126,11 +170,7 @@ describe('security sidebar visibility', () => {
     'admin or user disablement hides Security & Access (%j, %j)',
     (admin, user) => {
       const { result } = sidebarFor(admin, user)
-      expect(
-        result.current
-          .flatMap((group) => group.items)
-          .some((item) => item.title === 'Security & Access')
-      ).toBe(false)
+      expect(result.current.securityVisible).toBe(false)
     }
   )
   it('users without sidebar configuration permission retain the admin view', () => {
@@ -139,11 +179,7 @@ describe('security sidebar visibility', () => {
       { personal: { security: false } },
       false
     )
-    expect(
-      result.current
-        .flatMap((group) => group.items)
-        .some((item) => item.title === 'Security & Access')
-    ).toBe(true)
+    expect(result.current.securityVisible).toBe(true)
   })
 })
 
@@ -156,11 +192,12 @@ describe('audit log sidebar entry', () => {
     config.console.audit = false
     const saved = parseSidebarModulesAdmin(serializeSidebarModulesAdmin(config))
     const { result } = sidebarFor(saved)
-    const titles = result.current
+    const titles = result.current.groups
       .flatMap((group) => group.items)
       .map((item) => item.title)
     expect(titles).not.toContain('Audit Logs')
-    expect(titles).toContain('Logs')
+    expect(titles).toContain('Usage Logs')
+    expect(result.current.auditVisible).toBe(false)
   })
 
   it('legacy configurations have one Logs entry active on both log routes', () => {
@@ -169,13 +206,13 @@ describe('audit log sidebar entry', () => {
       { console: { enabled: true, log: true } }
     )
     const items =
-      result.current.find((group) => group.id === 'general')?.items ?? []
-    expect(items.find((item) => item.title === 'Logs')).toMatchObject({
+      result.current.groups.find((group) => group.id === 'general')?.items ?? []
+    expect(items.find((item) => item.title === 'Usage Logs')).toMatchObject({
       url: '/usage-logs/common',
     })
     for (const url of ['/usage-logs/common?page=2', '/usage-logs/audit']) {
       const selected = items.filter((item) => checkIsActive(url, item))
-      expect(selected.map((item) => item.title)).toEqual(['Logs'])
+      expect(selected.map((item) => item.title)).toEqual(['Usage Logs'])
     }
   })
 
@@ -188,8 +225,9 @@ describe('audit log sidebar entry', () => {
     'admin and personal visibility rules can hide Audit Logs (%j, %j)',
     (admin, user) => {
       const { result } = sidebarFor(admin, user)
+      expect(result.current.auditVisible).toBe(false)
       expect(
-        result.current
+        result.current.groups
           .flatMap((group) => group.items)
           .some((item) => item.title === 'Audit Logs')
       ).toBe(false)
@@ -198,9 +236,9 @@ describe('audit log sidebar entry', () => {
 
   it('hiding usage logs sends the combined entry directly to audit', () => {
     const { result } = sidebarFor({ console: { enabled: true, log: false } })
-    const entry = result.current
+    const entry = result.current.groups
       .flatMap((group) => group.items)
-      .find((item) => item.title === 'Logs')
+      .find((item) => item.title === 'Audit Logs')
     expect(entry?.url).toBe('/usage-logs/audit')
   })
 
@@ -210,12 +248,25 @@ describe('audit log sidebar entry', () => {
       { console: { audit: false } }
     )
     expect(
-      result.current
+      result.current.groups
         .flatMap((group) => group.items)
-        .some((item) => item.title === 'Logs')
+        .some(
+          (item) =>
+            item.url === '/usage-logs/common' ||
+            item.url === '/usage-logs/audit'
+        )
     ).toBe(false)
   })
 })
+
+it.each(['/ticket', '/console/site_message'] as const)(
+  'keeps %s active on a nested conversation without matching unrelated routes',
+  (url) => {
+    const item = { title: 'Inbox', url }
+    expect(checkIsActive(`${url}/sample-id?page=1`, item)).toBe(true)
+    expect(checkIsActive(`${url}-admin/sample-id`, item)).toBe(false)
+  }
+)
 
 describe('model pricing badge', () => {
   function issue(modelName: string, pluginKey: string): ModelPricingIssue {

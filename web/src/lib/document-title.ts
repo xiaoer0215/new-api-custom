@@ -49,7 +49,7 @@ const EXACT_ROUTE_TITLES: Record<string, string> = {
   '/system-settings': 'System Settings',
   '/console/channel_monitor': 'Channel Monitor',
   '/console/mail_broadcast': 'Mail Broadcast',
-  '/console/member_upgrade': 'Upgrade to PRO',
+  '/console/member_upgrade': 'PRO membership',
   '/console/site_message': 'Platform Messages',
 }
 
@@ -88,7 +88,7 @@ function normalizePath(pathname: string) {
   return path || '/'
 }
 
-function resolvePageTitleKey(pathname: string) {
+export function resolvePageTitleKey(pathname: string) {
   const path = normalizePath(pathname)
   if (EXACT_ROUTE_TITLES[path]) return EXACT_ROUTE_TITLES[path]
 

@@ -23,6 +23,11 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }))
 
+vi.mock('@/hooks/use-status', () => ({ useStatus: () => ({ status: {} }) }))
+vi.mock('@/hooks/use-system-config', () => ({
+  useSystemConfig: () => ({ logo: '/logo.png', hasCustomLogo: false }),
+}))
+
 const i18n = createInstance()
 
 beforeEach(async () => {

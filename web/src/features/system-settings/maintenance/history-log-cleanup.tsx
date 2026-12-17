@@ -43,30 +43,17 @@ import {
   startLogCleanupTask,
 } from '../api'
 import type { LogCleanupTask } from '../types'
-
-const HOURS_IN_DAY = 24
-
-const getDateHoursAgo = (hours: number) => {
-  const date = new Date()
-  date.setHours(date.getHours() - hours)
-  return date
-}
-
-const getDateDaysAgo = (days: number) => getDateHoursAgo(days * HOURS_IN_DAY)
+import {
+  getLogCleanupDateDaysAgo,
+  getLogCleanupMaxDate,
+  isLogCleanupTimestampAllowed,
+  LOG_RETENTION_DAYS,
+} from './log-retention'
 
 const quickSelectOptions = [
-  {
-    label: '24 hours ago',
-    getValue: () => getDateHoursAgo(24),
-  },
-  {
-    label: '7 days ago',
-    getValue: () => getDateDaysAgo(7),
-  },
-  {
-    label: '30 days ago',
-    getValue: () => getDateDaysAgo(30),
-  },
+  { label: '90 days ago', days: 90 },
+  { label: '180 days ago', days: 180 },
+  { label: '365 days ago', days: 365 },
 ]
 
 function isActiveLogCleanupTask(task: LogCleanupTask | null) {
@@ -81,7 +68,7 @@ export function HistoryLogCleanup() {
   const { t } = useTranslation()
   const titleId = useId()
   const [purgeDate, setPurgeDate] = useState<Date | undefined>(() =>
-    getDateDaysAgo(30)
+    getLogCleanupDateDaysAgo(LOG_RETENTION_DAYS)
   )
   const [isStartingLogCleanup, setIsStartingLogCleanup] = useState(false)
   const [logCleanupTask, setLogCleanupTask] = useState<LogCleanupTask | null>(
@@ -114,6 +101,9 @@ export function HistoryLogCleanup() {
     if (!purgeDate) return null
     return Math.floor(purgeDate.getTime() / 1000)
   }, [purgeDate])
+  const maxDateTime = getLogCleanupMaxDate()
+  const canCleanLogs =
+    purgeTimestamp !== null && isLogCleanupTimestampAllowed(purgeTimestamp)
 
   const formattedPurgeDate = useMemo(() => {
     if (!purgeDate) return ''
@@ -169,6 +159,10 @@ export function HistoryLogCleanup() {
       toast.error(t('Select a timestamp before clearing logs.'))
       return
     }
+    if (!canCleanLogs) {
+      toast.error(t('Only logs older than 90 days can be deleted.'))
+      return
+    }
 
     setShowConfirmDialog(true)
   }
@@ -176,6 +170,10 @@ export function HistoryLogCleanup() {
   const handleCleanLogs = async () => {
     if (!purgeTimestamp) {
       toast.error(t('Select a timestamp before clearing logs.'))
+      return
+    }
+    if (!canCleanLogs) {
+      toast.error(t('Only logs older than 90 days can be deleted.'))
       return
     }
 
@@ -213,15 +211,22 @@ export function HistoryLogCleanup() {
         <p className='text-muted-foreground mt-1 text-xs'>
           {t('Remove all log entries created before the selected timestamp.')}
         </p>
+        <p className='text-muted-foreground mt-1 text-xs'>
+          {t('Only logs older than 90 days can be deleted.')}
+        </p>
       </div>
-      <DateTimePicker value={purgeDate} onChange={setPurgeDate} />
+      <DateTimePicker
+        value={purgeDate}
+        onChange={setPurgeDate}
+        maxDateTime={maxDateTime}
+      />
       <div className='flex flex-wrap gap-3'>
         {quickSelectOptions.map((option) => (
           <Button
             key={option.label}
             type='button'
             variant='outline'
-            onClick={() => setPurgeDate(option.getValue())}
+            onClick={() => setPurgeDate(getLogCleanupDateDaysAgo(option.days))}
           >
             {t(option.label)}
           </Button>
@@ -230,7 +235,7 @@ export function HistoryLogCleanup() {
           type='button'
           variant='destructive'
           onClick={handleRequestCleanLogs}
-          disabled={isStartingLogCleanup || logCleanupActive}
+          disabled={isStartingLogCleanup || logCleanupActive || !canCleanLogs}
         >
           {isStartingLogCleanup || logCleanupActive
             ? t('Cleaning...')
@@ -273,6 +278,7 @@ export function HistoryLogCleanup() {
                 : t(
                     'This will permanently remove log entries before the selected timestamp.'
                   )}{' '}
+              {t('Only logs older than 90 days can be deleted.')}{' '}
               {t('This action cannot be undone.')}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -283,7 +289,7 @@ export function HistoryLogCleanup() {
             <AlertDialogAction
               variant='destructive'
               onClick={handleCleanLogs}
-              disabled={isStartingLogCleanup}
+              disabled={isStartingLogCleanup || !canCleanLogs}
             >
               {isStartingLogCleanup ? t('Cleaning...') : t('Delete logs')}
             </AlertDialogAction>

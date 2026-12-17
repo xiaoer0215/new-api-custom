@@ -416,3 +416,40 @@ export function clearPlaygroundData(): void {
     console.error('Failed to clear playground data:', error)
   }
 }
+
+export type SavedConversation = { at: number; messages: Message[] }
+
+export function loadConversations(): SavedConversation[] {
+  try {
+    const stored = unwrapStoredValue(readStoredValue(STORAGE_KEYS.HISTORY))
+    if (!Array.isArray(stored)) return []
+    const result: SavedConversation[] = []
+    for (const item of stored.slice(0, 20)) {
+      if (!item || !Number.isFinite(item.at)) continue
+      const parsed = messagesSchema.safeParse(item.messages)
+      if (!parsed.success || !parsed.data.length) continue
+      const messages = sanitizeMessagesOnLoad(
+        trimMessagesByContentSize(
+          trimMessages(parsed.data as Message[]).map(
+            normalizeStoredMessageForLoad
+          )
+        )
+      )
+      if (messages.length) result.push({ at: item.at, messages })
+    }
+    return result
+  } catch {
+    return []
+  }
+}
+
+export function saveConversations(conversations: SavedConversation[]): boolean {
+  try {
+    const saved = conversations.slice(0, 20)
+    if (JSON.stringify(saved).length > MAX_STORED_MESSAGES_BYTES) return false
+    writeStoredValue(STORAGE_KEYS.HISTORY, saved)
+    return true
+  } catch {
+    return false
+  }
+}

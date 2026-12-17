@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/model"
 	"github.com/gin-gonic/gin"
 )
 
@@ -267,6 +269,14 @@ func CleanupLogFiles(c *gin.Context) {
 		common.ApiErrorMsg(c, "invalid value, must be a positive integer")
 		return
 	}
+	if mode == "by_days" && value < model.MinimumLogRetentionDays {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Only logs older than 90 days can be deleted."))
+		return
+	}
+	if mode == "by_days" && int64(value) > math.MaxInt64/int64(24*time.Hour) {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid log retention period."))
+		return
+	}
 	if *common.LogDir == "" {
 		common.ApiErrorMsg(c, "log directory not configured")
 		return
@@ -279,6 +289,7 @@ func CleanupLogFiles(c *gin.Context) {
 	}
 
 	activeLogPath := logger.GetCurrentLogPath()
+	retentionCutoff := time.Now().Add(-model.MinimumLogRetentionDays * 24 * time.Hour)
 	var toDelete []LogFileInfo
 
 	switch mode {
@@ -288,6 +299,9 @@ func CleanupLogFiles(c *gin.Context) {
 			if i < value {
 				continue
 			}
+			if !f.ModTime.Before(retentionCutoff) {
+				continue
+			}
 			fullPath := filepath.Join(*common.LogDir, f.Name)
 			if fullPath == activeLogPath {
 				continue
@@ -295,7 +309,7 @@ func CleanupLogFiles(c *gin.Context) {
 			toDelete = append(toDelete, f)
 		}
 	case "by_days":
-		cutoff := time.Now().AddDate(0, 0, -value)
+		cutoff := time.Now().Add(-time.Duration(value) * 24 * time.Hour)
 		for _, f := range files {
 			if f.ModTime.Before(cutoff) {
 				fullPath := filepath.Join(*common.LogDir, f.Name)

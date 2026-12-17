@@ -169,7 +169,7 @@ func main() {
 	// Subscription quota reset task (daily/weekly/monthly/custom)
 	service.StartSubscriptionQuotaResetTask()
 	service.StartGroupMonitorTask()
-	service.StartUpstreamSnapshotTask()
+	controller.StartUpstreamSnapshotTask()
 	service.StartAccountOperations()
 	controller.StartQualityTests()
 	controller.StartChanshuiPolling()

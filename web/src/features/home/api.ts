@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { queryOptions } from '@tanstack/react-query'
+
 import { api } from '@/lib/api'
 
 import type { HomePageContentResponse } from './types'
@@ -37,3 +39,11 @@ export async function getHomePageContent(): Promise<HomePageContentResponse> {
   })
   return res.data
 }
+
+export const homePageQuery = queryOptions({
+  queryKey: ['home-page-content'],
+  queryFn: getHomePageContent,
+  staleTime: 10_000,
+  retry: false,
+  meta: { errorToast: false },
+})

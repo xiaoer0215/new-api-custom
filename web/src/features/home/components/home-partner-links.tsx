@@ -28,7 +28,8 @@ export function HomePartnerLinks(props: HomePartnerLinksProps) {
     const template = document.createElement('template')
     template.innerHTML = props.content
     const partners = new Set<string>()
-    const anchors = template.content.querySelectorAll<HTMLAnchorElement>('a[href]')
+    const anchors =
+      template.content.querySelectorAll<HTMLAnchorElement>('a[href]')
     for (const anchor of anchors) {
       const href = anchor.getAttribute('href')?.trim()
       if (!href || !/^https?:\/\//i.test(href) || partners.has(href)) continue
@@ -49,12 +50,7 @@ export function HomePartnerLinks(props: HomePartnerLinksProps) {
   return (
     <span className='home-partner-links-brand'>
       {links.map((href) => (
-        <a
-          key={href}
-          href={href}
-          rel='noopener noreferrer'
-          target='_blank'
-        >
+        <a key={href} href={href} rel='noopener noreferrer' target='_blank'>
           LMSpeed
         </a>
       ))}

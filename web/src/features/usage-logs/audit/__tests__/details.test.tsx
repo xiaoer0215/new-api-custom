@@ -104,6 +104,17 @@ it.each([
   expect(within(dialog).getByText('literal-name (ID: 1)')).toBeVisible()
 })
 
+it('uses a plain login label for historical records without a method', async () => {
+  const i18n = createInstance()
+  await i18n.init({ lng: 'zh', resources: { zh } })
+  const details = buildAuditDetails(
+    { ...entry, action: 'login', category: 'login', content: '', other: null },
+    i18n.t
+  )
+  expect(details.summary).not.toContain('{{')
+  expect(details.summary).toContain('登录')
+})
+
 it('uses the returned authentication method for personal access records', async () => {
   const { dialog } = await openDetails({
     ...entry,

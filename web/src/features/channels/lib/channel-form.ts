@@ -518,7 +518,8 @@ export function transformChannelToFormDefaults(
 ): ChannelFormValues {
   // Parse channel extra settings from setting field
   let extraSettings = {
-    balance_query_method: 'provider' as ChannelFormValues['balance_query_method'],
+    balance_query_method:
+      'provider' as ChannelFormValues['balance_query_method'],
     task_plugin_key: '',
     task_extend_plugin_keys: [] as string[],
     request_plugins: [] as string[],
@@ -542,7 +543,9 @@ export function transformChannelToFormDefaults(
         parsed.http2_connection_shards
       )
       extraSettings = {
-        balance_query_method: ['sub2api', 'newapi'].includes(parsed.balance_query_method)
+        balance_query_method: ['sub2api', 'newapi'].includes(
+          parsed.balance_query_method
+        )
           ? parsed.balance_query_method
           : 'provider',
         task_plugin_key: parsed.task_plugin_key || '',
@@ -811,13 +814,22 @@ function buildSettingsJSON(formData: ChannelFormValues): string {
   // Field passthrough controls:
   // - OpenAI (type 1) and Anthropic (type 14): allow_service_tier
   // - OpenAI only: disable_store, allow_safety_identifier
-  if (formData.type === 1 || formData.type === 14 || formData.type === 57) {
+  if (
+    formData.type === 1 ||
+    formData.type === 14 ||
+    formData.type === 57 ||
+    formData.type === CHANNEL_TYPE_TASK_PLUGIN
+  ) {
     settingsObj.allow_service_tier = formData.allow_service_tier === true
   } else if ('allow_service_tier' in settingsObj) {
     delete settingsObj.allow_service_tier
   }
 
-  if (formData.type === 1 || formData.type === 57) {
+  if (
+    formData.type === 1 ||
+    formData.type === 57 ||
+    formData.type === CHANNEL_TYPE_TASK_PLUGIN
+  ) {
     settingsObj.disable_store = formData.disable_store === true
     settingsObj.allow_safety_identifier =
       formData.allow_safety_identifier === true
@@ -840,7 +852,7 @@ function buildSettingsJSON(formData: ChannelFormValues): string {
   }
 
   // Anthropic (type 14): claude_beta_query, allow_inference_geo, allow_speed
-  if (formData.type === 14) {
+  if (formData.type === 14 || formData.type === CHANNEL_TYPE_TASK_PLUGIN) {
     settingsObj.allow_inference_geo = formData.allow_inference_geo === true
     settingsObj.allow_speed = formData.allow_speed === true
     settingsObj.claude_beta_query = formData.claude_beta_query === true

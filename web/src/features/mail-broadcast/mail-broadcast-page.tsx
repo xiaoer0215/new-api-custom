@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { HtmlContent } from '@/components/html-content'
 import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -51,6 +52,7 @@ import {
 } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
+import { MessageCategorySelect } from '@/features/site-message/category-select'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { api } from '@/lib/api'
 
@@ -116,7 +118,7 @@ function createTemplateShell({
   accent: string
   header: string
 }) {
-  return `<!doctype html><html><body style="margin:0;background:#f3f6fb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#172033"><div style="max-width:680px;margin:0 auto;padding:32px 14px"><div style="background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 18px 55px rgba(20,35,70,.12);border:1px solid #e8eef8"><div style="padding:28px 32px 26px;background:${color};color:#fff"><div style="display:flex;align-items:center;gap:14px"><img src="{{logo_url}}" alt="{{site_name}}" style="width:54px;height:54px;border-radius:14px;background:#fff;object-fit:cover" onerror="this.style.display='none'"><div><div style="font-size:18px;font-weight:800">{{site_name}}</div><div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;opacity:.88">${header}</div></div></div><h1 style="margin:28px 0 8px;font-size:30px;line-height:1.25;text-align:center">{{title}}</h1><div style="font-size:16px;line-height:1.7;text-align:center;opacity:.95">{{subtitle}}</div></div><div style="padding:34px;text-align:center"><div style="font-size:16px;line-height:1.9;color:#334155;text-align:left">{{body}}</div><div style="margin-top:30px;text-align:center">{{button_html}}</div><div style="margin-top:14px;font-size:12px;line-height:20px;color:#64748b;text-align:center">{{direct_link_label}}<a href="{{site_url}}" style="color:${accent}">{{site_url}}</a></div><div style="margin-top:30px;padding-top:22px;border-top:1px solid #eef2f7;color:#64748b;font-size:13px;line-height:1.7;text-align:center">{{footer_text}}</div></div></div></div></body></html>`
+  return `<!doctype html><html><body style="margin:0;background:#f3f6fb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#172033"><div style="max-width:680px;margin:0 auto;padding:32px 14px"><div style="background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 18px 55px rgba(20,35,70,.12);border:1px solid #e8eef8"><div style="padding:28px 32px 26px;background:${color};color:#fff"><div style="display:flex;align-items:center;gap:14px"><img src="{{logo_url}}" alt="{{site_name}}" style="width:54px;height:54px;border-radius:14px;background:#fff;object-fit:cover"><div><div style="font-size:18px;font-weight:800">{{site_name}}</div><div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;opacity:.88">${header}</div></div></div><h1 style="margin:28px 0 8px;font-size:30px;line-height:1.25;text-align:center">{{title}}</h1><div style="font-size:16px;line-height:1.7;text-align:center;opacity:.95">{{subtitle}}</div></div><div style="padding:34px;text-align:center"><div style="font-size:16px;line-height:1.9;color:#334155;text-align:left">{{body}}</div><div style="margin-top:30px;text-align:center">{{button_html}}</div><div style="margin-top:14px;font-size:12px;line-height:20px;color:#64748b;text-align:center">{{direct_link_label}}<a href="{{site_url}}" style="color:${accent}">{{site_url}}</a></div><div style="margin-top:30px;padding-top:22px;border-top:1px solid #eef2f7;color:#64748b;font-size:13px;line-height:1.7;text-align:center">{{footer_text}}</div></div></div></div></body></html>`
 }
 function safeLoadCustomTemplates(): CustomTemplate[] {
   if (typeof window === 'undefined') return []
@@ -176,6 +178,32 @@ function formatTime(value?: number) {
 export function MailBroadcastPage() {
   const { t, i18n } = useTranslation()
   const { systemName, logo } = useSystemConfig()
+  // The isolated preview cannot load loopback assets. Reuse the site logo as
+  // a small image in the preview and keep the configured URL for delivery.
+  const previewLogo = useQuery({
+    queryKey: ['mail-preview-logo', logo],
+    enabled: Boolean(logo),
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async () => {
+      const url = new URL(logo, document.baseURI)
+      if (url.origin !== window.location.origin) return logo
+      const image = new Image()
+      image.src = url.href
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      const scale = Math.min(
+        1,
+        108 / Math.max(image.naturalWidth, image.naturalHeight)
+      )
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+      const context = canvas.getContext('2d')
+      if (!context) return logo
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+      return canvas.toDataURL()
+    },
+  })
   const polishOptionsRequest = useRef(0)
 
   const defaultZh = useMemo<MailCopy>(
@@ -258,6 +286,7 @@ export function MailBroadcastPage() {
   const [skipZeroBalance, setSkipZeroBalance] = useState(false)
   const [sendEmail, setSendEmail] = useState(false)
   const [sendSiteMessage, setSendSiteMessage] = useState(false)
+  const [inboxCategory, setInboxCategory] = useState('announcement')
   const [deliveryLanguage, setDeliveryLanguage] =
     useState<DeliveryLanguage>('auto')
   const [page, setPage] = useState(1)
@@ -343,14 +372,24 @@ export function MailBroadcastPage() {
         footer_text: footerText,
         site_name: escapeHtml(siteName),
         site_url: hasButtonUrl ? siteUrl : '',
-        logo_url: logo || '',
+        logo_url: escapeHtml(
+          (mode === 'preview' ? previewLogo.data : logo) || ''
+        ),
       })
       if (mode === 'preview') {
         html = html.replaceAll('{{name}}', escapeHtml(demoName))
       }
       return html
     },
-    [demoName, logo, resolvedLanguage, siteName, siteUrl, templateHtml]
+    [
+      demoName,
+      logo,
+      previewLogo.data,
+      resolvedLanguage,
+      siteName,
+      siteUrl,
+      templateHtml,
+    ]
   )
 
   const renderInboxHtml = useCallback(
@@ -669,6 +708,7 @@ User keywords: ${polishKeywords || 'none'}`
       subject,
       content,
       is_html: true,
+      inbox_category: sendSiteMessage ? inboxCategory : undefined,
       inbox_subject_zh: zhCopy.subject,
       inbox_content_zh: renderInboxHtml(zhCopy, 'send'),
       inbox_subject_en: enCopy.subject,
@@ -823,6 +863,12 @@ User keywords: ${polishKeywords || 'none'}`
                         {t('Send platform message')}
                       </span>
                     </label>
+                    {sendSiteMessage && (
+                      <MessageCategorySelect
+                        value={inboxCategory}
+                        onChange={setInboxCategory}
+                      />
+                    )}
                     <Separator />
                     <div className='space-y-2'>
                       <Label>{t('Email language')}</Label>
@@ -1175,11 +1221,7 @@ User keywords: ${polishKeywords || 'none'}`
                     </CardHeader>
                     <CardContent>
                       <div className='bg-background h-[420px] overflow-auto rounded-xl border p-3 sm:h-[560px] sm:p-5'>
-                        <div
-                          dangerouslySetInnerHTML={{
-                            __html: siteMessagePreviewHtml,
-                          }}
-                        />
+                        <HtmlContent content={siteMessagePreviewHtml} />
                       </div>
                     </CardContent>
                   </Card>

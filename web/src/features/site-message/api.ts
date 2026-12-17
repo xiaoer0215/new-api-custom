@@ -9,9 +9,12 @@ import type {
 
 export async function getSiteMessages(
   page = 1,
-  pageSize = 10
+  pageSize = 10,
+  signal?: AbortSignal
 ): Promise<ApiResponse<SiteMessageListData>> {
   const res = await api.get('/api/user/site_message', {
+    signal,
+    disableDuplicate: !!signal,
     params: {
       p: page,
       page_size: pageSize,
@@ -23,7 +26,7 @@ export async function getSiteMessages(
 export async function getSiteMessage(
   id: string
 ): Promise<ApiResponse<SiteMessage>> {
-  const res = await api.get(`/api/user/site_message/${id}`)
+  const res = await api.get(`/api/user/site_message/${encodeURIComponent(id)}`)
   return res.data
 }
 
@@ -35,7 +38,9 @@ export async function getSiteMessageSummary(): Promise<
 }
 
 export async function markSiteMessageRead(id: string): Promise<ApiResponse> {
-  const res = await api.post(`/api/user/site_message/${id}/read`)
+  const res = await api.post(
+    `/api/user/site_message/${encodeURIComponent(id)}/read`
+  )
   return res.data
 }
 
@@ -47,7 +52,9 @@ export async function markAllSiteMessagesRead(): Promise<ApiResponse> {
 export async function adminGetSiteMessage(
   id: string
 ): Promise<ApiResponse<SiteMessage>> {
-  const res = await api.get(`/api/user/site_message/${id}/admin`)
+  const res = await api.get(
+    `/api/user/site_message/${encodeURIComponent(id)}/admin`
+  )
   return res.data
 }
 
@@ -55,6 +62,9 @@ export async function adminUpdateSiteMessage(
   id: string,
   data: SiteMessageDraft
 ): Promise<ApiResponse<SiteMessage>> {
-  const res = await api.put(`/api/user/site_message/${id}/admin`, data)
+  const res = await api.put(
+    `/api/user/site_message/${encodeURIComponent(id)}/admin`,
+    data
+  )
   return res.data
 }

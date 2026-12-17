@@ -37,33 +37,34 @@ For commercial licensing, please contact support@quantumnous.com
 */
 /* eslint-disable react-refresh/only-export-components */
 import * as React from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { stringToColor } from '@/lib/colors'
 import { cn } from '@/lib/utils'
 
 export const dotColorMap = {
-  success: 'bg-success',
-  warning: 'bg-warning',
-  danger: 'bg-destructive',
+  success: 'bg-(--status-good)',
+  warning: 'bg-(--status-slow)',
+  danger: 'bg-(--status-error)',
   info: 'bg-info',
   neutral: 'bg-neutral',
   purple: 'bg-chart-4',
-  amber: 'bg-warning',
+  amber: 'bg-(--status-caution)',
   blue: 'bg-chart-1',
   cyan: 'bg-chart-2',
-  green: 'bg-success',
+  green: 'bg-(--status-good)',
   grey: 'bg-neutral',
   indigo: 'bg-chart-1',
   'light-blue': 'bg-info',
-  'light-green': 'bg-emerald-400',
+  'light-green': 'bg-(--status-good)',
   lime: 'bg-chart-3',
-  orange: 'bg-warning',
+  orange: 'bg-(--status-slow)',
   pink: 'bg-chart-5',
-  red: 'bg-destructive',
-  teal: 'bg-chart-2',
+  red: 'bg-(--status-error)',
+  teal: 'bg-(--status-good)',
   violet: 'bg-chart-4',
-  yellow: 'bg-warning',
+  yellow: 'bg-(--status-caution)',
 } as const
 
 export const textColorMap = {
@@ -80,12 +81,12 @@ export const textColorMap = {
   grey: 'text-muted-foreground',
   indigo: 'text-chart-1',
   'light-blue': 'text-info',
-  'light-green': 'text-emerald-500 dark:text-emerald-300',
+  'light-green': 'text-success',
   lime: 'text-chart-3',
   orange: 'text-warning',
   pink: 'text-chart-5',
   red: 'text-destructive',
-  teal: 'text-chart-2',
+  teal: 'text-success',
   violet: 'text-chart-4',
   yellow: 'text-warning',
 } as const
@@ -124,7 +125,7 @@ export interface StatusBadgeProps extends Omit<
   children?: React.ReactNode
   icon?: LucideIcon
   pulse?: boolean
-  /** Kept for compatibility. Badges no longer render leading dots. */
+  /** Add a small status dot before the label. */
   showDot?: boolean
   variant?: StatusVariant | null
   size?: 'sm' | 'md' | 'lg' | null
@@ -151,6 +152,7 @@ export function StatusBadge({
   onClick,
   ...props
 }: StatusBadgeProps) {
+  const { t } = useTranslation()
   const { copyToClipboard } = useCopyToClipboard()
   const contextType = React.useContext(StatusBadgeTypeContext)
   const type = typeProp ?? contextType
@@ -175,7 +177,7 @@ export function StatusBadge({
 
   const isBadge = type === 'badge'
   const title = copyable
-    ? `Click to copy: ${copyText || label || ''}`
+    ? `${t('Click to copy')}: ${copyText || label || ''}`
     : label || undefined
 
   return (
@@ -184,7 +186,10 @@ export function StatusBadge({
       className={cn(
         'inline-flex w-fit max-w-full min-w-0 shrink items-center font-medium tracking-normal whitespace-nowrap transition-colors',
         isBadge
-          ? cn('rounded-md', sizeMap[size ?? 'sm'])
+          ? cn(
+              'rounded-md bg-current/[0.08] dark:bg-current/[0.12]',
+              sizeMap[size ?? 'sm']
+            )
           : cn(
               textSizeMap[size ?? 'sm'],
               type === 'underline' && 'border-b border-current pb-px'

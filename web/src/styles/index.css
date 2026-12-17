@@ -19,10 +19,13 @@ For commercial licensing, please contact support@quantumnous.com
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
+@import '@fontsource-variable/public-sans/index.css';
+@import '@fontsource-variable/noto-sans-sc/index.css';
 
 @import './theme.css';
 @import './theme-presets.css';
 @import './navigation.css';
+@import './navigation-icons.css';
 @import './site-theme.css';
 @import './notifications.css';
 
@@ -59,18 +62,6 @@ For commercial licensing, please contact support@quantumnous.com
   }
 
   [data-slot='badge'] {
-    border-radius: var(--ui-radius) !important;
-  }
-
-  button.rounded-full,
-  a.rounded-full,
-  [role='button'].rounded-full {
-    border-radius: var(--ui-radius) !important;
-  }
-
-  span.rounded-full[class*='px-'],
-  b.rounded-full[class*='px-'],
-  div.rounded-full[class*='px-'] {
     border-radius: var(--ui-radius) !important;
   }
 
@@ -481,8 +472,7 @@ For commercial licensing, please contact support@quantumnous.com
   .animate-appear,
   .animate-appear-zoom,
   .animate-scroll-up,
-  .animate-scroll-down,
-  [data-slot='table'] tbody tr {
+  .animate-scroll-down {
     animation: none !important;
     opacity: 1;
     transform: none;
@@ -569,19 +559,26 @@ For commercial licensing, please contact support@quantumnous.com
 
 /* Micro-interactions — Vercel-style subtle hover/active feedback */
 @media (prefers-reduced-motion: no-preference) {
-  [data-slot='card']:not([data-card-hover='false']) {
+  [data-slot='card']:not([data-card-hover='false'], .navigation-shell *) {
     transition:
       transform 150ms ease,
       box-shadow 150ms ease;
   }
 
   @media (min-width: 641px) {
-    [data-slot='card']:not([data-card-hover='false']):hover {
+    [data-slot='card']:not(
+        [data-card-hover='false'],
+        .navigation-shell *
+      ):hover {
       transform: translateY(-1px);
       box-shadow: 0 4px 12px rgb(0 0 0 / 0.06);
     }
 
-    .dark [data-slot='card']:not([data-card-hover='false']):hover {
+    .dark
+      [data-slot='card']:not(
+        [data-card-hover='false'],
+        .navigation-shell *
+      ):hover {
       box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
     }
   }
@@ -593,52 +590,6 @@ For commercial licensing, please contact support@quantumnous.com
 
   [data-slot='table'] tr {
     transition: background-color 120ms ease;
-  }
-
-  /* Only fill the entrance delay; completed animations must release transform/opacity. */
-  [data-slot='table'] tbody tr {
-    animation: tableRowEnter 0.2s cubic-bezier(0.33, 1, 0.68, 1) backwards;
-  }
-  [data-slot='table'] tbody tr:nth-child(2) {
-    animation-delay: 25ms;
-  }
-  [data-slot='table'] tbody tr:nth-child(3) {
-    animation-delay: 50ms;
-  }
-  [data-slot='table'] tbody tr:nth-child(4) {
-    animation-delay: 75ms;
-  }
-  [data-slot='table'] tbody tr:nth-child(5) {
-    animation-delay: 100ms;
-  }
-  [data-slot='table'] tbody tr:nth-child(6) {
-    animation-delay: 125ms;
-  }
-  [data-slot='table'] tbody tr:nth-child(7) {
-    animation-delay: 150ms;
-  }
-  [data-slot='table'] tbody tr:nth-child(8) {
-    animation-delay: 175ms;
-  }
-  [data-slot='table'] tbody tr:nth-child(9) {
-    animation-delay: 200ms;
-  }
-  [data-slot='table'] tbody tr:nth-child(10) {
-    animation-delay: 225ms;
-  }
-  [data-slot='table'] tbody tr:nth-child(n + 11) {
-    animation-delay: 250ms;
-  }
-}
-
-@keyframes tableRowEnter {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -1639,16 +1590,6 @@ For commercial licensing, please contact support@quantumnous.com
   perspective: 1500px;
   transform-style: preserve-3d;
 }
-.red-packet-template6-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(rgba(14, 165, 233, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(14, 165, 233, 0.08) 1px, transparent 1px);
-  background-size: 26px 26px;
-}
 .red-packet-template6-cover,
 .red-packet-template6-result {
   position: absolute;
@@ -2078,107 +2019,6 @@ For commercial licensing, please contact support@quantumnous.com
   .top-notice-desktop-item {
     animation: none;
     transform: none;
-  }
-}
-
-/* ── Auto group flowing border ── */
-@property --auto-group-flow-angle {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
-}
-
-@keyframes auto-group-flow-border-travel {
-  to {
-    --auto-group-flow-angle: 360deg;
-  }
-}
-
-/* Border-only effect: the conic gradient covers the whole layer, but the
- * two-layer mask (content-box XOR full box) keeps only a `padding`-wide
- * ring visible, so the highlight hugs the rounded perimeter. Animating
- * the gradient's start angle makes the bright segment travel around all
- * four edges and corners without touching the interior. */
-.auto-group-flow-border {
-  padding: 1.5px;
-  border-radius: inherit;
-  background: conic-gradient(
-    from var(--auto-group-flow-angle),
-    transparent 0deg,
-    transparent 240deg,
-    color-mix(in oklch, var(--primary) 45%, transparent) 300deg,
-    var(--primary) 342deg,
-    transparent 360deg
-  );
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  animation: auto-group-flow-border-travel 3.2s linear infinite;
-}
-
-.auto-group-flow-border-subtle {
-  padding: 1px;
-  background: conic-gradient(
-    from var(--auto-group-flow-angle),
-    transparent 0deg 300deg,
-    color-mix(in oklch, var(--primary) 30%, transparent) 318deg,
-    var(--primary) 348deg,
-    transparent 360deg
-  );
-  animation-duration: 3s;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .auto-group-flow-border {
-    display: none;
-  }
-}
-
-.selected-group-edge-glow {
-  position: relative;
-  isolation: isolate;
-  border-color: transparent;
-}
-
-.selected-group-edge-glow::before {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  padding: 1px;
-  border-radius: inherit;
-  background: conic-gradient(
-    from var(--auto-group-flow-angle),
-    color-mix(in oklch, var(--primary) 40%, var(--border)) 0deg 240deg,
-    color-mix(in oklch, var(--primary) 65%, transparent) 300deg,
-    var(--primary) 342deg,
-    color-mix(in oklch, var(--primary) 40%, var(--border)) 360deg
-  );
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  animation: auto-group-flow-border-travel 3.2s linear infinite;
-  pointer-events: none;
-}
-
-.selected-group-edge-glow > * {
-  position: relative;
-  z-index: 2;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .selected-group-edge-glow::before {
-    animation: none;
   }
 }
 

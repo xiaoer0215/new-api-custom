@@ -138,6 +138,7 @@ func TestChannelMonitorRollingWindowSurvivesIdlePeriod(t *testing.T) {
 		require.Len(t, status.Channels, 1)
 		stats := status.Channels[0]
 		assert.Zero(t, stats.RecentTotalCount)
+		assert.Equal(t, now.Add(-2*time.Hour).Unix(), stats.LastRequestAt, tc.window)
 		assert.EqualValues(t, tc.total, stats.TotalCount, tc.window)
 		assert.EqualValues(t, tc.failed, stats.ErrorCount, tc.window)
 		assert.EqualValues(t, tc.total, status.Summary.TotalCount, tc.window)
@@ -145,6 +146,26 @@ func TestChannelMonitorRollingWindowSurvivesIdlePeriod(t *testing.T) {
 			assert.InDelta(t, 100*float64(tc.total-tc.failed)/float64(tc.total), stats.SuccessRate, 0.001)
 		}
 	}
+}
+
+func TestChannelMonitorShowsLastRequestOutsideWindow(t *testing.T) {
+	truncateTables(t)
+	channel := &Channel{Name: "idle", Key: "test", Status: common.ChannelStatusEnabled, Group: "default", Models: "test-model"}
+	require.NoError(t, DB.Create(channel).Error)
+	at := time.Now().Add(-402 * 24 * time.Hour).Unix()
+	for _, row := range []Log{
+		{ChannelId: channel.Id, Type: LogTypeConsume, CreatedAt: at - 100},
+		{ChannelId: channel.Id, Type: LogTypeError, CreatedAt: at},
+		{ChannelId: channel.Id, Type: LogTypeManage, CreatedAt: at + 100},
+	} {
+		require.NoError(t, LOG_DB.Create(&row).Error)
+	}
+	status, err := BuildChannelMonitorStatus(ChannelMonitorQuery{Window: "24h"})
+	require.NoError(t, err)
+	require.Len(t, status.Channels, 1)
+	assert.Zero(t, status.Channels[0].TotalCount)
+	assert.Zero(t, status.Channels[0].LastSeenAt)
+	assert.Equal(t, at, status.Channels[0].LastRequestAt)
 }
 
 func TestBuildChannelMonitorStatusKeepsWindowAndTrendCountsConsistent(t *testing.T) {

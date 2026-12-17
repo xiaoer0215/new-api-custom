@@ -71,6 +71,8 @@ import type {
   WaffoPayMethod,
 } from './types'
 
+type WalletTab = 'recharge' | 'billing' | 'subscription'
+
 interface WalletProps {
   initialShowHistory?: boolean
 }
@@ -90,7 +92,7 @@ export function Wallet(props: WalletProps) {
   const [paymentLoading, setPaymentLoading] = useState<string | null>(null)
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
   const [transferDialogOpen, setTransferDialogOpen] = useState(false)
-  const [walletTab, setWalletTab] = useState('recharge')
+  const [walletTab, setWalletTab] = useState<WalletTab>('recharge')
   const [subscriptionAvailable, setSubscriptionAvailable] = useState<
     boolean | null
   >(null)
@@ -193,7 +195,7 @@ export function Wallet(props: WalletProps) {
     return () => window.removeEventListener('hashchange', applyHash)
   }, [])
 
-  const selectWalletTab = (tab: 'recharge' | 'billing' | 'subscription') => {
+  const selectWalletTab = (tab: WalletTab) => {
     setWalletTab(tab)
     const nextHash = `#${tab}`
     if (window.location.hash !== nextHash) {
@@ -215,7 +217,7 @@ export function Wallet(props: WalletProps) {
     if (window.location.hash !== nextHash) {
       window.history.replaceState(window.history.state, '', nextHash)
     }
-    const section = document.getElementById('wallet-recharge-section')
+    const section = document.querySelector('#wallet-recharge-section')
     if (section) {
       section.scrollIntoView({ behavior: 'smooth', block: 'start' })
       return
@@ -229,7 +231,7 @@ export function Wallet(props: WalletProps) {
     if (walletTab !== 'recharge' || !pendingScrollRef.current) return
     pendingScrollRef.current = false
     document
-      .getElementById('wallet-recharge-section')
+      .querySelector('#wallet-recharge-section')
       ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [walletTab])
 
@@ -411,14 +413,14 @@ export function Wallet(props: WalletProps) {
   return (
     <>
       <Main id='wallet-cdn-scope'>
-        <div className='wallet-scroll wallet-tw-min-h-0 wallet-tw-flex-1 wallet-tw-overflow-y-auto wallet-tw-px-3 wallet-tw-pb-3 sm:wallet-tw-px-4 sm:wallet-tw-pb-4'>
+        <div className='wallet-scroll wallet-tw-min-h-0 wallet-tw-flex-1 wallet-tw-overflow-y-auto wallet-tw-px-3 wallet-tw-pb-3 sm:wallet-tw-px-5 sm:wallet-tw-pb-5'>
           <header className='wallet-page-heading wallet-tw-pt-3 wallet-tw-pb-3 sm:wallet-tw-pt-5 sm:wallet-tw-pb-4'>
-            <h2 className='wallet-tw-text-base wallet-tw-font-bold wallet-tw-tracking-tight sm:wallet-tw-text-lg'>
+            <h2 className='wallet-tw-text-xl wallet-tw-font-semibold wallet-tw-tracking-tight sm:wallet-tw-text-[23px]'>
               <WalletCards className='size-5 shrink-0' aria-hidden='true' />
               {t('Wallet')}
             </h2>
           </header>
-          <div className='wallet-page wallet-tw-mx-auto wallet-tw-flex wallet-tw-w-full wallet-tw-max-w-7xl wallet-tw-flex-col wallet-tw-gap-5'>
+          <div className='wallet-page wallet-tw-flex wallet-tw-w-full wallet-tw-flex-col'>
             <WalletStatsCard
               user={user}
               loading={userLoading}
@@ -431,12 +433,9 @@ export function Wallet(props: WalletProps) {
               role='tablist'
               aria-label={t('Wallet')}
               onKeyDown={(event) => {
-                const tabs: Array<'recharge' | 'billing' | 'subscription'> = [
-                  'recharge',
-                  'billing',
-                ]
+                const tabs: WalletTab[] = ['recharge', 'billing']
                 if (subscriptionAvailable) tabs.push('subscription')
-                const index = tabs.findIndex((tab) => tab === walletTab)
+                const index = tabs.indexOf(walletTab)
                 let next = index
                 if (event.key === 'ArrowRight') {
                   next = (index + 1) % tabs.length
@@ -451,7 +450,9 @@ export function Wallet(props: WalletProps) {
                 }
                 event.preventDefault()
                 selectWalletTab(tabs[next])
-                document.getElementById(`wallet-tab-${tabs[next]}`)?.focus()
+                document
+                  .querySelector<HTMLElement>(`#wallet-tab-${tabs[next]}`)
+                  ?.focus()
               }}
             >
               <button

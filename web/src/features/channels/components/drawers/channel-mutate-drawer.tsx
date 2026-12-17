@@ -4780,7 +4780,8 @@ export function ChannelMutateDrawer({
 
             {currentType !== CHANNEL_TYPE_ADVANCED_CUSTOM &&
               currentType !== CHANNEL_TYPE_TASK_PLUGIN &&
-              !isMultiKeyChannel && multiKeyMode !== 'multi_to_single' && (
+              !isMultiKeyChannel &&
+              multiKeyMode !== 'multi_to_single' && (
                 <FormField
                   control={form.control}
                   name='balance_query_method'
@@ -4793,11 +4794,20 @@ export function ChannelMutateDrawer({
                         onValueChange={field.onChange}
                         items={balanceQueryOptions}
                       >
-                        <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                        </FormControl>
                         <SelectContent alignItemWithTrigger={false}>
                           <SelectGroup>
                             {balanceQueryOptions.map((option) => (
-                              <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                              <SelectItem
+                                key={option.value}
+                                value={option.value}
+                              >
+                                {option.label}
+                              </SelectItem>
                             ))}
                           </SelectGroup>
                         </SelectContent>

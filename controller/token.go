@@ -564,6 +564,9 @@ func AddToken(c *gin.Context) {
 		CrossGroupRetry:    token.CrossGroupRetry,
 		AutoGroups:         token.AutoGroups,
 	}
+	if token.Status == common.TokenStatusDisabled {
+		cleanToken.Status = common.TokenStatusDisabled
+	}
 	if token.KeyRevealPolicy == "password" {
 		cleanToken.KeyRevealPolicy = "password"
 	} else if token.KeyRevealPolicy != "" && token.KeyRevealPolicy != "once" {

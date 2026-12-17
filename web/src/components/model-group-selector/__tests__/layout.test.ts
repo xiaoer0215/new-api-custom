@@ -26,12 +26,40 @@ import {
 } from '../layout'
 
 describe('model group selector layout', () => {
+  test('limits the desktop menu to the space above or below its trigger', () => {
+    assert.match(
+      modelGroupSelectorLayoutClasses.desktopPanel,
+      /var\(--available-height\)/
+    )
+    assert.match(modelGroupSelectorLayoutClasses.desktopContent, /h-full/)
+  })
+
   test('keeps group options at a fixed height and aligned to the top', () => {
     const groupScrollClasses =
       modelGroupSelectorLayoutClasses.groupScroll.split(' ')
 
     assert.ok(groupScrollClasses.includes('auto-rows-[2rem]'))
     assert.ok(groupScrollClasses.includes('content-start'))
+  })
+
+  test('keeps whole model rows visible when the menu can fit an even number of rows', () => {
+    const viewport = { clientHeight: 320, scrollTop: 0 }
+    const selected = { offsetHeight: 32, offsetTop: 160, scrollIntoView() {} }
+
+    scrollSelectedOptionIntoView(selected, viewport, 'row')
+
+    assert.equal(viewport.scrollTop, 0)
+    assert.match(modelGroupSelectorLayoutClasses.modelList, /snap-y/)
+    assert.match(modelGroupSelectorLayoutClasses.modelItem, /snap-start/)
+  })
+
+  test('aligns the top model to a whole row after opening on a distant selection', () => {
+    const viewport = { clientHeight: 298, scrollTop: 0 }
+    const selected = { offsetHeight: 32, offsetTop: 640, scrollIntoView() {} }
+
+    scrollSelectedOptionIntoView(selected, viewport, 'row')
+
+    assert.equal(viewport.scrollTop, 512)
   })
 
   test('centers the selected group inside its own scroll container', () => {

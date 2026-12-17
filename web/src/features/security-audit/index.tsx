@@ -434,9 +434,7 @@ function AuditPage({ module }: { module: AuditModule }) {
       }`}
       data-audit-scroll
     >
-      <div
-        className={`mx-auto w-full space-y-6 p-4 md:p-6 ${prompt ? 'max-w-[1600px]' : 'max-w-7xl'}`}
-      >
+      <div className='w-full min-w-0 space-y-5 p-3 sm:p-5'>
         <SecureVerificationDialog {...verification.dialogProps} />
         {!prompt && (
           <RiskOverview
@@ -498,7 +496,7 @@ function AuditPage({ module }: { module: AuditModule }) {
               <p className='text-muted-foreground text-sm'>
                 {t('Security audit')}
               </p>
-              <h1 className='text-2xl font-semibold'>
+              <h1 className='text-xl font-semibold tracking-tight sm:text-[23px] sm:leading-8'>
                 {t(prompt ? 'Prompt audit' : 'Content risk control')}
               </h1>
               <p className='text-muted-foreground mt-2 text-sm'>

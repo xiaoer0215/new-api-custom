@@ -20,19 +20,19 @@ export function CatalogCostEstimator({
   const { t, i18n } = useTranslation()
   const [values, setValues] = useState(['1000', '500', '100'])
   const [p, c, requests] = values.map(Number)
-  if (model.quota_type !== 0 || model.billing_plugin_variants?.length)
+  if (model.quota_type !== 0 || model.billing_plugin_variants?.length) {
     return null
+  }
   const money = (n: number) =>
     Number.isFinite(n)
-      ? '$' +
-        n.toLocaleString(toIntlLocale(i18n.language), {
+      ? `${n.toLocaleString(toIntlLocale(i18n.language), {
           minimumFractionDigits: 4,
           maximumFractionDigits: 8,
-        })
+        })}`
       : '—'
-  let input = NaN,
-    output = NaN,
-    total = NaN
+  let input = Number.NaN,
+    output = Number.NaN,
+    total = Number.NaN
   if (values.every((v) => /^\d+$/.test(v) && Number.isSafeInteger(Number(v)))) {
     const factor = (ratio * requests) / 1_000_000
     if (model.billing_mode === 'tiered_expr') {
@@ -75,33 +75,33 @@ export function CatalogCostEstimator({
     }
   }
   return (
-    <section className='rounded-xl border bg-white shadow-sm dark:bg-slate-900'>
-      <h2 className='border-b bg-slate-50 px-4 py-3 text-sm font-semibold'>
+    <section className='bg-card rounded-lg border'>
+      <h2 className='bg-muted/50 border-b px-4 py-3 text-sm font-semibold'>
         {t('Cost estimator')}
       </h2>
       <div className='space-y-2 p-4'>
-        {[t('Input tokens'), t('Output tokens'), t('Requests')].map(
-          (label, i) => (
-            <label
-              className='flex items-center justify-between gap-3 text-xs'
-              key={i}
-            >
-              {label}
-              <Input
-                type='number'
-                min='0'
-                step='1'
-                value={values[i]}
-                onChange={(e) =>
-                  setValues(
-                    values.map((v, j) => (i === j ? e.target.value : v))
-                  )
-                }
-                className='h-8 w-28 text-right font-mono'
-              />
-            </label>
-          )
-        )}
+        {[
+          { id: 'input', label: t('Input tokens') },
+          { id: 'output', label: t('Output tokens') },
+          { id: 'requests', label: t('Requests') },
+        ].map(({ id, label }, i) => (
+          <label
+            className='flex items-center justify-between gap-3 text-xs'
+            key={id}
+          >
+            {label}
+            <Input
+              type='number'
+              min='0'
+              step='1'
+              value={values[i]}
+              onChange={(e) =>
+                setValues(values.map((v, j) => (i === j ? e.target.value : v)))
+              }
+              className='h-8 w-28 text-right font-mono'
+            />
+          </label>
+        ))}
         <div className='flex justify-between border-y py-3 text-xs'>
           {t('Input')} {money(input)}{' '}
           <span>
@@ -110,11 +110,11 @@ export function CatalogCostEstimator({
         </div>
         <div className='flex items-center justify-between text-sm'>
           {t('Estimated cost')}
-          <output className='font-mono text-lg font-bold text-red-600'>
+          <output className='text-destructive font-mono text-lg font-bold'>
             {money(total)}
           </output>
         </div>
-        <p className='text-xs text-slate-500'>
+        <p className='text-muted-foreground text-xs'>
           {group} ×{ratio.toFixed(2)} · {t('Excludes cached tokens')}
         </p>
       </div>

@@ -380,7 +380,13 @@ func RedeemWithIdentity(key string, userId int, identity RedemptionIdentity) (qu
 		if result.RowsAffected == 0 {
 			return errors.New("该兑换码已被使用")
 		}
-		return creditTopUpQuota(tx, userId, creditedQuota, nil)
+		if err := creditTopUpQuota(tx, userId, creditedQuota, nil); err != nil {
+			return err
+		}
+		value := inboxQuota(creditedQuota)
+		notifyAccountEvent(tx, userId, "billing", "wallet.redeem", "兑换成功", "Redemption successful",
+			"兑换额度已到账，本次增加 "+value+"。", "Your wallet was credited "+value+" from a redemption.")
+		return nil
 	})
 	if err != nil {
 		if errors.Is(err, ErrRedemptionCampaignLimit) || errors.Is(err, ErrRedemptionIdentityRequired) {

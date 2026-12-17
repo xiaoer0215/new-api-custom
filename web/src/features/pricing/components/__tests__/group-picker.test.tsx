@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createInstance } from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -16,7 +16,7 @@ beforeEach(async () => {
   })
 })
 
-it('shows each group multiplier in the picker and the selected multiplier in its trigger', () => {
+it('shows each group multiplier in the picker and the selected multiplier in its trigger', async () => {
   const groups = [
     { key: 'default', name: 'Default group', ratio: 1 },
     { key: 'claude-max', name: 'Claude Max', ratio: 0.25 },
@@ -29,7 +29,7 @@ it('shows each group multiplier in the picker and the selected multiplier in its
   )
 
   fireEvent.click(screen.getByRole('button', { name: /Group:.*All Groups/ }))
-  expect(screen.getByText('×1.00')).toBeVisible()
+  await waitFor(() => expect(screen.getByText('×1.00')).toBeVisible())
   expect(screen.getByText('×0.25')).toBeVisible()
 
   fireEvent.click(screen.getByRole('button', { name: /Claude Max/ }))

@@ -29,6 +29,7 @@ export interface MailBroadcastPayload {
   subject: string
   content: string
   is_html: boolean
+  inbox_category?: string
   inbox_subject_zh?: string
   inbox_content_zh?: string
   inbox_subject_en?: string

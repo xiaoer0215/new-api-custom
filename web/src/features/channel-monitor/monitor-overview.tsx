@@ -1,3 +1,5 @@
+import { RefreshCw } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -13,37 +15,129 @@ import {
 import type { UpstreamAccount } from '@/features/operations/upstream-data'
 import { toIntlLocale } from '@/i18n/languages'
 
+import { ChannelTag, SuccessRate } from './channel-status'
 import {
   type useMonitorBalances,
   formatMonitorBalance,
   hasMonitorBalance,
 } from './monitor-balance'
+import { successRateColors } from './status-colors'
 import type { ChannelMonitorChannelStats } from './types'
 
-export function ChannelBalance({ account }: { account?: UpstreamAccount }) {
+export function ChannelBalance({
+  account,
+  lastRequestAt,
+  onRefresh,
+  stacked = false,
+}: {
+  account?: UpstreamAccount
+  lastRequestAt?: number
+  stacked?: boolean
+  onRefresh?: (id: number) => Promise<void>
+}) {
   const { t, i18n } = useTranslation()
+  const [pending, setPending] = useState(false)
   if (!account) return <>—</>
+  const requestTime = new Date((lastRequestAt || 0) * 1000)
+  const hours = Math.max(
+    0,
+    Math.floor((Date.now() / 1000 - (lastRequestAt || 0)) / 3600)
+  )
+  const recency =
+    hours < 1 || !Number.isFinite(hours)
+      ? t('Within the last hour')
+      : new Intl.RelativeTimeFormat(toIntlLocale(i18n.language), {
+          numeric: 'always',
+        }).format(
+          hours < 24 ? -hours : -Math.floor(hours / 24),
+          hours < 24 ? 'hour' : 'day'
+        )
+  return (
+    <span
+      className={
+        stacked
+          ? 'grid min-w-0 justify-items-center gap-0.5 tabular-nums'
+          : 'inline-flex flex-wrap items-center gap-1 align-middle tabular-nums'
+      }
+    >
+      <span className='inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap'>
+        <BalanceAmount account={account} />
+        {onRefresh && account.status !== 'unsupported' && (
+          <button
+            type='button'
+            aria-label={t('Update Balance')}
+            title={t('Update Balance')}
+            className='text-muted-foreground hover:text-primary focus-visible:ring-ring inline-grid size-5 shrink-0 place-items-center rounded focus-visible:ring-2'
+            disabled={pending}
+            onClick={async () => {
+              setPending(true)
+              try {
+                await onRefresh(account.id)
+              } finally {
+                setPending(false)
+              }
+            }}
+          >
+            <RefreshCw
+              aria-hidden
+              className={pending ? 'size-3 motion-safe:animate-spin' : 'size-3'}
+            />
+          </button>
+        )}
+      </span>
+      {!!lastRequestAt &&
+        lastRequestAt > 0 &&
+        Number.isFinite(requestTime.getTime()) &&
+        hasMonitorBalance(account) && (
+          <time
+            className='text-muted-foreground max-w-full truncate text-xs'
+            dateTime={requestTime.toISOString()}
+            title={`${t('Last request')} · ${requestTime.toLocaleString(toIntlLocale(i18n.language))}`}
+          >
+            {!stacked && '· '}
+            {t('Last request')} {recency}
+          </time>
+        )}
+    </span>
+  )
+}
+
+function BalanceAmount({ account }: { account: UpstreamAccount }) {
+  const { t, i18n } = useTranslation()
   if (account.status === 'failed') {
-    return <span className='text-destructive'>{t('Failed')}</span>
+    return <ChannelTag label={t('Failed')} tone='danger' />
   }
   if (account.unlimited) return <>{t('Unlimited')}</>
   if (!hasMonitorBalance(account)) {
-    return (
-      <span className='text-muted-foreground'>
-        {account.status === 'pending' ? t('Pending') : '—'}
-      </span>
+    return account.status === 'pending' ? (
+      <ChannelTag label={t('Pending')} tone='muted' />
+    ) : (
+      <span className='text-muted-foreground'>—</span>
     )
   }
   const amount = account.amount ?? 0
   return (
     <span
-      title={new Date(account.read_at * 1000).toLocaleString(
-        toIntlLocale(i18n.language)
-      )}
-      className={amount <= 0 ? 'text-destructive' : ''}
+      title={[
+        formatMonitorBalance(
+          amount,
+          account.unit,
+          toIntlLocale(i18n.language),
+          false
+        ),
+        t('Balance updated'),
+        new Date(account.read_at * 1000).toLocaleString(
+          toIntlLocale(i18n.language)
+        ),
+      ].join(' · ')}
+      className={amount <= 0 ? 'text-destructive truncate' : 'truncate'}
     >
       {formatMonitorBalance(amount, account.unit, toIntlLocale(i18n.language))}
-      {account.status === 'stale' && ` · ${t('Stale')}`}
+      {account.status === 'stale' && (
+        <span className='ms-1 inline-block'>
+          <ChannelTag label={t('Stale')} tone='warning' />
+        </span>
+      )}
     </span>
   )
 }
@@ -60,12 +154,16 @@ export function MonitorTrace({
       success = 0
     for (const row of rows) {
       const bucket = row.trend?.find((b, i) => (b.index ?? i) === index)
-      if (bucket?.total_count) {
+      if (
+        bucket?.total_count &&
+        bucket.total_count > 0 &&
+        Number.isFinite(bucket.success_rate)
+      ) {
         n += bucket.total_count
         success += bucket.total_count * bucket.success_rate
       }
     }
-    return n ? success / n : null
+    return n ? Math.max(0, Math.min(100, success / n)) : null
   })
   if (points.every((v) => v === null)) return compact ? null : <span>—</span>
   const floor = Math.max(0, Math.min(...points.map((v) => v ?? 100)) - 2)
@@ -73,33 +171,40 @@ export function MonitorTrace({
     <svg
       role='img'
       aria-label={t('Last hour 5-minute trend')}
-      viewBox='0 0 220 48'
+      viewBox='-5 -2 230 52'
       preserveAspectRatio='none'
-      className={
-        compact
-          ? 'text-muted-foreground mt-1 h-4 w-16'
-          : 'h-8 w-full text-emerald-600'
-      }
+      className={compact ? 'mx-auto mt-1 h-4 w-[72px]' : 'h-8 w-full'}
     >
       {points.map((v, i) => {
         if (v === null) return null
         const y = 44 - ((v - floor) * 40) / (100 - floor),
           x = i * 20,
           prev = points[i - 1]
+        const prevY =
+          prev == null ? null : 44 - ((prev - floor) * 40) / (100 - floor)
+        const isEndpoint = points[i + 1] == null
         return (
-          <g key={x}>
-            {prev != null && (
-              <line
-                x1={x - 20}
-                y1={44 - ((prev - floor) * 40) / (100 - floor)}
-                x2={x}
-                y2={y}
-                stroke='currentColor'
-                strokeWidth='1.5'
-                vectorEffect='non-scaling-stroke'
-              />
+          <g key={x} className={successRateColors(v).trace}>
+            {prevY !== null && (
+              <>
+                <path
+                  d={`M${x - 20} ${prevY}L${x} ${y}V48H${x - 20}Z`}
+                  fill='currentColor'
+                  opacity='0.1'
+                />
+                <line
+                  x1={x - 20}
+                  y1={prevY}
+                  x2={x}
+                  y2={y}
+                  stroke='currentColor'
+                  strokeLinecap='round'
+                  strokeWidth='1.5'
+                  vectorEffect='non-scaling-stroke'
+                />
+              </>
             )}
-            <circle cx={x} cy={y} r='2' fill='currentColor'>
+            <circle cx={x} cy={y} r={isEndpoint ? 4.5 : 2} fill='currentColor'>
               <title>{v.toFixed(1)}%</title>
             </circle>
           </g>
@@ -169,12 +274,12 @@ export function MonitorOverview({
     },
   ]
   return (
-    <div className='text-muted-foreground [&_strong]:text-foreground grid grid-cols-2 gap-2 text-xs @4xl:grid-cols-5 [&_button]:h-auto [&_button]:justify-start [&_button]:p-0 [&_button]:text-xs [&>[data-slot=card]]:min-w-0 [&>[data-slot=card]]:justify-between [&>[data-slot=card]]:gap-1.5 [&>[data-slot=card]]:rounded-[.3rem] [&>[data-slot=card]]:p-3 [&>[data-slot=card]]:shadow-none'>
+    <div className='text-muted-foreground [&_strong]:text-foreground grid grid-cols-2 gap-2 text-xs @4xl:grid-cols-5 @5xl:gap-3 [&_button]:h-auto [&_button]:justify-start [&_button]:p-0 [&_button]:text-xs [&>[data-slot=card]]:min-w-0 [&>[data-slot=card]]:justify-between [&>[data-slot=card]]:gap-1.5 [&>[data-slot=card]]:p-3 [&>[data-slot=card]]:shadow-none @5xl:[&>[data-slot=card]]:px-4'>
       <Card>
         <Button variant='ghost' onClick={() => jump('groups')}>
           {t('Running channels')}
         </Button>
-        <strong className='text-[22px]'>
+        <strong className='text-xl font-semibold tabular-nums'>
           {rows.filter((r) => r.channel_status === 1).length}{' '}
           <small className='text-muted-foreground text-sm'>
             / {rows.length}
@@ -192,23 +297,11 @@ export function MonitorOverview({
       {metrics.map((m) => (
         <Card key={m.label}>
           <span>{m.label}</span>
-          <div className='flex items-center gap-2'>
-            <strong className='block text-xl font-semibold tabular-nums'>
-              {m.total ? `${((100 * m.success) / m.total).toFixed(1)}%` : '—'}
-            </strong>
-            <div className='bg-muted h-1 w-12 rounded-xs'>
-              <div
-                className={
-                  m.success < m.total * 0.9
-                    ? 'bg-destructive h-full'
-                    : 'h-full bg-emerald-600'
-                }
-                style={{
-                  width: m.total ? `${(100 * m.success) / m.total}%` : 0,
-                }}
-              />
-            </div>
-          </div>
+          <SuccessRate
+            summary
+            value={m.total ? (100 * m.success) / m.total : 0}
+            total={m.total}
+          />
           <span>
             {t('Requests')} {m.total.toLocaleString(locale)} · {t('Failed')}{' '}
             {m.failed.toLocaleString(locale)}
@@ -221,10 +314,19 @@ export function MonitorOverview({
         </span>
         {balances.allowed ? (
           <>
-            <strong className='block text-base font-semibold [overflow-wrap:anywhere] tabular-nums @6xl:text-xl'>
-              {Array.from(totals, ([unit, value]) =>
-                formatMonitorBalance(value, unit, locale)
-              ).join(' · ') || '—'}
+            <strong
+              title={Array.from(totals, ([unit, value]) =>
+                formatMonitorBalance(value, unit, locale, false)
+              ).join(' · ')}
+              className='flex flex-wrap items-baseline gap-x-2 text-base font-semibold tabular-nums @6xl:text-xl'
+            >
+              {totals.size
+                ? Array.from(totals, ([unit, value]) => (
+                    <span key={unit} className='max-w-full truncate'>
+                      {formatMonitorBalance(value, unit, locale)}
+                    </span>
+                  ))
+                : '—'}
             </strong>
             <Dialog>
               <DialogTrigger
@@ -252,6 +354,7 @@ export function MonitorOverview({
                       <span className='shrink-0 tabular-nums'>
                         <ChannelBalance
                           account={balances.accounts.get(r.channel_id)}
+                          lastRequestAt={r.last_request_at ?? r.last_seen_at}
                         />
                       </span>
                     </li>

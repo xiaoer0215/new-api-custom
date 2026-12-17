@@ -30,6 +30,7 @@ export interface MessageVersion {
 
 export interface Message {
   key: string
+  model?: string
   from: MessageRole
   versions: MessageVersion[]
   createdAt?: number

@@ -463,7 +463,6 @@ export function NotificationTab({
       {/* Save Button */}
       <div className='flex justify-end'>
         <Button
-          variant='violet'
           onClick={handleSave}
           disabled={loading || (quotaWarningEnabled && thresholdInvalid)}
         >

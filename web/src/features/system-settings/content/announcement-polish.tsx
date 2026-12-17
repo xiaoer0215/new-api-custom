@@ -97,12 +97,19 @@ export function AnnouncementPolish(props: {
         text.replaceAll(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, '')
       )
       if (!Array.isArray(parsed) || parsed.length !== 3) throw new Error()
-      const versions = parsed.map((alternative) => languages.map((code) => {
-        const copy = alternative?.[code]
-        if (typeof copy?.title !== 'string' || !copy.title.trim() ||
-            typeof copy.content !== 'string' || !copy.content.trim()) throw new Error()
-        return { title: copy.title.trim(), content: copy.content.trim() }
-      }))
+      const versions = parsed.map((alternative) =>
+        languages.map((code) => {
+          const copy = alternative?.[code]
+          if (
+            typeof copy?.title !== 'string' ||
+            !copy.title.trim() ||
+            typeof copy.content !== 'string' ||
+            !copy.content.trim()
+          )
+            throw new Error()
+          return { title: copy.title.trim(), content: copy.content.trim() }
+        })
+      )
       if (!controller.signal.aborted) {
         setSelected(0)
         setResult(versions)
@@ -233,8 +240,14 @@ export function AnnouncementPolish(props: {
         <div className='space-y-3'>
           <div className='flex flex-wrap gap-2'>
             {['concise', 'friendly', 'formal'].map((style, i) => (
-              <Button key={style} type='button' size='sm' aria-pressed={selected === i}
-                variant={selected === i ? 'default' : 'outline'} onClick={() => setSelected(i)}>
+              <Button
+                key={style}
+                type='button'
+                size='sm'
+                aria-pressed={selected === i}
+                variant={selected === i ? 'default' : 'outline'}
+                onClick={() => setSelected(i)}
+              >
                 {t('Option {{index}}', { index: i + 1 })}
               </Button>
             ))}

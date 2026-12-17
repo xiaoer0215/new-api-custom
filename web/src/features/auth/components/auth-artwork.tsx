@@ -17,7 +17,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Pause, Play } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -30,6 +37,7 @@ import {
 export function AuthArtwork(props: {
   configuration?: string | AuthArtworkConfig
   language?: string
+  onBackdropChange?: (dark: boolean) => void
 }) {
   const { t, i18n } = useTranslation()
   const config = useMemo(
@@ -44,6 +52,7 @@ export function AuthArtwork(props: {
   const language = props.language || i18n.language
   const gridId = useId()
   const panelRef = useRef<HTMLElement>(null)
+  const imageRef = useRef<HTMLImageElement>(null)
   const [paused, setPaused] = useState(false)
   const [reducedMotion, setReducedMotion] = useState(false)
   const [pageHidden, setPageHidden] = useState(false)
@@ -72,6 +81,54 @@ export function AuthArtwork(props: {
       }),
     [content.svg, language, config.defaultLanguage, stopped]
   )
+  const { onBackdropChange } = props
+  useLayoutEffect(() => {
+    if (!onBackdropChange) return
+    const image = imageRef.current
+    if (!customImage || !image) {
+      onBackdropChange(true)
+      return
+    }
+
+    // Sample the strip behind the wordmark using the same top-aligned
+    // cover crop as the artwork. Transparent pixels show the panel surface.
+    const update = () => {
+      if (!image.naturalWidth || !image.naturalHeight || !image.clientWidth) {
+        return
+      }
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 1
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      const scale = Math.max(
+        image.clientWidth / image.naturalWidth,
+        image.clientHeight / image.naturalHeight
+      )
+      const width = image.naturalWidth * scale
+      ctx.fillStyle = getComputedStyle(
+        panelRef.current ?? image
+      ).backgroundColor
+      ctx.fillRect(0, 0, 1, 1)
+      ctx.drawImage(
+        image,
+        ((image.clientWidth - width) / 2 - 36) / 108,
+        -12 / 32,
+        width / 108,
+        (image.naturalHeight * scale) / 32
+      )
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+      onBackdropChange(0.2126 * r + 0.7152 * g + 0.0722 * b < 128)
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(image)
+    image.addEventListener('load', update)
+    if (image.complete) update()
+    return () => {
+      observer.disconnect()
+      image.removeEventListener('load', update)
+    }
+  }, [customImage, onBackdropChange])
+
   const showText = !customImage && (!config.enabled || config.showText)
   let motionLabel = t('Pause motion')
   if (reducedMotion) motionLabel = t('Reduced motion')
@@ -124,6 +181,7 @@ export function AuthArtwork(props: {
       >
         {customImage ? (
           <img
+            ref={imageRef}
             className='auth-art-svg auth-art-custom'
             src={customImage}
             alt=''

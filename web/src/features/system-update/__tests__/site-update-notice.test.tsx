@@ -11,7 +11,9 @@ afterEach(() => {
 it('reminds each stale page independently and skips a fresh entry', () => {
   vi.stubEnv('VITE_REACT_APP_VERSION', 'v1.0.13')
   const first = render(<SiteUpdateNotice serverVersion='v1.0.14' />)
-  fireEvent.click(within(first.container).getByRole('button', { name: 'Remind me later' }))
+  fireEvent.click(
+    within(first.container).getByRole('button', { name: 'Remind me later' })
+  )
   const other = render(<SiteUpdateNotice serverVersion='v1.0.14' />)
   expect(within(other.container).getByText('Site updated')).toBeVisible()
   vi.stubEnv('VITE_REACT_APP_VERSION', 'v1.0.14')

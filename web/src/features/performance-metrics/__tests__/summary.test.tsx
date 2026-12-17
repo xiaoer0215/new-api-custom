@@ -23,13 +23,22 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { PerformanceOverview } from '@/features/dashboard/components/models/performance-overview'
 import { PerformanceHealthPanel } from '@/features/dashboard/components/overview/performance-health-panel'
 import { ModelDetailsPerformance } from '@/features/pricing/components/model-details-performance'
 import { UptimeSparkline } from '@/features/pricing/components/model-details-uptime-sparkline'
+import type { PricingModel } from '@/features/pricing/types'
+import { useAuthStore } from '@/stores/auth-store'
 
 const chart = vi.hoisted(() =>
   vi.fn(
@@ -42,8 +51,6 @@ vi.mock('@visactor/react-vchart', () => ({ VChart: chart }))
 vi.mock('@visactor/vchart', () => ({
   ThemeManager: { setCurrentTheme: vi.fn() },
 }))
-
-import { useAuthStore } from '@/stores/auth-store'
 
 let client: QueryClient
 beforeEach(() => {
@@ -97,6 +104,15 @@ const groups = [
   },
 ]
 
+const model: PricingModel = {
+  id: 1,
+  model_name: 'test-model',
+  quota_type: 0,
+  model_ratio: 1,
+  completion_ratio: 1,
+  enable_groups: ['a', 'b'],
+}
+
 function renderModelDetails() {
   client.setQueryData(['perf-metrics', 'test-model'], {
     success: true,
@@ -119,16 +135,7 @@ function renderModelDetails() {
   })
   return render(
     <QueryClientProvider client={client}>
-      <ModelDetailsPerformance
-        model={{
-          id: 1,
-          model_name: 'test-model',
-          quota_type: 0,
-          model_ratio: 1,
-          completion_ratio: 1,
-          enable_groups: ['a', 'b'],
-        }}
-      />
+      <ModelDetailsPerformance model={model} />
     </QueryClientProvider>
   )
 }
@@ -147,13 +154,69 @@ async function renderSummary(component: typeof PerformanceHealthPanel) {
 }
 
 describe('server performance summaries', () => {
+  it('leaves missing history and metrics blank without a preview control', () => {
+    render(
+      <QueryClientProvider client={client}>
+        <ModelDetailsPerformance
+          model={model}
+          variant='compact'
+          weeklyEnd={windowEnd}
+        />
+      </QueryClientProvider>
+    )
+    const weekly = within(screen.getByRole('img', { name: 'Last 7 days' }))
+    expect(weekly.getAllByTitle(/No data$/)).toHaveLength(28)
+    expect(screen.getAllByText('—')).toHaveLength(3)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('automatically carries a recorded zero across idle windows while preserving measured group statistics', () => {
+    render(
+      <QueryClientProvider client={client}>
+        <ModelDetailsPerformance
+          model={model}
+          variant='compact'
+          weeklyGroup={groups[1]}
+          weeklyEnd={windowEnd}
+        />
+      </QueryClientProvider>
+    )
+    expect(screen.getByText('0.00%')).toBeVisible()
+    expect(screen.getByText('2.00s')).toBeVisible()
+    expect(screen.getByText('—')).toBeVisible()
+    const weekly = within(screen.getByRole('img', { name: 'Last 7 days' }))
+    expect(weekly.getAllByTitle(/ · 0\.00%$/)).toHaveLength(4)
+    expect(weekly.getAllByTitle(/Last recorded rate · 0\.00%$/)).toHaveLength(3)
+    expect(weekly.getAllByTitle(/No data$/)).toHaveLength(24)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('offers a retry when loading the weekly history fails without substituting samples', () => {
+    const retry = vi.fn()
+    render(
+      <QueryClientProvider client={client}>
+        <ModelDetailsPerformance
+          model={model}
+          variant='compact'
+          weeklyError
+          onRetry={retry}
+        />
+      </QueryClientProvider>
+    )
+    const error = screen.getByRole('alert')
+    expect(error).toHaveTextContent('Failed to load performance metrics')
+    expect(screen.queryByRole('img', { name: 'Sample data' })).toBeNull()
+    fireEvent.click(within(error).getByRole('button', { name: 'Retry' }))
+    expect(retry).toHaveBeenCalledTimes(1)
+  })
+
   it.each([PerformanceHealthPanel, PerformanceOverview])(
     'uses the weighted server result across models',
     async (Component) => {
       client.setQueryData(
         Component === PerformanceHealthPanel
           ? ['dashboard', 'performance', 1, 'platform']
-          : ['perf-metrics-summary', 24],
+          : ['dashboard-perf-metrics-summary', 24],
         {
           success: true,
           data: {

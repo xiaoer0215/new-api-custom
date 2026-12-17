@@ -1,16 +1,29 @@
-import { Copy, Loader2, Server, Zap } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Copy,
+  Globe,
+  Loader2,
+  Server,
+  Signal,
+  WifiOff,
+  Activity,
+} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 import { useStatus } from '@/hooks/use-status'
+import { localizedNavigationHref } from '@/i18n/language-routing'
 import { api } from '@/lib/api'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
+import { cn } from '@/lib/utils'
+
+import { ApiKeyIllustration } from './api-key-illustration'
 
 type Endpoint = { id?: number; url: string; is_default?: boolean }
-type TestResult = { status: 'ok' | 'fail'; latency?: number }
+type TestResult = { status: 'ok'; latency: number } | { status: 'fail' }
 
 function parseEndpoints(value: unknown): Endpoint[] {
   try {
@@ -24,7 +37,10 @@ function parseEndpoints(value: unknown): Endpoint[] {
           .replace(/\/+$/, ''),
         is_default: index === 0,
       }))
-      .filter((item) => item.url)
+      .filter(
+        (item, index, rows) =>
+          item.url && rows.findIndex((row) => row.url === item.url) === index
+      )
       .slice(0, 2)
   } catch {
     return []
@@ -53,7 +69,10 @@ export function ApiEndpointsPanel() {
       })
       const data = res.data || {}
       if (!data.success) throw new Error(data.message || 'Endpoint test failed')
-      const latency = Number(data.latency_ms || 0) || 1
+      const latency = Number(data.latency_ms)
+      if (!Number.isFinite(latency) || latency < 0) {
+        throw new Error('Invalid latency')
+      }
       setResultMap((prev) => ({ ...prev, [url]: { status: 'ok', latency } }))
     } catch {
       setResultMap((prev) => ({ ...prev, [url]: { status: 'fail' } }))
@@ -71,105 +90,112 @@ export function ApiEndpointsPanel() {
     })
   }, [endpoints, testEndpoint])
 
-  if (endpoints.length === 0) return null
-
+  const rows = endpoints.length
+    ? endpoints
+    : [
+        {
+          url:
+            (typeof status?.server_address === 'string' &&
+              status.server_address.trim()) ||
+            window.location.origin,
+        },
+      ]
   return (
     <Card
       data-card-hover='false'
-      className='border-border/70 hidden max-w-full min-w-0 overflow-hidden shadow-sm sm:block'
+      className='relative isolate flex min-w-0 shrink-0 gap-4 overflow-hidden rounded-lg px-4 py-4 shadow-none @min-[610px]/keys:px-5 @min-[950px]/keys:flex-row @min-[950px]/keys:items-center @min-[950px]/keys:gap-6 @min-[950px]/keys:py-5 @min-[1050px]/keys:pe-[clamp(13rem,27cqi,25rem)]'
     >
-      <CardContent className='min-w-0 p-2'>
-        <div className='grid max-w-full min-w-0 gap-1.5 lg:grid-cols-2'>
-          {endpoints.map((endpoint, index) => {
-            const testing = !!testingMap[endpoint.url]
-            const result = resultMap[endpoint.url]
-            let statusBadge = null
-            if (testing) {
-              statusBadge = (
-                <span className='bg-muted text-muted-foreground inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px]'>
-                  <Loader2 className='size-2.5 animate-spin' />
-                  {t('Testing...')}
-                </span>
-              )
-            } else if (result?.status === 'ok') {
-              statusBadge = (
-                <span className='rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-600'>
-                  {t('{{ms}} ms', { ms: result.latency })}
-                </span>
-              )
-            } else if (result?.status === 'fail') {
-              statusBadge = (
-                <span className='bg-destructive/10 text-destructive rounded-md px-1.5 py-0.5 text-[10px] font-medium'>
-                  {t('Unavailable')}
-                </span>
-              )
-            }
-
-            return (
-              <div
-                key={endpoint.url}
-                className='bg-card hover:border-primary/40 max-w-full min-w-0 overflow-hidden rounded-lg border px-2.5 py-2 transition-colors'
+      <div className='flex items-center justify-between gap-2 @min-[950px]/keys:min-w-44 @min-[950px]/keys:flex-col @min-[950px]/keys:items-start @min-[950px]/keys:border-e @min-[950px]/keys:pe-6'>
+        <h1 className='text-xl font-semibold tracking-tight sm:text-[23px] sm:leading-8'>
+          {t('API Keys')}
+        </h1>
+        <a
+          className='text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[13px] transition-colors hover:underline'
+          href={localizedNavigationHref('/docs')}
+          target='_blank'
+          rel='noreferrer'
+        >
+          {t('Quick start')}
+          <ArrowUpRight className='size-4' />
+        </a>
+      </div>
+      <div className='grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(6.75rem,max-content)_auto] gap-x-2 gap-y-3 @min-[560px]/keys:grid-cols-[max-content_minmax(0,21rem)_minmax(7rem,max-content)_max-content] @min-[560px]/keys:justify-start @min-[560px]/keys:gap-x-3 @min-[560px]/keys:gap-y-2.5'>
+        {rows.map(({ url }, index) => {
+          const testing = testingMap[url]
+          const result = resultMap[url]
+          let tone = 'bg-muted text-muted-foreground'
+          let statusIcon = null
+          let statusLabel = '—'
+          if (testing) {
+            statusIcon = <Loader2 className='motion-safe:animate-spin' />
+            statusLabel = t('Testing')
+          } else if (result?.status === 'fail') {
+            tone = 'bg-(--status-error)/10 text-destructive'
+            statusIcon = <WifiOff />
+            statusLabel = t('Unavailable')
+          } else if (result?.status === 'ok') {
+            tone =
+              result.latency >= 1000
+                ? 'bg-(--status-slow)/12 text-warning'
+                : 'bg-(--status-good)/10 text-success'
+            statusIcon = <Signal />
+            statusLabel = t('{{ms}} ms', { ms: result.latency })
+          }
+          const Icon = index ? Server : Globe
+          return (
+            <div
+              key={url}
+              className='col-span-full grid min-w-0 grid-cols-subgrid items-center gap-y-1.5 text-[13px]'
+            >
+              <span className='text-foreground inline-flex min-w-0 items-center gap-2 font-medium'>
+                <Icon className='text-muted-foreground hidden size-4 shrink-0 @min-[360px]/keys:block' />
+                {index ? t('Backup endpoint') : t('Primary endpoint')}
+              </span>
+              <button
+                type='button'
+                className='group/endpoint border-border/80 bg-muted/45 hover:bg-muted/70 hover:border-primary/40 focus-visible:ring-ring order-last col-span-full flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-md border px-3 text-start transition-colors focus-visible:ring-2 @min-[560px]/keys:order-none @min-[560px]/keys:col-span-1'
+                onClick={async () => {
+                  if (await copyToClipboard(url)) toast.success(t('Copied'))
+                  else toast.error(t('Copy failed'))
+                }}
+                title={url}
+                aria-label={`${t('Copy API URL')} ${url}`}
               >
-                <div className='flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'>
-                  <div className='flex w-full max-w-full min-w-0 items-center gap-2 overflow-hidden sm:w-auto sm:flex-1'>
-                    <div className='bg-primary/10 text-primary grid size-7 shrink-0 place-items-center rounded-md'>
-                      <Server className='size-3.5' />
-                    </div>
-                    <div className='min-w-0 flex-1 overflow-hidden'>
-                      <div className='flex min-w-0 flex-wrap items-center gap-1.5'>
-                        <span className='text-xs font-semibold'>
-                          {index === 0
-                            ? t('Primary API endpoint')
-                            : t('Backup API endpoint')}
-                        </span>
-                        {index === 0 ? (
-                          <span className='bg-primary/10 text-primary rounded-md px-1.5 py-0.5 text-[10px] font-medium'>
-                            {t('Default')}
-                          </span>
-                        ) : null}
-                        {statusBadge}
-                      </div>
-                      <div className='text-muted-foreground mt-1 block w-full max-w-full min-w-0 overflow-hidden font-mono text-xs text-ellipsis whitespace-nowrap'>
-                        {endpoint.url}
-                      </div>
-                    </div>
-                  </div>
-                  <div className='grid w-full grid-cols-2 gap-1 sm:flex sm:w-auto sm:shrink-0'>
-                    <Button
-                      type='button'
-                      variant='outline'
-                      size='sm'
-                      className='h-8 justify-center px-2 text-xs sm:h-7'
-                      onClick={async () => {
-                        const ok = await copyToClipboard(endpoint.url)
-                        if (ok) toast.success(t('Copied'))
-                      }}
-                    >
-                      <Copy className='size-3' />
-                      {t('Copy')}
-                    </Button>
-                    <Button
-                      type='button'
-                      variant='outline'
-                      size='sm'
-                      className='h-8 justify-center px-2 text-xs sm:h-7'
-                      disabled={testing}
-                      onClick={() => void testEndpoint(endpoint.url)}
-                    >
-                      {testing ? (
-                        <Loader2 className='size-3 animate-spin' />
-                      ) : (
-                        <Zap className='size-3' />
-                      )}
-                      {t('Test')}
-                    </Button>
-                  </div>
-                </div>
+                <code className='truncate text-[13px]'>{url}</code>
+                <Copy className='text-muted-foreground group-hover/endpoint:text-primary size-3.5 shrink-0' />
+              </button>
+              <div
+                aria-live='polite'
+                aria-atomic='true'
+                className='flex min-w-0 text-xs tabular-nums'
+              >
+                <span
+                  className={cn(
+                    'inline-flex h-8 w-full min-w-0 items-center justify-center gap-1.5 rounded-md px-2 font-medium whitespace-nowrap [&_svg]:size-3.5',
+                    tone
+                  )}
+                >
+                  {statusIcon}
+                  {statusLabel}
+                </span>
               </div>
-            )
-          })}
-        </div>
-      </CardContent>
+              <Button
+                type='button'
+                size='sm'
+                variant='outline'
+                className='bg-card hover:bg-muted hover:text-foreground h-8 gap-1.5 px-2.5 text-xs shadow-none'
+                aria-label={`${t('Test')} · ${index ? t('Backup endpoint') : t('Primary endpoint')}`}
+                disabled={testing}
+                onClick={() => void testEndpoint(url)}
+              >
+                <Activity />
+                {t('Test')}
+              </Button>
+            </div>
+          )
+        })}
+      </div>
+      <ApiKeyIllustration />
     </Card>
   )
 }

@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { Link, useLocation } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { type ReactNode, useState, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
 import {
@@ -67,15 +68,13 @@ export function NavGroup({ title, items }: NavGroupProps) {
   const href = useLocation({ select: (location) => location.href })
   const visibleItems =
     state === 'collapsed' && !isMobile
-      ? items.flatMap<NavItem>(
-          (item) => {
-            if (!item.items || item.keepGroupedWhenCollapsed) return [item]
-            return item.items.map((child) => ({
-              ...child,
-              icon: child.icon ?? item.icon,
-            }))
-          }
-        )
+      ? items.flatMap<NavItem>((item) => {
+          if (!item.items || item.keepGroupedWhenCollapsed) return [item]
+          return item.items.map((child) => ({
+            ...child,
+            icon: child.icon ?? item.icon,
+          }))
+        })
       : items
 
   return (
@@ -131,22 +130,35 @@ export function NavGroup({ title, items }: NavGroupProps) {
  */
 function NavBadge({ children }: { children: ReactNode }) {
   return (
-    <Badge className='shrink-0 border-rose-400 bg-rose-400 px-1.5 py-0 text-xs text-white'>
+    <Badge className='h-[18px] min-w-[18px] shrink-0 justify-center rounded-full border-0 bg-(--unread) px-1 text-[11px] font-semibold text-white tabular-nums'>
       {children}
     </Badge>
   )
 }
+
+const pulseTrace = 'M2 12h4l3-9 5.5 18 3-9H22'
 
 /**
  * Sidebar menu link item
  */
 function SidebarMenuLink({ item, href }: { item: NavLink; href: string }) {
   const { setOpenMobile } = useSidebar()
+  const { t } = useTranslation()
+  const isActive = checkIsActive(href, item)
+  const unread =
+    item.url === '/console/site_message' || item.url === '/ticket'
+      ? Number(item.badge || 0)
+      : 0
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        isActive={checkIsActive(href, item)}
-        aria-label={item.title}
+        isActive={isActive}
+        aria-current={isActive ? 'page' : undefined}
+        aria-label={
+          unread > 0
+            ? `${item.title} · ${t('{{count}} unread', { count: unread })}`
+            : item.title
+        }
         tooltip={item.title}
         render={
           item.external ? (
@@ -165,9 +177,31 @@ function SidebarMenuLink({ item, href }: { item: NavLink; href: string }) {
           )
         }
       >
-        {item.icon && <item.icon className='shrink-0' />}
+        {item.url === '/status-board' ? (
+          <svg
+            aria-hidden
+            viewBox='0 0 24 24'
+            className='navigation-pulse shrink-0'
+            fill='none'
+            stroke='currentColor'
+            strokeLinecap='round'
+            strokeLinejoin='round'
+          >
+            <path d={pulseTrace} />
+            <path d={pulseTrace} pathLength='1' />
+            <path d={pulseTrace} pathLength='1' strokeWidth='3.7' />
+          </svg>
+        ) : (
+          item.icon && <item.icon className='shrink-0' />
+        )}
         <span className='min-w-0 flex-1 truncate'>{item.title}</span>
-        {item.badge && <NavBadge>{item.badge}</NavBadge>}
+        {unread > 0 ? (
+          <span aria-hidden className='navigation-unread-count'>
+            {unread > 99 ? '99+' : unread}
+          </span>
+        ) : (
+          item.badge && <NavBadge>{item.badge}</NavBadge>
+        )}
       </SidebarMenuButton>
     </SidebarMenuItem>
   )
@@ -203,7 +237,12 @@ function SidebarMenuCollapsible({
       <CollapsibleTrigger
         data-slot='sidebar-menu-button'
         className='group/collapsible-trigger'
-        render={<SidebarMenuButton tooltip={item.title} />}
+        render={
+          <SidebarMenuButton
+            tooltip={item.title}
+            isActive={isSubItemActive && !isOpen}
+          />
+        }
       >
         {item.icon && <item.icon className='shrink-0' />}
         <span className='min-w-0 flex-1 truncate'>{item.title}</span>
@@ -215,7 +254,10 @@ function SidebarMenuCollapsible({
           {item.items.map((subItem) => (
             <SidebarMenuSubItem key={subItem.title}>
               <SidebarMenuSubButton
-                isActive={checkIsActive(href, subItem)}
+                isActive={isOpen && checkIsActive(href, subItem)}
+                aria-current={
+                  isOpen && checkIsActive(href, subItem) ? 'page' : undefined
+                }
                 render={
                   <Link
                     to={subItem.url}

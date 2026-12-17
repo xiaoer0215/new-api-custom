@@ -19,10 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import { createFileRoute } from '@tanstack/react-router'
 import z from 'zod'
 
+import { API_KEY_STATUS_OPTIONS } from '@/features/keys/constants'
 import { lazyFeatureComponent } from '@/lib/lazy-route'
 
 const ApiKeys = lazyFeatureComponent(() => import('@/features/keys'), 'ApiKeys')
-import { API_KEY_STATUS_OPTIONS } from '@/features/keys/constants'
 
 const apiKeySearchSchema = z.object({
   page: z.number().optional().catch(1),
@@ -32,6 +32,7 @@ const apiKeySearchSchema = z.object({
     .optional()
     .catch([]),
   filter: z.string().optional().catch(''),
+  keyGroup: z.string().optional().catch(undefined),
   token: z.string().optional().catch(''),
 })
 

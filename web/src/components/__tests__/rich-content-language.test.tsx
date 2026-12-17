@@ -40,9 +40,11 @@ describe('custom homepage navigation', () => {
         variant='isolated'
       />
     )
-    expect(page.container.firstElementChild?.shadowRoot?.querySelector('a')?.getAttribute('href')).toBe(
-      href
-    )
+    expect(
+      page.container.firstElementChild?.shadowRoot
+        ?.querySelector('a')
+        ?.getAttribute('href')
+    ).toBe(href)
     expect(page.container.querySelector('footer')).toBeNull()
   })
 

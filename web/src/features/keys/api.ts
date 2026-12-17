@@ -305,7 +305,10 @@ export async function getGroupAvailability24h(): Promise<GroupAvailabilityRespon
 
 // Create a new API key
 export async function createApiKey(
-  data: ApiKeyFormData & { key_reveal_policy?: 'once' | 'password' }
+  data: ApiKeyFormData & {
+    key_reveal_policy?: 'once' | 'password'
+    status?: 1 | 2
+  }
 ): Promise<ApiResponse<CreatedApiKeySecret>> {
   const res = await api.post('/api/token/', data)
   return res.data

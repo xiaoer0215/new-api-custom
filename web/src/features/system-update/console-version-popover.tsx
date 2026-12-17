@@ -100,7 +100,7 @@ export function ConsoleVersionPopover({ version }: { version: string }) {
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={<Button variant='outline' size='sm' />}
-          className='text-muted-foreground h-6 max-w-24 rounded px-1.5 font-mono text-[10px]'
+          className='border-border bg-card text-foreground h-6 max-w-24 rounded px-1.5 font-mono text-[11px]'
         >
           <span className='truncate'>{version}</span>
         </PopoverTrigger>

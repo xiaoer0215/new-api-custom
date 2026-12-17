@@ -77,7 +77,7 @@ it('shows collection disabled for the platform without drawing empty hours', asy
     screen.queryByRole('region', { name: 'Hourly request success rate' })
   ).toBeNull()
   expect(request.mock.calls.map(([url]) => url)).toEqual([
-    '/api/perf-metrics/summary',
+    '/api/data/perf-metrics/summary',
   ])
 })
 

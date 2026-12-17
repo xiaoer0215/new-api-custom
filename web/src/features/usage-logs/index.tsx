@@ -20,6 +20,7 @@ import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Main } from '@/components/layout/components/main'
 import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
 import type { NavGroup } from '@/components/layout/types'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -122,44 +123,53 @@ function UsageLogsContent() {
     activeCategory !== 'common' && visibleSections.length > 1
   return (
     <>
-      <SectionPageLayout fixedContent>
-        <SectionPageLayout.Breadcrumb>
-          <LogPageNavigation current='common' />
-        </SectionPageLayout.Breadcrumb>
-        {activeCategory !== 'common' && (
+      {activeCategory === 'common' ? (
+        <Main className='console-workspace @container/usage overflow-y-auto p-3 sm:p-4'>
+          <UsageLogsTable logCategory='common' />
+        </Main>
+      ) : (
+        <SectionPageLayout fixedContent>
+          <SectionPageLayout.Breadcrumb>
+            <LogPageNavigation current='common' />
+          </SectionPageLayout.Breadcrumb>
+
           <SectionPageLayout.Title>
             {t(SECTION_META.task.titleKey)}
           </SectionPageLayout.Title>
-        )}
-        {canManageScope && (
-          <SectionPageLayout.Actions>
-            <Tabs value={viewScope} onValueChange={handleViewScopeChange}>
-              <TabsList>
-                <TabsTrigger value='all'>{t('All')}</TabsTrigger>
-                <TabsTrigger value='self'>{t('Only Mine')}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </SectionPageLayout.Actions>
-        )}
-        <SectionPageLayout.Content>
-          <div className='flex h-full min-h-0 flex-col gap-4'>
-            {showTaskSwitcher && (
-              <Tabs value={activeCategory} onValueChange={handleSectionChange}>
-                <TabsList className='max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto'>
-                  {visibleSections.map((section) => (
-                    <TabsTrigger key={section} value={section}>
-                      {t(SECTION_META[section].titleKey)}
-                    </TabsTrigger>
-                  ))}
+
+          {canManageScope && (
+            <SectionPageLayout.Actions>
+              <Tabs value={viewScope} onValueChange={handleViewScopeChange}>
+                <TabsList>
+                  <TabsTrigger value='all'>{t('All')}</TabsTrigger>
+                  <TabsTrigger value='self'>{t('Only Mine')}</TabsTrigger>
                 </TabsList>
               </Tabs>
-            )}
-            <div className='min-h-0 flex-1'>
-              <UsageLogsTable logCategory={activeCategory} />
+            </SectionPageLayout.Actions>
+          )}
+          <SectionPageLayout.Content>
+            <div className='flex h-full min-h-0 flex-col gap-4'>
+              {showTaskSwitcher && (
+                <Tabs
+                  value={activeCategory}
+                  onValueChange={handleSectionChange}
+                >
+                  <TabsList className='max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto'>
+                    {visibleSections.map((section) => (
+                      <TabsTrigger key={section} value={section}>
+                        {t(SECTION_META[section].titleKey)}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
+              )}
+              <div className='min-h-0 flex-1'>
+                <UsageLogsTable logCategory={activeCategory} />
+              </div>
             </div>
-          </div>
-        </SectionPageLayout.Content>
-      </SectionPageLayout>
+          </SectionPageLayout.Content>
+        </SectionPageLayout>
+      )}
 
       <UserInfoDialog
         userId={selectedUserId}

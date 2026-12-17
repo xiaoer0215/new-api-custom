@@ -26,9 +26,11 @@ import {
   clearPlaygroundData,
   loadConfig,
   loadMessages,
+  loadConversations,
   loadParameterEnabled,
   saveConfig,
   saveMessages,
+  saveConversations,
   saveParameterEnabled,
 } from '../storage'
 
@@ -106,4 +108,22 @@ test('storage calls without a signed-in user do not persist shared data', () => 
   expect(loadMessages()).toBeNull()
   expect(loadParameterEnabled()).toEqual({})
   expect(localStorage.length).toBe(0)
+})
+
+test('conversation history retains the latest twenty threads only for the current user', () => {
+  useAuthStore.getState().auth.setUser({ id: 1, username: 'A', role: 1 })
+  const history = Array.from({ length: 22 }, (_, i) => ({
+    at: 100 - i,
+    messages,
+  }))
+  expect(saveConversations(history)).toBe(true)
+  expect(loadConversations()).toEqual(history.slice(0, 20))
+  useAuthStore.getState().auth.setUser({ id: 2, username: 'B', role: 1 })
+  expect(loadConversations()).toEqual([])
+  localStorage.setItem(`${STORAGE_KEYS.HISTORY}:2`, 'malformed')
+  expect(loadConversations()).toEqual([])
+  useAuthStore.getState().auth.setUser({ id: 1, username: 'A', role: 1 })
+  expect(loadConversations()).toHaveLength(20)
+  clearPlaygroundData()
+  expect(loadConversations()).toEqual([])
 })

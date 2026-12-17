@@ -23,11 +23,7 @@ import { getLobeIcon } from '@/lib/lobe-icon'
 
 import { EmptyState, LoadingSkeleton } from './components'
 import { Availability } from './components/availability'
-import {
-  PriceActivitySheet,
-  usePriceActivity,
-  type PriceChange,
-} from './components/price-activity-sheet'
+import { PriceActivitySheet } from './components/price-activity-sheet'
 import { PricingSketchFooter } from './components/pricing-sketch-footer'
 import {
   ENDPOINT_TYPES,
@@ -38,6 +34,7 @@ import {
   VIEW_MODES,
   type ViewMode,
 } from './constants'
+import { usePriceActivity, type PriceChange } from './hooks/use-price-activity'
 import { usePricingData } from './hooks/use-pricing-data'
 import { useSketchMetrics } from './hooks/use-sketch-metrics'
 import { catalogActivityRank } from './lib/availability-bars'
@@ -60,17 +57,12 @@ import type { PricingModel, TokenUnit } from './types'
 
 function getRatioBadgeClass(ratio: number) {
   if (ratio < 1) {
-    return 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+    return 'border-(--status-good)/20 bg-(--status-good)/10 text-success'
   }
   if (ratio > 1) {
-    return 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+    return 'border-(--status-slow)/20 bg-(--status-slow)/10 text-warning'
   }
-  return 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-}
-
-function getSidebarRatioBadgeClass(ratio: number, selected: boolean) {
-  if (selected) return 'border-emerald-200 bg-emerald-50 text-emerald-800'
-  return getRatioBadgeClass(ratio)
+  return 'border-border bg-muted/60 text-muted-foreground'
 }
 
 export function PricingSketchPage({
@@ -198,16 +190,16 @@ export function PricingSketchPage({
     () => getRecentModelNames(pricingHistory),
     [pricingHistory]
   )
-  const currentHour = Math.floor(Date.now() / 3_600_000) * 3_600_000
+  const hourEnd = (Math.floor(Date.now() / 3_600_000) + 1) * 3_600_000 - 1
   const activityRanks = useMemo(
     () =>
       new Map(
         Array.from(metrics, ([name, metric]) => [
           name,
-          catalogActivityRank(metric.recent_success_series ?? [], currentHour),
+          catalogActivityRank(metric.recent_success_series ?? [], hourEnd),
         ])
       ),
-    [metrics, currentHour]
+    [metrics, hourEnd]
   )
   const filteredModels = useMemo(() => {
     const sorted = filterAndSortModels(visibleModels, {
@@ -437,6 +429,8 @@ export function PricingSketchPage({
 
   const amountLocale = toIntlLocale(i18n.language)
   const priceFields = ['input', 'output', 'cache', 'create_cache'] as const
+  const sortOrder = sortDirection === 'asc' ? 'ascending' : 'descending'
+  const sortArrow = sortDirection === 'asc' ? '↑' : '↓'
   const fieldLabels = [
     t('Input'),
     t('Output'),
@@ -446,8 +440,7 @@ export function PricingSketchPage({
   const renderPricePair = (
     m: PricingModel,
     field: (typeof priceFields)[number],
-    key = group,
-    forceOfficialPrice = false
+    key = group
   ) => {
     const ratio =
       key === FILTER_ALL
@@ -499,12 +492,12 @@ export function PricingSketchPage({
         !perToken
       )
     return (
-      <span className='inline-flex max-w-full flex-wrap items-baseline justify-end gap-x-1 font-mono tabular-nums'>
-        {showOfficialPrice && (ratio !== 1 || forceOfficialPrice) && (
-          <s className='text-xs text-[#8c96a5]'>{`$${format(value)}`}</s>
+      <span className='inline-flex max-w-full flex-wrap items-baseline justify-end gap-x-1 text-[13px] leading-5 tabular-nums'>
+        {showOfficialPrice && ratio !== 1 && (
+          <s className='text-muted-foreground text-xs'>{`$${format(value)}`}</s>
         )}
         <b
-          className={`whitespace-nowrap ${ratio < 1 ? 'text-[#d0342c]' : 'text-[#0f172a]'}`}
+          className={`font-semibold whitespace-nowrap ${ratio < 1 ? 'text-success' : 'text-foreground'}`}
         >
           {`$${format(value * ratio)}`}
           {upper != null && upper !== base && (
@@ -523,8 +516,7 @@ export function PricingSketchPage({
       | 'cache'
       | 'create_cache'
       | 'discount'
-      | 'availability',
-    forceOfficialPrice = false
+      | 'availability'
   ) => {
     if (field === 'discount') {
       if (group !== FILTER_ALL && !model.enable_groups.includes(group)) {
@@ -538,7 +530,7 @@ export function PricingSketchPage({
       if (!discountLabel) return null
       return (
         <span
-          className={`inline-flex items-center rounded-md border px-2 py-0.5 font-sans text-[13px] leading-5 font-semibold tabular-nums ${getRatioBadgeClass(ratio)}`}
+          className={`inline-flex items-center rounded-md border px-2 py-0.5 font-sans text-xs leading-5 font-medium tabular-nums ${getRatioBadgeClass(ratio)}`}
         >
           {discountLabel}
         </span>
@@ -552,7 +544,7 @@ export function PricingSketchPage({
         />
       )
     }
-    return renderPricePair(model, field, group, forceOfficialPrice)
+    return renderPricePair(model, field, group)
   }
   let detailContent
   if (selectedModel) {
@@ -590,9 +582,7 @@ export function PricingSketchPage({
         }
         setGroup={setGroup}
         prices={(key) =>
-          fields.map((field) =>
-            renderPricePair(selectedModel, field, key, true)
-          )
+          fields.map((field) => renderPricePair(selectedModel, field, key))
         }
         priceTiers={(key) => {
           const tiers = getDynamicPricingTiers(selectedModel)
@@ -630,7 +620,7 @@ export function PricingSketchPage({
                     className='inline-flex items-baseline gap-1.5 font-mono text-xs whitespace-nowrap tabular-nums'
                   >
                     {showOfficialPrice && tierRatio !== 1 && (
-                      <s className='text-[#8c96a5]'>
+                      <s className='text-muted-foreground'>
                         $
                         {formatPricingAmount(
                           official,
@@ -642,7 +632,7 @@ export function PricingSketchPage({
                     )}
                     <b
                       className={
-                        tierRatio < 1 ? 'text-[#d0342c]' : 'text-[#0f172a]'
+                        tierRatio < 1 ? 'text-success' : 'text-foreground'
                       }
                     >
                       $
@@ -661,7 +651,7 @@ export function PricingSketchPage({
         }}
         siblingPrices={(model) =>
           (['input', 'output'] as const).map((field) =>
-            renderPricePair(model, field, group, true)
+            renderPricePair(model, field, group)
           )
         }
         labels={requestOnly ? [t('Price per request')] : fieldLabels}
@@ -702,9 +692,9 @@ export function PricingSketchPage({
       showMainContainer={false}
       headerProps={{ showLanguageSwitcher: true }}
     >
-      <div className='pricing-sketch-page min-h-screen font-sans text-slate-900 dark:text-slate-100'>
+      <div className='pricing-sketch-page text-foreground min-h-screen font-sans'>
         <main
-          className={`mx-auto w-full px-4 pt-16 pb-20 sm:px-6 ${selectedModelName ? 'max-w-[1140px]' : 'max-w-[1440px]'}`}
+          className={`mx-auto w-full px-4 pt-[4.5rem] pb-8 sm:px-6 sm:pt-20 ${selectedModelName ? 'max-w-[1200px]' : 'max-w-[1440px]'}`}
         >
           {selectedModelName ? (
             detailContent
@@ -713,7 +703,7 @@ export function PricingSketchPage({
               <header className='mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between'>
                 <div>
                   <div className='flex items-center justify-between gap-3'>
-                    <h1 className='text-[26px] font-extrabold tracking-[-0.03em] text-[#0f172a] sm:text-[30px]'>
+                    <h1 className='text-2xl font-semibold tracking-tight sm:text-[26px]'>
                       {t('Model Price')}
                     </h1>
                     <div className='sm:hidden'>
@@ -728,7 +718,7 @@ export function PricingSketchPage({
                       />
                     </div>
                   </div>
-                  <p className='mt-1 max-w-3xl text-sm leading-6 text-slate-600'>
+                  <p className='text-muted-foreground mt-1 max-w-3xl text-sm leading-6'>
                     {t(
                       'Pricing by actual token usage; official list price shown with discounted price.'
                     )}
@@ -746,21 +736,21 @@ export function PricingSketchPage({
                       change={(v) => setTokenUnit(v === 'K' ? 'K' : 'M')}
                     />
                   </div>
-                  <label className='hidden h-8 items-center gap-2 rounded-[0.4rem] border border-[#e1e5eb] bg-white px-2.5 text-xs sm:inline-flex'>
+                  <label className='border-border bg-card inline-flex h-9 items-center gap-2 rounded-md border px-2.5 text-xs'>
                     <input
                       type='checkbox'
                       checked={showOfficialPrice}
                       onChange={(event) =>
                         setShowOfficialPrice(event.target.checked)
                       }
-                      className='accent-zinc-900'
+                      className='accent-primary'
                     />
                     {t('Show official crossed-out price')}
                   </label>
                 </div>
               </header>
 
-              <div className='mt-5 grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[230px_minmax(0,1fr)] lg:gap-5'>
+              <div className='mt-5 grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[236px_minmax(0,1fr)] lg:gap-5'>
                 <div className='border-border bg-card text-card-foreground flex min-w-0 items-center gap-3 rounded-xl border p-3 lg:hidden'>
                   <span className='shrink-0 text-sm font-medium'>
                     {t('Model series')}
@@ -804,7 +794,7 @@ export function PricingSketchPage({
                     </SelectContent>
                   </Select>
                 </div>
-                <aside className='sticky top-20 hidden self-start rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:block'>
+                <aside className='border-border bg-card sticky top-20 hidden max-h-[calc(100dvh-6rem)] self-start overflow-y-auto rounded-xl border p-3 lg:block'>
                   <div className='flex flex-col gap-1'>
                     {[
                       {
@@ -825,7 +815,7 @@ export function PricingSketchPage({
                           type='button'
                           onClick={() => setVendor(item.value)}
                           aria-pressed={selected}
-                          className={`flex h-10 items-center gap-2 rounded-md px-2.5 text-left text-[14px] font-medium transition-colors ${selected ? 'bg-rose-50 text-rose-800 ring-1 ring-rose-200 ring-inset dark:bg-rose-950/40 dark:text-rose-200 dark:ring-rose-800' : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100'}`}
+                          className={`flex h-10 items-center gap-1.5 rounded-md px-2 text-left text-[13px] font-medium transition-colors ${selected ? 'bg-primary/8 text-primary' : 'text-foreground hover:bg-muted/60'}`}
                         >
                           <span className='grid size-5 shrink-0 place-items-center'>
                             {item.icon ? (
@@ -844,12 +834,12 @@ export function PricingSketchPage({
                             item.ratio < 1 &&
                             Number.isFinite(item.ratio) && (
                               <span
-                                className={`rounded border px-1.5 py-0.5 font-sans text-[11px] leading-4 font-semibold ${getSidebarRatioBadgeClass(item.ratio, selected)}`}
+                                className={`rounded border px-1.5 py-0.5 font-sans text-[11px] leading-4 font-medium ${getRatioBadgeClass(item.ratio)}`}
                               >
                                 {getDiscountLabel(item.ratio, t)}
                               </span>
                             )}
-                          <span className='font-mono text-[11px] text-[#8c96a5]'>
+                          <span className='text-muted-foreground font-mono text-[11px]'>
                             {count}
                           </span>
                         </button>
@@ -858,8 +848,8 @@ export function PricingSketchPage({
                   </div>
                 </aside>
 
-                <section className='min-w-0 overflow-visible rounded-[0.4rem] border border-[#e1e5eb] bg-white shadow-[0_1px_2px_rgba(22,32,51,0.03)]'>
-                  <div className='flex min-w-0 flex-col gap-3 border-b border-[#e1e5eb] bg-white p-3.5 xl:flex-row xl:flex-nowrap xl:items-center xl:justify-between'>
+                <section className='border-border bg-card min-w-0 overflow-hidden rounded-lg border'>
+                  <div className='border-border bg-card flex min-w-0 flex-col gap-3 border-b p-3.5 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between'>
                     <div className='flex min-w-0 flex-wrap items-center gap-2.5'>
                       <GroupPicker
                         groups={groups.map((key) => ({
@@ -874,16 +864,17 @@ export function PricingSketchPage({
                         group={group}
                         selectGroup={setGroup}
                       />
-                      <div className='relative min-w-0 flex-[1_1_9rem] sm:w-64 sm:flex-none'>
-                        <Search className='pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[#8c96a5]' />
+                      <div className='relative min-w-0 flex-[1_1_10rem] sm:w-52 sm:flex-auto'>
+                        <Search className='text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2' />
                         <input
                           ref={searchRef}
                           value={search}
                           onChange={(event) => setSearch(event.target.value)}
                           placeholder={t('Search models...')}
-                          className='h-8.5 w-full rounded-[0.4rem] border border-[#e1e5eb] bg-[#fafbfc] pr-7 pl-8 text-xs outline-none focus:border-[#18181b] focus:bg-white'
+                          aria-label={t('Search models...')}
+                          className='border-border bg-card focus:border-primary/60 focus:bg-card focus:ring-ring/15 h-9 w-full rounded-md border pr-7 pl-8 text-[13px] outline-none focus:ring-2'
                         />
-                        <kbd className='pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded-sm border border-[#e1e5eb] bg-white px-1.5 font-mono text-[10px] text-[#8c96a5]'>
+                        <kbd className='border-border bg-card text-muted-foreground pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded-sm border px-1.5 font-mono text-[10px]'>
                           /
                         </kbd>
                       </div>
@@ -893,7 +884,7 @@ export function PricingSketchPage({
                         onChange={(event) =>
                           setEndpointType(event.target.value)
                         }
-                        className='h-8.5 w-full rounded-[0.4rem] border border-[#e1e5eb] bg-[#fafbfc] px-2.5 font-mono text-xs sm:w-auto'
+                        className='border-border bg-card h-9 w-full max-w-full rounded-md border px-2.5 text-[13px] sm:w-auto'
                       >
                         <option value={ENDPOINT_TYPES.ALL}>
                           {t('Endpoints')}
@@ -956,11 +947,11 @@ export function PricingSketchPage({
                     />
                   )}
                   {displayModels.length > 0 && layout === VIEW_MODES.CARD && (
-                    <div className='grid grid-cols-1 gap-3.5 bg-[#fafbfc] p-4 sm:grid-cols-2 xl:grid-cols-3'>
+                    <div className='bg-muted/50 grid grid-cols-1 gap-3.5 p-4 sm:grid-cols-2 xl:grid-cols-3'>
                       {pageModels.map((model) => (
                         <article
                           key={model.id}
-                          className='group relative isolate flex min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-colors hover:border-slate-300 hover:shadow-md'
+                          className='group border-border bg-card hover:border-primary/40 relative isolate flex min-w-0 flex-col justify-between rounded-xl border p-4 transition-colors'
                         >
                           <button
                             type='button'
@@ -970,21 +961,21 @@ export function PricingSketchPage({
                           />
                           <div className='flex items-start justify-between gap-2'>
                             <div className='flex min-w-0 items-center gap-2.5 text-left'>
-                              <span className='catalog-brand grid size-9 shrink-0 place-items-center rounded-[0.35rem] border border-[#edf0f3] bg-[#fafbfc]'>
+                              <span className='catalog-brand border-border bg-muted/50 grid size-9 shrink-0 place-items-center rounded-md border'>
                                 {getLobeIcon(getPricingModelIcon(model), 24)}
                               </span>
                               <span className='min-w-0'>
                                 <span className='flex min-w-0 items-center gap-1.5'>
-                                  <strong className='truncate text-[15px] text-[#09090b]'>
+                                  <strong className='text-foreground truncate text-sm font-semibold'>
                                     {catalogModelName(model.model_name)}
                                   </strong>
                                   {recentModelDates.has(model.model_name) && (
-                                    <span className='relative z-20 shrink-0 rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[11px] leading-4 font-semibold text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200'>
+                                    <span className='border-primary/20 bg-primary/8 text-primary relative z-20 shrink-0 rounded border px-1.5 py-0.5 text-[11px] leading-4 font-semibold'>
                                       {t('New')}
                                     </span>
                                   )}
                                 </span>
-                                <small className='block truncate font-mono text-[#626d7b]'>
+                                <small className='text-muted-foreground block truncate font-mono'>
                                   {model.model_name}
                                 </small>
                               </span>
@@ -996,7 +987,7 @@ export function PricingSketchPage({
                               onClick={() =>
                                 void copyToClipboard(model.model_name)
                               }
-                              className='relative z-20 ml-auto grid size-7 shrink-0 place-items-center rounded-[0.3rem] border border-[#e6e9f0] text-[#64748b] hover:bg-[#f8fafc]'
+                              className='border-border text-muted-foreground hover:bg-muted/50 relative z-20 ml-auto grid size-7 shrink-0 place-items-center rounded-md border'
                             >
                               <Copy size={14} />
                             </button>
@@ -1004,11 +995,11 @@ export function PricingSketchPage({
                               {renderCatalogCell(model, 'discount')}
                             </span>
                           </div>
-                          <p className='mt-2.5 line-clamp-2 text-[12.5px] leading-5 text-[#626d7b]'>
+                          <p className='text-muted-foreground mt-2.5 line-clamp-2 text-[12.5px] leading-5'>
                             {model.description ||
                               t('No description available.')}
                           </p>
-                          <div className='mt-4 space-y-3 border-t border-dashed border-[#e1e5eb] pt-3'>
+                          <div className='border-border mt-4 space-y-3 border-t border-dashed pt-3'>
                             <div className='grid grid-cols-3 gap-2 [&_span]:flex-col [&_span]:items-start'>
                               {(['input', 'output', 'cache'] as const).map(
                                 (field, index) => (
@@ -1016,7 +1007,7 @@ export function PricingSketchPage({
                                     key={field}
                                     className={index === 0 ? 'text-left' : ''}
                                   >
-                                    <div className='text-[11px] text-[#626d7b]'>
+                                    <div className='text-muted-foreground text-[11px]'>
                                       {fieldLabels[index]}
                                     </div>
                                     <div className='mt-0.5'>
@@ -1027,8 +1018,10 @@ export function PricingSketchPage({
                               )}
                             </div>
                             {showAvailabilityBars && (
-                              <div className='flex flex-wrap items-center justify-between gap-1 text-xs text-[#626d7b]'>
-                                <span>{t('Availability (last 24h)')}</span>
+                              <div className='text-muted-foreground grid min-w-0 grid-cols-[minmax(0,max-content)_minmax(7.5rem,1fr)] items-center justify-items-start gap-2 text-xs'>
+                                <span className='min-w-0 text-balance'>
+                                  {t('Availability (last 24h)')}
+                                </span>
                                 <Availability
                                   showBars={showAvailabilityBars}
                                   metric={metrics.get(model.model_name)}
@@ -1043,65 +1036,70 @@ export function PricingSketchPage({
                   {displayModels.length > 0 && layout === VIEW_MODES.TABLE && (
                     <div className='w-full overflow-x-auto'>
                       <table
-                        className={`w-full table-fixed border-collapse text-sm ${showAvailabilityBars ? 'min-w-[740px]' : 'min-w-[620px]'}`}
+                        className={`w-full table-fixed border-collapse text-sm ${showAvailabilityBars ? 'min-w-[884px]' : 'min-w-[740px]'}`}
                       >
                         <colgroup>
-                          <col className='w-[34%]' />
-                          <col className='w-[10.5%]' />
-                          <col className='w-[10.5%]' />
-                          <col className='w-[10.5%]' />
-                          <col className='w-[10.5%]' />
-                          <col className='w-[8%]' />
-                          {showAvailabilityBars && <col className='w-[16%]' />}
+                          <col className='w-[28%]' />
+                          <col className='w-[11%]' />
+                          <col className='w-[11%]' />
+                          <col className='w-[11%]' />
+                          <col className='w-[11%]' />
+                          <col className='w-[11%]' />
+                          {showAvailabilityBars && <col className='w-[17%]' />}
                         </colgroup>
-                        <thead className='border-b border-[#e1e5eb] bg-[#fafbfc] text-xs font-semibold text-[#626d7b]'>
+                        <thead className='border-border bg-muted/50 text-muted-foreground border-b text-xs font-semibold'>
                           <tr>
-                            <th className='h-10 pr-3 pl-5 text-left text-[#252c36] lg:w-[30%]'>
+                            <th className='text-muted-foreground h-10 pr-2 pl-4 text-left'>
                               {t('Model')}{' '}
-                              <span className='ml-2 rounded-[0.25rem] border border-[#e1e5eb] bg-white px-1.5 py-0.5 font-mono text-[11px] font-normal text-[#626d7b]'>
+                              <span className='border-border bg-card text-muted-foreground ml-2 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-normal'>
                                 USD / {tokenUnit === 'M' ? '1M' : '1K'} tokens
                               </span>
                             </th>
                             {fieldLabels.map((label, index) => (
                               <th
                                 key={priceFields[index]}
-                                className='h-10 px-3 text-right'
+                                aria-sort={
+                                  sortBy === priceFields[index]
+                                    ? sortOrder
+                                    : undefined
+                                }
+                                className='min-h-10 px-2 py-2 text-right'
                               >
-                                <button
-                                  type='button'
-                                  className='inline-flex items-center gap-1 hover:text-[#09090b]'
-                                  onClick={() => {
-                                    const field = (
-                                      [
-                                        'input',
-                                        'output',
-                                        'input',
-                                        'input',
-                                      ] as const
-                                    )[index]
-                                    setSortDirection(
-                                      sortBy === field &&
-                                        sortDirection === 'asc'
-                                        ? 'desc'
-                                        : 'asc'
-                                    )
-                                    setSortBy(field)
-                                  }}
-                                >
-                                  {index < 2 && (
-                                    <span className='text-[11px] text-[#8c96a5]'>
-                                      ↕
+                                {index < 2 ? (
+                                  <button
+                                    type='button'
+                                    className='hover:text-foreground inline-flex items-center gap-1'
+                                    onClick={() => {
+                                      const field = priceFields[index]
+                                      setSortDirection(
+                                        sortBy === field &&
+                                          sortDirection === 'asc'
+                                          ? 'desc'
+                                          : 'asc'
+                                      )
+                                      setSortBy(field)
+                                    }}
+                                  >
+                                    <span
+                                      aria-hidden='true'
+                                      className='text-muted-foreground text-[11px]'
+                                    >
+                                      {sortBy === priceFields[index]
+                                        ? sortArrow
+                                        : '↕'}
                                     </span>
-                                  )}
-                                  {label}
-                                </button>
+                                    {label}
+                                  </button>
+                                ) : (
+                                  label
+                                )}
                               </th>
                             ))}
-                            <th className='h-10 px-3 text-right'>
+                            <th className='min-h-10 px-2 py-2 text-right'>
                               {t('Compared to official')}
                             </th>
                             {showAvailabilityBars && (
-                              <th className='h-10 pr-5 pl-6 text-left whitespace-nowrap'>
+                              <th className='h-10 pr-4 pl-3 text-left'>
                                 {t('24-hour availability')}
                               </th>
                             )}
@@ -1111,11 +1109,11 @@ export function PricingSketchPage({
                           {pageModels.map((m) => (
                             <tr
                               key={m.model_name}
-                              className='group hover:bg-slate-50 dark:hover:bg-slate-800'
+                              className='group transition-colors'
                             >
                               <td className='py-2.5 pr-3 pl-4'>
                                 <div className='flex min-w-0 items-center gap-2.5'>
-                                  <span className='catalog-brand grid size-7 shrink-0 place-items-center rounded-md border border-slate-200 bg-white shadow-sm'>
+                                  <span className='catalog-brand border-border bg-card grid size-7 shrink-0 place-items-center rounded-md border'>
                                     {getLobeIcon(getPricingModelIcon(m), 18)}
                                   </span>
                                   <div className='min-w-0 flex-1'>
@@ -1123,13 +1121,13 @@ export function PricingSketchPage({
                                       <button
                                         type='button'
                                         title={m.model_name}
-                                        className='min-w-0 truncate text-left text-[14px] leading-5 font-semibold text-slate-900 hover:text-rose-700 hover:underline'
+                                        className='text-foreground hover:text-primary min-w-0 truncate text-left text-sm leading-5 font-medium hover:underline'
                                         onClick={() => openModel(m.model_name)}
                                       >
                                         {m.model_name}
                                       </button>
                                       {recentModelDates.has(m.model_name) && (
-                                        <span className='shrink-0 rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[11px] leading-4 font-semibold text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200'>
+                                        <span className='border-primary/20 bg-primary/8 text-primary shrink-0 rounded border px-1.5 py-0.5 text-[11px] leading-4 font-semibold'>
                                           {t('New')}
                                         </span>
                                       )}
@@ -1140,13 +1138,13 @@ export function PricingSketchPage({
                                         onClick={() =>
                                           void copyToClipboard(m.model_name)
                                         }
-                                        className='grid size-5 shrink-0 place-items-center rounded-[0.25rem] text-[#8c96a5] opacity-0 group-hover:opacity-100 hover:bg-[#f0f2f5] focus-visible:opacity-100'
+                                        className='text-muted-foreground hover:bg-muted grid size-5 shrink-0 place-items-center rounded-md opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
                                       >
                                         <Copy size={13} />
                                       </button>
                                     </div>
                                     <div className='mt-0.5 flex min-w-0 items-center gap-1.5'>
-                                      <code className='truncate font-mono text-[11px] leading-4 text-[#626d7b]'>
+                                      <code className='text-muted-foreground truncate font-mono text-[11px] leading-4'>
                                         {m.model_name}
                                       </code>
                                       {getDynamicPricingTiers(m).length > 1 && (
@@ -1182,7 +1180,7 @@ export function PricingSketchPage({
                                 .map((field) => (
                                   <td
                                     key={field}
-                                    className={`px-1.5 py-2 align-middle whitespace-nowrap ${field === 'availability' ? 'pl-3 text-left' : 'text-right'}`}
+                                    className={`px-2 py-2 align-middle ${field === 'availability' ? 'pr-4 pl-3 text-left' : 'text-right'}`}
                                   >
                                     {renderCatalogCell(m, field)}
                                   </td>
@@ -1194,19 +1192,19 @@ export function PricingSketchPage({
                     </div>
                   )}
 
-                  <div className='flex flex-wrap items-center justify-between gap-2 border-t border-[#e1e5eb] bg-[#f8f9fb] px-4 py-2.5 text-[11.5px] text-[#626d7b]'>
+                  <div className='border-border bg-muted/50 text-muted-foreground flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5 text-[11.5px]'>
                     <div className='flex flex-wrap items-center gap-3'>
                       <span>
                         {t('Showing')}{' '}
-                        <strong className='font-mono text-[#09090b]'>
+                        <strong className='text-foreground font-mono'>
                           {displayModels.length === 0 ? 0 : startIndex + 1}
                         </strong>{' '}
                         –{' '}
-                        <strong className='font-mono text-[#09090b]'>
+                        <strong className='text-foreground font-mono'>
                           {endIndex}
                         </strong>{' '}
                         / {displayModels.length} {t('Models')} · {t('Group')}:{' '}
-                        <strong className='text-[#09090b]'>{groupName}</strong>
+                        <strong className='text-foreground'>{groupName}</strong>
                       </span>
                       <label className='inline-flex items-center gap-1.5 whitespace-nowrap'>
                         {t('Rows per page')}
@@ -1217,7 +1215,7 @@ export function PricingSketchPage({
                             setPageSize(Number(event.target.value))
                             setPage(1)
                           }}
-                          className='h-7 rounded-[0.3rem] border border-[#e1e5eb] bg-white px-1.5 text-xs text-[#252c36]'
+                          className='border-border bg-card text-foreground h-7 rounded-md border px-1.5 text-xs'
                         >
                           {[20, 40, 50, 100].map((size) => (
                             <option key={size} value={size}>
@@ -1233,7 +1231,7 @@ export function PricingSketchPage({
                     >
                       <button
                         type='button'
-                        className='h-8 rounded-[0.3rem] border border-[#e1e5eb] bg-white px-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-40'
+                        className='border-border bg-card h-8 rounded-md border px-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-40'
                         disabled={currentPage <= 1}
                         onClick={() =>
                           setPage((value) => Math.max(1, value - 1))
@@ -1249,7 +1247,7 @@ export function PricingSketchPage({
                       </span>
                       <button
                         type='button'
-                        className='h-8 rounded-[0.3rem] border border-[#e1e5eb] bg-white px-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-40'
+                        className='border-border bg-card h-8 rounded-md border px-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-40'
                         disabled={currentPage >= totalPages}
                         onClick={() =>
                           setPage((value) => Math.min(totalPages, value + 1))
@@ -1278,6 +1276,7 @@ function getDiscountLabel(ratio: number, t: TFunction): string | null {
   if (ratio < 1) {
     return t('{{percent}}% off', {
       percent: Math.round((1 - ratio) * 100),
+      lng: 'en',
     })
   }
   return null

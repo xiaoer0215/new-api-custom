@@ -97,7 +97,7 @@ export function AppSidebar() {
             animate={MOTION_VARIANTS.sidebarSlide.animate}
             exit={shouldReduce ? undefined : MOTION_VARIANTS.sidebarSlide.exit}
             transition={MOTION_TRANSITION.fast}
-            className='flex flex-col'
+            className='navigation-rows flex shrink-0 flex-col'
           >
             {view ? (
               navGroups.map((props) => (

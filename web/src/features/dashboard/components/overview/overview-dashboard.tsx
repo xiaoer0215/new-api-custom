@@ -177,17 +177,19 @@ function StartStepItem(props: {
     <li>
       <Button
         variant='ghost'
-        className='bg-muted/50 h-auto w-full justify-start gap-3 rounded-sm border border-transparent px-3 py-3 text-left hover:border-blue-200 hover:bg-blue-50 dark:hover:bg-blue-950'
+        className='bg-muted/50 hover:border-primary/20 hover:bg-primary/5 h-auto w-full justify-start gap-3 rounded-sm border border-transparent px-3 py-3 text-left'
         render={<Link to={props.step.to} />}
       >
         <span className='flex w-7 shrink-0 flex-col items-center gap-1'>
           <span className='text-muted-foreground text-[10px]'>
             0{props.index + 1}
           </span>
-          <Icon className='size-4 text-blue-600 dark:text-blue-300' />
+          <Icon className='text-primary size-4' />
         </span>
         <span className='min-w-0 flex-1 whitespace-normal'>
-          <strong className='block text-sm'>{props.step.title}</strong>
+          <strong className='block text-sm font-semibold'>
+            {props.step.title}
+          </strong>
           <span className='text-muted-foreground mt-1 block text-xs leading-5 font-normal'>
             {props.step.description}
           </span>
@@ -498,7 +500,7 @@ export function OverviewDashboard(props: { navigation?: ReactNode } = {}) {
       <DashboardAnnouncementController />
       <SectionPageLayout>
         <SectionPageLayout.Breadcrumb>
-          <div className='flex flex-wrap items-center gap-x-3'>
+          <div className='flex flex-wrap items-center gap-x-3 border-b [&_nav]:border-0'>
             <div className='min-w-0 flex-auto'>{props.navigation}</div>
             {setupStatusReady && setupComplete && (
               <Button
@@ -522,7 +524,7 @@ export function OverviewDashboard(props: { navigation?: ReactNode } = {}) {
                 <section className='bg-card overflow-hidden rounded-md border'>
                   <div className='flex flex-wrap items-center justify-between gap-3 border-b px-4 py-4 sm:px-5'>
                     <div className='flex items-center gap-3'>
-                      <span className='grid size-9 place-items-center rounded-sm bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300'>
+                      <span className='bg-primary/10 text-primary grid size-9 place-items-center rounded-md'>
                         <TerminalSquare className='size-5' />
                       </span>
                       <div>
@@ -636,12 +638,12 @@ export function OverviewDashboard(props: { navigation?: ReactNode } = {}) {
 
             <SummaryCards user={user} />
 
-            <div className='grid items-stretch gap-4 lg:grid-cols-3'>
+            <div className='grid items-stretch gap-4 lg:auto-cols-fr lg:grid-flow-col'>
               <PerformanceHealthPanel />
               {showAnnouncementsPanel && <AnnouncementsPanel />}
               {showContactPanel && <ContactPanel />}
             </div>
-            <div className='grid items-start gap-4 lg:grid-cols-3'>
+            <div className='grid items-start gap-4 empty:hidden lg:auto-cols-fr lg:grid-flow-col'>
               {showApiInfoPanel && <ApiInfoPanel />}
               {showFAQPanel && <FAQPanel />}
               {showUptimePanel && <UptimePanel />}

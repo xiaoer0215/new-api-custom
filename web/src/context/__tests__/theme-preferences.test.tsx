@@ -26,6 +26,12 @@ import {
 } from '@/context/theme-customization-provider'
 import { ThemeProvider, useTheme } from '@/context/theme-provider'
 import { initializeFrontendCache } from '@/lib/frontend-cache'
+import {
+  DESK_BLUE,
+  readableAccent,
+  readableForeground,
+} from '@/lib/theme-customization'
+import { THEME_STORAGE_KEYS } from '@/lib/theme-storage'
 
 const savedPreferences = {
   'newapi:theme:v1:mode': 'dark',
@@ -41,6 +47,24 @@ function ThemeControls() {
   return (
     <>
       <output aria-label='Theme mode'>{theme.theme}</output>
+      <button
+        type='button'
+        onClick={() => customization.setPreset('desk-blue')}
+      >
+        Desk blue
+      </button>
+      <button
+        type='button'
+        onClick={() => customization.setCustomAccent('#20ace2')}
+      >
+        Custom accent
+      </button>
+      <button
+        type='button'
+        onClick={() => customization.setCustomAccent('invalid')}
+      >
+        Invalid accent
+      </button>
       <button
         type='button'
         onClick={() => customization.setPreset('anthropic')}
@@ -104,6 +128,66 @@ afterEach(() => {
 })
 
 describe('theme preference persistence', () => {
+  it('retains the exact custom color through reloads and clears its overrides on preset change', async () => {
+    const user = userEvent.setup()
+    const view = render(<ThemeFixture />)
+    await user.click(screen.getByText('Custom accent'))
+    expect(document.body.dataset.themePreset).toBe('custom')
+    expect(document.body.dataset.themeAccent).toBe('#20ace2')
+    expect(document.body.style.getPropertyValue('--selected-accent')).toBe(
+      '#20ace2'
+    )
+    expect(
+      document.body.style.getPropertyValue('--selected-accent-foreground')
+    ).toBe('#000000')
+    document.documentElement.classList.add('dark')
+    expect(document.body.style.getPropertyValue('--selected-accent')).toBe(
+      '#20ace2'
+    )
+    document.documentElement.classList.remove('dark')
+    await user.click(screen.getByText('Invalid accent'))
+    expect(localStorage.getItem(THEME_STORAGE_KEYS.accent)).toBe('#20ace2')
+    view.unmount()
+    render(<ThemeFixture />)
+    expect(document.body.dataset.themePreset).toBe('custom')
+    expect(document.body.dataset.themeAccent).toBe('#20ace2')
+    await user.click(screen.getByText('Desk blue'))
+    expect(document.body.dataset.themePreset).toBe('desk-blue')
+    expect(document.body.dataset.themeAccent).toBeUndefined()
+    expect(document.body.style.getPropertyValue('--selected-accent')).toBe('')
+    await user.click(screen.getByText('Reset'))
+    expect(localStorage.getItem(THEME_STORAGE_KEYS.accent)).toBeNull()
+    expect(document.body.dataset.themePreset).toBeUndefined()
+  })
+
+  it('keeps readable custom accents and corrects invisible text in both modes', () => {
+    expect(readableAccent('#205bdc', 'light')).toBe('#205bdc')
+    expect(readableAccent('#8eb8ff', 'dark')).toBe('#8eb8ff')
+    for (const value of [
+      '#ffffff',
+      '#fcfdff',
+      '#ffff00',
+      '#000000',
+      '#050407',
+      '#1100cc',
+    ]) {
+      const light = readableAccent(value, 'light')
+      const dark = readableAccent(value, 'dark')
+      expect(readableForeground(light)).toBe('#ffffff')
+      expect(readableForeground(dark)).toBe('#000000')
+      expect(readableAccent(light, 'light')).toBe(light)
+      expect(readableAccent(dark, 'dark')).toBe(dark)
+    }
+  })
+  it('rejects invalid saved colors and selects a high-contrast foreground', () => {
+    localStorage.setItem(THEME_STORAGE_KEYS.accent, 'invalid')
+    localStorage.setItem(THEME_STORAGE_KEYS.preset, 'custom')
+    render(<ThemeFixture />)
+    expect(document.body.dataset.themeAccent).toBe(DESK_BLUE)
+    expect(readableForeground('#112233')).toBe('#ffffff')
+    expect(readableForeground('#FFFFFF')).toBe('#000000')
+    expect(readableForeground('invalid')).toBe(readableForeground(DESK_BLUE))
+  })
   it('starts with defaults when only shared legacy theme cookies exist', () => {
     document.cookie = 'theme_preset=ocean-breeze; path=/'
     document.cookie = 'vite-ui-theme=dark; path=/'

@@ -28,6 +28,43 @@ export function Documentation({ connect = false }: { connect?: boolean } = {}) {
   useEffect(() => {
     const element = frame.current
     if (!element) return
+    // The first-party guide runs in its own document, outside the CSS cascade.
+    function syncTheme() {
+      const root = frame.current?.contentDocument?.documentElement
+      if (!root) return
+      const theme = getComputedStyle(document.body)
+      for (const token of [
+        'primary',
+        'primary-foreground',
+        'background',
+        'card',
+        'foreground',
+        'muted',
+        'muted-foreground',
+        'sidebar',
+        'border',
+        'ui-radius',
+        'font-ui-sans',
+      ]) {
+        root.style.setProperty(
+          `--site-${token}`,
+          theme.getPropertyValue(`--${token}`)
+        )
+      }
+      root.dataset.siteTheme = 'true'
+    }
+    const observer = new MutationObserver(syncTheme)
+    observer.observe(document.body, {
+      attributeFilter: [
+        'data-theme-preset',
+        'data-theme-accent',
+        'data-theme-radius',
+      ],
+    })
+    observer.observe(document.documentElement, { attributeFilter: ['class'] })
+    element.addEventListener('load', syncTheme)
+    syncTheme()
+
     function translate(event: Event) {
       const entry = (
         event as CustomEvent<{ locale: string; text: string; value?: string }>
@@ -62,6 +99,8 @@ export function Documentation({ connect = false }: { connect?: boolean } = {}) {
     }
     element.addEventListener('docs-pricing', pricing)
     return () => {
+      observer.disconnect()
+      element.removeEventListener('load', syncTheme)
       element.removeEventListener('docs-pricing', pricing)
       element.removeEventListener('docs-navigate', navigate)
       element.removeEventListener('docs-translate', translate)
@@ -70,23 +109,30 @@ export function Documentation({ connect = false }: { connect?: boolean } = {}) {
 
   return (
     <>
-      {!connect && <div
-        className='fixed top-0 right-1 z-20 flex h-[3.25rem] items-center gap-1 px-1 lg:right-5 lg:h-14 [&_button]:rounded-[0.4rem]'
-      >
-        {!status?.hide_language_switcher && <LanguageSwitcher compact />}
-        <ThemeSwitch />
-      </div>}
+      {!connect && (
+        <div className='fixed top-0 right-1 z-20 flex h-[3.25rem] items-center gap-1 px-1 lg:right-5 lg:h-14 [&_button]:rounded-lg'>
+          {!status?.hide_language_switcher && <LanguageSwitcher compact />}
+          <ThemeSwitch />
+        </div>
+      )}
       {/* oxlint-disable-next-line react/iframe-missing-sandbox -- The first-party docs iframe requires same-origin router and theme integration. */}
       <iframe
         key={`guide-${user?.id ?? 'guest'}`}
         ref={frame}
         title={connect ? t('Connection guides') : t('Docs')}
         src='/sub2api-docs/guide.html'
-        className={connect ? 'bg-background block h-full min-h-0 w-full flex-1 border-0' : 'bg-background fixed inset-0 z-10 block h-dvh w-full border-0'}
+        className={
+          connect
+            ? 'bg-background block h-full min-h-0 w-full flex-1 border-0'
+            : 'bg-background fixed inset-0 z-10 block h-dvh w-full border-0'
+        }
         allow='clipboard-write'
         data-route={location.href}
         data-connect={connect ? 'true' : undefined}
-        data-prefix={window.location.pathname.replace(/\/(?:docs|connect\/[^/]+)\/?$/, '')}
+        data-prefix={window.location.pathname.replace(
+          /\/(?:docs|connect\/[^/]+)\/?$/,
+          ''
+        )}
         data-language={normalizeInterfaceLanguage(i18n.language)}
         data-theme={resolvedTheme}
         data-site-name={systemName}

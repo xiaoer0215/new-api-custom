@@ -19,12 +19,12 @@ For commercial licensing, please contact support@quantumnous.com
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
-import { ConsoleVersionPopover } from '@/features/system-update/console-version-popover'
 import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
 } from '@/components/ui/sidebar'
+import { ConsoleVersionPopover } from '@/features/system-update/console-version-popover'
 import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { cn } from '@/lib/utils'
@@ -68,7 +68,7 @@ export function SystemBrand(props: SystemBrandProps) {
 
   if (variant === 'inline') {
     return (
-      <div className='inline-flex min-w-0 max-w-full items-center gap-3'>
+      <div className='inline-flex max-w-full min-w-0 items-center gap-3'>
         <Link
           to='/'
           aria-label={t('Go to home')}

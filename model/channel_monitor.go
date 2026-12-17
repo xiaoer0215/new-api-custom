@@ -63,6 +63,7 @@ type ChannelMonitorChannelStats struct {
 	ResponseTime          int          `json:"response_time"`
 	TestTime              int64        `json:"test_time"`
 	LastSeenAt            int64        `json:"last_seen_at"`
+	LastRequestAt         int64        `json:"last_request_at"`
 	LastErrorAt           int64        `json:"last_error_at"`
 	LastError             string       `json:"last_error"`
 	Status                string       `json:"status"`
@@ -5005,6 +5006,30 @@ func BuildChannelMonitorStatus(query ChannelMonitorQuery) (*ChannelMonitorStatus
 			LastError:      lastError,
 			Status:         modelStatus,
 		}
+	}
+
+	// Request recency survives changes to the reporting window and monitor resets.
+	// Only look up channels with no request already covered by the window.
+	idleChannels := make([]int, 0)
+	for id, stats := range channelStats {
+		stats.LastRequestAt = stats.LastSeenAt
+		if stats.LastSeenAt == 0 {
+			idleChannels = append(idleChannels, id)
+		}
+	}
+	for len(idleChannels) > 0 {
+		batch := idleChannels[:min(len(idleChannels), 500)]
+		var latest []channelMonitorAggRow
+		if err := LOG_DB.Table("logs").
+			Select("channel_id, MAX(created_at) AS last_seen_at").
+			Where("channel_id IN ? AND type IN ?", batch, []int{LogTypeConsume, LogTypeError}).
+			Group("channel_id").Scan(&latest).Error; err != nil {
+			return nil, err
+		}
+		for _, row := range latest {
+			channelStats[row.ChannelId].LastRequestAt = row.LastSeenAt
+		}
+		idleChannels = idleChannels[len(batch):]
 	}
 
 	filteredChannels := make([]*ChannelMonitorChannelStats, 0, len(channelStats))

@@ -1,21 +1,29 @@
-import { useEffect, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { getApiKeys } from '@/features/keys/api'
-import { apiKeyGroupOption } from '@/features/keys/lib/group-option'
-import { getUserGroups } from '@/lib/api'
-import { requireServerSuccess } from '@/lib/server-error-message'
-import { keyProtection } from '@/features/keys/lib/key-protection'
 import { ApiKeysDialogs } from '@/features/keys/components/api-keys-dialogs'
 import {
   ApiKeysProvider,
   useApiKeys,
 } from '@/features/keys/components/api-keys-provider'
+import { apiKeyGroupOption } from '@/features/keys/lib/group-option'
+import { keyProtection } from '@/features/keys/lib/key-protection'
+import { getUserGroups } from '@/lib/api'
 import { handleServerError } from '@/lib/handle-server-error'
+import { requireServerSuccess } from '@/lib/server-error-message'
 
 type Props = { frame: RefObject<HTMLIFrameElement | null> }
-type TokenOption = { id: number; name: string; groupLabel: string; policy?: string; mask: string; protection: ReturnType<typeof keyProtection>; label: string }
+type TokenOption = {
+  id: number
+  name: string
+  groupLabel: string
+  policy?: string
+  mask: string
+  protection: ReturnType<typeof keyProtection>
+  label: string
+}
 
 function TokenControls({ frame }: Props) {
   const { t, i18n } = useTranslation()
@@ -37,11 +45,13 @@ function TokenControls({ frame }: Props) {
       try {
         const [res, groups] = await Promise.all([
           getApiKeys({ p: page, size: 50 }),
-          queryClient.fetchQuery({
-            queryKey: ['user-groups'],
-            queryFn: async () => requireServerSuccess(await getUserGroups()),
-            staleTime: 60_000,
-          }).catch(() => undefined),
+          queryClient
+            .fetchQuery({
+              queryKey: ['user-groups'],
+              queryFn: async () => requireServerSuccess(await getUserGroups()),
+              staleTime: 60_000,
+            })
+            .catch(() => undefined),
         ])
         if (!res.success || !res.data) throw res
         done(
@@ -49,9 +59,12 @@ function TokenControls({ frame }: Props) {
             const protection = keyProtection(row)
             const group = row.group || ''
             const info = groups?.data?.[group]
-            const groupLabel = group === 'auto' ? t('Auto') : info
-              ? apiKeyGroupOption(group, info, i18n.language).label
-              : group || t('Follow user group')
+            const groupLabel =
+              group === 'auto'
+                ? t('Auto')
+                : info
+                  ? apiKeyGroupOption(group, info, i18n.language).label
+                  : group || t('Follow user group')
             return {
               id: row.id,
               name: row.name,
@@ -59,7 +72,8 @@ function TokenControls({ frame }: Props) {
               policy: row.key_reveal_policy,
               mask: row.key?.includes('*') ? 'sk-' + row.key : '',
               protection,
-              label: protection === 'red' ? t('Needs attention') : t('Protected'),
+              label:
+                protection === 'red' ? t('Needs attention') : t('Protected'),
             }
           }),
           res.data.total
@@ -91,7 +105,9 @@ function TokenControls({ frame }: Props) {
     <ApiKeysDialogs
       onCreated={(key, importToCcs, { id, name }) =>
         frame.current?.dispatchEvent(
-          new CustomEvent('docs-token-created', { detail: { key, importToCcs, id, name } })
+          new CustomEvent('docs-token-created', {
+            detail: { key, importToCcs, id, name },
+          })
         )
       }
     />

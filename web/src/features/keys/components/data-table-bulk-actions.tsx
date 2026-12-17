@@ -16,13 +16,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { type Table } from '@tanstack/react-table'
+import type { Table } from '@tanstack/react-table'
 import { Copy, Trash2, Loader2 } from 'lucide-react'
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { DataTableBulkActions as BulkActionsToolbar } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
 import {
   Tooltip,
@@ -31,7 +30,9 @@ import {
 } from '@/components/ui/tooltip'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
 
-import { type ApiKey } from '../types'
+import { updateApiKeyStatus } from '../api'
+import { API_KEY_STATUS } from '../constants'
+import type { ApiKey } from '../types'
 import { ApiKeysMultiDeleteDialog } from './api-keys-multi-delete-dialog'
 import { useApiKeys } from './api-keys-provider'
 
@@ -43,7 +44,8 @@ export function DataTableBulkActions<TData>({
   table,
 }: DataTableBulkActionsProps<TData>) {
   const { t } = useTranslation()
-  const { resolveRealKeysBatch } = useApiKeys()
+  const { resolveRealKeysBatch, triggerRefresh } = useApiKeys()
+  const [updating, setUpdating] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [isCopying, setIsCopying] = useState(false)
   const selectedRows = table.getFilteredSelectedRowModel().rows
@@ -80,9 +82,60 @@ export function DataTableBulkActions<TData>({
     }
   }, [selectedRows, resolveRealKeysBatch, t])
 
+  if (!selectedRows.length) return null
+
+  const updateSelected = async (status: number) => {
+    setUpdating(true)
+    const failed: Record<string, boolean> = {}
+    try {
+      // Avoid firing an entire page of requests at once. Keep failures selected.
+      for (const row of selectedRows) {
+        const key = row.original as ApiKey
+        if (key.status === status) continue
+        try {
+          const result = await updateApiKeyStatus(key.id, status)
+          if (!result.success) failed[row.id] = true
+        } catch {
+          failed[row.id] = true
+        }
+      }
+      table.setRowSelection(failed)
+      if (Object.keys(failed).length) {
+        toast.error(t('Failed to update API key status'))
+      } else toast.success(t('Batch status updated'))
+      triggerRefresh()
+    } finally {
+      setUpdating(false)
+    }
+  }
+  const label = t('Selected {{count}}', { count: selectedRows.length })
   return (
     <>
-      <BulkActionsToolbar table={table} entityName='API key'>
+      <div
+        role='group'
+        aria-label={label}
+        aria-busy={updating}
+        className='flex flex-wrap items-center gap-1 border-t px-3 py-2 text-[13px] sm:px-4'
+      >
+        <strong aria-live='polite' className='text-primary me-auto'>
+          {label}
+        </strong>
+        <Button
+          size='sm'
+          variant='ghost'
+          disabled={updating || isCopying}
+          onClick={() => void updateSelected(API_KEY_STATUS.ENABLED)}
+        >
+          {t('Enable')}
+        </Button>
+        <Button
+          size='sm'
+          variant='ghost'
+          disabled={updating || isCopying}
+          onClick={() => void updateSelected(API_KEY_STATUS.DISABLED)}
+        >
+          {t('Disable')}
+        </Button>
         <Tooltip>
           <TooltipTrigger
             render={
@@ -91,7 +144,7 @@ export function DataTableBulkActions<TData>({
                 size='icon'
                 className='size-8'
                 onClick={handleBatchCopy}
-                disabled={isCopying}
+                disabled={isCopying || updating}
                 aria-label={t('Copy selected keys')}
               />
             }
@@ -112,6 +165,7 @@ export function DataTableBulkActions<TData>({
             render={
               <Button
                 variant='destructive'
+                disabled={updating || isCopying}
                 size='icon'
                 onClick={() => setShowDeleteConfirm(true)}
                 className='size-8'
@@ -126,7 +180,15 @@ export function DataTableBulkActions<TData>({
             <p>{t('Delete selected API keys')}</p>
           </TooltipContent>
         </Tooltip>
-      </BulkActionsToolbar>
+        <Button
+          variant='ghost'
+          size='sm'
+          disabled={updating || isCopying}
+          onClick={() => table.resetRowSelection(true)}
+        >
+          {t('Cancel')}
+        </Button>
+      </div>
 
       <ApiKeysMultiDeleteDialog
         open={showDeleteConfirm}

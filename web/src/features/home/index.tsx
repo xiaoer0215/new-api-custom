@@ -16,14 +16,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { HtmlContent } from '@/components/html-content'
 import type { HomeBackdrop } from '@/components/home-navigation-contrast'
+import { HtmlContent } from '@/components/html-content'
 import { Footer } from '@/components/layout/components/footer'
 import { PublicLayout } from '@/components/layout/components/public-layout'
-import { RichContent } from '@/components/rich-content'
 import { useStatus } from '@/hooks/use-status'
 import { getDefaultUrlLanguage, localizeHref } from '@/i18n/localized-urls'
 import { isLikelyHtml } from '@/lib/content-format'
@@ -32,7 +31,14 @@ import { useAuthStore } from '@/stores/auth-store'
 
 import { CTA, Features, Hero, HowItWorks, Stats } from './components'
 import { HomePartnerLinks } from './components/home-partner-links'
+import { HomePending } from './components/home-pending'
 import { useHomePageContent } from './hooks'
+
+const Markdown = lazy(() =>
+  import('@/components/ui/markdown').then((module) => ({
+    default: module.Markdown,
+  }))
+)
 
 export function Home() {
   const { i18n, t } = useTranslation()
@@ -72,9 +78,7 @@ export function Home() {
         customHomepage
         headerProps={{ showLanguageSwitcher: true }}
       >
-        <main className='flex min-h-screen items-center justify-center'>
-          <div className='text-muted-foreground'>{t('Loading...')}</div>
-        </main>
+        <HomePending />
       </PublicLayout>
     )
   }
@@ -136,12 +140,11 @@ export function Home() {
     return (
       <PublicLayout customHomepage headerProps={{ showLanguageSwitcher: true }}>
         <div className='mx-auto max-w-6xl px-4 py-8'>
-          <RichContent
-            mode='markdown'
-            rewriteHref={rewriteHref}
-            content={content}
-            className='custom-home-content'
-          />
+          <Suspense fallback={<HomePending />}>
+            <Markdown rewriteHref={rewriteHref} className='custom-home-content'>
+              {content}
+            </Markdown>
+          </Suspense>
         </div>
       </PublicLayout>
     )

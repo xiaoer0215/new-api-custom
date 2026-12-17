@@ -40,12 +40,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  PriceActivitySheet,
-  usePriceActivity,
-} from './components/price-activity-sheet'
+import { PriceActivitySheet } from './components/price-activity-sheet'
 import { EXCLUDED_GROUPS, VIEW_MODES } from './constants'
 import { useFilters } from './hooks/use-filters'
+import { usePriceActivity } from './hooks/use-price-activity'
 import { usePricingData } from './hooks/use-pricing-data'
 
 export function Pricing() {

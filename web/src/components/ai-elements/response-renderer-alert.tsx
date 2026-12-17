@@ -39,8 +39,8 @@ const alertConfig = {
   tip: {
     label: 'Tip',
     className:
-      'border-emerald-500/40 bg-emerald-500/8 text-emerald-950 dark:text-emerald-100',
-    markerClassName: 'text-emerald-600 dark:text-emerald-300',
+      'border-(--status-good)/40 bg-(--status-good)/8 text-emerald-950 dark:text-emerald-100',
+    markerClassName: 'text-success',
   },
   important: {
     label: 'Important',
@@ -51,13 +51,14 @@ const alertConfig = {
   warning: {
     label: 'Warning',
     className:
-      'border-amber-500/40 bg-amber-500/8 text-amber-950 dark:text-amber-100',
-    markerClassName: 'text-amber-600 dark:text-amber-300',
+      'border-(--status-caution)/40 bg-(--status-caution)/8 text-amber-950 dark:text-amber-100',
+    markerClassName: 'text-warning',
   },
   caution: {
     label: 'Caution',
-    className: 'border-red-500/40 bg-red-500/8 text-red-950 dark:text-red-100',
-    markerClassName: 'text-red-600 dark:text-red-300',
+    className:
+      'border-(--status-error)/40 bg-(--status-error)/8 text-red-950 dark:text-red-100',
+    markerClassName: 'text-destructive',
   },
 } satisfies Record<AlertKind, AlertConfig>
 

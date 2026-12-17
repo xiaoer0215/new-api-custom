@@ -173,10 +173,10 @@ describe('API key group combobox Auto effect', () => {
 
     const trigger = getTrigger(container)
     assert.equal(trigger.getAttribute('aria-expanded'), 'false')
-    assert.equal(trigger.dataset.autoGroupEffect, 'trigger')
+    assert.equal(trigger.dataset.autoGroupEffect, undefined)
     assert.equal(trigger.classList.contains('bg-linear-to-r'), false)
     assert.equal(trigger.classList.contains('overflow-hidden'), false)
-    assert.equal(trigger.classList.contains('overflow-visible'), true)
+    assert.equal(trigger.classList.contains('selected-group-edge-glow'), false)
 
     assert.ok(trigger.querySelector('[data-auto-group-icon="true"]'))
     assert.equal(trigger.querySelector('[data-auto-group-flow-border]'), null)
@@ -192,7 +192,7 @@ describe('API key group combobox Auto effect', () => {
     assert.equal(trigger.getAttribute('aria-expanded'), 'true')
 
     const autoOption = getCommandItem('auto')
-    assert.equal(autoOption.dataset.autoGroupEffect, 'option')
+    assert.equal(autoOption.dataset.autoGroupEffect, undefined)
     assert.equal(autoOption.getAttribute('aria-selected'), 'true')
     assert.equal(autoOption.classList.contains('bg-linear-to-r'), false)
     assert.ok(autoOption.querySelector('[data-auto-group-icon="true"]'))
@@ -313,14 +313,14 @@ describe('API key group combobox Auto effect', () => {
     await act(async () => root.render(<Harness initialValue='auto' />))
 
     const trigger = getTrigger(container)
-    assert.equal(trigger.dataset.autoGroupEffect, 'trigger')
+    assert.equal(trigger.dataset.autoGroupEffect, undefined)
     assert.equal(trigger.querySelector('[data-auto-group-flow-border]'), null)
     assert.ok(trigger.querySelector('[data-auto-group-icon="true"]'))
     assert.ok(trigger.textContent?.includes('Auto Ratio'))
 
     await act(async () => trigger.click())
     const autoOption = getCommandItem('auto')
-    assert.equal(autoOption.dataset.autoGroupEffect, 'option')
+    assert.equal(autoOption.dataset.autoGroupEffect, undefined)
     assert.equal(
       autoOption.querySelector('[data-auto-group-flow-border]'),
       null
@@ -346,7 +346,7 @@ describe('API key group combobox Auto effect', () => {
 
     const dialog = document.querySelector('[role="dialog"]')
     assert.ok(dialog)
-    assert.ok(dialog.className.includes('sm:w-[760px]'))
+    assert.ok(dialog.className.includes('sm:w-[min(760px,calc(100vw-2rem))]'))
     assert.ok(dialog.className.includes('h-[min(840px,calc(100dvh-3rem))]'))
     const vipOption = [
       ...dialog.querySelectorAll<HTMLButtonElement>('button'),

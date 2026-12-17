@@ -20,7 +20,9 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { formatMonitorBalance } from '@/features/channel-monitor/monitor-balance'
 import { getDashboardPerfMetricsSummary } from '@/features/performance-metrics/api'
+import { toIntlLocale } from '@/i18n/languages'
 
 import { AttentionList } from './operations-health'
 import { getMonitor } from './upstream-data'
@@ -37,7 +39,7 @@ const operationalPages = [
   {
     to: '/admin/account-ops',
     title: 'Account operations',
-    description: 'Review channel balance snapshots and check timestamps.',
+    description: 'Configure notification channels and balance alerts.',
     icon: Server,
   },
   {
@@ -49,7 +51,8 @@ const operationalPages = [
 ] as const
 
 export function OperationsOverview() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.language)
   const channelQuery = useOperationsHealth()
   const balances = useQuery({
     queryKey: ['operations-overview', 'balances'],
@@ -57,8 +60,9 @@ export function OperationsOverview() {
     refetchInterval: 30000,
   })
   const readings =
-    balances.data?.accounts.filter(
-      (a) => a.kind && a.amount != null && !a.unlimited
+    balances.data?.accounts.flatMap(
+      ({ id, name, kind, amount, unlimited, unit }) =>
+        kind && amount != null && !unlimited ? [{ id, name, amount, unit }] : []
     ) ?? []
 
   const performanceQuery = useQuery({
@@ -94,11 +98,16 @@ export function OperationsOverview() {
         <Button
           variant='outline'
           size='sm'
-          disabled={channelQuery.isFetching || performanceQuery.isFetching}
+          disabled={
+            channelQuery.isFetching ||
+            performanceQuery.isFetching ||
+            balances.isFetching
+          }
           onClick={() =>
             void Promise.all([
               channelQuery.refetch(),
               performanceQuery.refetch(),
+              balances.refetch(),
             ])
           }
         >
@@ -139,7 +148,7 @@ export function OperationsOverview() {
               value={
                 !performanceQuery.data?.data
                   ? undefined
-                  : requestCount.toLocaleString()
+                  : requestCount.toLocaleString(locale)
               }
               icon={Server}
               loading={performanceQuery.isPending}
@@ -156,14 +165,36 @@ export function OperationsOverview() {
             </Card>
           )}
 
-          <section className='space-y-2 rounded-lg border p-4'>
-            <h3 className='font-semibold'>{t('Balance')}</h3>
-            <div className='flex flex-wrap gap-x-6 gap-y-2 text-sm'>
-              {readings.map((a) => (
-                <span key={a.id}>
-                  {a.name} · {a.amount} {a.unit}
-                </span>
-              ))}
+          <section className='bg-card space-y-3 rounded-lg border p-4'>
+            <h3 className='text-sm font-semibold'>{t('Balance')}</h3>
+            <div className='grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 xl:grid-cols-3'>
+              {readings.map(({ id, name, amount, unit }) => {
+                const fullAmount = formatMonitorBalance(
+                  amount,
+                  unit,
+                  locale,
+                  false
+                )
+                return (
+                  <div
+                    key={id}
+                    className='bg-muted/40 flex min-w-0 items-center justify-between gap-3 rounded-md px-3 py-2'
+                  >
+                    <span
+                      className='text-muted-foreground truncate'
+                      title={name}
+                    >
+                      {name}
+                    </span>
+                    <span
+                      className={`shrink-0 font-medium tabular-nums ${amount <= 0 ? 'text-destructive' : ''}`}
+                      title={fullAmount}
+                    >
+                      {formatMonitorBalance(amount, unit, locale)}
+                    </span>
+                  </div>
+                )
+              })}
               {!readings.length && balances.isPending && t('Loading...')}
               {!readings.length && balances.isError && t('Failed to load')}
               {!readings.length && balances.isSuccess && t('No data yet')}
@@ -184,15 +215,15 @@ export function OperationsOverview() {
                 {t('Auto-refresh every 30 seconds')}
               </Badge>
             </div>
-            <div className='grid gap-4 md:grid-cols-2'>
+            <div className='grid gap-3 md:grid-cols-2 xl:grid-cols-3'>
               {operationalPages.map((page) => {
                 const Icon = page.icon
                 return (
-                  <Card key={page.to}>
+                  <Card key={page.to} className='justify-between'>
                     <CardHeader>
                       <div className='flex items-center gap-2'>
                         <Icon
-                          className='bg-muted text-foreground size-9 shrink-0 rounded-lg p-2'
+                          className='bg-primary/8 text-primary size-9 shrink-0 rounded-lg p-2'
                           aria-hidden='true'
                         />
                         <CardTitle>{t(page.title)}</CardTitle>

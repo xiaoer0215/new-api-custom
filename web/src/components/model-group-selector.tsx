@@ -60,6 +60,8 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { getLobeIcon } from '@/lib/lobe-icon'
+import { resolveModelProvider } from '@/lib/model-provider'
 import { cn } from '@/lib/utils'
 
 import { formatGroupDetail } from './model-group-selector/group-detail'
@@ -67,6 +69,22 @@ import {
   modelGroupSelectorLayoutClasses,
   scrollSelectedOptionIntoView,
 } from './model-group-selector/layout'
+
+function ModelSymbol({ name }: { name?: string }) {
+  const icon = name && resolveModelProvider(name)?.icon
+  return (
+    <span
+      aria-hidden
+      className='inline-grid size-4 shrink-0 place-items-center'
+    >
+      {icon ? (
+        getLobeIcon(icon, 16)
+      ) : (
+        <CpuIcon className='text-muted-foreground size-4' />
+      )}
+    </span>
+  )
+}
 
 interface ModelOption {
   label: string
@@ -296,7 +314,10 @@ export const ModelSelector: React.FC<ModelSelectorProps> = React.memo(
                             isMobile ? 'text-sm' : 'text-[11px]'
                           )}
                         >
-                          <span className='inline'>{model.label}</span>
+                          <span className='inline-flex min-w-0 items-center gap-2'>
+                            <ModelSymbol name={model.value} />
+                            <span className='truncate'>{model.label}</span>
+                          </span>
                         </div>
                         <Check
                           className={cn(
@@ -577,6 +598,7 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
   const isMobile = useIsMobile()
   const groupScrollContainerRef = useRef<HTMLDivElement | null>(null)
   const selectedGroupOptionRef = useRef<HTMLButtonElement | null>(null)
+  const modelScrollContainerRef = useRef<HTMLDivElement | null>(null)
   const selectedModelOptionRef = useRef<HTMLDivElement | null>(null)
 
   const currentModel = useMemo(
@@ -635,7 +657,11 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
           selectedGroupOptionRef.current,
           groupScrollContainerRef.current
         )
-        scrollSelectedOptionIntoView(selectedModelOptionRef.current)
+        scrollSelectedOptionIntoView(
+          selectedModelOptionRef.current,
+          modelScrollContainerRef.current,
+          'row'
+        )
       })
     })
 
@@ -650,7 +676,7 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
       aria-expanded={open}
       className={cn(
         'h-8 max-w-[15rem] justify-start gap-2 border px-2.5 font-medium shadow-none',
-        'bg-background/80 hover:bg-accent/70 text-foreground',
+        'bg-card hover:bg-accent text-foreground dark:bg-muted/70 dark:hover:bg-accent dark:border-border',
         'focus:!ring-0 focus:!outline-none',
         className
       )}
@@ -659,11 +685,11 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
       size='sm'
       variant='outline'
     >
-      <CpuIcon className='text-muted-foreground size-4 shrink-0' />
+      <ModelSymbol name={currentModel?.value} />
       <span className='min-w-0 truncate text-xs'>
         {currentModel?.label || t('Model')}
       </span>
-      <span className='bg-muted text-muted-foreground hidden max-w-20 shrink-0 rounded px-1.5 py-0.5 text-[10px] sm:inline-flex'>
+      <span className='bg-muted text-muted-foreground dark:bg-background/70 dark:text-foreground hidden max-w-20 shrink-0 truncate rounded px-1.5 py-0.5 text-[10px] sm:block'>
         {currentGroup?.label || t('Group')}
       </span>
       <ChevronsUpDown className='text-muted-foreground ml-auto size-3.5 shrink-0 opacity-60' />
@@ -735,55 +761,61 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
         placeholder={t('Search models...')}
         value={searchQuery}
       />
-      <CommandList
+      <div
         className={
-          isMobile ? 'max-h-[45vh]' : modelGroupSelectorLayoutClasses.modelList
+          isMobile ? 'pt-1' : 'flex min-h-0 flex-1 flex-col justify-center'
         }
       >
-        {filteredModels.length === 0 ? (
-          <div className='text-muted-foreground px-3 py-8 text-center text-[12px] leading-5'>
-            {t('No model found.')}
-          </div>
-        ) : (
-          <CommandGroup className='p-1'>
-            {filteredModels.map((model) => (
-              <CommandItem
-                className={cn(
-                  modelGroupSelectorLayoutClasses.modelItem,
-                  selectedModel === model.value
-                    ? modelGroupSelectorLayoutClasses.selectedModelItem
-                    : modelGroupSelectorLayoutClasses.unselectedModelItem
-                )}
-                key={model.value}
-                onSelect={handleModelChange}
-                ref={
-                  selectedModel === model.value
-                    ? selectedModelOptionRef
-                    : undefined
-                }
-                value={model.value}
-              >
-                <span
+        <CommandList
+          ref={modelScrollContainerRef}
+          className={cn(
+            modelGroupSelectorLayoutClasses.modelList,
+            isMobile
+              ? 'max-h-[45dvh] supports-[height:round(down,45dvh,2rem)]:max-h-[round(down,45dvh,2rem)]'
+              : 'h-full supports-[height:round(down,100%,2rem)]:h-[round(down,100%,2rem)]'
+          )}
+        >
+          {filteredModels.length === 0 ? (
+            <div className='text-muted-foreground px-3 py-8 text-center text-[12px] leading-5'>
+              {t('No model found.')}
+            </div>
+          ) : (
+            <CommandGroup className='overflow-visible px-1 py-0'>
+              {filteredModels.map((model) => (
+                <CommandItem
                   className={cn(
-                    'min-w-0 truncate',
+                    modelGroupSelectorLayoutClasses.modelItem,
                     selectedModel === model.value
-                      ? modelGroupSelectorLayoutClasses.selectedModelText
-                      : modelGroupSelectorLayoutClasses.unselectedModelText
+                      ? modelGroupSelectorLayoutClasses.selectedModelItem
+                      : modelGroupSelectorLayoutClasses.unselectedModelItem
                   )}
+                  key={model.value}
+                  data-checked={selectedModel === model.value}
+                  onSelect={handleModelChange}
+                  ref={
+                    selectedModel === model.value
+                      ? selectedModelOptionRef
+                      : undefined
+                  }
+                  value={model.value}
                 >
-                  {model.label}
-                </span>
-                <Check
-                  className={cn(
-                    'size-3.5 shrink-0',
-                    selectedModel === model.value ? 'opacity-100' : 'opacity-0'
-                  )}
-                />
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        )}
-      </CommandList>
+                  <span
+                    className={cn(
+                      'flex min-w-0 items-center gap-2',
+                      selectedModel === model.value
+                        ? modelGroupSelectorLayoutClasses.selectedModelText
+                        : modelGroupSelectorLayoutClasses.unselectedModelText
+                    )}
+                  >
+                    <ModelSymbol name={model.value} />
+                    <span className='truncate'>{model.label}</span>
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+        </CommandList>
+      </div>
     </Command>
   )
 
@@ -823,7 +855,7 @@ export const ModelGroupSelector: React.FC<ModelGroupSelectorProps> = ({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={renderTrigger()} />
       <PopoverContent
-        align='end'
+        align='start'
         className={cn(
           'bg-popover z-50 w-[34rem] max-w-[calc(100vw-2rem)] rounded-xl border p-0 shadow-lg',
           modelGroupSelectorLayoutClasses.desktopPanel

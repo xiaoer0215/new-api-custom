@@ -17,7 +17,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { FileUIPart } from 'ai'
-import { useState } from 'react'
+import { BookOpen, Code2, PenLine, Wallet } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -28,6 +29,7 @@ import {
   PromptInputTextarea,
   type PromptInputMessage,
 } from '@/components/ai-elements/prompt-input'
+import { Button } from '@/components/ui/button'
 
 import { getSubmittableInputText } from '../../lib'
 import type {
@@ -85,9 +87,37 @@ export function PlaygroundInput({
   parameterEnabled,
 }: PlaygroundInputProps) {
   const { t } = useTranslation()
+  const input = useRef<HTMLTextAreaElement>(null)
+  const examples = [
+    {
+      icon: Wallet,
+      label: t('Explain pricing'),
+      prompt: t('Explain how token pricing and prompt caching work.'),
+      color: 'text-blue-600',
+    },
+    {
+      icon: Code2,
+      label: t('Code'),
+      prompt: t('Help me write a function that '),
+      color: 'text-violet-600',
+    },
+    {
+      icon: PenLine,
+      label: t('Polish text'),
+      prompt: t('Make this text clearer and more concise: '),
+      color: 'text-emerald-600',
+    },
+    {
+      icon: BookOpen,
+      label: t('Translate'),
+      prompt: t('Translate the following text: '),
+      color: 'text-amber-600',
+    },
+  ]
   const [text, setText] = useState('')
 
   const handleSubmit = (message: PromptInputMessage) => {
+    if (disabled || !models.length || !modelValue) return
     const imageUrls = (message.files ?? [])
       .filter(
         (file): file is FileUIPart =>
@@ -105,7 +135,7 @@ export function PlaygroundInput({
     <div className='grid shrink-0 gap-3'>
       <PromptInput
         className='relative'
-        groupClassName='bg-background border-border overflow-hidden rounded-md shadow-sm transition-colors focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/10'
+        groupClassName='bg-card border-border has-disabled:opacity-100 has-disabled:bg-card dark:has-disabled:bg-card overflow-hidden rounded-xl shadow-[0_6px_28px_-12px_rgba(20,40,80,0.18)] transition-colors focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/10'
         onSubmit={handleSubmit}
       >
         <div className='flex flex-wrap gap-2 px-3 pt-3'>
@@ -114,6 +144,7 @@ export function PlaygroundInput({
           </PromptInputAttachments>
         </div>
         <PromptInputTextarea
+          ref={input}
           autoComplete='off'
           autoCorrect='off'
           autoCapitalize='off'
@@ -121,11 +152,11 @@ export function PlaygroundInput({
           className='min-h-16 px-4 pt-3 pb-2 leading-6 md:min-h-20 md:text-base'
           disabled={disabled}
           onChange={(event) => setText(event.target.value)}
-          placeholder={t('Ask anything')}
+          placeholder={t('Write a message or paste an image…')}
           value={text}
         />
 
-        <PromptInputFooter className='border-border/60 bg-muted/20 border-t px-2.5 py-2'>
+        <PromptInputFooter className='px-3 pt-1 pb-3'>
           <PlaygroundInputControls
             disabled={disabled}
             groups={groups}
@@ -152,6 +183,24 @@ export function PlaygroundInput({
           />
         </PromptInputFooter>
       </PromptInput>
+      {!hasMessages && (
+        <div className='flex flex-wrap items-center justify-center gap-x-1 gap-y-1 sm:gap-x-4 sm:pt-2'>
+          {examples.map(({ icon: Icon, label, prompt, color }) => (
+            <Button
+              key={label}
+              size='sm'
+              variant='ghost'
+              onClick={() => {
+                setText(prompt)
+                input.current?.focus()
+              }}
+            >
+              <Icon className={color} />
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

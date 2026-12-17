@@ -2,9 +2,12 @@ package model
 
 import (
 	"crypto/rand"
+	"errors"
 	"math/big"
 	"strconv"
 	"strings"
+
+	"gorm.io/gorm"
 )
 
 type SiteMessage struct {
@@ -12,6 +15,7 @@ type SiteMessage struct {
 	PublicId      string `json:"public_id" gorm:"type:varchar(64);index"`
 	BatchId       string `json:"batch_id" gorm:"type:varchar(64);index"`
 	Source        string `json:"source" gorm:"type:varchar(32);index"`
+	Category      string `json:"category" gorm:"type:varchar(24)"`
 	UserId        int    `json:"user_id" gorm:"index;not null"`
 	TitleZh       string `json:"title_zh" gorm:"type:text"`
 	ContentZh     string `json:"content_zh" gorm:"type:text"`
@@ -39,11 +43,11 @@ func randomSiteMessagePublicID() string {
 	return b.String()
 }
 
-func newUniqueSiteMessagePublicID() (string, error) {
+func newUniqueSiteMessagePublicID(db *gorm.DB) (string, error) {
 	for i := 0; i < 10; i++ {
 		publicId := randomSiteMessagePublicID()
 		var count int64
-		if err := DB.Model(&SiteMessage{}).Where("public_id = ?", publicId).Count(&count).Error; err != nil {
+		if err := db.Model(&SiteMessage{}).Where("public_id = ?", publicId).Count(&count).Error; err != nil {
 			return "", err
 		}
 		if count == 0 {
@@ -58,30 +62,35 @@ func CreateSiteMessage(userId int, titleZh, contentZh, titleEn, contentEn string
 }
 
 func CreateSiteMessageWithMeta(userId int, titleZh, contentZh, titleEn, contentEn string, now int64, batchId string, source string) error {
-	for i := 0; i < 5; i++ {
-		publicId, err := newUniqueSiteMessagePublicID()
-		if err != nil {
-			return err
-		}
-		err = DB.Create(&SiteMessage{
-			PublicId:  publicId,
-			BatchId:   batchId,
-			Source:    source,
-			UserId:    userId,
-			TitleZh:   titleZh,
-			ContentZh: contentZh,
-			TitleEn:   titleEn,
-			ContentEn: contentEn,
-			CreatedAt: now,
-		}).Error
-		if err == nil {
-			return nil
-		}
-		if i == 4 {
-			return err
-		}
+	return CreateCategorizedSiteMessage(SiteMessage{
+		UserId: userId, TitleZh: titleZh, ContentZh: contentZh, TitleEn: titleEn, ContentEn: contentEn,
+		CreatedAt: now, BatchId: batchId, Source: source,
+	})
+}
+
+func ValidSiteMessageCategory(category string) bool {
+	switch category {
+	case "announcement", "feature", "billing", "security", "service":
+		return true
+	default:
+		return false
 	}
-	return nil
+}
+
+func CreateCategorizedSiteMessage(message SiteMessage) error {
+	return insertSiteMessage(DB, &message)
+}
+
+func insertSiteMessage(db *gorm.DB, message *SiteMessage) error {
+	if message.UserId <= 0 || (message.Category != "" && !ValidSiteMessageCategory(message.Category)) {
+		return errors.New("invalid site message recipient or category")
+	}
+	publicID, err := newUniqueSiteMessagePublicID(db)
+	if err != nil {
+		return err
+	}
+	message.PublicId = publicID
+	return db.Create(message).Error
 }
 
 func GetUserSiteMessages(userId int, page int, pageSize int) ([]SiteMessage, int64, error) {
@@ -107,6 +116,10 @@ func GetUserSiteMessages(userId int, page int, pageSize int) ([]SiteMessage, int
 		Limit(pageSize).
 		Offset((page - 1) * pageSize).
 		Find(&messages).Error
+	for i := range messages {
+		messages[i].formatLegacyTopUp()
+	}
+	formatSubscriptionReceipts(userId, messages)
 	return messages, total, err
 }
 
@@ -120,7 +133,10 @@ func GetUserSiteMessage(userId int, identifier string) (*SiteMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &message, nil
+	message.formatLegacyTopUp()
+	messages := []SiteMessage{message}
+	formatSubscriptionReceipts(userId, messages)
+	return &messages[0], nil
 }
 
 func CountUnreadSiteMessages(userId int) (int64, error) {
@@ -135,7 +151,7 @@ func EnsureSiteMessagePublicIDs() error {
 		return err
 	}
 	for _, message := range messages {
-		publicId, err := newUniqueSiteMessagePublicID()
+		publicId, err := newUniqueSiteMessagePublicID(DB)
 		if err != nil {
 			return err
 		}

@@ -39,6 +39,7 @@ import {
   sideDrawerHeaderClassName,
 } from '@/components/drawer-layout'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   Sheet,
   SheetContent,
@@ -54,6 +55,7 @@ import { useTheme } from '@/context/theme-provider'
 import { useUpdateOption } from '@/features/system-settings/hooks/use-update-option'
 import { ROLE } from '@/lib/roles'
 import {
+  isHexColor,
   type ContentLayout,
   THEME_PRESETS,
   type ThemePreset,
@@ -241,7 +243,8 @@ function ThemeConfig() {
 
 function PresetConfig() {
   const { t } = useTranslation()
-  const { defaults, customization, setPreset } = useThemeCustomization()
+  const { defaults, customization, setPreset, customAccent, setCustomAccent } =
+    useThemeCustomization()
   return (
     <div>
       <SectionTitle
@@ -274,7 +277,7 @@ function PresetConfig() {
                 aria-hidden='true'
                 className='absolute inset-0 rounded-md'
                 style={{
-                  background: `linear-gradient(135deg, ${preset.swatches[0]}, ${preset.swatches[1]})`,
+                  background: `linear-gradient(135deg, ${preset.value === 'custom' ? customAccent : preset.swatches[0]}, ${preset.swatches[1]})`,
                 }}
               />
               <CircleCheck
@@ -291,6 +294,71 @@ function PresetConfig() {
           </Item>
         ))}
       </Radio>
+      {customization.preset === 'custom' && (
+        <CustomAccentControl color={customAccent} onChange={setCustomAccent} />
+      )}
+    </div>
+  )
+}
+
+export function CustomAccentControl(props: {
+  color: string
+  onChange: (value: string) => void
+}) {
+  const { t } = useTranslation()
+  const [draft, setDraft] = useState(props.color)
+  const invalid = !isHexColor(draft)
+  const change = (value: string) => {
+    const next = value.startsWith('#') ? value : `#${value}`
+    setDraft(next)
+  }
+  return (
+    <div className='mt-4 space-y-2 rounded-md border p-3'>
+      <div className='flex items-center gap-2'>
+        <label
+          className='me-auto text-sm font-medium'
+          htmlFor='theme-accent-picker'
+        >
+          {t('Custom color')}
+        </label>
+        <input
+          id='theme-accent-picker'
+          className='size-9 shrink-0 cursor-pointer rounded border bg-transparent p-0.5'
+          type='color'
+          value={invalid ? props.color : draft}
+          onChange={(event) => change(event.target.value)}
+        />
+        <Input
+          value={draft}
+          aria-label={t('Hex color')}
+          aria-invalid={invalid}
+          maxLength={7}
+          autoComplete='off'
+          spellCheck={false}
+          className='w-24 font-mono text-sm'
+          onChange={(e) => change(e.target.value.trim())}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !invalid) {
+              event.preventDefault()
+              props.onChange(draft)
+            }
+          }}
+        />
+        <Button
+          size='sm'
+          disabled={invalid || draft === props.color}
+          onClick={() => props.onChange(draft)}
+        >
+          {t('Apply')}
+        </Button>
+      </div>
+      <p className='text-muted-foreground text-xs leading-5'>
+        {invalid
+          ? t('Enter a six-digit hex color')
+          : t(
+              'Color brightness adjusts for readability in light and dark modes.'
+            )}
+      </p>
     </div>
   )
 }

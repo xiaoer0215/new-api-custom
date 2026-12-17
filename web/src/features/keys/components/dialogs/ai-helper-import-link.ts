@@ -15,7 +15,7 @@ export function buildAIHelperURL(
   endpoint: string,
   apiKey: string,
   model: string,
-  language?: string,
+  language?: string
 ): string {
   const params = new URLSearchParams({
     resource: 'provider',
