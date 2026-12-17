@@ -1,73 +1,73 @@
-## v1.0.27 更新说明
+## v1.0.27 release notes
 
-本次汇总自 v1.0.26 以来的更新。重点包括控制台界面、API 密钥管理、用量日志、消息与工单、会员订阅和渠道监控。管理员升级前请留意文末的日志保留规则和接口变更。
+This release updates the console, API key management, usage logs, account notifications, subscriptions, and channel monitoring. **Administrators should review the [upgrade notes](#upgrade-notes-for-administrators)** for changes to log retention and removed API endpoints.
 
-### 控制台与站点外观
+### Console and site appearance
 
-- 统一控制台、管理设置和公开页面的字体、间距、卡片、表格和状态标签。调整总览、首页、排行榜、AI 生图、登录注册、安装向导和错误页面在不同屏幕宽度下的布局。
-- 采用本地加载的 Public Sans 和 Noto Sans SC 字体，随站点附带字体许可证。优化中英文混排、金额、百分比和表格数字的可读性。
-- 提前应用已保存的主题色和圆角，修复刷新时短暂出现默认底色、部分控件圆角不同步，以及深色背景下站点标志有黑边的问题。
-- 侧栏固定高亮当前页面，移除随鼠标滑动的背景，保留图标内部动效。统一使用「用量日志」「支持工单」「消息中心」等名称。工单和消息分别显示红色未读数。
-- 按钮和选中项跟随站点主题，成功、警告、异常及低余额提示使用独立状态色。充值入口紧跟余额提醒文案，窄屏下也方便操作。
+- The console, admin settings, and public pages now share typography, spacing, cards, tables, and status labels. The dashboard, home page, rankings, image generator, sign-in and registration pages, setup wizard, and error pages adapt to different screen sizes.
+- The site serves Public Sans and Noto Sans SC locally and includes both font licenses. Mixed Chinese and English text, currency amounts, percentages, and table values are easier to read.
+- Saved theme colors and corner radii now apply before the first paint. This fixes a flash of the default color on refresh, inconsistent corners across controls, and dark outlines around the site logo on dark backgrounds.
+- The sidebar keeps the current page highlighted as the pointer moves. Icons retain their animations. Navigation labels for usage logs, support tickets, and the message inbox are now consistent. Tickets and messages each have a red unread counter.
+- Buttons and selections follow the site theme. Success, warning, error, and low-balance indicators use distinct colors. The top-up link sits beside the balance warning, including on narrow screens.
 
-### API 密钥与接入指南
+### API keys and integration guides
 
-- 快速接入区可复制默认和备用端点，支持自动测速和手动复测。统一地址、延迟及不可用提示的列宽，缩短长地址的显示长度，复制时保留完整地址。
-- 密钥列表可按状态和分组筛选，支持单个或批量启用、停用密钥。可按名称、分组、分组显示名和密钥尾号搜索，英文单词支持常见拼写纠错。密钥中间用星号遮挡，分组选择器保留浅色边线。
-- 重排创建和编辑表单，明确标注必填的密钥名称。支持创建后暂不启用，服务端同步保存停用状态。
-- 集中配置额度、过期时间、IP 白名单、模型范围和额度查询权限。启用模型限制后至少选择一个模型。自动分组可使用全局顺序或自定义顺序，并联动跨组重试设置。
-- 明确区分仅在创建时显示密钥和通过登录密码再次查看两种方式。未设置密码时可直接前往账户安全设置。
-- 更新接入指南的密钥选择和模型配置界面，默认打开 Magpie 指南。优化 CC Switch 和 Magpie 的导入提示。导入 AI Helper 时可选择端点，并按密钥的分组和模型限制筛选可用模型。
+- Quick Start checks the latency of default and backup endpoints automatically. You can rerun a check or copy an endpoint in one click. Addresses, latency readings, and error indicators align across rows. Even when the displayed address is shortened, the clipboard receives the full URL.
+- Filter keys by status or group, and enable or disable them individually or in bulk. Search by key name, group name, group display name, or the last four characters of a key. Search handles common English typos. Asterisks mask key values, and the group selector has a subtle border.
+- The create and edit forms clearly mark the key name as required. You can create a disabled key and enable it later.
+- Manage quota, expiration, IP allowlists, model access, and quota lookup permissions in one place. Enabling model restrictions requires at least one model. Automatic group selection supports the global order or a custom order and updates the cross-group retry setting accordingly.
+- Choose whether to show a key only at creation or allow later retrieval with your account password. If you have no password, a shortcut opens account security settings.
+- The integration guide opens to Magpie by default and includes updated key and model selectors. CC Switch and Magpie have clearer import instructions. AI Helper lets you choose an endpoint and lists models allowed by the key's groups and restrictions.
 
-### 用量日志与审计
+### Usage and audit logs
 
-- 用量摘要跟随所选统计周期更新。趋势图可在费用、请求数和 Token 数之间切换，支持展开查看各模型费用排行。优化账户余量、RPM 和 TPM 的展示，改善余额圆环的清晰度，移除悬停时的多余背景。
-- 快速搜索可切换模型名称、令牌名称、分组、请求 ID 和上游请求 ID。管理员还可按用户名、渠道 ID 查询，并在全部用户和本人记录之间切换。
-- 普通用户的令牌和分组分列展示。优化耗时、首字延迟、速度、缓存、费用和计费来源的展示，减少重复标签。详情中可查看已记录的请求 IP。
-- 优化日期范围选择、导出、任务日志、失败原因和移动端筛选。修复日期范围首尾选中样式重叠，精简时区提示。审计详情补充登录方式等信息。
+- Usage summaries follow the selected date range. Switch between cost, request count, and token trends, or expand the cost breakdown by model. The remaining-balance ring is sharper and stays clear on hover. RPM and TPM are easier to scan.
+- Search by model name, token name, group, request ID, or upstream request ID. Administrators can also search by username or channel ID and switch between all users and their own activity.
+- Non-admin users now see token names and groups in separate columns. Log details show the request IP when recorded. The layout reduces duplicate labels for total duration, time to first token, throughput, cache usage, cost, and billing source.
+- Updated date selection, exports, task logs, failure details, and mobile filters. Fixed overlapping highlights at the ends of a date range and simplified time zone labels. Audit details now include the sign-in method.
 
-### 消息中心与账户通知
+### Message inbox and account notifications
 
-- 消息列表和正文采用靠近侧栏的分栏布局。支持分类图标、搜索和未读筛选，系统通知直接显示事件时间，相关操作紧跟正文。
-- 首次记录有效登录 IP 或从同一 IP 再次登录时保持静默。登录 IP 发生变化时，消息中心会显示新 IP 和登录方式，方便核对本人操作。
-- 钱包充值按实际入账金额发送通知，退款扣回和兑换到账也有对应回执。优化旧版充值通知的金额展示。
-- 区分 PRO 会员开通与钱包订阅购买。两类回执分别显示套餐、付款信息和对应入口，支付完成后也会跳转到相应页面。可明确识别的历史回执在读取时适配，保留原始记录。
-- 群发站内消息可选择公告、功能、账单、安全和服务分类。发送结果反馈投递失败情况，系统生成的通知禁止手动编辑。
+- The message list and reading pane sit next to the sidebar. Browse by category icon, search messages, or filter for unread items. System notifications show the event time, with relevant actions directly below the message.
+- The inbox sends a sign-in alert only when the IP address changes. The alert includes the new IP address and sign-in method. The first recorded address and repeated sign-ins from the same address trigger no alerts.
+- Wallet top-up receipts show the amount actually credited. Refund deductions and redemption credits trigger their own receipts. Older top-up messages display amounts more clearly.
+- PRO activations and wallet subscriptions have separate receipts, payment details, and links to the relevant page. Payment redirects follow the same distinction. The inbox displays older receipts in the new format when it can identify the purchase unambiguously, leaving stored records intact.
+- Administrators can categorize broadcasts as announcements, feature updates, billing, security, or service notices. Delivery reports include failures. System-generated notifications are read-only.
 
-### 支持工单、会员与个人设置
+### Support tickets, PRO membership, and profile settings
 
-- 工单列表和会话区统一布局，调整已回复、已关闭等状态标签、未读红点、系统提示和常用回复。
-- 新建工单和回复时可用 **Ctrl+V** 或 **⌘V** 粘贴图片。单张最大 5 MB，每次最多 6 张，粘贴和上传使用相同的校验规则。
-- 重新设计 PRO 会员页，集中呈现当前套餐、有效期和费率，调整权益说明、推荐套餐、价格与订阅操作。
-- 调整个人设置的账户概览、余额与配额、签到日历、通知偏好和侧栏模块设置，优化账户安全与修改密码界面。
+- The ticket list and conversation pane share a consistent layout, with clearer replied and closed labels, red unread dots, system messages, and saved replies.
+- Paste images with **Ctrl+V** or **⌘V** when opening or replying to a ticket. Pasted and uploaded images share the same limits of 5 MB per image and six images per submission.
+- The redesigned PRO page groups your current plan, expiration date, and rate together. It also makes benefits, recommended plans, prices, and subscription actions easier to compare.
+- Profile settings now organize the account overview, balance, quota, check-in calendar, notification preferences, and sidebar options more clearly. Account security and password changes have updated layouts.
 
-### 模型定价、状态看板与游乐场
+### Model pricing, status board, and playground
 
-- 统一模型目录的表格和卡片布局，调整分组选择、搜索、折扣、价格单位和费用估算。各语言统一使用 `85% off` 这类折扣格式。
-- 优化模型详情面包屑、接口说明、性能信息和动态定价明细。价格变更记录按时间归组，分项展示输入、输出、缓存、图像和音频等价格的前后变化。
-- 状态看板页头显示站点标志，调整系统概览、分组健康状态、成功率和响应时间的排版，统一正常、降级和异常的颜色。
-- 游乐场的模型选择列表和回复头像按模型显示图标。支持新建、切换和删除对话，浏览器本地最多保留 20 条历史会话。
+- The model catalog uses consistent table and card layouts. Updated group selection, search, pricing units, and cost estimates. Discounts use the same format in every language, such as `85% off`.
+- Model details include clearer breadcrumbs, API documentation, performance metrics, and dynamic pricing breakdowns. Price history groups related changes by time and shows previous and current prices for input, output, caching, images, and audio.
+- The status board header now shows the site logo. The overview, group health, success rates, and response times use a consistent layout and distinct colors for healthy, degraded, and unavailable services.
+- The playground shows model-specific icons in the model picker and on replies. Create, switch, or delete conversations. The browser stores up to 20 conversations locally.
 
-### 渠道与上游监控
+### Channel and upstream monitoring
 
-- 重新排布渠道表格，减少换行并对齐表头与数据。每行保留主要状态标签，移除重复的调度状态。调整成功率进度、失败数和趋势图的配色。
-- 大额余额使用 K、M、B 等紧凑单位。最近请求时间在一天内按小时、一天后按天显示，切换统计周期或重置监控后仍可从现有日志查到最后一次请求。
-- 主节点每 5 分钟检查需要刷新余额的渠道，覆盖 New API、Sub2API 及已配置或有余额记录的适用 OpenAI 渠道。跳过停用、手动屏蔽、多密钥和负优先级渠道。查询失败时保留上次读数。
-- 上游监控标明停用或排除的渠道，优化余额排序、定时刷新、站点关联和批量更新进度反馈。
-- 任务插件渠道补齐服务等级、存储控制、安全标识、推理区域和速度等高级选项的保存逻辑。
+- Channel table headers align with their values, and fewer cells wrap across lines. Each row shows one primary status badge. Success rate indicators, failure counts, and trend charts use clearer colors.
+- Large balances use K, M, and B. The monitor shows time since the last request in hours for the first day and in days thereafter. It uses existing logs to recover the latest request time after a reporting window change or monitor reset.
+- Every five minutes, the primary node checks which balances need refreshing across New API, Sub2API, and eligible OpenAI channels with a configured balance query or a previous reading. It skips disabled, manually blocked, multi-key, and negative-priority channels. Failed queries preserve the previous balance.
+- Upstream monitoring identifies disabled and excluded channels. Updated balance sorting, automatic refreshes, site associations, and progress reporting for bulk updates.
+- Task plugin channels now save advanced options for service tier, storage, safety identifiers, inference region, and speed.
 
-### 加载、兼容与多语言
+### Loading, compatibility, and languages
 
-- 首页优先显示已有缓存内容，按需加载富文本渲染模块。切回浏览器窗口时重新获取已过期的数据，减少手动刷新。
-- 登录和注册页的 SVG 插图支持受限的 `animate` 和 `animateTransform` 动画，继续校验外部引用和不安全属性。
-- 调整系统信息、更新提示、自定义更新源和日志维护页面。修复部分页面的语言回退、站点标题和深浅色适配问题。
-- 补充简体中文、繁体中文、英语、法语、日语、俄语、越南语界面文案，覆盖消息分类、会员、工单、密钥、日志和监控等模块。
+- The home page displays cached content first and loads the rich text renderer on demand. Returning to the browser window refreshes stale data automatically.
+- Sign-in and registration artwork now supports a restricted set of SVG `animate` and `animateTransform` effects. Validation still checks external references and unsafe attributes.
+- Updated system information, update notices, custom update sources, and log maintenance pages. Fixed language fallback, page titles, and light and dark theme inconsistencies.
+- Expanded translations for message categories, membership, support tickets, API keys, logs, and monitoring in Simplified Chinese, Traditional Chinese, English, French, Japanese, Russian, and Vietnamese.
 
-### 管理员升级注意事项
+### Upgrade notes for administrators
 
-- **最近 90 天的日志受保护。** 数据库清理和后台任务仅允许删除早于保留边界的记录。服务器日志文件按天数或数量清理时也会保留最近 90 天的文件。非法时间和超出可计算范围的天数会被拒绝。
-- 启用 ClickHouse 日志过期策略时，`LOG_SQL_CLICKHOUSE_TTL_DAYS` 的正数配置最低按 90 天处理。未启用的配置继续保持关闭。
-- 移除「账户自动化」「凭据巡检」「Excel 授权」页面、关联的后台巡检任务，以及 `/api/channel/ops-automation`、`/api/channel/credential-guard` 和 `/api/channel/excel-grants` 相关接口。使用这些接口的脚本需要同步调整。
-- 新建 Codex 渠道时不再使用账户 OAuth 模板覆盖分组、优先级和权重。停止自动迁移上述已移除功能的表，保留现有历史表。站内消息表新增分类字段。
+- **The most recent 90 days of logs are protected.** Database cleanup and background jobs can delete only records older than 90 days. Server log cleanup preserves recent files whether it runs by age or file count. Invalid timestamps and retention periods that exceed the supported range are rejected.
+- When ClickHouse log expiration is enabled, positive values of `LOG_SQL_CLICKHOUSE_TTL_DAYS` below 90 take effect as 90 days. Expiration stays disabled if it was already off.
+- **Update integrations that use the removed endpoints.** This release removes the account automation, credential inspection, and Excel authorization pages, the related background inspection jobs, and the routes under `/api/channel/ops-automation`, `/api/channel/credential-guard`, and `/api/channel/excel-grants`.
+- Account OAuth templates no longer override the group, priority, or weight of new Codex channels. Automatic migrations skip tables for the removed features and preserve existing data. The site message table gains a category field.
 
-[查看 v1.0.26 到 v1.0.27 的完整代码变更](https://github.com/xiaoer0215/new-api-custom/compare/v1.0.26...v1.0.27)
+[Compare v1.0.26 and v1.0.27](https://github.com/xiaoer0215/new-api-custom/compare/v1.0.26...v1.0.27)
