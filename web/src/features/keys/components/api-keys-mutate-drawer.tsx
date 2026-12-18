@@ -554,7 +554,7 @@ export function ApiKeysMutateDrawer({
                     name='group'
                     render={({ field }) => (
                       <FormItem className='min-w-0 [&_button[role=combobox]]:h-9 [&_button[role=combobox]]:min-h-9 [&_button[role=combobox]]:px-2'>
-                        <FormLabel>
+                        <FormLabel required>
                           {i18n.language?.startsWith('zh')
                             ? t('Key group')
                             : t('Group')}

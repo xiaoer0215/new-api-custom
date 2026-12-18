@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { useRouterState } from '@tanstack/react-router'
 import {
   Children,
+  createElement,
   isValidElement,
   useState,
   type ReactElement,
@@ -60,6 +61,7 @@ export type SectionPageLayoutProps = {
   children: ReactNode
   fixedContent?: boolean
   stackActionsOnMobile?: boolean
+  className?: string
 }
 
 export function SectionPageLayout(props: SectionPageLayoutProps) {
@@ -94,7 +96,7 @@ export function SectionPageLayout(props: SectionPageLayoutProps) {
 
   return (
     <PageFooterProvider container={footerContainer}>
-      <Main>
+      <Main className={props.className}>
         <div className='shrink-0 px-3 pt-3 pb-2.5 sm:px-5 sm:pt-5 sm:pb-3'>
           {breadcrumb != null && (
             <div
@@ -115,10 +117,10 @@ export function SectionPageLayout(props: SectionPageLayoutProps) {
             >
               {title != null && (
                 <h2 className='flex min-w-0 items-center gap-2 text-xl font-semibold tracking-tight sm:text-[23px] sm:leading-8'>
-                  <TitleIcon
-                    className='text-primary size-5 shrink-0'
-                    aria-hidden='true'
-                  />
+                  {createElement(TitleIcon, {
+                    className: 'text-primary size-5 shrink-0',
+                    'aria-hidden': true,
+                  })}
                   <span className='truncate'>{title}</span>
                 </h2>
               )}

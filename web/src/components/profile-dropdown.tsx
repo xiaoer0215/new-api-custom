@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useNavigate } from '@tanstack/react-router'
-import { Crown, Ellipsis, Wallet, LogOut, Settings } from 'lucide-react'
+import { Ellipsis, LogOut, Settings, Wallet } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -31,7 +31,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { MembershipBadge } from '@/features/subscriptions/components/membership-badge'
+import {
+  MembershipBadge,
+  MembershipMarker,
+} from '@/features/subscriptions/components/membership-badge'
 import { useMembership } from '@/features/subscriptions/hooks/use-membership'
 import useDialogState from '@/hooks/use-dialog'
 import { useIsSidebarModuleVisible } from '@/hooks/use-sidebar-config'
@@ -85,7 +88,9 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
           <span
             className={cn(
               'relative inline-flex rounded-full',
-              isProMember && 'bg-creative/40 p-[1.5px]'
+              isProMember
+                ? 'bg-creative/40 p-0.5'
+                : 'bg-sky-400 p-0.5 dark:bg-sky-600'
             )}
           >
             <Avatar className='ring-background size-6 rounded-full ring-1'>
@@ -97,11 +102,11 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
                 {avatarFallback}
               </AvatarFallback>
             </Avatar>
-            {isProMember ? (
-              <span className='ring-background bg-creative-solid absolute -top-1.5 -right-1.5 grid size-4 place-items-center rounded-full text-white ring-1'>
-                <Crown aria-hidden className='size-3' strokeWidth={2.5} />
+            {isProMember && (
+              <span className='ring-background absolute -top-1.5 -right-1.5 rounded-[5px] ring-1'>
+                <MembershipMarker active size='avatar' />
               </span>
-            ) : null}
+            )}
           </span>
           {props.showDetails && (
             <span className='navigation-account-copy min-w-0 flex-1 text-start'>
@@ -125,7 +130,9 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
             <span
               className={cn(
                 'relative inline-flex rounded-full',
-                isProMember && 'bg-creative/40 p-[1.5px]'
+                isProMember
+                  ? 'bg-creative/40 p-0.5'
+                  : 'bg-sky-400 p-0.5 dark:bg-sky-600'
               )}
             >
               <Avatar className='ring-background size-8 rounded-full ring-1'>
@@ -137,11 +144,9 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
                   {avatarFallback}
                 </AvatarFallback>
               </Avatar>
-              {isProMember ? (
-                <span className='ring-background bg-creative-solid absolute -top-1.5 -right-1.5 grid size-4 place-items-center rounded-full text-white ring-1'>
-                  <Crown aria-hidden className='size-3' strokeWidth={2.5} />
-                </span>
-              ) : null}
+              <span className='ring-background absolute -top-1.5 -right-1.5 rounded-[5px] ring-1'>
+                <MembershipMarker active={isProMember} size='avatar' />
+              </span>
             </span>
             <div className='flex flex-1 flex-col gap-0.5 overflow-hidden'>
               <p className='text-foreground truncate text-sm font-medium'>
@@ -151,19 +156,16 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
                 <span className='text-muted-foreground text-xs'>
                   {roleLabel}
                 </span>
-                {isProMember ? (
-                  <MembershipBadge active />
-                ) : (
-                  user?.group && (
-                    <>
-                      <span className='text-muted-foreground text-xs'>
-                        {'\u2022'}
-                      </span>
-                      <span className='text-muted-foreground truncate text-xs'>
-                        {user.group}
-                      </span>
-                    </>
-                  )
+                <MembershipBadge active={isProMember} />
+                {!isProMember && user?.group && (
+                  <>
+                    <span className='text-muted-foreground text-xs'>
+                      {'\u2022'}
+                    </span>
+                    <span className='text-muted-foreground truncate text-xs'>
+                      {user.group}
+                    </span>
+                  </>
                 )}
               </div>
             </div>

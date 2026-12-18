@@ -42,4 +42,10 @@ describe('startup loading screen', () => {
     expect(bootMarkup).toContain('role="status"')
     expect(bootMarkup).not.toMatch(/<button\b/)
   })
+
+  it('uses the browser favicon for the boot logo', () => {
+    expect(bootMarkup).toContain('src="/favicon.ico"')
+    expect(html).toMatch(/status\.favicon\s*\|\|\s*status\.logo/)
+    expect(html).toContain("bootLogo.src = '/favicon.ico'")
+  })
 })

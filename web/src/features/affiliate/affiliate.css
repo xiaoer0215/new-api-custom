@@ -18,6 +18,9 @@
 }
 .affiliate-page {
   min-height: 100%;
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
 }
 .affiliate-page [data-slot='button'] {
   min-height: 36px;

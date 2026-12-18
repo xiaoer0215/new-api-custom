@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Activity, BarChart3, Crown, WalletCards } from 'lucide-react'
+import { Activity, BarChart3, WalletCards } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { StatusBadge } from '@/components/status-badge'
@@ -24,7 +24,10 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Card, CardContent } from '@/components/ui/card'
 import { IconBadge, type IconBadgeTone } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { MembershipBadge } from '@/features/subscriptions/components/membership-badge'
+import {
+  MembershipBadge,
+  MembershipMarker,
+} from '@/features/subscriptions/components/membership-badge'
 import { useMembership } from '@/features/subscriptions/hooks/use-membership'
 import {
   getUserAvatarFallback,
@@ -92,7 +95,8 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
   const avatarUrl = getUserAvatarUrl(profile.id)
   const roleLabel = getRoleLabel(profile.role)
   const group = profile.group?.trim()
-  const groupLabel = !group || group.toLowerCase() === 'default' ? t('Default group') : group
+  const groupLabel =
+    !group || group.toLowerCase() === 'default' ? t('Default group') : group
   const stats: {
     label: string
     value: string
@@ -130,7 +134,9 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
     >
       <CardContent className='min-w-0 p-4 sm:p-5'>
         <div className='flex min-w-0 items-center gap-3 text-left sm:gap-4'>
-          <div className='border-border relative shrink-0 rounded-full border p-0.5'>
+          <div
+            className={`relative shrink-0 rounded-full p-0.5 ${isProMember ? 'bg-creative/40' : 'bg-sky-400 dark:bg-sky-600'}`}
+          >
             <Avatar className='ring-background size-12 rounded-full text-sm ring-1 sm:text-base'>
               {avatarUrl && <AvatarImage alt='' src={avatarUrl} />}
               <AvatarFallback
@@ -140,11 +146,9 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
                 {avatarFallback}
               </AvatarFallback>
             </Avatar>
-            {isProMember ? (
-              <span className='border-background bg-creative-solid text-white absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full border-2'>
-                <Crown aria-hidden className='size-3' />
-              </span>
-            ) : null}
+            <span className='border-background absolute -right-1 -bottom-1 rounded-md border-2'>
+              <MembershipMarker active={isProMember} size='profile' />
+            </span>
           </div>
 
           <div className='min-w-0 flex-1'>
@@ -173,12 +177,15 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
                   </span>
                 </>
               )}
-              {isProMember ? (
-                <MembershipBadge active />
-              ) : (
+              <MembershipBadge active={isProMember} />
+              {!isProMember && (
                 <>
-                  <span aria-hidden='true' className='text-muted-foreground/50'>·</span>
-                  <span className='max-w-full min-w-0 truncate'>{groupLabel}</span>
+                  <span aria-hidden='true' className='text-muted-foreground/50'>
+                    ·
+                  </span>
+                  <span className='max-w-full min-w-0 truncate'>
+                    {groupLabel}
+                  </span>
                 </>
               )}
             </div>

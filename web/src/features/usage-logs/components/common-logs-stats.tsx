@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { ListOrdered, Wallet } from 'lucide-react'
+import { Activity, Cpu, Gauge, ListOrdered, Wallet } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -282,12 +282,27 @@ export function CommonLogsStats() {
     search.type?.some((type) => type !== '0')
   )
   const visibleStats = [
-    [
-      t('Requests'),
-      trend.isLoading || trend.isError ? undefined : summary.requests,
-    ],
-    [t('RPM'), stats?.rpm],
-    [t('TPM'), stats?.tpm],
+    {
+      label: t('Requests'),
+      value: trend.isLoading || trend.isError ? undefined : summary.requests,
+      Icon: Activity,
+      iconClassName: 'text-blue-700 dark:text-blue-300',
+      labelClassName: 'text-blue-700 dark:text-blue-300',
+    },
+    {
+      label: t('RPM'),
+      value: stats?.rpm,
+      Icon: Gauge,
+      iconClassName: 'text-cyan-800 dark:text-cyan-300',
+      labelClassName: 'text-cyan-800 dark:text-cyan-300',
+    },
+    {
+      label: t('TPM'),
+      value: stats?.tpm,
+      Icon: Cpu,
+      iconClassName: 'text-violet-700 dark:text-violet-300',
+      labelClassName: 'text-violet-700 dark:text-violet-300',
+    },
   ] as const
   const numbers = new Intl.NumberFormat(toIntlLocale(i18n.language))
   const shortNumbers = new Intl.NumberFormat('en-US', {
@@ -400,25 +415,40 @@ export function CommonLogsStats() {
               </DialogContent>
             </Dialog>
           </div>
-          <dl className='grid grid-cols-[1fr_0.91fr_1.12fr] divide-x border-t pt-4'>
-            {visibleStats.map(([label, value]) => (
-              <div
-                key={label}
-                className='min-w-0 ps-3 first:ps-0 @min-[1200px]/usage:ps-5'
-              >
-                <dt className='text-muted-foreground text-xs font-medium'>
-                  {label}
-                </dt>
-                <dd
-                  className='mt-1 text-[17px] leading-6 font-semibold tabular-nums'
-                  title={value == null ? undefined : numbers.format(value)}
+          <dl className='grid min-w-0 grid-cols-3 gap-1.5 border-t pt-3'>
+            {visibleStats.map(
+              ({ label, value, Icon, iconClassName, labelClassName }) => (
+                <div
+                  key={label}
+                  className='border-border/70 bg-muted/20 flex min-w-0 items-center justify-center gap-1 rounded-md border px-1.5 py-2 @min-[1200px]/usage:px-2'
                 >
-                  {value == null
-                    ? '—'
-                    : (value >= 100000 ? shortNumbers : numbers).format(value)}
-                </dd>
-              </div>
-            ))}
+                  <dt
+                    className={cn(
+                      'flex min-w-0 items-center gap-1 truncate whitespace-nowrap text-[10px] leading-4 font-medium @min-[1200px]/usage:text-[11px]',
+                      labelClassName
+                    )}
+                  >
+                    <Icon
+                      aria-hidden='true'
+                      className={cn('size-3 shrink-0', iconClassName)}
+                    />
+                    <span className='min-w-0 truncate whitespace-nowrap'>
+                      {label}
+                    </span>
+                  </dt>
+                  <dd
+                    className='shrink-0 text-xs leading-4 font-semibold tabular-nums @min-[1200px]/usage:text-sm'
+                    title={value == null ? undefined : numbers.format(value)}
+                  >
+                    {value == null
+                      ? '—'
+                      : (value >= 100000 ? shortNumbers : numbers).format(
+                          value
+                        )}
+                  </dd>
+                </div>
+              )
+            )}
           </dl>
         </div>
         <div className='min-w-0 @min-[708px]/usage:ps-6 @min-[880px]/usage:pe-6 @min-[1200px]/usage:pe-7'>

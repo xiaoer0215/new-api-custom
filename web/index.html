@@ -254,7 +254,7 @@
     <div id="app-boot-screen" role="status" aria-live="polite">
       <div class="app-boot-content">
         <div class="app-boot-brand">
-          <img class="app-boot-logo" src="/logo.png" alt="" decoding="async" />
+          <img class="app-boot-logo" src="/favicon.ico" alt="" decoding="async" />
           <span class="app-boot-name">New API</span>
         </div>
         <div class="app-boot-indicator">
@@ -269,7 +269,7 @@
       ;(() => {
         try {
           const status = JSON.parse(localStorage.getItem('status') || '{}')
-          const logo = status.logo || status.favicon
+          const favicon = status.favicon || status.logo
           const name = String(status.system_name || '').trim()
           const bootLogo = document.querySelector('.app-boot-logo')
           const bootName = document.querySelector('.app-boot-name')
@@ -278,14 +278,13 @@
 
           if (bootLogo) {
             bootLogo.addEventListener('error', () => {
-              if (bootLogo.getAttribute('src') !== '/logo.png') {
-                bootLogo.src = '/logo.png'
+              if (bootLogo.getAttribute('src') !== '/favicon.ico') {
+                bootLogo.src = '/favicon.ico'
               } else {
                 bootLogo.hidden = true
               }
             })
-            const modeLogo = isDark ? status.logo_dark : ''
-            if (modeLogo || logo) bootLogo.src = modeLogo || logo
+            if (favicon) bootLogo.src = favicon
           }
           if (name && bootName) bootName.textContent = name
           if (isDark) {

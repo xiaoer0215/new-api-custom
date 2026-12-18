@@ -8,6 +8,11 @@
 .wallet-page-heading {
   padding: 12px 0;
 }
+.wallet-content-frame {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+}
 .wallet-page-heading h2 {
   display: flex;
   align-items: center;

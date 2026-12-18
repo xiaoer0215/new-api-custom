@@ -41,6 +41,7 @@ import { ProfileHeader } from './components/profile-header'
 import { ProfileSettingsCard } from './components/profile-settings-card'
 import { SidebarModulesCard } from './components/sidebar-modules-card'
 import { useProfile } from './hooks'
+import { PROFILE_CONTENT_FRAME_CLASS } from './layout'
 
 export function AccountSettings({ tab }: { tab?: 'security' }) {
   const { t } = useTranslation()
@@ -51,7 +52,7 @@ export function AccountSettings({ tab }: { tab?: 'security' }) {
   // Sidebar visibility controls navigation. Keep bookmarked preferences accessible.
   if (!securityVisible && !profileVisible) {
     return (
-      <SectionPageLayout>
+      <SectionPageLayout className={PROFILE_CONTENT_FRAME_CLASS}>
         <SectionPageLayout.Content>
           <Profile />
         </SectionPageLayout.Content>
@@ -59,7 +60,7 @@ export function AccountSettings({ tab }: { tab?: 'security' }) {
     )
   }
   return (
-    <SectionPageLayout>
+    <SectionPageLayout className={PROFILE_CONTENT_FRAME_CLASS}>
       <SectionPageLayout.Breadcrumb>
         <PageNavigation label={t('Settings')}>
           {profileVisible && (
@@ -114,7 +115,9 @@ export function Profile() {
   const quotaRemindThreshold = status?.quota_remind_threshold ?? 0
 
   return (
-    <CardStaggerContainer className='flex w-full min-w-0 flex-col gap-4 sm:gap-5'>
+    <CardStaggerContainer
+      className={`${PROFILE_CONTENT_FRAME_CLASS} flex flex-col gap-4 sm:gap-5`}
+    >
       <CardStaggerItem>
         <ProfileHeader profile={profile} loading={loading} />
       </CardStaggerItem>

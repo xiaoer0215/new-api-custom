@@ -55,6 +55,7 @@ import {
   useWaffoPayment,
   useWaffoPancakePayment,
 } from './hooks'
+import { WALLET_CONTENT_FRAME_CLASS } from './layout'
 import {
   getDefaultPaymentType,
   topupAmountToCredits,
@@ -398,162 +399,165 @@ export function Wallet(props: WalletProps) {
     <>
       <Main id='wallet-cdn-scope'>
         <div className='wallet-scroll wallet-tw-min-h-0 wallet-tw-flex-1 wallet-tw-overflow-y-auto wallet-tw-px-3 wallet-tw-pb-3 sm:wallet-tw-px-5 sm:wallet-tw-pb-5'>
-          <header className='wallet-page-heading wallet-tw-pt-3 wallet-tw-pb-3 sm:wallet-tw-pt-5 sm:wallet-tw-pb-4'>
-            <h2 className='wallet-tw-text-xl wallet-tw-font-semibold wallet-tw-tracking-tight sm:wallet-tw-text-[23px]'>
-              <WalletCards className='size-5 shrink-0' aria-hidden='true' />
-              {t('Wallet')}
-            </h2>
-          </header>
-          <div className='wallet-page wallet-tw-flex wallet-tw-w-full wallet-tw-flex-col'>
-            <WalletStatsCard
-              user={user}
-              loading={userLoading}
-              onRecharge={scrollToRecharge}
-              onHistory={() => selectWalletTab('billing')}
-            />
-            <div
-              className='wallet-sketch-main-tabs'
-              data-subscription={subscriptionAvailable === true}
-              role='tablist'
-              aria-label={t('Wallet')}
-              onKeyDown={(event) => {
-                const tabs: WalletTab[] = ['recharge', 'billing']
-                if (subscriptionAvailable) tabs.push('subscription')
-                const index = tabs.indexOf(walletTab)
-                let next = index
-                if (event.key === 'ArrowRight') {
-                  next = (index + 1) % tabs.length
-                } else if (event.key === 'ArrowLeft') {
-                  next = (index + tabs.length - 1) % tabs.length
-                } else if (event.key === 'Home') {
-                  next = 0
-                } else if (event.key === 'End') {
-                  next = tabs.length - 1
-                } else {
-                  return
-                }
-                event.preventDefault()
-                selectWalletTab(tabs[next])
-                document
-                  .querySelector<HTMLElement>(`#wallet-tab-${tabs[next]}`)
-                  ?.focus()
-              }}
-            >
-              <button
-                id='wallet-tab-recharge'
-                aria-controls='wallet-recharge-section'
-                tabIndex={walletTab === 'recharge' ? 0 : -1}
-                type='button'
-                role='tab'
-                aria-selected={walletTab === 'recharge'}
-                onClick={() => selectWalletTab('recharge')}
+          <div className={WALLET_CONTENT_FRAME_CLASS}>
+            <header className='wallet-page-heading wallet-tw-pt-3 wallet-tw-pb-3 sm:wallet-tw-pt-5 sm:wallet-tw-pb-4'>
+              <h2 className='wallet-tw-text-xl wallet-tw-font-semibold wallet-tw-tracking-tight sm:wallet-tw-text-[23px]'>
+                <WalletCards className='size-5 shrink-0' aria-hidden='true' />
+                {t('Wallet')}
+              </h2>
+            </header>
+            <div className='wallet-page wallet-tw-flex wallet-tw-w-full wallet-tw-flex-col'>
+              <WalletStatsCard
+                user={user}
+                loading={userLoading}
+                onRecharge={scrollToRecharge}
+                onHistory={() => selectWalletTab('billing')}
+              />
+              <div
+                className='wallet-sketch-main-tabs'
+                data-subscription={subscriptionAvailable === true}
+                role='tablist'
+                aria-label={t('Wallet')}
+                onKeyDown={(event) => {
+                  const tabs: WalletTab[] = ['recharge', 'billing']
+                  if (subscriptionAvailable) tabs.push('subscription')
+                  const index = tabs.indexOf(walletTab)
+                  let next = index
+                  if (event.key === 'ArrowRight') {
+                    next = (index + 1) % tabs.length
+                  } else if (event.key === 'ArrowLeft') {
+                    next = (index + tabs.length - 1) % tabs.length
+                  } else if (event.key === 'Home') {
+                    next = 0
+                  } else if (event.key === 'End') {
+                    next = tabs.length - 1
+                  } else {
+                    return
+                  }
+                  event.preventDefault()
+                  selectWalletTab(tabs[next])
+                  document
+                    .querySelector<HTMLElement>(`#wallet-tab-${tabs[next]}`)
+                    ?.focus()
+                }}
               >
-                <WalletCards aria-hidden='true' />
-                <span>{t('Topup')}</span>
-              </button>
-              <button
-                id='wallet-tab-billing'
-                aria-controls='wallet-billing-section'
-                tabIndex={walletTab === 'billing' ? 0 : -1}
-                type='button'
-                role='tab'
-                aria-selected={walletTab === 'billing'}
-                onClick={() => selectWalletTab('billing')}
-              >
-                <Receipt aria-hidden='true' />
-                <span>{t('Wallet bills')}</span>
-              </button>
-              {subscriptionAvailable && (
                 <button
-                  id='wallet-tab-subscription'
+                  id='wallet-tab-recharge'
+                  aria-controls='wallet-recharge-section'
+                  tabIndex={walletTab === 'recharge' ? 0 : -1}
                   type='button'
                   role='tab'
-                  aria-controls='wallet-subscription-section'
-                  tabIndex={walletTab === 'subscription' ? 0 : -1}
-                  aria-selected={walletTab === 'subscription'}
-                  onClick={() => selectWalletTab('subscription')}
+                  aria-selected={walletTab === 'recharge'}
+                  onClick={() => selectWalletTab('recharge')}
                 >
-                  <CalendarDays aria-hidden='true' />
-                  <span>{t('Subscription')}</span>
+                  <WalletCards aria-hidden='true' />
+                  <span>{t('Topup')}</span>
                 </button>
+                <button
+                  id='wallet-tab-billing'
+                  aria-controls='wallet-billing-section'
+                  tabIndex={walletTab === 'billing' ? 0 : -1}
+                  type='button'
+                  role='tab'
+                  aria-selected={walletTab === 'billing'}
+                  onClick={() => selectWalletTab('billing')}
+                >
+                  <Receipt aria-hidden='true' />
+                  <span>{t('Wallet bills')}</span>
+                </button>
+                {subscriptionAvailable && (
+                  <button
+                    id='wallet-tab-subscription'
+                    type='button'
+                    role='tab'
+                    aria-controls='wallet-subscription-section'
+                    tabIndex={walletTab === 'subscription' ? 0 : -1}
+                    aria-selected={walletTab === 'subscription'}
+                    onClick={() => selectWalletTab('subscription')}
+                  >
+                    <CalendarDays aria-hidden='true' />
+                    <span>{t('Subscription')}</span>
+                  </button>
+                )}
+              </div>
+              {walletTab === 'recharge' && (
+                <div
+                  id='wallet-recharge-section'
+                  role='tabpanel'
+                  aria-labelledby='wallet-tab-recharge'
+                  className='wallet-add-funds scroll-mt-4'
+                >
+                  <RechargeFormCard
+                    topupInfo={topupInfo}
+                    presetAmounts={presetAmounts}
+                    selectedPreset={selectedPreset}
+                    onSelectPreset={handleSelectPreset}
+                    topupAmount={topupAmount}
+                    onTopupAmountChange={handleTopupAmountChange}
+                    paymentAmount={paymentAmount}
+                    processingFee={processingFee}
+                    paymentMethodType={currentPaymentType}
+                    calculating={calculating}
+                    onPaymentMethodSelect={handlePaymentMethodSelect}
+                    paymentLoading={paymentLoading}
+                    redemptionCode={redemptionCode}
+                    onRedemptionCodeChange={setRedemptionCode}
+                    onRedeem={handleRedeem}
+                    redeeming={redeeming}
+                    topupLink={topupInfo?.topup_link}
+                    loading={topupLoading}
+                    priceRatio={
+                      autoUSDExchangeRateEnabled
+                        ? automaticExchangeRate
+                        : (status?.price as number) || 1
+                    }
+                    usdExchangeRate={effectiveUsdExchangeRate}
+                    autoUSDExchangeRateEnabled={autoUSDExchangeRateEnabled}
+                    creemProducts={topupInfo?.creem_products}
+                    enableCreemTopup={topupInfo?.enable_creem_topup}
+                    onCreemProductSelect={handleCreemProductSelect}
+                    enableWaffoTopup={topupInfo?.enable_waffo_topup}
+                    waffoPayMethods={topupInfo?.waffo_pay_methods}
+                    waffoMinTopup={topupInfo?.waffo_min_topup}
+                    onWaffoMethodSelect={handleWaffoMethodSelect}
+                    enableWaffoPancakeTopup={
+                      topupInfo?.enable_waffo_pancake_topup
+                    }
+                  />
+                </div>
               )}
-            </div>
-            {walletTab === 'recharge' && (
+              {walletTab === 'billing' && (
+                <div
+                  id='wallet-billing-section'
+                  role='tabpanel'
+                  aria-labelledby='wallet-tab-billing'
+                  className='flex flex-col gap-5'
+                >
+                  <WalletAdminIncome />
+                  <BillingHistoryDialog
+                    embedded
+                    showAdminStats={false}
+                    open={walletTab === 'billing'}
+                    onOpenChange={() => setWalletTab('recharge')}
+                  />
+                </div>
+              )}
               <div
-                id='wallet-recharge-section'
+                id='wallet-subscription-section'
                 role='tabpanel'
-                aria-labelledby='wallet-tab-recharge'
-                className='wallet-add-funds scroll-mt-4'
+                hidden={
+                  walletTab !== 'subscription' ||
+                  subscriptionAvailable === false
+                }
+                aria-labelledby='wallet-tab-subscription'
               >
-                <RechargeFormCard
+                <SubscriptionPlansCard
                   topupInfo={topupInfo}
-                  presetAmounts={presetAmounts}
-                  selectedPreset={selectedPreset}
-                  onSelectPreset={handleSelectPreset}
-                  topupAmount={topupAmount}
-                  onTopupAmountChange={handleTopupAmountChange}
-                  paymentAmount={paymentAmount}
-                  processingFee={processingFee}
-                  paymentMethodType={currentPaymentType}
-                  calculating={calculating}
-                  onPaymentMethodSelect={handlePaymentMethodSelect}
-                  paymentLoading={paymentLoading}
-                  redemptionCode={redemptionCode}
-                  onRedemptionCodeChange={setRedemptionCode}
-                  onRedeem={handleRedeem}
-                  redeeming={redeeming}
-                  topupLink={topupInfo?.topup_link}
-                  loading={topupLoading}
-                  priceRatio={
-                    autoUSDExchangeRateEnabled
-                      ? automaticExchangeRate
-                      : (status?.price as number) || 1
-                  }
-                  usdExchangeRate={effectiveUsdExchangeRate}
-                  autoUSDExchangeRateEnabled={autoUSDExchangeRateEnabled}
-                  creemProducts={topupInfo?.creem_products}
-                  enableCreemTopup={topupInfo?.enable_creem_topup}
-                  onCreemProductSelect={handleCreemProductSelect}
-                  enableWaffoTopup={topupInfo?.enable_waffo_topup}
-                  waffoPayMethods={topupInfo?.waffo_pay_methods}
-                  waffoMinTopup={topupInfo?.waffo_min_topup}
-                  onWaffoMethodSelect={handleWaffoMethodSelect}
-                  enableWaffoPancakeTopup={
-                    topupInfo?.enable_waffo_pancake_topup
-                  }
+                  userQuota={user?.quota}
+                  onPurchaseSuccess={fetchUser}
+                  onAvailabilityChange={setSubscriptionAvailable}
                 />
               </div>
-            )}
-            {walletTab === 'billing' && (
-              <div
-                id='wallet-billing-section'
-                role='tabpanel'
-                aria-labelledby='wallet-tab-billing'
-                className='flex flex-col gap-5'
-              >
-                <WalletAdminIncome />
-                <BillingHistoryDialog
-                  embedded
-                  showAdminStats={false}
-                  open={walletTab === 'billing'}
-                  onOpenChange={() => setWalletTab('recharge')}
-                />
-              </div>
-            )}
-            <div
-              id='wallet-subscription-section'
-              role='tabpanel'
-              hidden={
-                walletTab !== 'subscription' || subscriptionAvailable === false
-              }
-              aria-labelledby='wallet-tab-subscription'
-            >
-              <SubscriptionPlansCard
-                topupInfo={topupInfo}
-                userQuota={user?.quota}
-                onPurchaseSuccess={fetchUser}
-                onAvailabilityChange={setSubscriptionAvailable}
-              />
             </div>
           </div>
         </div>

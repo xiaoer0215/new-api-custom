@@ -66,6 +66,8 @@ import { parseSiteFlag } from '@/lib/site-flag'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { MEMBER_UPGRADE_PAGE_CLASS } from './layout'
+
 type FaqItem = {
   question: string
   answer: string
@@ -306,7 +308,8 @@ export function MemberUpgrade() {
     current: activeMemberSubscriptions,
     active,
   } = useMembership(authUser?.group, true)
-  const refreshing = refreshingProfile || refreshingSubscriptions || refreshingPlans
+  const refreshing =
+    refreshingProfile || refreshingSubscriptions || refreshingPlans
   const [purchaseOpen, setPurchaseOpen] = useState(false)
   const memberSummary = useRef<HTMLElement>(null)
   const [selectedPlan, setSelectedPlan] = useState<PlanRecord | null>(null)
@@ -730,7 +733,7 @@ export function MemberUpgrade() {
 
   if (!enabled && !statusLoading) {
     return (
-      <SectionPageLayout>
+      <SectionPageLayout className={MEMBER_UPGRADE_PAGE_CLASS}>
         <SectionPageLayout.Title>{t('Upgrade to PRO')}</SectionPageLayout.Title>
         <SectionPageLayout.Content>
           <Card data-card-hover='false'>
@@ -745,7 +748,7 @@ export function MemberUpgrade() {
 
   if (adminOnly && !isAdmin && !statusLoading) {
     return (
-      <SectionPageLayout>
+      <SectionPageLayout className={MEMBER_UPGRADE_PAGE_CLASS}>
         <SectionPageLayout.Title>{t('Upgrade to PRO')}</SectionPageLayout.Title>
         <SectionPageLayout.Content>
           <Card data-card-hover='false'>
@@ -760,7 +763,7 @@ export function MemberUpgrade() {
 
   if (loading || loadingSubscriptions || statusLoading) {
     return (
-      <SectionPageLayout>
+      <SectionPageLayout className={MEMBER_UPGRADE_PAGE_CLASS}>
         <SectionPageLayout.Title>{t('Upgrade to PRO')}</SectionPageLayout.Title>
         <SectionPageLayout.Content>
           <div className='grid w-full gap-4'>
@@ -778,7 +781,7 @@ export function MemberUpgrade() {
 
   return (
     <>
-      <SectionPageLayout>
+      <SectionPageLayout className={MEMBER_UPGRADE_PAGE_CLASS}>
         <SectionPageLayout.Title>
           {active ? t('PRO Member') : t('Upgrade to PRO')}
         </SectionPageLayout.Title>
@@ -826,7 +829,7 @@ export function MemberUpgrade() {
                         </AvatarFallback>
                       </Avatar>
                       {active ? (
-                        <span className='border-background absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full border-2 bg-creative-solid text-white'>
+                        <span className='border-background bg-creative-solid absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full border-2 text-white'>
                           <Crown className='size-3' />
                         </span>
                       ) : null}

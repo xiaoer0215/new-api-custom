@@ -73,6 +73,7 @@ import type {
 } from '../wallet/types'
 import { AffiliateRules } from './affiliate-rules'
 import type { AffiliateTabKey } from './index'
+import { AFFILIATE_CONTENT_FRAME_CLASS } from './layout'
 
 import './affiliate.css'
 
@@ -446,7 +447,7 @@ export function AffiliateDashboard(props: {
   return (
     <Main>
       <div className='affiliate-scroll min-h-0 flex-1 overflow-auto'>
-        <div className='affiliate-page w-full min-w-0 p-3 sm:p-5'>
+        <div className={AFFILIATE_CONTENT_FRAME_CLASS}>
           <header className='aff-heading'>
             <div>
               <div className='text-muted-foreground mb-3 flex items-center gap-2 text-xs'>
@@ -1313,11 +1314,7 @@ export function AffiliateDashboard(props: {
                       </p>
                     </div>
                   )}
-                  <Button
-                    className='w-full'
-                    type='submit'
-                    disabled={busy}
-                  >
+                  <Button className='w-full' type='submit' disabled={busy}>
                     {busy ? <Spinner /> : t('Confirm')}
                   </Button>
                 </form>

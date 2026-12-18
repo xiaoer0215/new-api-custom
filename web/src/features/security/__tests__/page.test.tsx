@@ -167,6 +167,16 @@ describe('security page migration', () => {
     expect(
       within(nav).getByRole('link', { name: 'Security & Access' })
     ).toHaveAttribute('aria-current', 'page')
+    const settingsFrame = nav.closest('[class*="max-w-[1200px]"]')
+    const securityContent = screen.getByRole('region', {
+      name: 'Login & Authentication',
+    })
+
+    expect(settingsFrame).not.toBeNull()
+    expect(settingsFrame).toHaveClass('mx-auto', 'w-full', 'max-w-[1200px]')
+    expect(securityContent.closest('[class*="max-w-[1200px]"]')).toBe(
+      settingsFrame
+    )
     expect(router.state.location.href).toBe(
       '/profile?tab=security#payment-password'
     )

@@ -308,7 +308,8 @@ function findButton(text: string, required = true): HTMLButtonElement | null {
 
 function getControlByLabel<T extends HTMLElement>(labelText: string): T {
   const label = [...document.querySelectorAll<HTMLLabelElement>('label')].find(
-    (candidate) => candidate.textContent?.trim() === labelText
+    (candidate) =>
+      candidate.textContent?.replace(/\s*\*$/, '').trim() === labelText
   )
   assert.ok(label, `Expected label "${labelText}"`)
   const formItem = label.closest('[data-slot="form-item"]')
@@ -381,6 +382,27 @@ afterAll(() => {
 })
 
 describe('API keys mutate drawer Auto group integration', () => {
+  test('marks the required key group with the shared red required indicator', async () => {
+    installApiFixtures([])
+    await renderCreateDrawer()
+
+    const groupLabel = [
+      ...document.querySelectorAll<HTMLLabelElement>('label'),
+    ].find(
+      (candidate) =>
+        candidate.textContent?.replace(/\s*\*$/, '').trim() === 'Group'
+    )
+    assert.ok(groupLabel)
+
+    const requiredIndicator = groupLabel.querySelector(
+      '[data-slot="required-indicator"]'
+    )
+    assert.ok(requiredIndicator)
+    assert.equal(requiredIndicator.textContent, '*')
+    assert.ok(requiredIndicator.classList.contains('text-destructive'))
+    assert.ok(getControlByLabel<HTMLButtonElement>('Group'))
+  })
+
   test('gives the key name a full row and lets the group ratio wrap', async () => {
     installApiFixtures([])
     await renderCreateDrawer()
