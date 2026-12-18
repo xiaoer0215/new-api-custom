@@ -41,9 +41,6 @@
         inset: 0;
         z-index: 2147483647;
         display: grid;
-        width: 100vw;
-        min-height: 100vh;
-        min-height: 100dvh;
         place-items: center;
         box-sizing: border-box;
         padding: 24px;
@@ -79,13 +76,6 @@
         align-items: center;
         gap: 20px;
         box-sizing: border-box;
-        padding: 30px 28px 26px;
-        border: 1px solid color-mix(in srgb, currentColor 9%, transparent);
-        border-radius: 14px;
-        background: color-mix(in srgb, var(--boot-background, #ffffff) 92%, transparent);
-        box-shadow:
-          0 18px 48px rgb(20 34 66 / 7%),
-          0 2px 8px rgb(20 34 66 / 4%);
         text-align: center;
       }
 
@@ -99,7 +89,8 @@
       .app-boot-logo {
         width: 46px;
         height: 46px;
-        border: 1px solid color-mix(in srgb, var(--primary, #315fd4) 14%, transparent);
+        border: 1px solid
+          color-mix(in srgb, var(--primary, #315fd4) 14%, transparent);
         border-radius: 11px;
         background: color-mix(in srgb, var(--primary, #315fd4) 5%, white);
         object-fit: contain;
@@ -132,7 +123,8 @@
         height: 7px;
         border-radius: 50%;
         background: var(--primary, #315fd4);
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary, #315fd4) 12%, transparent);
+        box-shadow: 0 0 0 3px
+          color-mix(in srgb, var(--primary, #315fd4) 12%, transparent);
       }
 
       .app-boot-progress {
@@ -140,7 +132,11 @@
         height: 3px;
         overflow: hidden;
         border-radius: 999px;
-        background: color-mix(in srgb, var(--primary, #215add) 12%, transparent);
+        background: color-mix(
+          in srgb,
+          var(--primary, #215add) 12%,
+          transparent
+        );
       }
 
       .app-boot-progress::before {
@@ -184,11 +180,6 @@
         color: var(--boot-foreground, #f4f7fb);
       }
 
-      html.dark .app-boot-content {
-        background: color-mix(in srgb, var(--boot-background, #10141d) 92%, transparent);
-        box-shadow: 0 18px 48px rgb(0 0 0 / 22%);
-      }
-
       html.dark .app-boot-logo {
         background: color-mix(in srgb, var(--primary, #8cbaff) 10%, #10141d);
       }
@@ -198,7 +189,11 @@
       }
 
       html.dark .app-boot-progress {
-        background: color-mix(in srgb, var(--primary, #8cbaff) 18%, transparent);
+        background: color-mix(
+          in srgb,
+          var(--primary, #8cbaff) 18%,
+          transparent
+        );
       }
     </style>
     <!-- Resolve the theme before first paint so the page never flashes light
@@ -294,9 +289,18 @@
           }
           if (name && bootName) bootName.textContent = name
           if (isDark) {
-            document.documentElement.style.setProperty('--boot-background', '#10141d')
-            document.documentElement.style.setProperty('--boot-foreground', '#f4f7fb')
-            document.documentElement.style.setProperty('--boot-muted-foreground', '#a9b4c7')
+            document.documentElement.style.setProperty(
+              '--boot-background',
+              '#10141d'
+            )
+            document.documentElement.style.setProperty(
+              '--boot-foreground',
+              '#f4f7fb'
+            )
+            document.documentElement.style.setProperty(
+              '--boot-muted-foreground',
+              '#a9b4c7'
+            )
           }
         } catch (_) {}
       })()

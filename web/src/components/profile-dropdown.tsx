@@ -31,9 +31,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import useDialogState from '@/hooks/use-dialog'
 import { MembershipBadge } from '@/features/subscriptions/components/membership-badge'
 import { useMembership } from '@/features/subscriptions/hooks/use-membership'
+import useDialogState from '@/hooks/use-dialog'
 import { useIsSidebarModuleVisible } from '@/hooks/use-sidebar-config'
 import { useUserDisplay } from '@/hooks/use-user-display'
 import {
@@ -85,8 +85,7 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
           <span
             className={cn(
               'relative inline-flex rounded-full',
-              isProMember &&
-                'bg-creative/40 p-[1.5px]'
+              isProMember && 'bg-creative/40 p-[1.5px]'
             )}
           >
             <Avatar className='ring-background size-6 rounded-full ring-1'>
@@ -99,8 +98,8 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
               </AvatarFallback>
             </Avatar>
             {isProMember ? (
-              <span className='ring-background absolute -top-1.5 -right-1.5 grid h-3.5 w-3.5 place-items-center rounded-full bg-creative-solid text-white ring-1'>
-                <Crown className='h-2.5 w-2.5' />
+              <span className='ring-background bg-creative-solid absolute -top-1.5 -right-1.5 grid size-4 place-items-center rounded-full text-white ring-1'>
+                <Crown aria-hidden className='size-3' strokeWidth={2.5} />
               </span>
             ) : null}
           </span>
@@ -126,8 +125,7 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
             <span
               className={cn(
                 'relative inline-flex rounded-full',
-                isProMember &&
-                  'bg-creative/40 p-[1.5px]'
+                isProMember && 'bg-creative/40 p-[1.5px]'
               )}
             >
               <Avatar className='ring-background size-8 rounded-full ring-1'>
@@ -140,8 +138,8 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
                 </AvatarFallback>
               </Avatar>
               {isProMember ? (
-                <span className='ring-background absolute -top-1.5 -right-1.5 grid h-4 w-4 place-items-center rounded-full bg-creative-solid text-white ring-1'>
-                  <Crown className='h-2.5 w-2.5' />
+                <span className='ring-background bg-creative-solid absolute -top-1.5 -right-1.5 grid size-4 place-items-center rounded-full text-white ring-1'>
+                  <Crown aria-hidden className='size-3' strokeWidth={2.5} />
                 </span>
               ) : null}
             </span>
@@ -155,15 +153,17 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
                 </span>
                 {isProMember ? (
                   <MembershipBadge active />
-                ) : user?.group && (
-                  <>
-                    <span className='text-muted-foreground text-xs'>
-                      {'\u2022'}
-                    </span>
-                    <span className='text-muted-foreground truncate text-xs'>
-                      {user.group}
-                    </span>
-                  </>
+                ) : (
+                  user?.group && (
+                    <>
+                      <span className='text-muted-foreground text-xs'>
+                        {'\u2022'}
+                      </span>
+                      <span className='text-muted-foreground truncate text-xs'>
+                        {user.group}
+                      </span>
+                    </>
+                  )
                 )}
               </div>
             </div>

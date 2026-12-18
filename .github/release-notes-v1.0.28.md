@@ -7,7 +7,8 @@ This release integrates upstream **v1.0.0-rc.53** while retaining this fork's ac
 - Apply a lightweight enterprise SaaS layout consistently across public pages, the user console, and administration settings.
 - Keep saved theme selection through refreshes. Use functional colors for success, warning, error, membership, and unread states while keeping the surrounding controls compatible with the selected theme.
 - Refine the profile, PRO membership, wallet, usage log, support ticket, and message inbox layouts on desktop and mobile. PRO purchase messages remain distinct from wallet subscription receipts.
-- Center the startup loading screen in the browser viewport and style it around the saved site logo, system name, and active theme.
+- Center the startup transition in the browser viewport around the saved site logo and system name. Keep it as a lightweight page-loading state with no separate card or user-facing feature.
+- Keep the PRO crown marker legible beside account avatars in the header and sidebar.
 - Show unread message and support-ticket counts without requiring a full page reload. Keep ticket identity and system-message colors readable in both light and dark themes.
 - Preserve the site logo in the status board header and keep logo assets legible across theme backgrounds.
 
@@ -17,6 +18,7 @@ This release integrates upstream **v1.0.0-rc.53** while retaining this fork's ac
 - Keep endpoint, latency, and status fields aligned. Hide the desktop integration action on phone layouts and retain the visible endpoint information.
 - Improve mobile key-list and wallet-order layouts, message navigation, and language switching.
 - Widen the API key name field, allow group settings to wrap on smaller screens, and sharpen the protected-key status indicators.
+- Show new pricing models with a red status label and use clear iconography for price-table sorting.
 - Enable IP logging when an account has no saved preference, while preserving an explicit opt-out.
 - Limit new account names to 32 characters and retain the configured language and theme preferences.
 
@@ -37,6 +39,10 @@ This release integrates upstream **v1.0.0-rc.53** while retaining this fork's ac
 - Notify open console views when supported account, message, and balance state changes occur.
 - Preserve post-settlement balance checks for low-balance reminders and keep quota accounting consistent when subscription-backed tasks settle.
 - Integrate upstream RC53 authentication, provider, plugin, and request-conversion updates while retaining local registration, routing, and compensation behavior.
+- Add read-only plugin routes for model and upstream-resource discovery, richer task-plugin batch misses and error formatting, and per-plugin concurrency settings.
+- Add an opt-in channel policy to refund streaming failures that produce no output and retry on another channel while the client stream remains open. Claude and Bedrock retries now account for output already delivered to clients.
+- Support OpenAI custom tools across Chat Completions and Responses conversion, and update GPT-6 parameter handling, Alibaba's Happywan video model, and Vidu watermarked artifact selection.
+- Fix Doubao and Bailian task-plugin mappings, restore VolcEngine model discovery, and improve unfinished-task polling and upstream pricing pagination.
 - Fix streamed OpenAI content-filter responses and Responses error handling for missing stream state.
 
 ### Upgrade notes

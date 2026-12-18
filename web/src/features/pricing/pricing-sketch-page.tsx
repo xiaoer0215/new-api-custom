@@ -21,7 +21,9 @@ import { getLobeIcon } from '@/lib/lobe-icon'
 
 import { EmptyState, LoadingSkeleton } from './components'
 import { Availability } from './components/availability'
+import { ModelNewBadge } from './components/model-new-badge'
 import { PriceActivitySheet } from './components/price-activity-sheet'
+import { PriceSortButton } from './components/price-sort-button'
 import { PricingSketchFooter } from './components/pricing-sketch-footer'
 import {
   ENDPOINT_TYPES,
@@ -32,6 +34,7 @@ import {
   VIEW_MODES,
   type ViewMode,
 } from './constants'
+import { useBillingTime } from './hooks/use-billing-time'
 import { usePriceActivity } from './hooks/use-price-activity'
 import { usePricingData } from './hooks/use-pricing-data'
 import { usePricingHistory } from './hooks/use-pricing-history'
@@ -84,7 +87,6 @@ export function PricingSketchPage({
   const [chosenGroup, setGroup] = useState(
     typeof params.group === 'string' ? params.group : FILTER_ALL
   )
-  const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
   const [quotaType, setQuotaType] = useState<string>(
@@ -96,6 +98,29 @@ export function PricingSketchPage({
   const [tag, setTag] = useState<string>(params.tag ?? FILTER_ALL)
   const [tokenUnit, setTokenUnit] = useState<TokenUnit>(params.tokenUnit ?? 'M')
   const [typeFilter, setTypeFilter] = useState('all')
+  const pageFilterKey = JSON.stringify([
+    search,
+    vendor,
+    chosenGroup,
+    quotaType,
+    endpointType,
+    tag,
+    typeFilter,
+  ])
+  const [pageState, setPageState] = useState({
+    filterKey: pageFilterKey,
+    page: 1,
+  })
+  const page = pageState.filterKey === pageFilterKey ? pageState.page : 1
+  const setPage = (nextPage: number | ((currentPage: number) => number)) => {
+    setPageState((current) => {
+      const currentPage = current.filterKey === pageFilterKey ? current.page : 1
+      return {
+        filterKey: pageFilterKey,
+        page: typeof nextPage === 'function' ? nextPage(currentPage) : nextPage,
+      }
+    })
+  }
   const [layout, setLayout] = useState<ViewMode>(
     () =>
       params.view ??
@@ -180,7 +205,9 @@ export function PricingSketchPage({
     () => getRecentModelNames(pricingHistory),
     [pricingHistory]
   )
-  const hourEnd = (Math.floor(Date.now() / 3_600_000) + 1) * 3_600_000 - 1
+  const billingClock = useBillingTime('hour("UTC")')
+  const hourEnd =
+    (Math.floor((billingClock ?? 0) / 3_600_000) + 1) * 3_600_000 - 1
   const activityRanks = useMemo(
     () =>
       new Map(
@@ -284,10 +311,6 @@ export function PricingSketchPage({
     endIndex,
     pageItems: pageModels,
   } = paginate(displayModels, page, pageSize)
-  useEffect(
-    () => setPage(1),
-    [search, vendor, group, quotaType, endpointType, tag, typeFilter]
-  )
   const selectedModel = useMemo(
     () =>
       visibleModels.find((model) => model.model_name === selectedModelName) ??
@@ -420,7 +443,6 @@ export function PricingSketchPage({
   const amountLocale = toIntlLocale(i18n.language)
   const priceFields = ['input', 'output', 'cache', 'create_cache'] as const
   const sortOrder = sortDirection === 'asc' ? 'ascending' : 'descending'
-  const sortArrow = sortDirection === 'asc' ? '↑' : '↓'
   const fieldLabels = [
     t('Input'),
     t('Output'),
@@ -960,9 +982,7 @@ export function PricingSketchPage({
                                     {catalogModelName(model.model_name)}
                                   </strong>
                                   {recentModelDates.has(model.model_name) && (
-                                    <span className='border-info/15 bg-info/8 text-info relative z-20 shrink-0 rounded border px-1.5 py-0.5 text-[11px] leading-4 font-semibold'>
-                                      {t('New')}
-                                    </span>
+                                    <ModelNewBadge label={t('New')} />
                                   )}
                                 </span>
                                 <small className='text-muted-foreground block truncate font-mono'>
@@ -1056,10 +1076,14 @@ export function PricingSketchPage({
                                 className='min-h-10 px-2 py-2 text-right'
                               >
                                 {index < 2 ? (
-                                  <button
-                                    type='button'
-                                    className='hover:text-foreground inline-flex items-center gap-1'
-                                    onClick={() => {
+                                  <PriceSortButton
+                                    label={label}
+                                    direction={
+                                      sortBy === priceFields[index]
+                                        ? sortDirection
+                                        : null
+                                    }
+                                    onSort={() => {
                                       const field = priceFields[index]
                                       setSortDirection(
                                         sortBy === field &&
@@ -1069,17 +1093,7 @@ export function PricingSketchPage({
                                       )
                                       setSortBy(field)
                                     }}
-                                  >
-                                    <span
-                                      aria-hidden='true'
-                                      className='text-muted-foreground text-[11px]'
-                                    >
-                                      {sortBy === priceFields[index]
-                                        ? sortArrow
-                                        : '↕'}
-                                    </span>
-                                    {label}
-                                  </button>
+                                  />
                                 ) : (
                                   label
                                 )}
@@ -1117,9 +1131,7 @@ export function PricingSketchPage({
                                         {m.model_name}
                                       </button>
                                       {recentModelDates.has(m.model_name) && (
-                                        <span className='border-info/15 bg-info/8 text-info shrink-0 rounded border px-1.5 py-0.5 text-[11px] leading-4 font-semibold'>
-                                          {t('New')}
-                                        </span>
+                                        <ModelNewBadge label={t('New')} />
                                       )}
                                       <button
                                         type='button'
