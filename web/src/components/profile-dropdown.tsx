@@ -104,7 +104,7 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
             </Avatar>
             {isProMember && (
               <span className='ring-background absolute -top-1.5 -right-1.5 rounded-[5px] ring-1'>
-                <MembershipMarker active size='avatar' />
+                <MembershipMarker size='avatar' />
               </span>
             )}
           </span>
@@ -144,9 +144,11 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
                   {avatarFallback}
                 </AvatarFallback>
               </Avatar>
-              <span className='ring-background absolute -top-1.5 -right-1.5 rounded-[5px] ring-1'>
-                <MembershipMarker active={isProMember} size='avatar' />
-              </span>
+              {isProMember && (
+                <span className='ring-background absolute -top-1.5 -right-1.5 rounded-[5px] ring-1'>
+                  <MembershipMarker size='avatar' />
+                </span>
+              )}
             </span>
             <div className='flex flex-1 flex-col gap-0.5 overflow-hidden'>
               <p className='text-foreground truncate text-sm font-medium'>

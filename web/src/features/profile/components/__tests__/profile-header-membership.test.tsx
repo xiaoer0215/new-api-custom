@@ -70,6 +70,7 @@ it('shows a standard-account identity ring and retains the configured group', ()
 
   expect(screen.getByText('Standard Account')).toBeVisible()
   expect(screen.getByText('auto')).toBeVisible()
-  expect(container.querySelector('img[src="/favicon.png"]')).toBeInTheDocument()
+  expect(container.querySelector('img[src="/favicon.png"]')).toBeNull()
+  expect(container.querySelector('svg.lucide-badge')).toBeNull()
   expect(container.querySelector('.bg-sky-400')).toBeInTheDocument()
 })

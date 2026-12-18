@@ -92,6 +92,7 @@ it('shows a blue avatar ring and seal icon for standard accounts', async () => {
 
   expect(container.querySelector('.bg-sky-400')).toBeInTheDocument()
   expect(container.querySelectorAll('svg.lucide-crown')).toHaveLength(0)
+  expect(container.querySelectorAll('svg.lucide-badge')).toHaveLength(0)
   expect(container.querySelectorAll('img[src="/favicon.png"]')).toHaveLength(0)
 
   await userEvent
@@ -102,5 +103,6 @@ it('shows a blue avatar ring and seal icon for standard accounts', async () => {
   expect(screen.getByText('auto')).toBeVisible()
   expect(
     document.body.querySelectorAll('img[src="/favicon.png"]')
-  ).toHaveLength(2)
+  ).toHaveLength(0)
+  expect(document.body.querySelectorAll('svg.lucide-badge')).toHaveLength(0)
 })

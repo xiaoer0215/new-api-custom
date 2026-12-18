@@ -146,9 +146,11 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
                 {avatarFallback}
               </AvatarFallback>
             </Avatar>
-            <span className='border-background absolute -right-1 -bottom-1 rounded-md border-2'>
-              <MembershipMarker active={isProMember} size='profile' />
-            </span>
+            {isProMember && (
+              <span className='border-background absolute -right-1 -bottom-1 rounded-md border-2'>
+                <MembershipMarker size='profile' />
+              </span>
+            )}
           </div>
 
           <div className='min-w-0 flex-1'>
