@@ -327,7 +327,7 @@ export function PluginsTable(props: PluginsTableProps) {
         cell: ({ row }) => {
           const status = row.original.runtime_status
           if (status === 'registered') {
-            return <Badge variant='outline'>{t('Registered')}</Badge>
+            return <Badge variant='success'>{t('Registered')}</Badge>
           }
           if (status === 'compile_failed') {
             return (
@@ -337,11 +337,11 @@ export function PluginsTable(props: PluginsTableProps) {
             )
           }
           if (status === 'disabled') {
-            return <Badge variant='secondary'>{t('Disabled')}</Badge>
+            return <Badge variant='warning'>{t('Disabled')}</Badge>
           }
           if (status === 'disabled_fallback') {
             return (
-              <Badge variant='secondary'>
+              <Badge variant='warning'>
                 {row.original.factory_meta
                   ? t('Disabled; using built-in')
                   : t('Disabled; platform unavailable')}
@@ -567,6 +567,7 @@ export function PluginsTable(props: PluginsTableProps) {
         {blockedAction === 'disable' && blockedUsage?.channels.length ? (
           <div className='flex'>
             <Button
+              tone='warning'
               variant='outline'
               onClick={() =>
                 statusTarget &&

@@ -45,8 +45,17 @@ For commercial licensing, please contact support@quantumnous.com
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
+  /* Selection follows the site accent. Actions and statuses keep their meaning. */
+  --color-brand: var(--primary);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-foreground: var(--primary-foreground);
+  --color-primary: var(--action);
+  --color-primary-foreground: var(--action-foreground);
+  --color-action-solid: var(--action-solid);
+  --color-confirm-solid: var(--confirm-solid);
+  --color-creative-solid: var(--creative-solid);
+  --color-caution-solid: var(--caution-solid);
+  --color-creative: var(--creative);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -107,6 +116,13 @@ For commercial licensing, please contact support@quantumnous.com
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
   --primary: #c84c39;
+  --action: #215add;
+  --action-foreground: #fff;
+  --action-solid: #265ee7;
+  --confirm-solid: #008168;
+  --creative-solid: #7041e2;
+  --caution-solid: #b94e0a;
+  --creative: #6f32d6;
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.95 0 0);
   --secondary-foreground: var(--foreground);
@@ -187,6 +203,9 @@ For commercial licensing, please contact support@quantumnous.com
   --popover: oklch(0.305 0 0);
   --popover-foreground: oklch(0.965 0 0);
   --primary: #ff9a87;
+  --action: #8cbaff;
+  --action-foreground: #0c1d3f;
+  --creative: #c4a4ff;
   --primary-foreground: #231a18;
   --secondary: oklch(0.335 0 0);
   --secondary-foreground: oklch(0.9 0.05 250);

@@ -129,8 +129,8 @@ export function ChangePasswordDialog(props: ChangePasswordDialogProps) {
       )
       return
     }
-    if (!turnstile.validateTurnstile()) return
-    const token = turnstile.turnstileToken
+    const token = turnstile.consumeTurnstileToken()
+    if (token === null) return
     const result = await security.run(async (signal) => {
       const proof = await security.verify(
         {
@@ -153,7 +153,6 @@ export function ChangePasswordDialog(props: ChangePasswordDialogProps) {
         token
       )
     })
-    turnstile.resetTurnstile()
     if (!result) return
     form.reset(emptyPasswordForm)
     toast.success(
@@ -196,7 +195,7 @@ export function ChangePasswordDialog(props: ChangePasswordDialogProps) {
               form='change-password-form'
               disabled={
                 security.pending ||
-                (turnstile.isTurnstileEnabled && !turnstile.turnstileToken)
+                !turnstile.turnstileReady
               }
             >
               {security.pending && <Loader2 className='size-4 animate-spin' />}
@@ -277,8 +276,7 @@ export function ChangePasswordDialog(props: ChangePasswordDialogProps) {
             {turnstile.isTurnstileEnabled && (
               <Turnstile
                 key={turnstile.turnstileWidgetKey}
-                siteKey={turnstile.turnstileSiteKey}
-                onVerify={turnstile.setTurnstileToken}
+                {...turnstile.turnstileProps}
               />
             )}
           </form>

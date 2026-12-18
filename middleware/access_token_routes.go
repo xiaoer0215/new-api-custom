@@ -104,6 +104,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/user/affiliate/withdrawals":                   accessTokenLegacyRule,
 	"GET /api/user/mail_broadcast/polish/models":            accessTokenLegacyRule,
 	"GET /api/user/mail_broadcast/targets":                  accessTokenLegacyRule,
+	"GET /api/user/mail_broadcast/progress/:request_id":     accessTokenLegacyRule,
 	"GET /api/user/security-key/status":                     accessTokenLegacyRule,
 	"GET /api/user/self/aff/rewards":                        accessTokenLegacyRule,
 	"GET /api/user/self/drawing/download":                   accessTokenLegacyRule,
@@ -210,6 +211,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 
 	// router/api-router.go: /api/user (self)
 	"GET /api/user/sessions":                       accessTokenSessionRule,
+	"GET /api/user/self/events":                    accessTokenSessionRule,
 	"DELETE /api/user/sessions/:sid":               accessTokenSessionRule,
 	"POST /api/user/sessions/revoke-others":        accessTokenSessionRule,
 	"GET /api/user/self/groups":                    accessTokenScopeRule("profile:read"),

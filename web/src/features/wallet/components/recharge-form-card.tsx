@@ -510,6 +510,7 @@ export function RechargeFormCard(props: RechargeFormCardProps) {
                   </div>
                   <p>{t('Invite friends and explore referral rewards.')}</p>
                   <Button
+                    tone='violet'
                     type='button'
                     variant='outline'
                     render={<a href={localizedNavigationHref('/affiliate')} />}

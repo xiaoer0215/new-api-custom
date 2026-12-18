@@ -58,6 +58,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { getUserProfile } from '@/features/profile/api'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { useStatus } from '@/hooks/use-status'
 import { localizedNavigationHref } from '@/i18n/language-routing'
 import { getUserGroups, getUserModels } from '@/lib/api'
@@ -153,6 +154,7 @@ export function ApiKeysMutateDrawer({
     setOpen,
   } = useApiKeys()
   const { status, loading: statusLoading } = useStatus()
+  const isMobile = useMediaQuery('(max-width: 640px)')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [enabledOnCreate, setEnabledOnCreate] = useState(true)
   const [initializedTarget, setInitializedTarget] = useState<string | null>(
@@ -521,7 +523,10 @@ export function ApiKeysMutateDrawer({
                   <KeyRound aria-hidden className='text-primary size-4.5' />
                   {t('Key settings')}
                 </h3>
-                <div className='grid min-w-0 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]'>
+                <div
+                  data-key-settings-fields
+                  className='grid min-w-0 grid-cols-1 items-start gap-3'
+                >
                   <FormField
                     control={form.control}
                     name='name'
@@ -935,57 +940,61 @@ export function ApiKeysMutateDrawer({
                     <Copy className='size-3.5' />
                     {t('Copy')}
                   </Button>
-                  {(onCreated || status?.show_ai_helper_import !== false) && (
-                    <Button
-                      type='button'
-                      variant='outline'
-                      size='sm'
-                      className='h-9 min-w-0 flex-1 whitespace-nowrap'
-                      disabled={passwordRevealEnabled && !loginPassword.trim()}
-                      onClick={async () => {
-                        if (!(await enablePasswordRevealForCreatedKeys())) {
-                          return
+                  {!isMobile &&
+                    (onCreated || status?.show_ai_helper_import !== false) && (
+                      <Button
+                        type='button'
+                        variant='outline'
+                        size='sm'
+                        className='h-9 min-w-0 flex-1 whitespace-nowrap'
+                        disabled={
+                          passwordRevealEnabled && !loginPassword.trim()
                         }
-                        if (onCreated) {
-                          dismissCreatedKeyDialog()
-                          onCreated(item.key, true, item)
-                          return
-                        }
-                        const result = await getApiKey(item.id)
-                        if (!result.success || !result.data) {
-                          handleServerError(
-                            result,
-                            t(ERROR_MESSAGES.UNEXPECTED)
+                        onClick={async () => {
+                          if (!(await enablePasswordRevealForCreatedKeys())) {
+                            return
+                          }
+                          if (onCreated) {
+                            dismissCreatedKeyDialog()
+                            onCreated(item.key, true, item)
+                            return
+                          }
+                          const result = await getApiKey(item.id)
+                          if (!result.success || !result.data) {
+                            handleServerError(
+                              result,
+                              t(ERROR_MESSAGES.UNEXPECTED)
+                            )
+                            return
+                          }
+                          setResolvedKey(item.key)
+                          setCurrentRow(result.data)
+                          setOpen(
+                            status?.show_ai_helper_import === true
+                              ? 'ai-helper'
+                              : 'cc-switch'
                           )
-                          return
-                        }
-                        setResolvedKey(item.key)
-                        setCurrentRow(result.data)
-                        setOpen(
-                          status?.show_ai_helper_import === true
-                            ? 'ai-helper'
-                            : 'cc-switch'
-                        )
-                        setCreationNotice({
-                          id: item.id,
-                          name: item.name,
-                          keyRevealPolicy: passwordRevealEnabled
-                            ? 'password'
-                            : 'once',
-                          expiresAt:
-                            Date.now() + item.key_reveal_window_seconds * 1000,
-                        })
-                        setCreatedDialogOpen(false)
-                        setCreatedKeys([])
-                        setLoginPassword('')
-                      }}
-                    >
-                      <ArrowRightLeft className='size-3.5' />
-                      {onCreated || status?.show_ai_helper_import !== true
-                        ? t('Import to CC Switch')
-                        : t('Import to AI Helper')}
-                    </Button>
-                  )}
+                          setCreationNotice({
+                            id: item.id,
+                            name: item.name,
+                            keyRevealPolicy: passwordRevealEnabled
+                              ? 'password'
+                              : 'once',
+                            expiresAt:
+                              Date.now() +
+                              item.key_reveal_window_seconds * 1000,
+                          })
+                          setCreatedDialogOpen(false)
+                          setCreatedKeys([])
+                          setLoginPassword('')
+                        }}
+                      >
+                        <ArrowRightLeft className='size-3.5' />
+                        {onCreated || status?.show_ai_helper_import !== true
+                          ? t('Import to CC Switch')
+                          : t('Import to AI Helper')}
+                      </Button>
+                    )}
                 </div>
               </div>
             ))}

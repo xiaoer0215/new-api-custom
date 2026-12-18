@@ -120,7 +120,7 @@ export function RiskOverview(props: {
           <Button variant='outline' onClick={props.refresh}>
             {t('Refresh status')}
           </Button>
-          <Button className='risk-primary' onClick={props.settings}>
+          <Button onClick={props.settings}>
             {t('Content audit settings')}
           </Button>
         </div>
@@ -571,6 +571,7 @@ export function RiskSettings(props: {
                     </div>
                     <div className='flex flex-wrap gap-2'>
                       <Button
+                        tone='violet'
                         type='button'
                         variant='outline'
                         size='sm'
@@ -582,6 +583,7 @@ export function RiskSettings(props: {
                         {t('Test entered keys')}
                       </Button>
                       <Button
+                        tone='violet'
                         type='button'
                         variant='outline'
                         size='sm'
@@ -683,6 +685,7 @@ export function RiskSettings(props: {
                                 {t('Enable node')}
                               </label>
                               <Button
+                                tone='danger'
                                 type='button'
                                 variant='ghost'
                                 size='sm'
@@ -874,7 +877,6 @@ export function RiskSettings(props: {
             </Button>
             <Button
               type='submit'
-              className='risk-primary'
               disabled={props.saving || testing}
             >
               {t('Save audit configuration')}

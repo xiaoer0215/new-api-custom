@@ -22,25 +22,43 @@ import { isValidElement } from 'react'
 
 import { cn } from '@/lib/utils'
 
+const primaryAction =
+  'bg-action-solid text-primary-foreground hover:brightness-95 focus-visible:border-primary focus-visible:ring-primary/30'
+
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default:
-          'bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:border-primary focus-visible:ring-primary/30',
-        info: 'bg-blue-600 text-white hover:bg-blue-700 focus-visible:border-blue-600 focus-visible:ring-blue-600/30 dark:bg-blue-600 dark:hover:bg-blue-500',
+        default: primaryAction,
+        info: 'bg-[#056eaf] text-white hover:bg-[#005b99] focus-visible:border-info focus-visible:ring-info/30',
+        success:
+          'bg-confirm-solid text-white hover:bg-[#006e58] focus-visible:border-success focus-visible:ring-success/30',
+        warning:
+          'bg-caution-solid text-white hover:bg-[#a14105] focus-visible:border-warning focus-visible:ring-warning/30',
         violet:
-          'bg-[#5218ff] text-white hover:bg-[#4313d9] focus-visible:border-[#5218ff] focus-visible:ring-[#5218ff]/30 dark:bg-[#6b3cff] dark:hover:bg-[#805bff]',
+          'bg-creative-solid text-white hover:bg-[#5e30c9] focus-visible:border-creative focus-visible:ring-creative/30',
         outline:
-          'border-border bg-card hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input',
+          'border-input bg-card text-foreground hover:border-current/30 hover:bg-primary/5 hover:text-primary aria-expanded:bg-primary/8 aria-expanded:text-primary',
         secondary:
-          'bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
+          'bg-current/8 text-primary hover:bg-current/10 aria-expanded:bg-current/10',
         ghost:
-          'hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50',
+          'hover:bg-primary/7 hover:text-primary aria-expanded:bg-primary/9 aria-expanded:text-primary',
         destructive:
-          'bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40',
+          'bg-destructive/9 text-destructive hover:bg-destructive/10 hover:text-rose-700 dark:hover:text-destructive focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40',
         link: 'text-primary underline-offset-4 hover:underline',
+      },
+      // A compact action can convey intent without becoming a filled CTA.
+      tone: {
+        info: 'text-info hover:bg-info/10 hover:text-info aria-expanded:bg-info/10 aria-expanded:text-info focus-visible:ring-info/25',
+        success:
+          'text-success hover:bg-success/10 hover:text-success aria-expanded:bg-success/10 aria-expanded:text-success focus-visible:ring-success/25',
+        warning:
+          'text-warning hover:bg-warning/10 hover:text-warning aria-expanded:bg-warning/10 aria-expanded:text-warning focus-visible:ring-warning/25',
+        danger:
+          'text-destructive hover:bg-destructive/10 hover:text-destructive aria-expanded:bg-destructive/10 aria-expanded:text-destructive focus-visible:ring-destructive/25',
+        violet:
+          'text-creative hover:bg-creative/10 hover:text-creative aria-expanded:bg-creative/10 aria-expanded:text-creative focus-visible:ring-creative/25',
       },
       size: {
         default:
@@ -55,6 +73,13 @@ const buttonVariants = cva(
         'icon-lg': 'size-9',
       },
     },
+    compoundVariants: [
+      {
+        variant: 'outline',
+        tone: ['info', 'success', 'warning', 'danger', 'violet'],
+        className: 'border-current/25 hover:border-current/45',
+      },
+    ],
     defaultVariants: {
       variant: 'default',
       size: 'default',
@@ -75,6 +100,7 @@ function Button({
   variant = 'default',
   size = 'default',
   nativeButton,
+  tone,
   render,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
@@ -82,7 +108,8 @@ function Button({
     <ButtonPrimitive
       data-slot='button'
       data-variant={variant}
-      className={cn(buttonVariants({ variant, size, className }))}
+      data-tone={tone}
+      className={cn(buttonVariants({ variant, size, tone, className }))}
       nativeButton={nativeButton ?? isNativeButtonRender(render)}
       render={render}
       {...props}

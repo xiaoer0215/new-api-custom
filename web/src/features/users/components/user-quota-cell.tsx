@@ -77,7 +77,7 @@ export function UserQuotaCell(props: UserQuotaCellProps) {
       ) : (
         <StatusBadge
           label={t('No Quota')}
-          variant='neutral'
+          variant='warning'
           copyable={false}
           className='-ml-1.5 font-normal'
         />

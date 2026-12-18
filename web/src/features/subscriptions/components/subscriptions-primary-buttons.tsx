@@ -29,6 +29,7 @@ export function SubscriptionsPrimaryButtons() {
   return (
     <div className='flex gap-2'>
       <Button
+        variant='violet'
         size='sm'
         onClick={() => setOpen('create')}
         disabled={!complianceConfirmed}

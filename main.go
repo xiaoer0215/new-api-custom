@@ -142,6 +142,7 @@ func main() {
 		service.RegisterSyncTopic(model.SyncTopicSubscriptionPlans, func(context.Context) error { return model.PurgeSubscriptionPlanCache() })
 	}
 	service.StartNodeSync()
+	common.StartConsoleEvents()
 
 	// 热更新配置
 	go model.SyncOptions(common.SyncFrequency)
@@ -168,7 +169,6 @@ func main() {
 
 	// Subscription quota reset task (daily/weekly/monthly/custom)
 	service.StartSubscriptionQuotaResetTask()
-	service.StartGroupMonitorTask()
 	controller.StartUpstreamSnapshotTask()
 	service.StartAccountOperations()
 	controller.StartQualityTests()
@@ -284,8 +284,11 @@ func main() {
 	shutdownTimeout := time.Duration(common.GetEnvOrDefault("SHUTDOWN_TIMEOUT_SECONDS", 120)) * time.Second
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
+	common.StopConsoleEvents()
 	if err := srv.Shutdown(ctx); err != nil {
-		common.SysError(fmt.Sprintf("server forced to shutdown: %v", err))
+		common.SysError(common.LogText("server forced to shutdown: %v", err))
+	} else if err := controller.WaitForAccountEmails(ctx); err != nil {
+		common.SysError(common.LogText("Timed out waiting for account emails during shutdown"))
 	}
 	// 内存中的看板数据保存入库，避免重启丢失未落库数据 (issue #5679)
 	if common.DataExportEnabled {

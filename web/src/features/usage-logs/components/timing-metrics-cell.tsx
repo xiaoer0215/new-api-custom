@@ -194,8 +194,9 @@ export function StreamTpsCell(props: StreamTpsCellProps) {
         className={cn(
           'inline-flex items-center gap-1',
           props.compact ? 'text-[13px] leading-5' : 'font-medium',
-          !props.compact &&
-            (props.isStream ? 'text-info' : 'text-muted-foreground')
+          props.isStream && !props.isTask
+            ? 'font-semibold text-blue-700 dark:text-blue-300'
+            : 'text-muted-foreground'
         )}
       >
         {streamLabel}

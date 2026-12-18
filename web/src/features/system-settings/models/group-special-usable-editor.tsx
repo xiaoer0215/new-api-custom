@@ -226,9 +226,10 @@ function GroupSection(props: GroupSectionProps) {
               <Plus className='h-4 w-4' />
             </Button>
             <Button
+              tone='danger'
               variant='ghost'
               size='sm'
-              className='text-destructive h-7 w-7 p-0'
+              className='h-7 w-7 p-0'
               aria-label={t('Remove {{group}}', { group: props.groupName })}
               onClick={() => props.onRemoveGroup(props.groupName)}
             >
@@ -315,9 +316,10 @@ function GroupSection(props: GroupSectionProps) {
                   </div>
                 )}
                 <Button
+                  tone='danger'
                   variant='ghost'
                   size='sm'
-                  className='text-destructive col-start-2 row-start-1 size-8 p-0 sm:col-start-auto sm:row-start-auto'
+                  className='col-start-2 row-start-1 size-8 p-0 sm:col-start-auto sm:row-start-auto'
                   aria-label={t('Delete rule')}
                   onClick={() => props.onRemove(rule._id)}
                 >

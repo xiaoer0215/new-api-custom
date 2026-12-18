@@ -226,6 +226,7 @@ export function AmountDiscountVisualEditor({
                       <Pencil className='h-4 w-4' />
                     </Button>
                     <Button
+                      tone='danger'
                       type='button'
                       variant='ghost'
                       size='sm'

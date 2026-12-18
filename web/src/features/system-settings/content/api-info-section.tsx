@@ -283,6 +283,7 @@ export function ApiInfoSection({ enabled, data }: ApiInfoSectionProps) {
               {selectedIds.length})
             </Button>
             <Button
+              tone='info'
               onClick={handleSaveAll}
               size='sm'
               variant='secondary'

@@ -575,7 +575,12 @@ export function PerformanceSection(props: Props) {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-          <Button variant='outline' size='sm' onClick={resetStats}>
+          <Button
+            tone='warning'
+            variant='outline'
+            size='sm'
+            onClick={resetStats}
+          >
             {t('Reset Stats')}
           </Button>
           <Button variant='outline' size='sm' onClick={forceGC}>

@@ -52,6 +52,7 @@ func GrantCompensationCredits(userID, role, quota int, batchID string) error {
 	if err = cacheIncrUserQuota(userID, int64(quota)); err != nil {
 		common.SysError("compensation cache sync: " + err.Error())
 	}
+	common.NotifyConsoleUser(userID, common.ConsoleCompensation, common.ConsoleBalance)
 	return nil
 }
 

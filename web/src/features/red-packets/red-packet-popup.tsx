@@ -42,7 +42,7 @@ export function RedPacketPopup() {
     queryKey: ['red-packets', 'active'],
     queryFn: () => getActiveRedPackets(),
     enabled: Boolean(user) && !pathname.startsWith('/red-packets'),
-    refetchInterval: 30_000,
+    staleTime: Infinity,
   })
   const packets = useMemo(
     () => (Array.isArray(activeQuery.data?.data) ? activeQuery.data.data : []),
@@ -65,6 +65,17 @@ export function RedPacketPopup() {
   }, [])
 
   useEffect(() => {
+    if (
+      selectedPacket &&
+      !isClaiming &&
+      claimedAmount === null &&
+      activeQuery.isSuccess &&
+      !packets.some((item) => item.id === selectedPacket.id)
+    ) {
+      setOpen(false)
+      setSelectedPacket(null)
+      return
+    }
     if (open || selectedPacket || claimedAmount !== null) return
     const nextPacket = packets.find(
       (item) => item.eligible !== false && !dismissedIds.current.has(item.id)
@@ -73,12 +84,20 @@ export function RedPacketPopup() {
       setSelectedPacket(nextPacket)
       setOpen(true)
     }
-  }, [claimedAmount, open, packets, selectedPacket])
+  }, [
+    activeQuery.isSuccess,
+    claimedAmount,
+    isClaiming,
+    open,
+    packets,
+    selectedPacket,
+  ])
 
   const claimMutation = useMutation({
     mutationFn: claimRedPacket,
     onSuccess: (response) => {
       if (!response.success) {
+        setIsClaiming(false)
         toast.error(t('Claim failed'))
         return
       }

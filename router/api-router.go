@@ -17,7 +17,7 @@ import (
 func SetApiRouter(router *gin.Engine) {
 	apiRouter := router.Group("/api")
 	apiRouter.Use(middleware.RouteTag("api"))
-	apiRouter.Use(gzip.Gzip(gzip.DefaultCompression))
+	apiRouter.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{"/api/user/self/events"})))
 	apiRouter.Use(middleware.AccessTokenAudit())
 	apiRouter.Use(middleware.BodyStorageCleanup()) // 清理请求体存储
 	apiRouter.Use(middleware.GlobalAPIRateLimit())
@@ -88,11 +88,10 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.POST("/site/logo/upload", middleware.AdminAuth(), controller.UploadLogoImage)
 		apiRouter.POST("/site/favicon/upload", middleware.AdminAuth(), controller.UploadFaviconImage)
 		apiRouter.POST("/site/contact/upload", middleware.AdminAuth(), controller.UploadContactImage)
-		groupMonitorRoute := apiRouter.Group("/group_monitor")
-		groupMonitorRoute.Use(middleware.HeaderNavModulePublicOrUserAuth("group_monitor"))
-		{
-			groupMonitorRoute.GET("/status", controller.GetGroupMonitorStatus)
-		}
+		// Retired clients must not trigger expensive on-demand group aggregation.
+		apiRouter.GET("/group_monitor/status", func(c *gin.Context) {
+			c.Status(http.StatusGone)
+		})
 		groupMonitorAdminRoute := apiRouter.Group("/group_monitor/admin")
 		groupMonitorAdminRoute.Use(middleware.AdminAuth())
 		{
@@ -151,9 +150,9 @@ func SetApiRouter(router *gin.Engine) {
 			perfMetricsRoute.GET("", controller.GetPerfMetrics)
 		}
 		apiRouter.GET("/rankings", middleware.HeaderNavModuleAuth("rankings"), controller.GetRankings)
-		apiRouter.GET("/verification", middleware.EmailVerificationRateLimit(), middleware.TurnstileCheck(middleware.TurnstileLoginRegister), controller.SendEmailVerification)
-		apiRouter.GET("/reset_password", middleware.CriticalRateLimit(), middleware.TurnstileCheck(middleware.TurnstileAccountSecurity), controller.SendPasswordResetEmail)
-		apiRouter.POST("/user/reset", middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.ResetPassword)
+		apiRouter.GET("/verification", middleware.DisableCache(), middleware.EmailVerificationRateLimit(), middleware.TurnstileCheck(middleware.TurnstileLoginRegister), controller.SendEmailVerification)
+		apiRouter.GET("/reset_password", middleware.DisableCache(), middleware.CriticalRateLimit(), middleware.EmailVerificationRateLimit(), middleware.TurnstileCheck(middleware.TurnstileAccountSecurity), controller.SendPasswordResetEmail)
+		apiRouter.POST("/user/reset", middleware.DisableCache(), middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.ResetPassword)
 		// OAuth routes - specific routes must come before :provider wildcard
 		apiRouter.POST("/oauth/state", middleware.CriticalRateLimit(), middleware.DisableCache(), middleware.TryUserAuth(), anonymousRequestBodyLimit, controller.GenerateOAuthCode)
 		apiRouter.POST("/oauth/email/bind/start", middleware.UserAuth(), middleware.CriticalRateLimit(), middleware.UserCriticalRateLimit("account-security"), middleware.EmailVerificationRateLimit(), middleware.DisableCache(), controller.EmailBindStart)
@@ -211,6 +210,7 @@ func SetApiRouter(router *gin.Engine) {
 			selfRoute.Use(middleware.DisableCache(), middleware.UserAuth())
 			{
 				selfRoute.GET("/sessions", middleware.DisableCache(), controller.GetLoginSessions)
+				selfRoute.GET("/self/events", controller.ConsoleEvents)
 				selfRoute.DELETE("/sessions/:sid", middleware.DisableCache(), controller.DeleteLoginSession)
 				selfRoute.POST("/sessions/revoke-others", middleware.DisableCache(), controller.RevokeOtherLoginSessions)
 				selfRoute.GET("/self/groups", controller.GetUserGroups)
@@ -321,6 +321,7 @@ func SetApiRouter(router *gin.Engine) {
 				adminRoute.PUT("/site_message/:id/admin", controller.AdminUpdateSiteMessage)
 				adminRoute.GET("/mail_broadcast/targets", controller.AdminPreviewMailBroadcastTargets)
 				adminRoute.POST("/mail_broadcast/send", controller.AdminSendMailBroadcast)
+				adminRoute.GET("/mail_broadcast/progress/:request_id", controller.AdminMailBroadcastProgress)
 				adminRoute.GET("/mail_broadcast/polish/models", controller.MailBroadcastPolishModels)
 				adminRoute.POST("/mail_broadcast/polish",
 					func(c *gin.Context) {

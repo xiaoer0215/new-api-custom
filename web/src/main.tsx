@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createRouter } from '@tanstack/react-router'
+import i18n from 'i18next'
 import { StrictMode } from 'react'
 import ReactDOM from 'react-dom/client'
 
@@ -36,6 +37,7 @@ import { createAppQueryClient } from '@/lib/query-client'
 import { readCachedStatus, statusQueryOptions } from '@/lib/status-query'
 
 import { DirectionProvider } from './context/direction-provider'
+import { SiteThemeProvider } from './context/site-theme-provider'
 import { ThemeProvider } from './context/theme-provider'
 import './i18n/config'
 // Generated Routes
@@ -48,6 +50,17 @@ import './styles/index.css'
 // VChart theme is driven by our ThemeProvider (html.light/html.dark) via per-chart `theme` prop.
 initializeFrontendCache()
 installBuildMetadata()
+
+function updateBootScreenLanguage() {
+  const bootStatus = document.querySelector<HTMLElement>('.app-boot-status')
+  if (bootStatus) bootStatus.textContent = i18n.t('Loading...')
+}
+
+if (i18n.isInitialized) {
+  updateBootScreenLanguage()
+} else {
+  i18n.on('initialized', updateBootScreenLanguage)
+}
 
 const CHUNK_RELOAD_KEY = 'newapi:chunk-reload-at'
 const CHUNK_RELOAD_INTERVAL_MS = 30_000
@@ -132,6 +145,14 @@ const rootElement = document.querySelector<HTMLElement>('#root')
 if (!rootElement) {
   throw new Error('Root element not found')
 }
+
+function dismissBootScreen() {
+  const bootScreen = document.querySelector<HTMLElement>('#app-boot-screen')
+  if (!bootScreen) return
+  bootScreen.classList.add('is-leaving')
+  window.setTimeout(() => bootScreen.remove(), 220)
+}
+const bootScreenFallbackTimer = window.setTimeout(dismissBootScreen, 10_000)
 // Set document.title and favicon from cached status, then refresh from network
 ;(function initSystemBranding() {
   try {
@@ -200,16 +221,30 @@ if (!rootElement.innerHTML) {
       }
     })
   }
+  let bootScreenFrame = 0
+  const unsubscribeBootScreen = router.subscribe('onResolved', () => {
+    window.cancelAnimationFrame(bootScreenFrame)
+    bootScreenFrame = window.requestAnimationFrame(() => {
+      window.clearTimeout(bootScreenFallbackTimer)
+      dismissBootScreen()
+      unsubscribeBootScreen()
+    })
+  })
   const root = ReactDOM.createRoot(rootElement)
   root.render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <ThemeProvider>
-          <DirectionProvider>
-            <RouterProvider router={router} />
-          </DirectionProvider>
-        </ThemeProvider>
+        <SiteThemeProvider>
+          <ThemeProvider>
+            <DirectionProvider>
+              <RouterProvider router={router} />
+            </DirectionProvider>
+          </ThemeProvider>
+        </SiteThemeProvider>
       </QueryClientProvider>
     </StrictMode>
   )
+} else {
+  window.clearTimeout(bootScreenFallbackTimer)
+  dismissBootScreen()
 }

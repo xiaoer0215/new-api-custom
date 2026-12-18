@@ -101,6 +101,7 @@ export function ConversationToolbar(props: {
                     </time>
                   </button>
                   <Button
+                    tone='danger'
                     aria-label={t('Delete')}
                     variant='ghost'
                     size='icon-sm'

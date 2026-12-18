@@ -135,7 +135,7 @@ export function ModelIssueQueueDialog(props: {
             </DialogDescription>
           </DialogHeader>
           <div className='flex flex-wrap gap-2'>
-            <Badge variant='outline'>
+            <Badge variant='warning'>
               {t('Pending')}: {queue.data?.pending ?? '—'}
             </Badge>
             <Badge variant='outline'>
@@ -342,7 +342,13 @@ export function ModelIssueQueueDialog(props: {
                           <Badge variant='outline'>
                             {t(maintenanceIssueLabels[item.kind] || 'Unknown')}
                           </Badge>
-                          <Badge variant='secondary'>
+                          <Badge
+                            variant={
+                              item.review.status === 'ignored'
+                                ? 'secondary'
+                                : 'warning'
+                            }
+                          >
                             {item.review.status === 'ignored'
                               ? t('Ignored')
                               : t('Pending')}

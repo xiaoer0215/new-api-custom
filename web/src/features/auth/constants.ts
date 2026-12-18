@@ -22,7 +22,11 @@ import {
   evaluatePasswordStrength,
   REGISTRATION_MIN_PASSWORD_SCORE,
 } from '@/components/password-strength-utils'
-import { accountPasswordSchema } from '@/lib/password-policy'
+import {
+  ACCOUNT_PASSWORD_MIN_LENGTH,
+  countPasswordCharacters,
+  REGISTRATION_PASSWORD_MAX_LENGTH,
+} from '@/lib/password-policy'
 
 // ============================================================================
 // Form Schemas
@@ -33,17 +37,32 @@ export const loginFormSchema = z.object({
   password: z.string().min(1, 'Please enter your password'),
 })
 
+const registrationPassword = z.string().refine((value) => {
+  const length = countPasswordCharacters(value)
+  return (
+    length >= ACCOUNT_PASSWORD_MIN_LENGTH &&
+    length <= REGISTRATION_PASSWORD_MAX_LENGTH
+  )
+}, 'Password must contain between 8 and 32 characters.')
+
 export const registerFormSchema = z
   .object({
     username: z.string().min(1, 'Please enter your username'),
     email: z.string().optional(),
-    password: accountPasswordSchema.refine(
+    password: registrationPassword.refine(
       (value) =>
-        evaluatePasswordStrength(value).score >=
-        REGISTRATION_MIN_PASSWORD_SCORE,
+        evaluatePasswordStrength(value, REGISTRATION_PASSWORD_MAX_LENGTH)
+          .score >= REGISTRATION_MIN_PASSWORD_SCORE,
       'Password requirements not met'
     ),
-    confirmPassword: z.string().min(1, 'Please confirm your password'),
+    confirmPassword: z
+      .string()
+      .min(1, 'Please confirm your password')
+      .refine(
+        (value) =>
+          countPasswordCharacters(value) <= REGISTRATION_PASSWORD_MAX_LENGTH,
+        'Password must contain between 8 and 32 characters.'
+      ),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "Passwords don't match.",

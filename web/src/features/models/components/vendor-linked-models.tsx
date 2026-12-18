@@ -199,6 +199,7 @@ export function VendorLinkedModels({
           {t('Change vendor')}
         </Button>
         <Button
+          tone='warning'
           size='sm'
           variant='outline'
           onClick={() =>

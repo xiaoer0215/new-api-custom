@@ -290,7 +290,12 @@ export const ToolPriceSettings = memo(function ToolPriceSettings({
                 <Plus className='mr-2 h-4 w-4' />
                 {t('Add')}
               </Button>
-              <Button variant='ghost' size='sm' onClick={resetToDefault}>
+              <Button
+                tone='warning'
+                variant='ghost'
+                size='sm'
+                onClick={resetToDefault}
+              >
                 {t('Restore defaults')}
               </Button>
             </>
@@ -300,7 +305,12 @@ export const ToolPriceSettings = memo(function ToolPriceSettings({
                 <Copy className='mr-2 h-4 w-4' />
                 {t('Copy')}
               </Button>
-              <Button variant='ghost' size='sm' onClick={resetToDefault}>
+              <Button
+                tone='warning'
+                variant='ghost'
+                size='sm'
+                onClick={resetToDefault}
+              >
                 {t('Restore defaults')}
               </Button>
             </>
@@ -374,6 +384,7 @@ export const ToolPriceSettings = memo(function ToolPriceSettings({
               cellClassName: 'text-right',
               cell: (row) => (
                 <Button
+                  tone='danger'
                   variant='ghost'
                   size='icon'
                   onClick={() => removeRow(row.id)}

@@ -310,10 +310,5 @@ func AdminUpdateGroupMonitorConfig(c *gin.Context) {
 		return
 	}
 
-	// Refresh stats immediately so the caller sees data right away
-	if len(req.EnabledGroups) > 0 {
-		_ = model.RefreshGroupMonitorStats(req.EnabledGroups, "24h")
-	}
-
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "配置已保存"})
 }

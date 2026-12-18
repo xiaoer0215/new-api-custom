@@ -482,6 +482,7 @@ function UserPaymentRestrictionsEditor(props: {
             placeholder={t('Custom message in English')}
           />
           <Button
+            variant='warning'
             type='button'
             size='sm'
             onClick={apply}
@@ -502,6 +503,7 @@ function UserPaymentRestrictionsEditor(props: {
                 #{item.user_id}: {item.methods.join(', ')}
               </span>
               <Button
+                tone='danger'
                 type='button'
                 variant='ghost'
                 size='sm'

@@ -2,7 +2,13 @@
 Copyright (C) 2023-2026 QuantumNous
 */
 import type { Table } from '@tanstack/react-table'
-import { Layers, Plus, Search, SlidersHorizontal } from 'lucide-react'
+import {
+  Layers,
+  Plus,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+} from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -28,6 +34,8 @@ import { useApiKeys } from './api-keys-provider'
 
 export function KeyListToolbar(props: {
   table: Table<ApiKey>
+  refreshing: boolean
+  onRefresh: () => void
   rows: ApiKey[]
   groupLabels: ReadonlyMap<string, string>
   group: string
@@ -113,6 +121,20 @@ export function KeyListToolbar(props: {
             ))}
           </SelectContent>
         </Select>
+        <Button
+          variant='outline'
+          size='icon-lg'
+          aria-label={t('Refresh')}
+          title={t('Refresh')}
+          disabled={props.refreshing}
+          onClick={props.onRefresh}
+        >
+          <RefreshCw
+            className={
+              props.refreshing ? 'motion-safe:animate-spin' : undefined
+            }
+          />
+        </Button>
         <Popover open={optionsOpen} onOpenChange={setOptionsOpen}>
           <PopoverTrigger
             render={

@@ -25,6 +25,7 @@ import { MOTION_TRANSITION } from '@/lib/motion'
 import {
   ACCOUNT_PASSWORD_MAX_LENGTH,
   ACCOUNT_PASSWORD_MIN_LENGTH,
+  REGISTRATION_PASSWORD_MAX_LENGTH,
 } from '@/lib/password-policy'
 import { cn } from '@/lib/utils'
 
@@ -127,15 +128,26 @@ export function PasswordStrength(props: PasswordStrengthProps) {
   const { t } = useTranslation()
   const shouldReduceMotion = useReducedMotion()
   const value = props.value
-  const strength = useMemo(() => evaluatePasswordStrength(value), [value])
+  const maxLength = props.registration
+    ? REGISTRATION_PASSWORD_MAX_LENGTH
+    : ACCOUNT_PASSWORD_MAX_LENGTH
+  const strength = useMemo(
+    () => evaluatePasswordStrength(value, maxLength),
+    [value, maxLength]
+  )
   const [settledAnnouncement, setSettledAnnouncement] = useState('')
   const tone = METER_TONES[strength.score]
   const isEmpty = strength.lengthState === 'empty'
   const grade = t(strength.labelKey)
   const tooShort = strength.lengthState === 'too-short'
-  const registrationLabel = tooShort
-    ? t('Password too short')
-    : t('Password strength: {{strength}}', { strength: grade })
+  const tooLong = strength.lengthState === 'too-long'
+  let registrationLabel = t('Password strength: {{strength}}', {
+    strength: grade,
+  })
+  if (tooShort) registrationLabel = t('Password too short')
+  if (tooLong) {
+    registrationLabel = t('Password must contain between 8 and 32 characters.')
+  }
   const requirementRule = strength.rules.find((rule) => rule.id === 'length')
   const suggestionRules = useMemo(
     () => strength.rules.filter((rule) => rule.id !== 'length'),
@@ -155,7 +167,7 @@ export function PasswordStrength(props: PasswordStrengthProps) {
     })
   } else if (strength.lengthState === 'too-long') {
     requirementLabel = t('Characters over limit: {{count}}', {
-      count: strength.characterCount - ACCOUNT_PASSWORD_MAX_LENGTH,
+      count: strength.characterCount - maxLength,
     })
   }
   let requirementStatusLabel = t('Password requirements not met')
@@ -227,7 +239,9 @@ export function PasswordStrength(props: PasswordStrengthProps) {
         aria-valuemax={4}
         aria-valuenow={strength.score}
         aria-valuetext={
-          props.registration && tooShort ? registrationLabel : grade
+          props.registration && (tooShort || tooLong)
+            ? registrationLabel
+            : grade
         }
         className='grid grid-cols-4 gap-1.5'
       >

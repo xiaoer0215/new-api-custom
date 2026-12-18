@@ -29,7 +29,7 @@ import { expect, it, vi } from 'vitest'
 import { usageLogSchema, type UsageLog } from '../../data/schema'
 import { useCommonLogsColumns } from '../columns/common-logs-columns'
 import { UsageLogsMobileList } from '../usage-logs-mobile-card'
-import { UsageLogsProvider, useUsageLogsContext } from '../usage-logs-provider'
+import { UsageLogsProvider } from '../usage-logs-provider'
 
 const longName = 'enterprise-production-failover-2026-without-any-short-alias'
 const log = usageLogSchema.parse({
@@ -62,7 +62,6 @@ function Fixture(props: {
   loading?: boolean
 }) {
   const columns = useCommonLogsColumns(props.admin ?? true, false)
-  const context = useUsageLogsContext()
   const table = useReactTable({
     data: props.logs ?? [log],
     columns,
@@ -70,16 +69,11 @@ function Fixture(props: {
     state: { columnVisibility: props.visibility ?? {} },
   })
   return (
-    <>
-      <button type='button' onClick={() => context.setSensitiveVisible(false)}>
-        Hide sensitive data
-      </button>
-      <UsageLogsMobileList
-        table={table}
-        logCategory='common'
-        isLoading={props.loading}
-      />
-    </>
+    <UsageLogsMobileList
+      table={table}
+      logCategory='common'
+      isLoading={props.loading}
+    />
   )
 }
 
@@ -192,17 +186,16 @@ it.each([false, true])(
   }
 )
 
-it('hides sensitive names and disables full-text inspection when privacy is enabled', async () => {
-  const user = userEvent.setup()
+it('shows the channel, token and group as separate labels without duplicate detail arrows', () => {
   renderLogs()
-  await user.click(screen.getByRole('button', { name: 'Hide sensitive data' }))
-  expect(screen.queryByText('production-admin')).not.toBeInTheDocument()
+  for (const name of [/^Channel:/, /^Token:/, /^Group:/]) {
+    const field = screen.getByRole('button', { name })
+    expect(field.querySelector('[data-slot="status-badge"]')).not.toBeNull()
+  }
+  const detail = screen.getByRole('button', { name: /Log Details/ })
   expect(
-    screen.queryByRole('button', { name: /Channel:/ })
-  ).not.toBeInTheDocument()
-  expect(
-    screen.queryByRole('button', { name: /Token:/ })
-  ).not.toBeInTheDocument()
+    detail.parentElement?.querySelectorAll('svg.lucide-chevron-right')
+  ).toHaveLength(1)
 })
 
 it('respects hidden columns and omits admin fields in the self view', () => {
@@ -244,7 +237,7 @@ it('shows the established empty state when no logs exist', () => {
 })
 
 it.each([false, true])(
-  'keeps timing in the right column for streaming=%s',
+  'keeps timing and usage on the same card for streaming=%s',
   (streaming) => {
     renderLogs({
       logs: [
@@ -259,15 +252,10 @@ it.each([false, true])(
     const row = screen
       .getByRole('button', { name: /^Time:/ })
       .closest('[data-slot="log-time-and-timing"]')
-    expect(row).toHaveClass('grid', 'grid-cols-2')
+    expect(within(row as HTMLElement).getByText('Duration')).toBeVisible()
     expect(
-      screen.getByRole('button', { name: /^Time:/ }).parentElement
-    ).toHaveClass('flex-col', 'justify-between')
-    expect(
-      within(row as HTMLElement)
-        .getByText('Duration')
-        .closest('.col-start-2')
-    ).not.toBeNull()
+      within(row as HTMLElement).getByRole('button', { name: /Log Details/ })
+    ).toBeVisible()
     if (streaming) {
       expect(within(row as HTMLElement).getByText('First token')).toBeVisible()
     }
@@ -348,4 +336,21 @@ it('shows loading placeholders without displaying stale log fields', () => {
   expect(
     screen.queryByRole('button', { name: /^Model:/ })
   ).not.toBeInTheDocument()
+})
+
+it('labels a no-output upstream failure apart from other errors', () => {
+  const errorLog = { ...log, type: 5, quota: 0, content: 'status_code=500' }
+  renderLogs({
+    logs: [
+      { ...errorLog, id: 11 },
+      {
+        ...errorLog,
+        id: 12,
+        content: 'status_code=400, Invalid signature',
+        other: JSON.stringify({ empty_failure: true }),
+      },
+    ],
+  })
+  expect(screen.getAllByText('Error')).toHaveLength(1)
+  expect(screen.getAllByText('No-output failure')).toHaveLength(1)
 })

@@ -1,46 +1,76 @@
-import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRight, Wallet } from 'lucide-react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { getUserProfile } from '@/features/profile/api'
-import { getSelfSubscriptionFull } from '@/features/subscriptions/api'
+import { useSelfSubscriptions } from '@/features/subscriptions/hooks/use-self-subscriptions'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { getBalanceNotice } from './balance-state'
+import { useBalanceProfile } from './use-balance-profile'
 
 export function BalanceNotice() {
   const { t } = useTranslation()
-  const user = useAuthStore((s) => s.auth.user)
-  const { data, isError } = useQuery({
-    queryKey: ['balance-notice', user?.id, user?.quota],
-    enabled: Boolean(user?.id),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-    retry: false,
-    queryFn: async () => {
-      const [profile, account] = await Promise.all([
-        getUserProfile(),
-        getSelfSubscriptionFull(),
+  const userId = useAuthStore((s) => s.auth.user?.id)
+  const { data: profile } = useBalanceProfile()
+  const {
+    data: account,
+    dataUpdatedAt,
+    refetch,
+  } = useSelfSubscriptions(Boolean(userId))
+  useEffect(() => {
+    const { user, setUser } = useAuthStore.getState().auth
+    if (!profile || !user || profile.id !== user.id) return
+    if (
+      profile.quota !== user.quota ||
+      profile.used_quota !== user.used_quota ||
+      profile.group !== user.group
+    ) {
+      setUser({
+        ...user,
+        quota: profile.quota,
+        used_quota: profile.used_quota,
+        group: profile.group,
+      })
+    }
+  }, [profile])
+  useEffect(() => {
+    if (!account) return
+    const now = Date.now()
+    const due = account.subscriptions
+      .flatMap(({ subscription: s }) => [
+        s.start_time,
+        s.end_time,
+        s.next_reset_time ?? 0,
       ])
-      if (
-        !profile.success ||
-        !profile.data ||
-        profile.data.id !== user?.id ||
-        !account.success ||
-        !account.data ||
-        !Array.isArray(account.data.subscriptions)
-      ) {
-        return null
+      .map((time) => time * 1000)
+      .filter((time) => time > now)
+    if (!due.length) return
+    const at = Math.min(...due)
+    let timer: number
+    const wake = () => {
+      window.clearTimeout(timer)
+      if (document.hidden) return
+      const remaining = at - Date.now()
+      if (remaining <= 0) {
+        document.removeEventListener('visibilitychange', wake)
+        void refetch()
+        return
       }
-      return { profile: profile.data, account: account.data }
-    },
-  })
-  if (!user || !data || isError) return null
-  const notice = getBalanceNotice(data.profile, data.account)
+      timer = window.setTimeout(wake, Math.min(remaining, 2_147_483_647))
+    }
+    document.addEventListener('visibilitychange', wake)
+    wake()
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', wake)
+    }
+  }, [account, dataUpdatedAt, refetch])
+  if (!userId || !profile || !account) return null
+  const notice = getBalanceNotice(profile, account)
   if (!notice) return null
   const severity =
-    notice === 'subscription' || data.profile.quota <= 0 ? 'danger' : 'warning'
+    notice === 'subscription' || profile.quota <= 0 ? 'danger' : 'warning'
   return (
     <div className='balance-notice' data-severity={severity} role='status'>
       <Wallet aria-hidden='true' />

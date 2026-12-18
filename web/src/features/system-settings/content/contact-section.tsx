@@ -242,7 +242,12 @@ function ContactForm(props: { initial: ContactMethod[] }) {
           />
         ))}
       </div>
-      <Button size='sm' className='w-fit' onClick={save} disabled={busy}>
+      <Button
+        size='sm'
+        className='w-fit'
+        onClick={save}
+        disabled={busy}
+      >
         <Save className='size-4' />
         {updateOption.isPending ? t('Saving...') : t('Save Settings')}
       </Button>

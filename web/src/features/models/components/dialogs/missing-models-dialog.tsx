@@ -133,7 +133,11 @@ export function MissingModelsDialog({
       bodyClassName='space-y-4'
       initialFocus={!isMobile}
       footer={
-        <Button variant='outline' onClick={() => setOpen('sync-wizard')}>
+        <Button
+          tone='info'
+          variant='outline'
+          onClick={() => setOpen('sync-wizard')}
+        >
           {t('Sync missing metadata')}
         </Button>
       }

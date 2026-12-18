@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import type { Option } from '@/components/multi-select'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { searchUsers } from '@/features/users/api'
@@ -44,6 +45,12 @@ import {
 const selectClass =
   'border-input bg-background h-9 w-full rounded-md border px-3 text-sm'
 const queryKey = ['payment-whitelist']
+const reviewColors = {
+  pending: 'warning',
+  approved: 'success',
+  rejected: 'destructive',
+  revoked: 'warning',
+} as const
 
 export function PaymentWhitelist(props: { methodOptions: Option[] }) {
   const { t } = useTranslation()
@@ -356,6 +363,7 @@ export function PaymentWhitelist(props: { methodOptions: Option[] }) {
                 {t('Edit')}
               </Button>
               <Button
+                tone={item.enabled ? 'warning' : 'success'}
                 type='button'
                 variant='outline'
                 size='sm'
@@ -528,14 +536,15 @@ export function PaymentWhitelist(props: { methodOptions: Option[] }) {
             <div className='flex flex-wrap items-center justify-between gap-2'>
               <div className='min-w-0 break-words'>
                 #{entry.user_id} · {methodLabel(entry.payment_method)}{' '}
-                <span className='ml-2 rounded border px-1.5 py-0.5 text-xs'>
+                <Badge className='ml-2' variant={reviewColors[entry.status]}>
                   {statusLabels[entry.status]}
-                </span>
+                </Badge>
               </div>
               <div className='flex gap-2'>
                 {entry.status === 'pending' && (
                   <>
                     <Button
+                      variant='success'
                       type='button'
                       size='sm'
                       disabled={busy}
@@ -547,6 +556,7 @@ export function PaymentWhitelist(props: { methodOptions: Option[] }) {
                       {t('Approve')}
                     </Button>
                     <Button
+                      tone='danger'
                       type='button'
                       size='sm'
                       variant='outline'
@@ -562,6 +572,7 @@ export function PaymentWhitelist(props: { methodOptions: Option[] }) {
                 )}
                 {entry.status === 'approved' && (
                   <Button
+                    tone='warning'
                     type='button'
                     size='sm'
                     variant='outline'
@@ -607,6 +618,9 @@ export function PaymentWhitelist(props: { methodOptions: Option[] }) {
                 />
                 <div className='flex gap-2'>
                   <Button
+                    variant={
+                      review.action === 'approve' ? 'success' : 'destructive'
+                    }
                     type='button'
                     size='sm'
                     disabled={busy}

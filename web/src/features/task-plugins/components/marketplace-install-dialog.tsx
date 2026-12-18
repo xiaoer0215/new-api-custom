@@ -225,6 +225,7 @@ function MarketplaceInstallContent(
           </Button>
           {!props.reviewOnly && (
             <Button
+              variant='info'
               disabled={
                 !entry ||
                 !sourceQuery.data ||

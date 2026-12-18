@@ -62,10 +62,12 @@ export function useApiKeysColumns(now: number) {
   const { t, i18n } = useTranslation()
   const { data: groupsResponse } = useQuery({
     queryKey: ['user-groups'],
+    refetchOnWindowFocus: false,
     queryFn: async () => requireServerSuccess(await getUserGroups()),
   })
   const { data: availabilityResponse } = useQuery({
     queryKey: ['api-key-group-availability', '24h'],
+    refetchOnWindowFocus: false,
     queryFn: getGroupAvailability24h,
     staleTime: 60_000,
     retry: false,
@@ -143,17 +145,24 @@ export function useApiKeysColumns(now: number) {
         cell: ({ row }) => {
           const protection = keyProtection(row.original)
           let statusLabel = t('Needs attention')
-          let statusIcon = <ShieldAlert className='size-3.5' aria-hidden />
-          let statusColor = 'text-destructive'
+          let statusIcon = (
+            <ShieldAlert className='size-4' strokeWidth={2.25} aria-hidden />
+          )
+          let statusColor =
+            'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
 
           if (protection !== 'red') {
             statusLabel = t('Protected')
-            statusIcon = <ShieldCheck className='size-3.5' aria-hidden />
+            statusIcon = (
+              <ShieldCheck className='size-4' strokeWidth={2.25} aria-hidden />
+            )
           }
           if (protection === 'green') {
-            statusColor = 'text-success'
+            statusColor =
+              'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
           } else if (protection === 'amber') {
-            statusColor = 'text-warning'
+            statusColor =
+              'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
           }
 
           return (
@@ -218,7 +227,7 @@ export function useApiKeysColumns(now: number) {
                 role='img'
                 aria-label={statusLabel}
                 title={statusLabel}
-                className={`inline-flex shrink-0 ${statusColor}`}
+                className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full ${statusColor}`}
               >
                 {statusIcon}
               </span>
@@ -323,7 +332,7 @@ export function useApiKeysColumns(now: number) {
         id: 'actions',
         header: () => t('Actions'),
         size: 140,
-        cell: ({ row }) => <DataTableRowActions row={row} showStatusAction />,
+        cell: ({ row }) => <DataTableRowActions row={row} />,
         meta: { pinned: 'right' as const },
       },
     ],

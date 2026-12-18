@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -152,7 +153,11 @@ describe('price activity', () => {
 
   it('opens the drawer with only the latest group expanded', async () => {
     const user = userEvent.setup()
-    render(<Pricing />)
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Pricing />
+      </QueryClientProvider>
+    )
 
     expect(await screen.findAllByText(/latest-model/)).toHaveLength(2)
     expect(
@@ -220,7 +225,11 @@ describe('price activity', () => {
       },
     })
     const user = userEvent.setup()
-    render(<Pricing />)
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Pricing />
+      </QueryClientProvider>
+    )
 
     await user.click(
       await screen.findByRole('button', { name: 'Price activity' })

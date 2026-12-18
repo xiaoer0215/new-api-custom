@@ -30,7 +30,7 @@ const legacyConsoleRoutes: Record<string, string> = {
   '/console/user': '/users',
   '/console/personal': '/profile',
   '/console/log': '/usage-logs',
-  '/console/group_monitor': '/group-monitor',
+  '/console/group_monitor': '/status-board',
   '/console/ticket': '/ticket',
   '/console/midjourney': '/usage-logs/drawing',
   '/console/task': '/usage-logs/task',

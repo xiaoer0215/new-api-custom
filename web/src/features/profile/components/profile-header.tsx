@@ -24,13 +24,15 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Card, CardContent } from '@/components/ui/card'
 import { IconBadge, type IconBadgeTone } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
+import { MembershipBadge } from '@/features/subscriptions/components/membership-badge'
+import { useMembership } from '@/features/subscriptions/hooks/use-membership'
 import {
   getUserAvatarFallback,
   getUserAvatarStyle,
   getUserAvatarUrl,
 } from '@/lib/avatar'
 import { formatCompactNumber, formatQuota } from '@/lib/format'
-import { getRoleLabel } from '@/lib/roles'
+import { getRoleLabel, ROLE } from '@/lib/roles'
 
 import { getDisplayName } from '../lib'
 import type { UserProfile } from '../types'
@@ -46,6 +48,7 @@ interface ProfileHeaderProps {
 
 export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
   const { t } = useTranslation()
+  const { active: isProMember } = useMembership(profile?.group)
 
   if (loading) {
     return (
@@ -87,18 +90,9 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
   const avatarFallback = getUserAvatarFallback(avatarName)
   const avatarFallbackStyle = getUserAvatarStyle(avatarName)
   const avatarUrl = getUserAvatarUrl(profile.id)
-  const isProMember = /^(s?vip|pro)$/i.test(String(profile.group || ''))
   const roleLabel = getRoleLabel(profile.role)
-  const groupLabel = (() => {
-    const group = String(profile.group || '').trim()
-    if (!group || group.toLowerCase() === 'default') {
-      return t('Default group')
-    }
-    if (group.toLowerCase() === 'svip' || group.toLowerCase() === 'pro') {
-      return 'PRO'
-    }
-    return group
-  })()
+  const group = profile.group?.trim()
+  const groupLabel = !group || group.toLowerCase() === 'default' ? t('Default group') : group
   const stats: {
     label: string
     value: string
@@ -111,21 +105,21 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
       value: formatQuota(profile.quota),
       description: t('Remaining quota'),
       icon: WalletCards,
-      tone: 'success',
+      tone: 'chart-1',
     },
     {
       label: t('Total Usage'),
       value: formatQuota(profile.used_quota),
       description: t('Total consumed quota'),
       icon: BarChart3,
-      tone: 'info',
+      tone: 'chart-4',
     },
     {
       label: t('API Requests'),
       value: formatCompactNumber(profile.request_count),
       description: t('Total requests made'),
       icon: Activity,
-      tone: 'chart-4',
+      tone: 'chart-2',
     },
   ]
 
@@ -140,15 +134,15 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
             <Avatar className='ring-background size-12 rounded-full text-sm ring-1 sm:text-base'>
               {avatarUrl && <AvatarImage alt='' src={avatarUrl} />}
               <AvatarFallback
-                className='rounded-full font-semibold text-white'
+                className='rounded-full font-semibold'
                 style={avatarFallbackStyle}
               >
                 {avatarFallback}
               </AvatarFallback>
             </Avatar>
             {isProMember ? (
-              <span className='border-background bg-primary text-primary-foreground absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full border-2'>
-                <Crown className='size-3' />
+              <span className='border-background bg-creative-solid text-white absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full border-2'>
+                <Crown aria-hidden className='size-3' />
               </span>
             ) : null}
           </div>
@@ -160,7 +154,7 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
               </h1>
               <StatusBadge
                 label={roleLabel}
-                variant='neutral'
+                variant={profile.role >= ROLE.ADMIN ? 'info' : 'neutral'}
                 copyable={false}
               />
             </div>
@@ -179,10 +173,14 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
                   </span>
                 </>
               )}
-              <span aria-hidden='true' className='text-muted-foreground/50'>
-                ·
-              </span>
-              <span className='max-w-full min-w-0 truncate'>{groupLabel}</span>
+              {isProMember ? (
+                <MembershipBadge active />
+              ) : (
+                <>
+                  <span aria-hidden='true' className='text-muted-foreground/50'>·</span>
+                  <span className='max-w-full min-w-0 truncate'>{groupLabel}</span>
+                </>
+              )}
             </div>
           </div>
         </div>

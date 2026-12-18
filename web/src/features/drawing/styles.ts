@@ -42,13 +42,13 @@
   gap: 12px; flex-wrap: wrap;
 }
 .drawing-upload-panel {
-  border: 1px dashed color-mix(in oklab, var(--primary) 30%, var(--border) 70%);
+  border: 1px dashed color-mix(in oklab, var(--creative) 30%, var(--border) 70%);
   border-radius: var(--ui-radius); padding: 12px;
-  background: color-mix(in oklab, var(--primary) 3%, var(--card) 97%);
+  background: color-mix(in oklab, var(--creative) 3%, var(--card) 97%);
   transition: border-color 0.18s ease, background 0.18s ease;
 }
 .drawing-upload-panel:hover {
-  border-color: color-mix(in oklab, var(--primary) 55%, var(--border) 45%);
+  border-color: color-mix(in oklab, var(--creative) 55%, var(--border) 45%);
 }
 .drawing-upload-panel.is-muted { opacity: 0.75; }
 .drawing-upload-placeholder {
@@ -58,7 +58,7 @@
 .drawing-upload-icon {
   width: 34px; height: 34px; border-radius: var(--ui-radius); display: inline-flex;
   align-items: center; justify-content: center;
-  background: color-mix(in oklab, var(--primary) 18%, var(--card) 82%); color: var(--primary);
+  background: color-mix(in oklab, var(--creative) 18%, var(--card) 82%); color: var(--creative);
 }
 .drawing-reference-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .drawing-reference-item, .drawing-reference-add {
@@ -88,14 +88,14 @@
 .drawing-token-panel {
   padding: 10px 12px; border-radius: var(--ui-radius);
   border: 1px solid color-mix(in oklab, var(--border) 92%, transparent);
-  background: color-mix(in oklab, var(--primary) 3%, var(--card) 97%);
+  background: color-mix(in oklab, var(--creative) 3%, var(--card) 97%);
 }
-.drawing-panel-kicker { font-size: 12px; font-weight: 600; color: var(--primary); margin-bottom: 6px; }
+.drawing-panel-kicker { font-size: 12px; font-weight: 600; color: var(--creative); margin-bottom: 6px; }
 .drawing-token-header {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   font-size: 13px; font-weight: 600; color: var(--foreground);
 }
-.drawing-token-header span { color: var(--primary); white-space: nowrap; }
+.drawing-token-header span { color: var(--creative); white-space: nowrap; }
 .drawing-token-header strong {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
@@ -124,8 +124,8 @@
 .drawing-action-bar--full > button { width: 100%; }
 .drawing-generate-button {
   height: 42px !important; border-radius: var(--ui-radius) !important; font-size: 14px !important;
-  font-weight: 600; background: var(--primary);
-  color: var(--primary-foreground);
+  font-weight: 600; background: var(--creative-solid);
+  color: #fff;
 }
 .drawing-error-box {
   border: 1px solid color-mix(in oklab, var(--destructive) 25%, var(--border) 75%);
@@ -149,7 +149,7 @@
   color: var(--muted-foreground);
 }
 .drawing-preview-timer { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.drawing-preview-timer span { font-size: 13px; color: var(--primary); }
+.drawing-preview-timer span { font-size: 13px; color: var(--creative); }
 .drawing-preview-timer strong {
   font-size: 18px; line-height: 1; color: var(--foreground);
   letter-spacing: 0.04em; font-variant-numeric: tabular-nums;
@@ -199,7 +199,7 @@
 .drawing-history-fab {
   position: fixed; right: 60px; bottom: 12px; z-index: 40; height: 36px;
   display: inline-flex; align-items: center; gap: 10px; border: 0; border-radius: var(--ui-radius);
-  padding: 0 16px; background: var(--primary); color: var(--primary-foreground);
+  padding: 0 16px; background: var(--creative-solid); color: #fff;
   box-shadow: 0 2px 6px rgb(15 23 42 / 0.1); font-weight: 600;
 }
 .drawing-history-fab em {
@@ -225,7 +225,7 @@
   display: flex; flex-direction: column;
 }
 .drawing-history-drawer-card.is-active {
-  border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary);
+  border-color: var(--creative); box-shadow: 0 0 0 1px var(--creative);
 }
 .drawing-history-media {
   position: relative; aspect-ratio: 1 / 1; overflow: hidden;
@@ -275,7 +275,7 @@
   color: var(--muted-foreground); font-size: 13px; font-weight: 600;
 }
 .drawing-history-pagination button.is-active {
-  border-color: var(--primary); background: var(--primary); color: var(--primary-foreground);
+  border-color: var(--creative); background: var(--creative-solid); color: #fff;
 }
 .drawing-history-pagination button:disabled { cursor: not-allowed; opacity: 0.45; }
 .drawing-preview-dialog {

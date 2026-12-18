@@ -71,7 +71,10 @@ function PaginationLink({
     <Button
       variant={isActive ? 'outline' : 'ghost'}
       size={size}
-      className={cn(className)}
+      className={cn(
+        isActive && 'border-brand/30 bg-brand/8 text-brand-ink hover:bg-brand/12 hover:text-brand-ink',
+        className
+      )}
       nativeButton={false}
       render={
         <a

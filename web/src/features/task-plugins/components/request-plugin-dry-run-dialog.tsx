@@ -251,7 +251,11 @@ function DryRunForm(props: RequestPluginDryRunDialogProps) {
         {inputError && <FieldError>{t(inputError)}</FieldError>}
       </Field>
       <div className='flex justify-end'>
-        <Button disabled={mutation.isPending || !model.trim()} onClick={run}>
+        <Button
+          variant='violet'
+          disabled={mutation.isPending || !model.trim()}
+          onClick={run}
+        >
           {mutation.isPending ? (
             <Spinner aria-hidden='true' />
           ) : (

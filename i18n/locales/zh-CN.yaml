@@ -45,6 +45,7 @@ relay.access_token_unsupported: "暂不支持使用 access token"
 relay.request_rejected: "请求被策略拒绝"
 relay.request_plugin_failed: "请求处理插件执行失败"
 relay.response_rejected: "回复被策略中止"
+relay.upstream_no_output: "上游没有返回任何内容就结束了响应"
 
 # Emails and the name of the token created at registration
 user.default_token_name: "{{.Username}}的初始令牌"
@@ -150,3 +151,4 @@ common.invalid_input: "输入不合法"
 account.restricted: "您已触发平台风控限制，部分功能已暂停使用，请联系客服处理。"
 channel.notify_scheduled_subject: "渠道“{{.Name}}” (#{{.Id}}) 插件通知"
 user.registration_password_weak: "未满足密码要求。"
+user.registration_password_length: "密码长度须为 8 至 32 个字符。"

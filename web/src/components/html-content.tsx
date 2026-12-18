@@ -26,7 +26,15 @@ import {
   type HomeBackdrop,
 } from './home-navigation-contrast'
 
-export type HtmlContentVariant = 'inline' | 'isolated'
+/**
+ * - `inline`: strict DOMPurify defaults, rendered with prose typography.
+ * - `isolated`: rich admin HTML (styles, media, new-tab links) rendered in a
+ *   Shadow DOM so it cannot restyle the page.
+ * - `embedded`: the same rich sanitizing as `isolated`, rendered in the page
+ *   DOM so page CSS, theme variables and in-page anchors still reach it. Use it
+ *   for site chrome such as the footer.
+ */
+export type HtmlContentVariant = 'inline' | 'isolated' | 'embedded'
 
 interface HtmlContentProps {
   onLogoBackdropChange?: (backdrop?: HomeBackdrop) => void
@@ -94,7 +102,7 @@ const isolatedContentBaseStyles = `
 </style>
 `
 
-const isolatedSanitizeOptions = {
+const richSanitizeOptions = {
   ADD_ATTR: [
     'allowfullscreen',
     'autoplay',
@@ -122,7 +130,7 @@ const isolatedSanitizeOptions = {
   FORCE_BODY: true,
 } satisfies Config
 
-function hardenIsolatedHtml(
+function hardenRichHtml(
   html: string,
   rewriteHref?: (href: string) => string
 ): string {
@@ -167,13 +175,11 @@ function sanitizeHtmlContent(
   variant: HtmlContentVariant,
   rewriteHref?: (href: string) => string
 ): string {
-  if (variant === 'isolated') {
-    const html = DOMPurify.sanitize(content, isolatedSanitizeOptions)
-
-    return hardenIsolatedHtml(html, rewriteHref)
+  if (variant === 'inline') {
+    return DOMPurify.sanitize(content)
   }
 
-  return DOMPurify.sanitize(content)
+  return hardenRichHtml(DOMPurify.sanitize(content, richSanitizeOptions), rewriteHref)
 }
 
 function syncDarkClass(wrapper: HTMLElement): void {
@@ -321,6 +327,16 @@ export function HtmlContent(props: HtmlContentProps) {
         html={html}
         inheritTheme={props.inheritTheme !== false}
         docsUrl={props.docsUrl}
+      />
+    )
+  }
+
+  if (variant === 'embedded') {
+    return (
+      <div
+        className={props.className}
+        // eslint-disable-next-line react/no-danger -- html is sanitized above
+        dangerouslySetInnerHTML={{ __html: html }}
       />
     )
   }

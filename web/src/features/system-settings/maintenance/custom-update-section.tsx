@@ -39,7 +39,8 @@ export function CustomUpdateSection() {
   const local = useQuery({
     queryKey: ['custom-update', 'status'],
     queryFn: () => fetchCustomUpdateStatus(false),
-    refetchInterval: (query) => (query.state.data?.updating ? 1000 : 10000),
+    refetchInterval: (query) => (query.state.data?.updating ? 1000 : false),
+    refetchIntervalInBackground: false,
     retry: false,
   })
   const status = local.data
@@ -338,6 +339,7 @@ export function CustomUpdateSection() {
                     </span>
                   )}
                   <Button
+                    tone='warning'
                     variant='outline'
                     size='sm'
                     disabled={

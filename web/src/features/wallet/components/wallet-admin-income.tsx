@@ -110,6 +110,7 @@ export function WalletAdminIncome() {
             </div>
           ))}
           <Button
+            tone='danger'
             variant='outline'
             className='wallet-admin-income-cleanup'
             disabled={cleanupMutation.isPending}
@@ -137,6 +138,7 @@ export function WalletAdminIncome() {
               {t('Cancel')}
             </AlertDialogCancel>
             <AlertDialogAction
+              variant='destructive'
               disabled={cleanupMutation.isPending}
               onClick={() => cleanupMutation.mutate()}
             >

@@ -79,6 +79,7 @@ export function TicketThread(props: {
   const key = ['ticket', 'detail', id, admin, ticketRef]
   const detail = useQuery({
     queryKey: key,
+    refetchOnWindowFocus: false,
     queryFn: async ({ signal }) => {
       const { data } = await api.get(base + encodeURIComponent(ticketRef), {
         signal,
@@ -97,7 +98,8 @@ export function TicketThread(props: {
     void client.invalidateQueries({ queryKey: ['ticket', 'list'] })
     notifyTicketUnreadChanged()
   }
-  const { mutate: read, isIdle } = useMutation({
+  const lastRead = useRef<string | null>(null)
+  const { mutate: read } = useMutation({
     mutationFn: async (ref: string) => {
       const result = await api.post(
         `/api/ticket/self/${encodeURIComponent(ref)}/read`,
@@ -110,10 +112,13 @@ export function TicketThread(props: {
     onSuccess: invalidate,
   })
   useEffect(() => {
-    if (!admin && props.explicit && ticket?.user_unread && isIdle) {
-      read(getRef(ticket))
-    }
-  }, [ticket, read, isIdle, admin, props.explicit])
+    if (admin || !props.explicit || !ticket?.user_unread) return
+    const ref = getRef(ticket)
+    const latest = `${ref}/${data?.messages?.at(-1)?.id ?? ticket.last_reply_at}`
+    if (latest === lastRead.current) return
+    lastRead.current = latest
+    read(ref)
+  }, [ticket, data, read, admin, props.explicit])
   const action = useMutation({
     mutationFn: async (next: Action) => {
       const url = base + encodeURIComponent(ticketRef)
@@ -204,7 +209,7 @@ export function TicketThread(props: {
   const info = (
     <div className='space-y-4 text-[13px]'>
       <div className='flex min-w-0 items-center gap-2.5 border-b pb-4'>
-        <span className='text-primary bg-primary/10 grid size-10 shrink-0 place-items-center rounded-full font-semibold'>
+        <span className='text-info bg-info/10 grid size-10 shrink-0 place-items-center rounded-full font-semibold'>
           {ticket.username?.slice(0, 2).toUpperCase()}
         </span>
         <div className='min-w-0'>
@@ -261,7 +266,7 @@ export function TicketThread(props: {
           {admin && ticket.status !== 'resolved' && (
             <Button
               variant='outline'
-              className='bg-primary/5 text-primary border-primary/20'
+              className='bg-success/5 text-success border-success/20 hover:bg-success/10 hover:text-success'
               disabled={action.isPending}
               onClick={() => action.mutate('resolved')}
             >
@@ -270,6 +275,7 @@ export function TicketThread(props: {
             </Button>
           )}
           <Button
+            tone='warning'
             variant='outline'
             disabled={action.isPending}
             onClick={() => action.mutate('closed')}

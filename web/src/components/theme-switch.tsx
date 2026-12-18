@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Check, ChevronDown, Moon, Sun } from 'lucide-react'
+import { ChevronDown, Moon, Sun } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -25,22 +25,32 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
+import { useSiteTheme } from '@/context/site-theme-provider'
 import { useThemeCustomization } from '@/context/theme-customization-provider'
 import { useTheme } from '@/context/theme-provider'
 import { ROLE } from '@/lib/roles'
-import { THEME_PRESETS } from '@/lib/theme-customization'
+import { THEME_PRESETS, type ThemePreset } from '@/lib/theme-customization'
 import { useAuthStore } from '@/stores/auth-store'
 
-export function ThemeSwitch(props: { onOpenSettings?: () => void } = {}) {
+export function ThemeSwitch(
+  props: {
+    onOpenSettings?: () => void
+    onPreviewPreset?: (preset: ThemePreset) => void
+  } = {}
+) {
   const { t } = useTranslation()
   const { resolvedTheme, setTheme } = useTheme()
   const { customization, setPreset, customAccent } = useThemeCustomization()
-  const isAdmin = useAuthStore(
-    (state) => (state.auth.user?.role ?? 0) >= ROLE.ADMIN
-  )
+  const { saved } = useSiteTheme()
+  const role = useAuthStore((state) => state.auth.user?.role ?? 0)
+  const canChangePreset = saved
+    ? role >= ROLE.SUPER_ADMIN && Boolean(props.onPreviewPreset)
+    : role >= ROLE.ADMIN
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(
@@ -94,7 +104,7 @@ export function ThemeSwitch(props: { onOpenSettings?: () => void } = {}) {
           <Sun aria-hidden='true' className='size-[18px]' />
         )}
       </Button>
-      {isAdmin && (
+      {canChangePreset && (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger
             render={
@@ -112,14 +122,21 @@ export function ThemeSwitch(props: { onOpenSettings?: () => void } = {}) {
             align='end'
             className='max-h-[70dvh] overflow-y-auto'
           >
-            {THEME_PRESETS.map((preset) => (
-              <DropdownMenuItem
-                key={preset.value}
-                onClick={() => {
-                  setPreset(preset.value)
-                  if (preset.value === 'custom') props.onOpenSettings?.()
-                }}
-              >
+            <DropdownMenuRadioGroup
+              value={customization.preset}
+              onValueChange={(value) => {
+                const preset = THEME_PRESETS.find((item) => item.value === value)
+                if (!preset) return
+                if (props.onPreviewPreset) {
+                  props.onPreviewPreset(preset.value)
+                  return
+                }
+                setPreset(preset.value)
+                if (preset.value === 'custom') props.onOpenSettings?.()
+              }}
+            >
+              {THEME_PRESETS.map((preset) => (
+                <DropdownMenuRadioItem key={preset.value} value={preset.value} closeOnClick>
                 <span
                   aria-hidden='true'
                   className='size-3 rounded-xs border'
@@ -131,11 +148,9 @@ export function ThemeSwitch(props: { onOpenSettings?: () => void } = {}) {
                   }}
                 />
                 {t(`preset.${preset.value}`)}
-                {customization.preset === preset.value && (
-                  <Check aria-hidden='true' className='ms-auto size-3.5' />
-                )}
-              </DropdownMenuItem>
-            ))}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => setTheme('system')}>
               {t('System')}

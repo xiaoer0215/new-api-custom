@@ -101,6 +101,7 @@ export function RedemptionsPrimaryButtons() {
           {t('Import')} CSV / Excel
         </Button>
         <Button
+          tone='danger'
           size='sm'
           variant='outline'
           onClick={() => setShowDeleteInvalidConfirm(true)}

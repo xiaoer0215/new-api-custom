@@ -300,7 +300,7 @@ export function SidebarModulesCard() {
         })}
 
         <div className='flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end'>
-          <Button variant='outline' onClick={handleReset}>
+          <Button tone='warning' variant='outline' onClick={handleReset}>
             {t('Reset to Default')}
           </Button>
           <Button onClick={handleSave} disabled={loading}>

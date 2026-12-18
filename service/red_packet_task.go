@@ -22,7 +22,12 @@ func (redPacketExpiryTaskHandler) Run(ctx context.Context, task *model.SystemTas
 		_ = model.FinishSystemTask(task.TaskID, runnerID, model.SystemTaskStatusFailed, nil, ctx.Err().Error())
 		return
 	}
-	count, err := model.ExpireDueRedPackets(common.GetTimestamp())
+	now := common.GetTimestamp()
+	if err := model.ActivateDueRedPackets(now); err != nil {
+		_ = model.FinishSystemTask(task.TaskID, runnerID, model.SystemTaskStatusFailed, nil, err.Error())
+		return
+	}
+	count, err := model.ExpireDueRedPackets(now)
 	if err != nil {
 		_ = model.FinishSystemTask(task.TaskID, runnerID, model.SystemTaskStatusFailed, nil, err.Error())
 		return

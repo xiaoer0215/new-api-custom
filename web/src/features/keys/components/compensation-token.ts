@@ -23,7 +23,7 @@ export function useCompensationTokenIds(): Set<number> {
   const { data } = useQuery({
     queryKey: ['compensation-benefits', userID],
     enabled: Boolean(userID),
-    staleTime: 15_000,
+    staleTime: Infinity,
     queryFn: async () => {
       const response = await api.get('/api/user/self/compensation')
       return requireServerSuccess(response.data).data as CompensationResponse

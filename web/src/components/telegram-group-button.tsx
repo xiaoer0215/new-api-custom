@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 
 import { TelegramIcon } from '@/components/icons/telegram-icon'
 import { useStatus } from '@/hooks/use-status'
+import { resolveLocalizedText, type LocalizedTextValue } from '@/lib/localized-text'
 import { cn } from '@/lib/utils'
 
 type TelegramGroupButtonProps = React.HTMLAttributes<HTMLAnchorElement>
@@ -32,55 +33,32 @@ export function TelegramGroupButton({ className }: TelegramGroupButtonProps) {
     return null
   }
 
-  const rawValue = status.telegram_group_text
-  const rawText =
-    typeof rawValue === 'object' && rawValue !== null
-      ? ''
-      : String(rawValue || '').trim()
-  let text = rawText || t('Telegram Group')
-
-  if (typeof rawValue === 'object' && rawValue !== null) {
-    const labels = rawValue as Record<string, unknown>
-    text = String(
-      i18n.language === 'zhCN'
-        ? labels['zh-CN'] || labels.en || t('Telegram Group')
-        : labels.en || labels['zh-CN'] || t('Telegram Group')
-    )
-  } else if (rawText.startsWith('{')) {
-    try {
-      const labels = JSON.parse(rawText) as Record<string, unknown>
-      const language = String(i18n.resolvedLanguage || i18n.language || '')
-      let localeKey = language.split('-')[0]
-      if (language === 'zhCN') {
-        localeKey = 'zh-CN'
-      } else if (language === 'zhTW') {
-        localeKey = 'zh-TW'
+  let label: LocalizedTextValue | undefined = status.telegram_group_text
+  if (typeof label === 'string') {
+    label = label.trim()
+    if (label.startsWith('{')) {
+      try {
+        label = JSON.parse(label) as LocalizedTextValue
+      } catch {
+        // Legacy labels are plain text and may start with a brace.
       }
-
-      text = String(
-        labels[localeKey] ??
-          labels[language] ??
-          labels.en ??
-          labels['zh-CN'] ??
-          rawText
-      )
-    } catch {
-      text = rawText
     }
   }
+  const text = resolveLocalizedText(label, i18n.language).trim() || t('Telegram Group')
 
   return (
     <a
       href={String(status.telegram_group_url)}
       target='_blank'
       rel='noopener noreferrer'
+      title={text}
       className={cn(
-        'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[5px] border border-sky-200 bg-gradient-to-b from-sky-50 to-white px-3 text-sm font-medium text-sky-700 shadow-sm transition-colors hover:border-sky-300 hover:bg-sky-100 hover:text-sky-800',
+        'inline-flex h-8 min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-[#eaf6ff] px-2.5 text-[13px] font-medium whitespace-nowrap text-[#0769a7] transition-colors hover:bg-[#d9efff] hover:text-[#00578f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:bg-sky-400/12 dark:text-sky-300 dark:hover:bg-sky-400/20 dark:hover:text-sky-200',
         className
       )}
     >
-      <TelegramIcon className='size-4 text-sky-500' />
-      <span>{text}</span>
+      <TelegramIcon className='size-[18px] shrink-0 rounded-full bg-[#229ed9] p-[3px] pe-1 text-white' />
+      <span className='max-w-40 truncate'>{text}</span>
     </a>
   )
 }

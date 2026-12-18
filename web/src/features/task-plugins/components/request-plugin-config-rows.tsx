@@ -162,6 +162,7 @@ export function RequestPluginConfigRows(props: RequestPluginConfigRowsProps) {
           <ArrowDown aria-hidden='true' />
         </Button>
         <Button
+          tone='danger'
           type='button'
           variant='ghost'
           size='icon-sm'

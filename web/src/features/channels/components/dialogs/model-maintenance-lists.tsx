@@ -109,7 +109,7 @@ export function MaintenanceHistoryList({
                   {t('{{count}} channels', { count: item.channels.length })}
                 </Badge>
                 {item.block_sync && (
-                  <Badge variant='secondary'>
+                  <Badge variant='warning'>
                     {t('Sync protection requested')}
                   </Badge>
                 )}
@@ -118,6 +118,7 @@ export function MaintenanceHistoryList({
             <div className='flex flex-wrap gap-2'>
               {onTest && (
                 <Button
+                  tone='violet'
                   variant='outline'
                   size='sm'
                   disabled={item.channels.every(
@@ -130,6 +131,7 @@ export function MaintenanceHistoryList({
               )}
               {onBlock && !item.block_sync && item.restored_at === 0 && (
                 <Button
+                  tone='danger'
                   variant='outline'
                   size='sm'
                   disabled={!canRestore}
@@ -139,6 +141,7 @@ export function MaintenanceHistoryList({
                 </Button>
               )}
               <Button
+                tone='success'
                 variant='outline'
                 size='sm'
                 disabled={!canRestore || item.restored_at > 0}

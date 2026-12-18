@@ -204,7 +204,10 @@ function MessageEditor({
           <Button variant='outline' disabled={save.isPending} onClick={close}>
             {t('Cancel')}
           </Button>
-          <Button disabled={save.isPending} onClick={() => save.mutate()}>
+          <Button
+            disabled={save.isPending}
+            onClick={() => save.mutate()}
+          >
             {t('Save')}
           </Button>
         </DialogFooter>
@@ -232,6 +235,7 @@ export function MessageReader(props: {
     refetch,
   } = useQuery({
     queryKey: ['site-message', 'detail', user?.id, props.id],
+    refetchOnWindowFocus: false,
     queryFn: async () => {
       const res = await getSiteMessage(props.id)
       if (!res.success || !res.data) {
@@ -303,15 +307,16 @@ export function MessageReader(props: {
           />
         }
         tools={
-          <div className='text-muted-foreground flex shrink-0 items-center gap-1 text-xs'>
+          <div className='text-muted-foreground flex shrink-0 items-center gap-1 text-xs @max-2xl/inbox:-mx-1.5 @max-2xl/inbox:[&_button]:min-h-10 @max-2xl/inbox:[&_button]:min-w-10'>
             <Button
-              className='@2xl/inbox:hidden'
-              size='icon-sm'
+              className='me-auto gap-1 px-1.5 @2xl/inbox:hidden'
+              size='sm'
               variant='ghost'
               aria-label={t('Back to list')}
               onClick={props.onBack}
             >
               <ArrowLeft />
+              {t('Back to list')}
             </Button>
             {message && !message.is_read && !reading && (
               <Button
@@ -333,14 +338,15 @@ export function MessageReader(props: {
                   onClick={() => setEditing(true)}
                 >
                   <Pencil />
-                  {t('Edit')}
+                  <span className='@max-2xl/inbox:sr-only'>{t('Edit')}</span>
                 </Button>
               )}
 
             <Button
               size='icon-sm'
               variant='ghost'
-              aria-label={t('Previous')}
+              title={t('Previous message')}
+              aria-label={t('Previous message')}
               disabled={!props.previous}
               onClick={props.previous}
             >
@@ -349,7 +355,8 @@ export function MessageReader(props: {
             <Button
               size='icon-sm'
               variant='ghost'
-              aria-label={t('Next')}
+              title={t('Next message')}
+              aria-label={t('Next message')}
               disabled={!props.next}
               onClick={props.next}
             >

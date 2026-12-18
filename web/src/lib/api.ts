@@ -53,8 +53,9 @@ export async function getUserModels(group?: string): Promise<{
   message?: string
   data?: string[]
 }> {
-  const params = group ? `?group=${encodeURIComponent(group)}` : ''
-  const res = await api.get(`/api/user/models${params}`)
+  const res = group
+    ? await api.get('/api/user/models', { params: { group } })
+    : await api.get('/api/user/models')
   return res.data
 }
 

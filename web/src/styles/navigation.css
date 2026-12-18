@@ -9,7 +9,7 @@
   --nav-muted: var(--muted-foreground);
   --nav-line: var(--border);
   --nav-hover: var(--muted);
-  --nav-accent: var(--primary);
+  --nav-accent: var(--brand-ink);
   --nav-selected: var(--sidebar-accent);
   font-family: var(--font-ui-sans), system-ui, sans-serif;
 }
@@ -93,6 +93,9 @@
 }
 .navigation-extra {
   display: none;
+}
+.navigation-actions > .navigation-extra:has(> a) {
+  margin-inline-end: 4px;
 }
 .site-navigation {
   min-width: 0;
@@ -527,10 +530,6 @@
   .navigation-language-trigger {
     width: 32px;
     padding: 0;
-  }
-  .navigation-language-trigger > span,
-  .navigation-language-trigger > svg:last-child {
-    display: none;
   }
   .navigation-header:not(.navigation-public) .navigation-tools {
     flex: 1;

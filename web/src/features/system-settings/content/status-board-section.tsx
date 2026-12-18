@@ -203,6 +203,7 @@ export function StatusBoardSection({
                     {theme.groups.length} {t('components')}
                   </Badge>
                   <Button
+                    tone='danger'
                     type='button'
                     variant='outline'
                     size='icon'
@@ -234,7 +235,10 @@ export function StatusBoardSection({
           )}
         </div>
 
-        <Button onClick={save} disabled={updateOption.isPending}>
+        <Button
+          onClick={save}
+          disabled={updateOption.isPending}
+        >
           <Save className='mr-2 size-4' />
           {updateOption.isPending ? t('Saving...') : t('Save Settings')}
         </Button>

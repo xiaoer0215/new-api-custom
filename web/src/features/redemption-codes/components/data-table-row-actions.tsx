@@ -106,7 +106,10 @@ export function DataTableRowActions<TData>({
 
       <DataTableRowActionMenu ariaLabel={t('Open menu')} modal={false}>
         {canToggle && (
-          <DropdownMenuItem onClick={handleToggleStatus}>
+          <DropdownMenuItem
+            variant={isEnabled ? 'warning' : 'success'}
+            onClick={handleToggleStatus}
+          >
             {isEnabled ? (
               <>
                 {t('Disable')}
@@ -126,11 +129,11 @@ export function DataTableRowActions<TData>({
         )}
         {canToggle && <DropdownMenuSeparator />}
         <DropdownMenuItem
+          variant='destructive'
           onClick={() => {
             setCurrentRow(redemption)
             setOpen('delete')
           }}
-          className='text-destructive focus:text-destructive'
         >
           {t('Delete')}
           <DropdownMenuShortcut>

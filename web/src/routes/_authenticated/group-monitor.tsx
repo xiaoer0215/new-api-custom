@@ -1,12 +1,10 @@
 ﻿/*
 Copyright (C) 2023-2026 QuantumNous
 */
-import { createFileRoute, Outlet } from '@tanstack/react-router'
-
-function GroupMonitorLayout() {
-  return <Outlet />
-}
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/_authenticated/group-monitor')({
-  component: GroupMonitorLayout,
+  beforeLoad: () => {
+    throw redirect({ to: '/status-board', replace: true })
+  },
 })

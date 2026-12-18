@@ -150,7 +150,7 @@ export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
   if (status?.backup_eligible !== undefined) {
     backupStatus = {
       label: t('No backup'),
-      variant: 'neutral',
+      variant: 'warning',
     }
 
     if (status.backup_eligible) {

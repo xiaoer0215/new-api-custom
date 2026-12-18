@@ -144,6 +144,7 @@ export function RedemptionOperations(props: { view: 'risk' | 'audit' }) {
                   </div>
                   <div className='flex shrink-0 gap-2'>
                     <Button
+                      tone='info'
                       size='sm'
                       variant='outline'
                       disabled={event.allowed || reviewing}
@@ -152,6 +153,7 @@ export function RedemptionOperations(props: { view: 'risk' | 'audit' }) {
                       {t('Whitelist')}
                     </Button>
                     <Button
+                      tone={event.allowed ? 'warning' : 'success'}
                       size='sm'
                       variant='ghost'
                       disabled={reviewing}

@@ -146,6 +146,7 @@ export function ChanshuiRules({
             )}
             {value.rules.length > 1 && (
               <Button
+                tone='danger'
                 size='sm'
                 variant='ghost'
                 onClick={() => {

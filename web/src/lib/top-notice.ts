@@ -18,7 +18,6 @@ export const TOP_NOTICE_ROUTE_OPTIONS = [
   { value: '/affiliate', labelKey: 'Referral Plan' },
   { value: '/keys', labelKey: 'API Keys' },
   { value: '/usage-logs/common', labelKey: 'Usage Logs' },
-  { value: '/group-monitor', labelKey: 'Group Monitor' },
   { value: '/status-board', labelKey: 'Status Board' },
   { value: '/wallet', labelKey: 'Wallet' },
   { value: '/member-upgrade', labelKey: 'Member Upgrade' },

@@ -63,7 +63,7 @@ export function LoginSessionItem({ session, onRevoke }: LoginSessionItemProps) {
                 maxTouchPoints
               )}
           </p>
-          {session.current && <Badge variant='secondary'>{t('Current')}</Badge>}
+          {session.current && <Badge variant='success'>{t('Current')}</Badge>}
         </div>
         {desktop && (
           <p className='text-muted-foreground mt-1 text-xs'>
@@ -90,6 +90,7 @@ export function LoginSessionItem({ session, onRevoke }: LoginSessionItemProps) {
         </p>
       </div>
       <Button
+        tone={session.current ? 'warning' : 'danger'}
         type='button'
         variant={session.current ? 'outline' : 'ghost'}
         size='sm'

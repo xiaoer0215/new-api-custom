@@ -7,6 +7,7 @@ import {
   getRef,
   isMeaningful,
   isUnread,
+  STATUS_META,
   ticketImages,
   ticketSearch,
   type Ticket,
@@ -54,4 +55,14 @@ test('the editor accepts usable descriptions and filters invalid attachments fro
     )
   ).toEqual(['/uploads/photo.png', 'https://example.test/sample.png'])
   expect(ticketImages('invalid')).toEqual([])
+})
+
+test('ticket status badges use crisp semantic colors independent of the theme accent', () => {
+  expect(STATUS_META.replied.cls).toContain('bg-sky-100')
+  expect(STATUS_META.replied.cls).toContain('text-sky-800')
+  expect(STATUS_META.resolved.cls).toContain('bg-emerald-100')
+  expect(STATUS_META.closed.cls).toContain('border-slate-200')
+  expect(
+    Object.values(STATUS_META).every(({ cls }) => !cls.includes('primary'))
+  ).toBe(true)
 })

@@ -227,9 +227,9 @@ export function PrefillGroupManagementDialog({
                   <span className='sr-only'>{t('Edit group')}</span>
                 </Button>
                 <Button
+                  tone='danger'
                   size='icon'
                   variant='ghost'
-                  className='text-destructive hover:text-destructive'
                   onClick={() => handleDeleteClick(group)}
                 >
                   <Trash2 className='h-4 w-4' />

@@ -375,7 +375,11 @@ export const ModelRatioForm = memo(function ModelRatioForm({
                   {editModeLabel}
                 </DropdownMenuItem>
                 {hasChanges && (
-                  <DropdownMenuItem onClick={handleDiscard} disabled={isSaving}>
+                  <DropdownMenuItem
+                    variant='warning'
+                    onClick={handleDiscard}
+                    disabled={isSaving}
+                  >
                     <Undo2 />
                     {t('Discard changes')}
                   </DropdownMenuItem>
@@ -404,6 +408,7 @@ export const ModelRatioForm = memo(function ModelRatioForm({
                 </Button>
                 {hasChanges && (
                   <Button
+                    tone='warning'
                     type='button'
                     variant='outline'
                     size='sm'

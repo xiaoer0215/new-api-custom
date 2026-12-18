@@ -244,6 +244,7 @@ export function AnnouncementsSection({
               {t('Add Announcement')}
             </Button>
             <Button
+              tone='info'
               size='sm'
               variant='secondary'
               disabled={!dirty || updateOption.isPending}

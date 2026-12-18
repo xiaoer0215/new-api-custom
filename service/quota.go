@@ -479,28 +479,54 @@ func postConsumeQuotaWithResult(relayInfo *relaycommon.RelayInfo, quota int, pre
 
 	if sendEmail {
 		if (quota + preConsumedQuota) != 0 {
-			checkAndSendQuotaNotify(relayInfo, quota, preConsumedQuota)
+			checkAndSendQuotaNotify(relayInfo)
 		}
 	}
 
 	return result, nil
 }
 
-func checkAndSendQuotaNotify(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQuota int) {
+func checkAndSendQuotaNotify(relayInfo *relaycommon.RelayInfo) {
+	if relayInfo == nil {
+		return
+	}
+	userSetting := relayInfo.UserSetting
+	userID, email, before := relayInfo.UserId, relayInfo.UserEmail, relayInfo.UserQuota
+	threshold := common.ResolveQuotaWarningThreshold(userSetting.QuotaWarningThreshold)
+	warningsOn := userSetting.QuotaWarningEnabled == nil || *userSetting.QuotaWarningEnabled
+	sendReminder := common.QuotaRemindEnabled && warningsOn
 	gopool.Go(func() {
-		userSetting := relayInfo.UserSetting
-		// UserQuota is the balance before this request; quota plus
-		// preConsumedQuota is what the request finally cost.
-		balanceAfter := relayInfo.UserQuota - (quota + preConsumedQuota)
-		if !quotaReminderDue(userSetting, int64(relayInfo.UserQuota), int64(balanceAfter)) {
+		balanceAfter, err := model.GetSettledUserQuota(userID)
+		if err != nil {
+			common.SysError(common.LogText("failed to read the balance for the quota reminder of user %d: %s", userID, err.Error()))
+			return
+		}
+		// Keep the live balance banner independent of outbound notifications.
+		if crossedQuotaWarning(userSetting, int64(before), int64(balanceAfter)) || (before > 0 && balanceAfter <= 0) {
+			model.NotifyWalletThreshold(userID)
+		}
+		if !sendReminder {
+			return
+		}
+		due, err := model.ClaimWalletQuotaReminder(userID, float64(balanceAfter) < threshold)
+		if err != nil {
+			common.SysError(common.LogText("failed to record the quota reminder of user %d: %s", userID, err.Error()))
+			return
+		}
+		if !due {
 			return
 		}
 		lang := userSetting.Language
 		prompt := i18n.Translate(lang, i18n.MsgNotifyQuotaLowTitle)
 		content, values := quotaNotifyContent(lang, userSetting.NotifyType, prompt, logger.FormatQuota(balanceAfter))
-		err := NotifyUser(relayInfo.UserId, relayInfo.UserEmail, relayInfo.UserSetting, dto.NewNotify(dto.NotifyTypeQuotaExceed, prompt, content, values))
+		err = NotifyUser(userID, email, userSetting, dto.NewNotify(dto.NotifyTypeQuotaExceed, prompt, content, values))
 		if err != nil {
-			common.SysError(common.LogText("failed to send quota notify to user %d: %s", relayInfo.UserId, err.Error()))
+			if !errors.Is(err, errNotificationLimitExceeded) {
+				if clearErr := model.ClearWalletQuotaReminder(userID); clearErr != nil {
+					common.SysLog(common.LogText("failed to clear the quota reminder mark of user %d: %s", userID, clearErr.Error()))
+				}
+			}
+			common.SysError(common.LogText("failed to send quota notify to user %d: %s", userID, err.Error()))
 		}
 	})
 }
@@ -518,6 +544,9 @@ func checkAndSendSubscriptionQuotaNotify(relayInfo *relaycommon.RelayInfo) {
 		usedBefore := relayInfo.SubscriptionAmountUsedAfterPreConsume - relayInfo.SubscriptionPreConsumed
 		usedAfter := relayInfo.SubscriptionAmountUsedAfterPreConsume + relayInfo.SubscriptionPostDelta
 		remaining := relayInfo.SubscriptionAmountTotal - usedAfter
+		if usedBefore < relayInfo.SubscriptionAmountTotal && remaining <= 0 {
+			common.NotifyConsoleUser(relayInfo.UserId, common.ConsoleSubscriptions)
+		}
 		if !quotaReminderDue(userSetting, relayInfo.SubscriptionAmountTotal-usedBefore, remaining) {
 			return
 		}
@@ -532,9 +561,11 @@ func checkAndSendSubscriptionQuotaNotify(relayInfo *relaycommon.RelayInfo) {
 }
 
 func quotaReminderDue(userSetting dto.UserSetting, before int64, after int64) bool {
-	if !common.QuotaRemindEnabled {
-		return false
-	}
+	return common.QuotaRemindEnabled && crossedQuotaWarning(userSetting, before, after)
+}
+
+// The console warning follows the user's threshold independently of outbound notifications.
+func crossedQuotaWarning(userSetting dto.UserSetting, before int64, after int64) bool {
 	if userSetting.QuotaWarningEnabled != nil && !*userSetting.QuotaWarningEnabled {
 		return false
 	}

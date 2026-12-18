@@ -16,11 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { type Column } from '@tanstack/react-table'
+import type { Column } from '@tanstack/react-table'
 import {
   ArrowDown as ArrowDownIcon,
   ArrowUp as ArrowUpIcon,
-  ChevronsUpDown as CaretSortIcon,
+  ArrowDownUp as SortIcon,
   EyeOff as EyeNoneIcon,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -51,34 +51,61 @@ export function DataTableColumnHeader<TData, TValue>({
     return <div className={cn(className)}>{title}</div>
   }
 
+  let sortIcon = (
+    <SortIcon
+      aria-hidden='true'
+      className='text-muted-foreground size-3.5 shrink-0 md:size-4'
+      strokeWidth={2}
+    />
+  )
+  if (column.getIsSorted() === 'desc') {
+    sortIcon = (
+      <ArrowDownIcon
+        aria-hidden='true'
+        className='text-foreground size-3.5 shrink-0 md:size-4'
+        strokeWidth={2.25}
+      />
+    )
+  } else if (column.getIsSorted() === 'asc') {
+    sortIcon = (
+      <ArrowUpIcon
+        aria-hidden='true'
+        className='text-foreground size-3.5 shrink-0 md:size-4'
+        strokeWidth={2.25}
+      />
+    )
+  }
+
   return (
-    <div className={cn('flex items-center space-x-2', className)}>
+    <div className={cn('flex min-w-0 items-center gap-1 md:gap-2', className)}>
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
             <Button
               variant='ghost'
               size='sm'
-              className='data-popup-open:bg-accent -ms-3 h-8'
+              className='data-popup-open:bg-accent -ms-2 h-8 min-w-0 gap-1 px-2 md:-ms-3 md:gap-2 md:px-3'
             />
           }
         >
-          <span>{title}</span>
-          {column.getIsSorted() === 'desc' ? (
-            <ArrowDownIcon className='ms-2 h-4 w-4' />
-          ) : column.getIsSorted() === 'asc' ? (
-            <ArrowUpIcon className='ms-2 h-4 w-4' />
-          ) : (
-            <CaretSortIcon className='ms-2 h-4 w-4' />
-          )}
+          <span className='min-w-0 truncate'>{title}</span>
+          {sortIcon}
         </DropdownMenuTrigger>
         <DropdownMenuContent align='start'>
           <DropdownMenuItem onClick={() => column.toggleSorting(false)}>
-            <ArrowUpIcon className='text-muted-foreground/70 size-3.5' />
+            <ArrowUpIcon
+              aria-hidden='true'
+              className='text-muted-foreground size-3.5'
+              strokeWidth={2.25}
+            />
             {t('Asc')}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => column.toggleSorting(true)}>
-            <ArrowDownIcon className='text-muted-foreground/70 size-3.5' />
+            <ArrowDownIcon
+              aria-hidden='true'
+              className='text-muted-foreground size-3.5'
+              strokeWidth={2.25}
+            />
             {t('Desc')}
           </DropdownMenuItem>
           {column.getCanHide() && (

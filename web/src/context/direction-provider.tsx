@@ -17,9 +17,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { DirectionProvider as BaseDirectionProvider } from '@base-ui/react/direction-provider'
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useLayoutEffect, useState } from 'react'
 
 import { getCookie, setCookie, removeCookie } from '@/lib/cookies'
+
+import { useSiteTheme } from './site-theme-provider'
 
 export type Direction = 'ltr' | 'rtl'
 
@@ -37,11 +39,13 @@ type DirectionContextType = {
 const DirectionContext = createContext<DirectionContextType | null>(null)
 
 export function DirectionProvider({ children }: { children: React.ReactNode }) {
-  const [dir, _setDir] = useState<Direction>(
+  const { draft, saved } = useSiteTheme()
+  const [localDir, _setDir] = useState<Direction>(
     () => (getCookie(DIRECTION_COOKIE_NAME) as Direction) || DEFAULT_DIRECTION
   )
 
-  useEffect(() => {
+  const dir = draft?.dir ?? saved?.dir ?? localDir
+  useLayoutEffect(() => {
     const htmlElement = document.documentElement
     htmlElement.setAttribute('dir', dir)
   }, [dir])

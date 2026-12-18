@@ -314,6 +314,7 @@ export function TopNoticeSection({ enabled, data, rotationSeconds }: Props) {
               {t('Add Top Notice')}
             </Button>
             <Button
+              tone='info'
               size='sm'
               variant='secondary'
               disabled={!dirty || updateOption.isPending}
@@ -415,6 +416,7 @@ export function TopNoticeSection({ enabled, data, rotationSeconds }: Props) {
                           <Edit className='size-4' />
                         </Button>
                         <Button
+                          tone='danger'
                           size='icon'
                           variant='ghost'
                           aria-label={t('Delete')}
@@ -615,7 +617,9 @@ export function TopNoticeSection({ enabled, data, rotationSeconds }: Props) {
                 >
                   {t('Cancel')}
                 </Button>
-                <Button type='submit'>{t(editing ? 'Update' : 'Add')}</Button>
+                <Button type='submit'>
+                  {t(editing ? 'Update' : 'Add')}
+                </Button>
               </DialogFooter>
             </form>
           </Form>

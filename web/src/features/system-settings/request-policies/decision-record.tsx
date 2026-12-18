@@ -46,15 +46,17 @@ export function PolicyDecisionRecord(props: {
             className={cn(
               'absolute flex size-6 items-center justify-center rounded-full text-xs',
               cards
-                ? 'bg-primary/10 text-primary start-3 top-3 font-semibold'
+                ? 'bg-info/10 text-info start-3 top-3 font-semibold'
                 : 'border-border bg-background -left-3 border',
               cards &&
                 event.decision.reason === 'request_completed' &&
-                'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+                'bg-success/10 text-success',
               cards &&
-                (event.decision.action === 'stop' ||
-                  event.decision.action === 'failure') &&
-                'bg-amber-500/10 text-amber-700 dark:text-amber-400'
+                event.decision.action === 'stop' &&
+                'bg-warning/10 text-warning',
+              cards &&
+                event.decision.action === 'failure' &&
+                'bg-destructive/10 text-destructive'
             )}
           >
             {index + 1}
@@ -62,8 +64,8 @@ export function PolicyDecisionRecord(props: {
           <p
             className={cn(
               cards ? 'font-semibold [overflow-wrap:anywhere]' : 'font-medium',
-              event.decision.action === 'stop' &&
-                'text-amber-700 dark:text-amber-400'
+              event.decision.action === 'stop' && 'text-warning',
+              event.decision.action === 'failure' && 'text-destructive'
             )}
           >
             {event.decision.action === 'retry' &&

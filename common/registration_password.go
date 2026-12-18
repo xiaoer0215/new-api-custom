@@ -10,11 +10,18 @@ import (
 	"golang.org/x/text/language"
 )
 
+const MaxRegistrationPasswordLength = 32
+
 // Match the registration meter in web/src/components/password-strength-utils.ts.
 var commonRegistrationPassword = regexp.MustCompile(`^(password|passw0rd|qwerty|letmein|welcome|admin|iloveyou|monkey|dragon|abc123|111111|123123|123456)[\pN\pP\pS\pZ\t-\r\x{FEFF}]*$`)
 
+func ValidRegistrationPasswordLength(password string) bool {
+	length := utf8.RuneCountInString(password)
+	return utf8.ValidString(password) && length >= MinAccountPasswordLength && length <= MaxRegistrationPasswordLength
+}
+
 func RegistrationPasswordMeetsFairStrength(password string) bool {
-	if ValidateNewAccountPassword(password) != nil {
+	if !ValidRegistrationPasswordLength(password) {
 		return false
 	}
 	folded := cases.Lower(language.Und).String(password)

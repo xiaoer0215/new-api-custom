@@ -30,8 +30,7 @@ export function SecurityKeyCard(props: SecurityKeyCardProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const turnstile = useTurnstile('account_security')
-  const turnstileReady =
-    !turnstile.isTurnstileEnabled || Boolean(turnstile.turnstileToken)
+  const { turnstileReady } = turnstile
   const [configured, setConfigured] = useState(false)
   const [lockedUntil, setLockedUntil] = useState(0)
   const [open, setOpen] = useState(false)
@@ -65,17 +64,18 @@ export function SecurityKeyCard(props: SecurityKeyCardProps) {
     setOpen(true)
   }
   const sendCode = async () => {
-    if (!turnstile.validateTurnstile()) return
+    if (pending) return
+    const token = turnstile.consumeTurnstileToken()
+    if (token === null) return
     setPending(true)
     try {
-      await sendSecurityKeyCode(turnstile.turnstileToken)
+      await sendSecurityKeyCode(token)
       setSent(true)
       toast.success(t('Verification code sent! Please check your email.'))
     } catch (error) {
       handleServerError(error)
     } finally {
       setPending(false)
-      turnstile.resetTurnstile()
     }
   }
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -92,7 +92,9 @@ export function SecurityKeyCard(props: SecurityKeyCardProps) {
       toast.error(t('Payment passwords do not match.'))
       return
     }
-    if (!turnstile.validateTurnstile()) return
+    if (pending) return
+    const token = turnstile.consumeTurnstileToken()
+    if (token === null) return
     setPending(true)
     try {
       await setSecurityKey(
@@ -103,7 +105,7 @@ export function SecurityKeyCard(props: SecurityKeyCardProps) {
           verification_code: code,
           recovery: mode === 'recovery',
         },
-        turnstile.turnstileToken
+        token
       )
       setConfigured(true)
       void queryClient.invalidateQueries({ queryKey: ['security-key'] })
@@ -130,7 +132,6 @@ export function SecurityKeyCard(props: SecurityKeyCardProps) {
       }
     } finally {
       setPending(false)
-      turnstile.resetTurnstile()
     }
   }
 
@@ -318,8 +319,7 @@ export function SecurityKeyCard(props: SecurityKeyCardProps) {
           {turnstile.isTurnstileEnabled && (
             <Turnstile
               key={turnstile.turnstileWidgetKey}
-              siteKey={turnstile.turnstileSiteKey}
-              onVerify={turnstile.setTurnstileToken}
+              {...turnstile.turnstileProps}
             />
           )}
         </form>

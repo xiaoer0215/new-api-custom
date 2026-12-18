@@ -240,6 +240,7 @@ export function BalanceQueryDialog(props: BalanceQueryDialogProps) {
 
         {/* Balance Update Button */}
         <Button
+          variant='info'
           className='w-full'
           onClick={handleQueryBalance}
           disabled={isQuerying}

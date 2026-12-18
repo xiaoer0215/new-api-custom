@@ -77,7 +77,7 @@ export const THEME_PRESETS = [
   },
   {
     value: 'desk-blue',
-    name: 'Desk Blue',
+    name: 'Cobalt Blue',
     swatches: [DESK_BLUE, '#edf4ff'],
   },
   {

@@ -199,6 +199,7 @@ export function VendorsTable() {
           </DropdownMenuTrigger>
           <DropdownMenuContent align='end'>
             <DropdownMenuItem
+              variant='info'
               onClick={() => {
                 setCurrentVendor(row.original)
                 setOpen('update-vendor')

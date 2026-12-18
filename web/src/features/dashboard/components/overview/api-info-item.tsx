@@ -94,6 +94,7 @@ export function ApiInfoItemComponent(props: ApiInfoItemProps) {
 
         <div className='flex items-center gap-0.5'>
           <Button
+            tone='violet'
             variant='ghost'
             size='sm'
             onClick={() => props.onTest(item.url)}
@@ -107,6 +108,7 @@ export function ApiInfoItemComponent(props: ApiInfoItemProps) {
           </Button>
 
           <Button
+            tone='violet'
             variant='ghost'
             size='sm'
             onClick={() => openExternalSpeedTest(item.url)}

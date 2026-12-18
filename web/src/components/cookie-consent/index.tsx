@@ -1,74 +1,45 @@
 import { Link } from '@tanstack/react-router'
-import { ShieldCheck, SlidersHorizontal, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ShieldCheck } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 
 import {
-  COOKIE_CHOICE_KEY,
-  COOKIE_SETTINGS_EVENT,
   clearAnalyticsCookies,
   enableConsentedAnalytics,
-  readCookieChoice,
   saveCookieChoice,
-  type CookieChoice,
+  useCookieChoice,
 } from './consent'
 
 export function CookieConsent() {
   const { t, ready } = useTranslation()
-  const [choice, setChoice] = useState(readCookieChoice)
-  const [editing, setEditing] = useState(false)
+  const choice = useCookieChoice()
+  const analyticsEnabled = useRef(false)
 
   useEffect(() => {
-    const openSettings = () => setEditing(true)
-    window.addEventListener(COOKIE_SETTINGS_EVENT, openSettings)
-    return () => window.removeEventListener(COOKIE_SETTINGS_EVENT, openSettings)
-  }, [])
-
-  useEffect(() => {
-    if (choice === 'analytics') enableConsentedAnalytics()
-  }, [choice])
-
-  useEffect(() => {
-    const onStorage = (event: StorageEvent) => {
-      if (event.key !== COOKIE_CHOICE_KEY && event.key !== null) return
-      const next = readCookieChoice()
-      if (choice === 'analytics' && next !== 'analytics') {
-        clearAnalyticsCookies()
-        window.location.reload()
-      } else setChoice(next)
+    if (choice === 'analytics') {
+      enableConsentedAnalytics()
+      analyticsEnabled.current = true
+      return
     }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [choice])
-
-  const choose = (next: CookieChoice) => {
-    saveCookieChoice(next)
-    setChoice(next)
-    setEditing(false)
-    if (next === 'necessary') {
+    if (choice === 'necessary' || analyticsEnabled.current) {
       clearAnalyticsCookies()
-      if (choice === 'analytics') window.location.reload()
     }
-  }
+    if (analyticsEnabled.current) {
+      analyticsEnabled.current = false
+      // A loaded third-party script keeps running even after its tag is removed.
+      if (
+        document.querySelector(
+          'script[data-cookie-consent="analytics"][data-activated="true"]'
+        )
+      ) {
+        window.location.reload()
+      }
+    }
+  }, [choice])
 
-  if (!ready) return null
-
-  if (choice && !editing) {
-    return (
-      <Button
-        variant='outline'
-        size='icon-sm'
-        className='cookie-settings-trigger fixed right-3 bottom-3 z-40 shadow-sm'
-        aria-label={t('Cookie settings')}
-        title={t('Cookie settings')}
-        onClick={() => setEditing(true)}
-      >
-        <SlidersHorizontal aria-hidden='true' />
-      </Button>
-    )
-  }
+  if (!ready || choice) return null
 
   return (
     <section
@@ -83,16 +54,6 @@ export function CookieConsent() {
           <h2 className='flex-1 text-sm font-semibold'>
             {t('Your cookie choices')}
           </h2>
-          {choice && (
-            <Button
-              variant='ghost'
-              size='icon-xs'
-              aria-label={t('Close')}
-              onClick={() => setEditing(false)}
-            >
-              <X aria-hidden='true' />
-            </Button>
-          )}
         </div>
         <p className='text-muted-foreground text-xs leading-6'>
           {t(
@@ -110,13 +71,13 @@ export function CookieConsent() {
         <Button
           variant='outline'
           className='h-auto min-h-8 px-2 py-2 text-xs whitespace-normal'
-          onClick={() => choose('necessary')}
+          onClick={() => saveCookieChoice('necessary')}
         >
           {t('Only necessary')}
         </Button>
         <Button
           className='h-auto min-h-8 px-2 py-2 text-xs whitespace-normal'
-          onClick={() => choose('analytics')}
+          onClick={() => saveCookieChoice('analytics')}
         >
           {t('Allow analytics')}
         </Button>

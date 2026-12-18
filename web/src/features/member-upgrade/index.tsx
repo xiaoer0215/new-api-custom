@@ -31,9 +31,10 @@ import {
   Sparkles,
   TrendingDown,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { useBalanceProfile } from '@/components/balance-notice/use-balance-profile'
 import { HtmlContent } from '@/components/html-content'
 import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -48,11 +49,9 @@ import {
 } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  getPublicPlans,
-  getSelfSubscriptionFull,
-} from '@/features/subscriptions/api'
 import { SubscriptionPurchaseDialog } from '@/features/subscriptions/components/dialogs/subscription-purchase-dialog'
+import { MembershipBadge } from '@/features/subscriptions/components/membership-badge'
+import { useMembership } from '@/features/subscriptions/hooks/use-membership'
 import { formatDuration, formatTimestamp } from '@/features/subscriptions/lib'
 import type {
   PlanRecord,
@@ -61,7 +60,6 @@ import type {
 import { useTopupInfo } from '@/features/wallet/hooks'
 import type { PaymentMethod } from '@/features/wallet/types'
 import { useStatus } from '@/hooks/use-status'
-import { api } from '@/lib/api'
 import { getUserAvatarFallback, getUserAvatarUrl } from '@/lib/avatar'
 import { ROLE } from '@/lib/roles'
 import { parseSiteFlag } from '@/lib/site-flag'
@@ -283,47 +281,34 @@ export function MemberUpgrade() {
   const { t, i18n } = useTranslation()
   const { status, loading: statusLoading } = useStatus()
   const { topupInfo } = useTopupInfo()
-  const auth = useAuthStore((state) => state.auth)
-  const authUser = auth.user
+  const user = useAuthStore((state) => state.auth.user)
+  const {
+    data: profile,
+    isFetching: refreshingProfile,
+    refetch: refreshProfile,
+  } = useBalanceProfile(true)
+  const authUser = profile ?? user
 
-  useEffect(() => {
-    if (!auth.user || !auth.accessToken) {
-      window.location.replace('/sign-in')
-      return
-    }
-    let active = true
-    void api
-      .get('/api/user/self', {
-        skipErrorHandler: true,
-        skipAuthRefresh: true,
-        disableDuplicate: true,
-      })
-      .catch((error) => {
-        if (!active) return
-        if (
-          error?.response?.status === 401 ||
-          error?.response?.status === 403
-        ) {
-          window.location.replace(
-            '/sign-in?expired=true&redirect=%2Fconsole%2Fmember_upgrade'
-          )
-        }
-      })
-    return () => {
-      active = false
-    }
-  }, [auth.accessToken, auth.user])
-
-  const [plans, setPlans] = useState<PlanRecord[]>([])
-  const [activeSubscriptions, setActiveSubscriptions] = useState<
-    UserSubscriptionRecord[]
-  >([])
-  const [allSubscriptions, setAllSubscriptions] = useState<
-    UserSubscriptionRecord[]
-  >([])
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
+  const {
+    account: {
+      data: subscriptions,
+      isLoading: loadingSubscriptions,
+      isFetching: refreshingSubscriptions,
+      refetch: refreshSubscriptions,
+    },
+    catalog: {
+      isLoading: loading,
+      isFetching: refreshingPlans,
+      refetch: refreshPlans,
+    },
+    memberPlans,
+    memberPlanIds: memberPlanIdSet,
+    current: activeMemberSubscriptions,
+    active,
+  } = useMembership(authUser?.group, true)
+  const refreshing = refreshingProfile || refreshingSubscriptions || refreshingPlans
   const [purchaseOpen, setPurchaseOpen] = useState(false)
+  const memberSummary = useRef<HTMLElement>(null)
   const [selectedPlan, setSelectedPlan] = useState<PlanRecord | null>(null)
 
   const enabled = parseSiteFlag(status?.MemberUpgradeEnabled, true)
@@ -441,109 +426,30 @@ export function MemberUpgrade() {
     true
   )
 
-  const loadData = useCallback(async () => {
-    setLoading(true)
-    try {
-      const [planRes, selfRes] = await Promise.all([
-        getPublicPlans(),
-        getSelfSubscriptionFull(),
-      ])
-      if (planRes.success) setPlans(planRes.data || [])
-      if (selfRes.success && selfRes.data) {
-        setActiveSubscriptions(selfRes.data.subscriptions || [])
-        setAllSubscriptions(selfRes.data.all_subscriptions || [])
-      }
-    } finally {
-      setLoading(false)
+  const refreshMembership = useCallback(async () => {
+    const [account] = await Promise.all([
+      refreshProfile(),
+      refreshSubscriptions(),
+      refreshPlans(),
+    ])
+    const { auth } = useAuthStore.getState()
+    if (
+      account.isSuccess &&
+      account.data &&
+      account.data.id === auth.user?.id
+    ) {
+      auth.setUser(account.data)
     }
-  }, [])
-
-  const refreshSubscriptions = useCallback(async () => {
-    setRefreshing(true)
-    try {
-      const res = await getSelfSubscriptionFull()
-      if (res.success && res.data) {
-        setActiveSubscriptions(res.data.subscriptions || [])
-        setAllSubscriptions(res.data.all_subscriptions || [])
-      }
-    } finally {
-      setRefreshing(false)
-    }
-  }, [])
-
-  const handlePurchaseSuccess = useCallback(async () => {
-    await refreshSubscriptions()
-    try {
-      const res = await api.get('/api/user/self', {
-        skipErrorHandler: true,
-        skipAuthRefresh: true,
-        disableDuplicate: true,
-      })
-      if (res.data?.data) auth.setUser(res.data.data)
-    } catch {
-      // Subscription data is already refreshed; the auth refresh is best effort.
-    }
-  }, [auth, refreshSubscriptions])
-
-  useEffect(() => {
-    void loadData()
-  }, [loadData])
-
-  const memberPlans = useMemo(() => {
-    const enabledPlans = plans.filter(
-      (item) => getPlanRecordPlan(item)?.enabled
-    )
-    return enabledPlans
-      .filter((item) => {
-        const plan = getPlanRecordPlan(item)
-        const group = String(plan?.upgrade_group || '')
-          .trim()
-          .toLowerCase()
-        return (
-          plan?.show_in_member_upgrade === true &&
-          (group === 'svip' || group === 'pro')
-        )
-      })
-      .sort((a, b) => {
-        const ap = getPlanRecordPlan(a)
-        const bp = getPlanRecordPlan(b)
-        return (
-          Number(ap?.sort_order || 0) - Number(bp?.sort_order || 0) ||
-          Number(ap?.price_amount || 0) - Number(bp?.price_amount || 0) ||
-          Number(ap?.id || 0) - Number(bp?.id || 0)
-        )
-      })
-  }, [plans])
-
-  const memberPlanIdSet = useMemo(
-    () =>
-      new Set(
-        memberPlans.map((item) => getPlanRecordPlan(item)?.id).filter(Boolean)
-      ),
-    [memberPlans]
-  )
-
-  const activeMemberSubscriptions = useMemo(
-    () =>
-      activeSubscriptions.filter((item) =>
-        memberPlanIdSet.has(item.subscription?.plan_id)
-      ),
-    [activeSubscriptions, memberPlanIdSet]
-  )
+  }, [refreshProfile, refreshSubscriptions, refreshPlans])
 
   const allMemberSubscriptions = useMemo(
     () =>
-      allSubscriptions.filter((item) =>
+      (subscriptions?.all_subscriptions ?? []).filter((item) =>
         memberPlanIdSet.has(item.subscription?.plan_id)
       ),
-    [allSubscriptions, memberPlanIdSet]
+    [subscriptions?.all_subscriptions, memberPlanIdSet]
   )
 
-  const currentGroup = String(authUser?.group || 'default')
-    .trim()
-    .toLowerCase()
-  const isProGroup = currentGroup === 'svip' || currentGroup === 'pro'
-  const hasActiveMemberSubscription = activeMemberSubscriptions.length > 0
   const latestActiveSubscription = useMemo(
     () => pickLatestSubscription(activeMemberSubscriptions),
     [activeMemberSubscriptions]
@@ -558,7 +464,6 @@ export function MemberUpgrade() {
   const latestMemberEndTime = Number(
     latestMemberSubscription?.subscription?.end_time || 0
   )
-  const active = isProGroup && hasActiveMemberSubscription
 
   const displayPlans = useMemo(
     () =>
@@ -726,7 +631,7 @@ export function MemberUpgrade() {
   )
   if (active) {
     statusDescription = t(
-      'Your PRO benefits are active with preferential rates.'
+      'Your current PRO benefits are active. Renewal is available after the plan expires.'
     )
   } else if (latestMemberEndTime > 0) {
     statusDescription = t(
@@ -853,7 +758,7 @@ export function MemberUpgrade() {
     )
   }
 
-  if (loading || statusLoading) {
+  if (loading || loadingSubscriptions || statusLoading) {
     return (
       <SectionPageLayout>
         <SectionPageLayout.Title>{t('Upgrade to PRO')}</SectionPageLayout.Title>
@@ -874,7 +779,9 @@ export function MemberUpgrade() {
   return (
     <>
       <SectionPageLayout>
-        <SectionPageLayout.Title>{t('Upgrade to PRO')}</SectionPageLayout.Title>
+        <SectionPageLayout.Title>
+          {active ? t('PRO Member') : t('Upgrade to PRO')}
+        </SectionPageLayout.Title>
         <SectionPageLayout.Actions>
           {isAdmin ? (
             <Button
@@ -892,7 +799,7 @@ export function MemberUpgrade() {
           <Button
             variant='outline'
             size='sm'
-            onClick={refreshSubscriptions}
+            onClick={() => void refreshMembership()}
             disabled={refreshing}
           >
             <RefreshCw
@@ -904,7 +811,11 @@ export function MemberUpgrade() {
         <SectionPageLayout.Content>
           <div className='relative min-h-full pb-5'>
             <div className='relative z-10 flex w-full min-w-0 flex-col gap-5 sm:gap-6 [&_h2]:text-[17px] [&_h2]:leading-6'>
-              <section className='border-primary/15 from-card via-card to-primary/8 overflow-hidden rounded-lg border bg-linear-to-br'>
+              <section
+                ref={memberSummary}
+                id={active ? 'pricing' : undefined}
+                className='border-border bg-card scroll-mt-24 overflow-hidden rounded-lg border'
+              >
                 <div className='flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between'>
                   <div className='flex min-w-0 items-center gap-3 sm:gap-4'>
                     <div className='border-border relative h-12 w-12 shrink-0 rounded-full border p-0.5 sm:h-14 sm:w-14'>
@@ -915,7 +826,7 @@ export function MemberUpgrade() {
                         </AvatarFallback>
                       </Avatar>
                       {active ? (
-                        <span className='border-background bg-success text-success-foreground absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full border-2'>
+                        <span className='border-background absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full border-2 bg-creative-solid text-white'>
                           <Crown className='size-3' />
                         </span>
                       ) : null}
@@ -925,13 +836,7 @@ export function MemberUpgrade() {
                         <span className='truncate text-lg font-semibold tracking-tight sm:text-xl'>
                           {displayName}
                         </span>
-                        <Badge
-                          variant={active ? 'default' : 'secondary'}
-                          className='rounded-md px-2 py-0.5 text-xs'
-                        >
-                          {active ? <Crown className='h-3 w-3' /> : null}
-                          {active ? t('PRO Member') : t('Standard User')}
-                        </Badge>
+                        <MembershipBadge active={active} />
                       </div>
                     </div>
                   </div>
@@ -939,6 +844,7 @@ export function MemberUpgrade() {
                   <div className='flex w-full shrink-0 flex-row gap-2 sm:w-auto'>
                     {!active ? (
                       <Button
+                        variant='violet'
                         className='h-9 flex-1 rounded-md px-4 sm:flex-none'
                         onClick={() =>
                           document.querySelector('#pricing')?.scrollIntoView({
@@ -1041,39 +947,11 @@ export function MemberUpgrade() {
                 </section>
               ) : null}
 
-              {active ? (
-                <section
-                  id='pricing'
-                  className='border-success/25 bg-success/5 flex scroll-mt-24 items-start gap-3 rounded-md border p-4'
-                >
-                  <ShieldCheck className='text-success mt-0.5 size-4 shrink-0' />
-                  <div>
-                    <h3 className='text-sm font-semibold'>
-                      {t('PRO is already active')}
-                    </h3>
-                    <p className='text-muted-foreground mt-1 text-sm leading-6'>
-                      {t(
-                        'Your current PRO benefits are active. Renewal is available after the plan expires.'
-                      )}
-                    </p>
-                  </div>
-                </section>
-              ) : null}
-
               <section>
                 <div className='mb-4 border-b pb-3'>
                   <h2 className='text-xl font-semibold tracking-tight sm:text-2xl'>
                     {t('PRO benefits')}
                   </h2>
-                  <p className='text-muted-foreground mt-1 text-sm'>
-                    {active
-                      ? t(
-                          'Your PRO benefits are active with preferential rates.'
-                        )
-                      : t(
-                          'Activate PRO to display PRO identity and enjoy preferential rates.'
-                        )}
-                  </p>
                 </div>
                 <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-3'>
                   {featureCards.map((item) => (
@@ -1133,14 +1011,17 @@ export function MemberUpgrade() {
                             className={cn(
                               'relative flex min-w-0 flex-col rounded-md border bg-card p-4 sm:p-5',
                               featured
-                                ? 'border-primary/50 shadow-sm'
+                                ? 'border-violet-400/50 shadow-sm'
                                 : 'border-border transition-colors hover:border-foreground/20'
                             )}
                           >
                             <div className='flex h-full flex-col'>
                               <div className='mb-3 flex min-h-5 items-center justify-end gap-2'>
                                 {featured ? (
-                                  <Badge className='rounded-md px-2 py-0.5 text-xs'>
+                                  <Badge
+                                    variant='violet'
+                                    className='rounded-md px-2 py-0.5 text-xs'
+                                  >
                                     <Sparkles className='size-3' />
                                     {t('Recommended')}
                                   </Badge>
@@ -1167,7 +1048,7 @@ export function MemberUpgrade() {
                                       className={cn(
                                         'mt-2 size-1.5 shrink-0 rounded-full',
                                         featured
-                                          ? 'bg-primary'
+                                          ? 'bg-violet-500 dark:bg-violet-400'
                                           : 'bg-muted-foreground/50'
                                       )}
                                     />
@@ -1190,8 +1071,9 @@ export function MemberUpgrade() {
                                 ) : null}
                               </ul>
                               <Button
+                                tone={featured ? undefined : 'violet'}
                                 disabled={reached}
-                                variant={featured ? 'default' : 'outline'}
+                                variant={featured ? 'violet' : 'outline'}
                                 className='h-9 w-full rounded-md'
                                 onClick={() => {
                                   setSelectedPlan(item)
@@ -1323,7 +1205,7 @@ export function MemberUpgrade() {
                     </Button>
                     <Button
                       variant='outline'
-                      onClick={refreshSubscriptions}
+                      onClick={() => void refreshMembership()}
                       disabled={refreshing}
                     >
                       <RefreshCw
@@ -1736,10 +1618,7 @@ export function MemberUpgrade() {
 
       <SubscriptionPurchaseDialog
         open={purchaseOpen}
-        onOpenChange={(open) => {
-          setPurchaseOpen(open)
-          if (!open) void refreshSubscriptions()
-        }}
+        onOpenChange={setPurchaseOpen}
         plan={selectedPlan}
         displayPlanName={selectedPlanDisplayName}
         enableStripe={!!topupInfo?.enable_stripe_topup}
@@ -1749,7 +1628,10 @@ export function MemberUpgrade() {
         epayMethods={getEpayMethods(topupInfo?.pay_methods)}
         userQuota={authUser?.quota}
         planNameLabel={t('Package name')}
-        onPurchaseSuccess={handlePurchaseSuccess}
+        onPurchaseSuccess={async () => {
+          await refreshMembership()
+          memberSummary.current?.scrollIntoView({ block: 'start' })
+        }}
         purchaseLimit={
           selectedPlan?.plan?.max_purchase_per_user
             ? Number(selectedPlan.plan.max_purchase_per_user)

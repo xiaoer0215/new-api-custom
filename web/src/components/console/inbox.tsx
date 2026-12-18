@@ -41,7 +41,7 @@ export function ConsoleTabs(props: {
           <TabsTrigger
             key={view.value}
             value={view.value}
-            className='text-foreground/80 data-active:text-primary dark:data-active:text-primary h-full min-w-max flex-none gap-2 rounded-none px-0.5 text-sm group-data-horizontal/tabs:after:bottom-0 data-active:font-semibold'
+            className='text-foreground/80 h-full min-w-max flex-none gap-2 rounded-none px-0.5 text-sm group-data-horizontal/tabs:after:bottom-0 data-active:font-semibold'
           >
             {view.icon}
             {view.label}
@@ -50,7 +50,7 @@ export function ConsoleTabs(props: {
                 className={cn(
                   'rounded-sm px-1.5 text-xs tabular-nums',
                   view.value === props.value
-                    ? 'bg-primary/10 text-primary'
+                    ? 'bg-brand/10 text-brand-ink'
                     : 'bg-muted text-muted-foreground'
                 )}
               >

@@ -2191,10 +2191,10 @@ function RuleEditor(ruleEditorProps: RuleEditorProps) {
               {t('Duplicate')}
             </Button>
             <Button
+              tone='danger'
               type='button'
               variant='ghost'
               size='sm'
-              className='text-destructive hover:text-destructive'
               onClick={() => ruleEditorProps.removeOperation(operation.id)}
             >
               <Trash2 className='mr-1 h-3.5 w-3.5' />
@@ -2551,10 +2551,11 @@ function ConditionEditor(conditionEditorProps: ConditionEditorProps) {
                 {t('Condition Settings')}
               </span>
               <Button
+                tone='danger'
                 type='button'
                 variant='ghost'
                 size='sm'
-                className='text-destructive hover:text-destructive h-7 text-xs'
+                className='h-7 text-xs'
                 onClick={() =>
                   conditionEditorProps.removeCondition(
                     conditionEditorProps.operationId,
@@ -3059,10 +3060,11 @@ function PruneObjectsEditor(pruneObjectsEditorProps: PruneObjectsEditorProps) {
                         R{ruleIndex + 1}
                       </Badge>
                       <Button
+                        tone='danger'
                         type='button'
                         variant='ghost'
                         size='sm'
-                        className='text-destructive hover:text-destructive h-6 text-[10px]'
+                        className='h-6 text-[10px]'
                         onClick={() =>
                           pruneObjectsEditorProps.removeRule(
                             pruneObjectsEditorProps.operationId,

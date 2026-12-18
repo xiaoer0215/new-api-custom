@@ -528,6 +528,7 @@ export function AffiliateDashboard(props: {
                     <div className='flex flex-wrap gap-2 max-sm:w-full'>
                       {summary.affiliate_transfer_enabled && (
                         <Button
+                          tone='info'
                           disabled={(summary.aff_debt_quota ?? 0) > 0}
                           variant='outline'
                           className='max-sm:flex-1'
@@ -540,7 +541,7 @@ export function AffiliateDashboard(props: {
                         methods.length > 0 && (
                           <Button
                             disabled={(summary.aff_debt_quota ?? 0) > 0}
-                            variant='info'
+                            variant='violet'
                             className='max-sm:flex-1'
                             onClick={() => openMoney('withdraw')}
                           >
@@ -795,6 +796,7 @@ export function AffiliateDashboard(props: {
                           </option>
                         </select>
                         <Button
+                          tone='info'
                           variant='outline'
                           size='sm'
                           className='ml-auto'
@@ -1312,7 +1314,6 @@ export function AffiliateDashboard(props: {
                     </div>
                   )}
                   <Button
-                    variant='info'
                     className='w-full'
                     type='submit'
                     disabled={busy}

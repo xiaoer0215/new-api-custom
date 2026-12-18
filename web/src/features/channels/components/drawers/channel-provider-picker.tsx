@@ -321,7 +321,7 @@ export function ChannelProviderPicker(props: ChannelProviderPickerProps) {
                             className={
                               option.badge.tone === 'warning'
                                 ? 'bg-warning/10 text-xs text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))]'
-                                : 'bg-primary/10 text-xs text-[color-mix(in_oklab,var(--primary)_50%,var(--foreground))]'
+                                : 'bg-primary/10 text-xs text-[color-mix(in_oklab,var(--action)_50%,var(--foreground))]'
                             }
                           />
                         )}
@@ -409,7 +409,7 @@ export function ChannelProviderPicker(props: ChannelProviderPickerProps) {
                     {t('Use channel type {{type}}', { type: customType })}
                   </span>
                   {currentProviderId === `builtin:${customType}` && (
-                    <Badge>{t('Current')}</Badge>
+                    <Badge variant='success'>{t('Current')}</Badge>
                   )}
                 </CommandItem>
               )}

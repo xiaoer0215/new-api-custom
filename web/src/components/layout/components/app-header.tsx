@@ -129,6 +129,9 @@ export function AppHeader({
           id='account-area-actions'
           className='ms-auto hidden shrink-0 items-center gap-2 xl:flex'
         />
+        <div className='ms-auto shrink-0 xl:hidden'>
+          <LanguageSwitcher compact />
+        </div>
       </Header>
     )
   }
@@ -167,7 +170,7 @@ export function AppHeader({
                 />
               </div>
             )}
-            <div className='navigation-extra shrink-0'>
+            <div className='shrink-0'>
               <LanguageSwitcher compact />
             </div>
             {showConfigDrawer && (

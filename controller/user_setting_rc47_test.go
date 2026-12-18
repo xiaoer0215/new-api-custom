@@ -39,11 +39,36 @@ func TestMigratedNotificationSettingsPreserveCustomPreferences(t *testing.T) {
 			assert.Equal(t, previous.SidebarModules, current.SidebarModules)
 			assert.Equal(t, previous.BillingPreference, current.BillingPreference)
 			assert.Equal(t, previous.WebhookSecret, current.WebhookSecret)
+			require.NotNil(t, current.RecordIpLog)
+			assert.True(t, *current.RecordIpLog, "an unset IP preference defaults to enabled")
 			require.NotNil(t, current.QuotaWarningEnabled)
 			assert.False(t, *current.QuotaWarningEnabled)
 			require.NotNil(t, current.ChannelNotifyEnabled)
 			assert.Equal(t, role < common.RoleAdminUser, *current.ChannelNotifyEnabled)
 		})
+	}
+}
+
+func TestUserSettingPreservesExplicitIPRecordingChoice(t *testing.T) {
+	db := setupManageUserTestDB(t)
+	user := model.User{Username: "ip-recording-choice", AffCode: "ip-recording-choice", Role: common.RoleCommonUser, Status: common.UserStatusEnabled}
+	require.NoError(t, db.Create(&user).Error)
+
+	for _, requestBody := range []string{
+		`{"notify_type":"email","record_ip_log":false}`,
+		`{"notify_type":"email"}`,
+	} {
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/user/setting", strings.NewReader(requestBody))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Set("id", user.Id)
+		UpdateUserSetting(c)
+		assert.Contains(t, recorder.Body.String(), `"success":true`)
+		require.NoError(t, db.First(&user, user.Id).Error)
+		setting := user.GetSetting()
+		require.NotNil(t, setting.RecordIpLog)
+		assert.False(t, *setting.RecordIpLog, "omitted updates preserve an explicit opt-out")
 	}
 }
 

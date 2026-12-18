@@ -380,6 +380,7 @@ export function InferenceStatusDialog(props: InferenceStatusDialogProps) {
           {t('Refresh')}
         </Button>
         <Button
+          tone='info'
           variant='outline'
           disabled={!canSync}
           onClick={props.onSyncModels}
@@ -387,13 +388,19 @@ export function InferenceStatusDialog(props: InferenceStatusDialogProps) {
           {t('Sync models')}
         </Button>
         <Button
+          tone='violet'
           variant='outline'
           disabled={!canOperate}
           onClick={props.onTestChannel}
         >
           {t('Test Connection')}
         </Button>
-        <Button variant='outline' disabled={!snapshot} onClick={handleExport}>
+        <Button
+          tone='info'
+          variant='outline'
+          disabled={!snapshot}
+          onClick={handleExport}
+        >
           {t('Export snapshot')}
         </Button>
         <div className='flex items-center gap-2'>

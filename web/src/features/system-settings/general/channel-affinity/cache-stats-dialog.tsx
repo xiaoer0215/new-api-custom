@@ -102,12 +102,15 @@ export function CacheStatsDialog(props: Props) {
     }
     if (s.key_fp || props.target?.key_fp) {
       data.push({
-        key: t('Key Fingerprint'),
+        key: t('Key fingerprint'),
         value: (s.key_fp || props.target?.key_fp || '') as string,
       })
     }
     if (Number(s.window_seconds || 0) > 0) {
-      data.push({ key: t('TTL (seconds)'), value: s.window_seconds as number })
+      data.push({
+        key: t('Cache lifetime (seconds)'),
+        value: s.window_seconds as number,
+      })
     }
     if (total > 0) {
       data.push({
@@ -128,15 +131,17 @@ export function CacheStatsDialog(props: Props) {
     const totalTokens = Number(s.total_tokens || 0)
 
     if (promptTokens > 0) {
-      data.push({ key: 'Prompt tokens', value: promptTokens })
+      data.push({ key: t('Prompt tokens'), value: promptTokens })
     }
     if (cachedTokens > 0) {
-      data.push({ key: 'Cached tokens', value: cachedTokens })
+      data.push({ key: t('Cached tokens'), value: cachedTokens })
     }
     if (completionTokens > 0) {
-      data.push({ key: 'Completion tokens', value: completionTokens })
+      data.push({ key: t('Completion tokens'), value: completionTokens })
     }
-    if (totalTokens > 0) data.push({ key: 'Total tokens', value: totalTokens })
+    if (totalTokens > 0) {
+      data.push({ key: t('Total tokens'), value: totalTokens })
+    }
 
     return data
   }, [stats, props.target, t])
@@ -152,7 +157,7 @@ export function CacheStatsDialog(props: Props) {
     >
       <p className='text-muted-foreground text-xs'>
         {t(
-          'Hit criteria: If cached tokens exist in usage, it counts as a hit.'
+          'A request counts as a cache hit when the upstream reports cached tokens.'
         )}
       </p>
       {loading && (

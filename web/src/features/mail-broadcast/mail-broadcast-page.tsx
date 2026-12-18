@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
   Eye,
   FileCode2,
@@ -20,6 +20,7 @@ import { toast } from 'sonner'
 
 import { HtmlContent } from '@/components/html-content'
 import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
+import { StatusBadge } from '@/components/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -32,6 +33,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Progress } from '@/components/ui/progress'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import {
   Select,
@@ -56,13 +58,13 @@ import { MessageCategorySelect } from '@/features/site-message/category-select'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { api } from '@/lib/api'
 
-import { previewMailBroadcastTargets, sendMailBroadcast } from './api'
+import { previewMailBroadcastTargets } from './api'
 import {
   loadPolishModelOptions,
   normalizePolishTokenOptions,
   type PolishTokenOption,
 } from './polish-token-options'
-import type { MailBroadcastPayload, MailBroadcastResult } from './types'
+import { useMailBroadcast } from './use-mail-broadcast'
 
 const PAGE_SIZE = 10
 const CUSTOM_TEMPLATE_KEY = 'mail_broadcast_custom_templates_v3'
@@ -312,7 +314,8 @@ export function MailBroadcastPage() {
   const [models, setModels] = useState<string[]>([])
   const [polishLoading, setPolishLoading] = useState(false)
   const [polishResults, setPolishResults] = useState<PolishOption[]>([])
-  const [lastResult, setLastResult] = useState<MailBroadcastResult | null>(null)
+  const broadcast = useMailBroadcast()
+  const delivery = broadcast.result
 
   const siteName = systemName || 'Website'
   const siteUrl = typeof window === 'undefined' ? '' : window.location.origin
@@ -512,30 +515,6 @@ export function MailBroadcastPage() {
     }
   }, [loadPolishOptions])
 
-  const sendMutation = useMutation({
-    mutationFn: (payload: MailBroadcastPayload) => sendMailBroadcast(payload),
-    onSuccess: (res) => {
-      if (!res.success) {
-        toast.error(t(res.message || 'Failed to send broadcast'))
-        return
-      }
-      const data = res.data || null
-      setLastResult(data)
-      toast.success(
-        t(
-          'Broadcast completed: mail success {{sent}}, failed {{failed}}, platform messages {{inbox}}, skipped {{skipped}}',
-          {
-            sent: data?.sent || 0,
-            failed: data?.failed || 0,
-            inbox: data?.site_message_sent || 0,
-            skipped: data?.skipped || 0,
-          }
-        )
-      )
-      previewQuery.refetch()
-    },
-  })
-
   const updateCopy = (
     lang: 'zh' | 'en',
     field: keyof MailCopy,
@@ -698,7 +677,7 @@ User keywords: ${polishKeywords || 'none'}`
       toast.error(t('Subject and content are required'))
       return
     }
-    sendMutation.mutate({
+    broadcast.send({
       mode,
       ids_text: idsText,
       id_from: Number(idFrom || 0),
@@ -801,13 +780,109 @@ User keywords: ${polishKeywords || 'none'}`
         <Button
           className='w-full sm:w-auto'
           onClick={handleSend}
-          disabled={sendMutation.isPending}
+          disabled={broadcast.busy}
         >
           <Send className='size-4' />
           {t('Send broadcast')}
         </Button>
       </SectionPageLayout.Actions>
       <SectionPageLayout.Content>
+        {broadcast.unknown || broadcast.missing ? (
+          <div
+            role='alert'
+            className='mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm'
+          >
+            <span>
+              {broadcast.unknown
+                ? t(
+                    'Unable to confirm delivery. Check the status before sending again.'
+                  )
+                : t('Broadcast not found. No messages were resent.')}
+            </span>
+            <Button
+              size='sm'
+              variant='outline'
+              disabled={broadcast.checking}
+              onClick={() => void broadcast.check()}
+            >
+              <RefreshCw className='size-4' />
+              {t('Check status')}
+            </Button>
+          </div>
+        ) : null}
+        {delivery ? (
+          <Card className='mb-4' role='status' aria-live='polite'>
+            <CardContent className='space-y-3 text-sm tabular-nums'>
+              <div className='flex flex-wrap items-center gap-2'>
+                <strong className='font-semibold'>
+                  {broadcast.busy
+                    ? t('Delivery progress')
+                    : t('Last delivery result')}
+                </strong>
+                {delivery.status === 'pending' ? (
+                  <StatusBadge
+                    type='badge'
+                    variant='warning'
+                    label={t('Queued')}
+                    copyable={false}
+                  />
+                ) : null}
+                {delivery.status === 'running' ? (
+                  <span className='text-muted-foreground'>
+                    {delivery.processed} / {delivery.matched}
+                  </span>
+                ) : null}
+                {delivery.status === 'failed' ? (
+                  <span className='text-destructive'>
+                    {t(delivery.message || 'Failed to send broadcast')}
+                  </span>
+                ) : null}
+              </div>
+              {delivery.status === 'running' && delivery.matched > 0 ? (
+                <Progress
+                  aria-label={t('Delivery progress')}
+                  value={((delivery.processed || 0) * 100) / delivery.matched}
+                />
+              ) : null}
+              <div className='text-muted-foreground flex flex-wrap gap-x-5 gap-y-1'>
+                <span>
+                  {t('Matched')} {delivery.matched}
+                </span>
+                <span>
+                  {t('Mail success')} {delivery.sent}
+                </span>
+                <span>
+                  {t('Platform messages')} {delivery.site_message_sent}
+                </span>
+                <span>
+                  {t('Skipped')} {delivery.skipped}
+                </span>
+                <span
+                  className={delivery.failed ? 'text-destructive' : undefined}
+                >
+                  {t('Failed')} {delivery.failed}
+                </span>
+              </div>
+              {delivery.failures?.length ? (
+                <details>
+                  <summary className='text-destructive cursor-pointer'>
+                    {t('Failed recipients')} ({delivery.failures.length}/
+                    {delivery.failed})
+                  </summary>
+                  <ul className='mt-2 grid gap-1 sm:grid-cols-2 md:grid-cols-3'>
+                    {delivery.failures.map((failure) => (
+                      <li key={failure}>
+                        {failure
+                          .replace(' · email', ` · ${t('Email')}`)
+                          .replace(' · inbox', ` · ${t('Platform messages')}`)}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+            </CardContent>
+          </Card>
+        ) : null}
         <Tabs
           value={activeTab}
           onValueChange={(value) =>
@@ -1046,30 +1121,6 @@ User keywords: ${polishKeywords || 'none'}`
                     </div>
                   </CardContent>
                 </Card>
-                {lastResult ? (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>{t('Last delivery result')}</CardTitle>
-                    </CardHeader>
-                    <CardContent className='grid grid-cols-2 gap-2 text-sm'>
-                      <Badge variant='outline'>
-                        {t('Matched')}: {lastResult.matched}
-                      </Badge>
-                      <Badge variant='outline'>
-                        {t('Mail success')}: {lastResult.sent}
-                      </Badge>
-                      <Badge variant='outline'>
-                        {t('Failed')}: {lastResult.failed}
-                      </Badge>
-                      <Badge variant='outline'>
-                        {t('Platform messages')}: {lastResult.site_message_sent}
-                      </Badge>
-                      <Badge variant='outline'>
-                        {t('Skipped')}: {lastResult.skipped}
-                      </Badge>
-                    </CardContent>
-                  </Card>
-                ) : null}
               </div>
               <div className='space-y-4'>
                 <Card>
@@ -1114,6 +1165,7 @@ User keywords: ${polishKeywords || 'none'}`
                             )}
                           />
                           <Button
+                            variant='violet'
                             onClick={handlePolish}
                             disabled={
                               polishLoading || !models.includes(polishModel)
@@ -1426,7 +1478,9 @@ User keywords: ${polishKeywords || 'none'}`
                         <RefreshCw className='size-4' />
                         {t('Refresh tokens and models')}
                       </Button>
-                      <Button onClick={handleSavePolishConfig}>
+                      <Button
+                        onClick={handleSavePolishConfig}
+                      >
                         <Save className='size-4' />
                         {t('Save configuration')}
                       </Button>
@@ -1523,7 +1577,11 @@ User keywords: ${polishKeywords || 'none'}`
                         <LayoutTemplate className='size-4' />
                         {t('Use this template')}
                       </Button>
-                      <Button variant='outline' onClick={handleResetTemplate}>
+                      <Button
+                        tone='warning'
+                        variant='outline'
+                        onClick={handleResetTemplate}
+                      >
                         <RotateCcw className='size-4' />
                         {t('Reset built-in template')}
                       </Button>

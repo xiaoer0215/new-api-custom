@@ -177,7 +177,10 @@ export function UserRestrictionDialog(props: UserRestrictionDialogProps) {
           >
             {t('Cancel')}
           </Button>
-          <Button onClick={handleSave} disabled={saving || !props.user}>
+          <Button
+            onClick={handleSave}
+            disabled={saving || !props.user}
+          >
             {saving ? t('Saving...') : t('Save')}
           </Button>
         </>

@@ -1,6 +1,13 @@
 /* Shared surface system. Presets change the accent, not the page structure. */
+body {
+  --ui-radius: 0.3rem;
+  --action: var(--primary);
+  --action-foreground: var(--primary-foreground);
+  --action-solid: var(--primary);
+}
 body,
-body[data-theme-preset] {
+body[data-theme-preset],
+.dark body[data-theme-preset] {
   --background: #fff;
   --foreground: #192338;
   --card: #fff;
@@ -8,7 +15,7 @@ body[data-theme-preset] {
   --popover: var(--card);
   --popover-foreground: var(--foreground);
   --muted: #f2f4f8;
-  --muted-foreground: #606d83;
+  --muted-foreground: #5c6980;
   --secondary: var(--muted);
   --secondary-foreground: var(--foreground);
   --border: #e3e7ef;
@@ -16,10 +23,10 @@ body[data-theme-preset] {
   --table-row: var(--card);
   --table-ink: #38445a;
   --table-header: color-mix(in srgb, var(--card) 50%, var(--muted));
-  --primary-soft: color-mix(in srgb, var(--primary) 8%, var(--card));
+  --primary-soft: color-mix(in srgb, var(--action) 8%, var(--card));
   --page-title-size: 1.4375rem;
   --workspace-gutter: 1.25rem;
-  --ring: var(--primary);
+  --ring: var(--action);
   --accent: var(--muted);
   --accent-foreground: var(--foreground);
   --sidebar: #f8f9fc;
@@ -27,19 +34,28 @@ body[data-theme-preset] {
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: color-mix(in srgb, var(--primary) 9%, var(--sidebar));
-  --sidebar-accent-foreground: var(--primary);
+  --sidebar-accent-foreground: var(--brand-ink);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
   --unread: #e03951;
-  --info: #0369a1;
-  --success: #007f75;
-  --warning: #b45a04;
-  --destructive: #d12d50;
+  --info: #0763c4;
+  --success: #007a65;
+  --warning: #b14e04;
+  --destructive: #c91c46;
+  --success-foreground: #fff;
+  --warning-foreground: #fff;
+  --destructive-foreground: #fff;
+  --info-foreground: #fff;
+  --neutral: #63738c;
+  --chart-1: #235bda;
+  --chart-2: #007c88;
+  --chart-3: #8e5800;
+  --chart-4: #7936d4;
+  --chart-5: #c32372;
   --status-good: #00b5a2;
   --status-caution: #f5ac19;
   --status-slow: #fa8830;
   --status-error: #f04b69;
-  --ui-radius: 0.2rem;
   --radius-xs: calc(var(--ui-radius) * 0.5);
   --radius-sm: calc(var(--ui-radius) * 0.6);
   --radius-md: calc(var(--ui-radius) * 0.8);
@@ -68,16 +84,39 @@ body[data-theme-preset] {
   --input: #3b475b;
   --table-ink: #ced7e8;
   --sidebar: #141922;
-  --info: #7dd3fc;
-  --success: #53dbc7;
-  --warning: #ffc274;
+  --info: #76c8ff;
+  --success: #4ee2bf;
+  --warning: #ffb866;
   --destructive: #ff8297;
+  --success-foreground: #0c1d3f;
+  --warning-foreground: #0c1d3f;
+  --destructive-foreground: #0c1d3f;
+  --info-foreground: #0c1d3f;
+  --neutral: #a6b6cd;
+  --chart-1: #8cbaff;
+  --chart-2: #55dbdf;
+  --chart-3: #ffca68;
+  --chart-4: #c6a7ff;
+  --chart-5: #ff94c7;
   --status-good: #36d1b9;
   --status-caution: #f9bf40;
   --status-slow: #ff9b54;
   --status-error: #ff6984;
   --accent: var(--muted);
   --sidebar-accent: color-mix(in srgb, var(--primary) 12%, var(--card));
+}
+/* Keep the selected hue legible on soft surfaces, even with bright presets. */
+body {
+  --brand-ink: var(--primary);
+  --brand-soft: color-mix(in srgb, var(--primary) 8%, var(--card));
+}
+@supports (color: oklch(from white l c h)) {
+  body {
+    --brand-ink: oklch(from var(--primary) min(l, 0.51) c h);
+  }
+  .dark body {
+    --brand-ink: oklch(from var(--primary) max(l, 0.745) c h);
+  }
 }
 body[data-theme-radius='0.3'] {
   --ui-radius: 0.3rem;
@@ -314,7 +353,7 @@ body .wallet-subscription-dialog.wallet-subscription-dialog {
   gap: 4px;
   margin-inline-start: 0;
   font-weight: 600;
-  color: var(--primary);
+  color: var(--action);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -454,7 +493,7 @@ body
 body [data-slot='input-group']:has(:disabled) {
   background-color: var(--muted);
 }
-/* Keep the configured accent for keyboard focus on any theme. */
+/* Keep keyboard focus and tab selection legible across brand presets. */
 body
   :is(
     [data-slot='input'],
@@ -465,38 +504,26 @@ body
     textarea[data-slot='form-control'],
     select[data-slot='form-control']
   ):focus-visible:not([aria-invalid='true']) {
-  --ring: var(--primary) !important;
-  border-color: color-mix(
-    in srgb,
-    var(--primary) 60%,
-    var(--border)
-  ) !important;
+  --ring: var(--action) !important;
+  border-color: color-mix(in srgb, var(--action) 60%, var(--border)) !important;
   outline: none !important;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 15%, transparent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--action) 15%, transparent) !important;
 }
 body
   [data-slot='input-group']:has(
     [data-slot='input-group-control']:focus-visible
   ):not(:has([aria-invalid='true'])) {
-  --ring: var(--primary) !important;
-  border-color: color-mix(
-    in srgb,
-    var(--primary) 60%,
-    var(--border)
-  ) !important;
+  --ring: var(--action) !important;
+  border-color: color-mix(in srgb, var(--action) 60%, var(--border)) !important;
   outline: none !important;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 15%, transparent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--action) 15%, transparent) !important;
 }
 body
   [data-slot='combobox-chips']:focus-within:not(:has([aria-invalid='true'])) {
-  --ring: var(--primary) !important;
-  border-color: color-mix(
-    in srgb,
-    var(--primary) 60%,
-    var(--border)
-  ) !important;
+  --ring: var(--action) !important;
+  border-color: color-mix(in srgb, var(--action) 60%, var(--border)) !important;
   outline: none !important;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 15%, transparent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--action) 15%, transparent) !important;
 }
 body [data-slot='tabs-list'] {
   background-color: var(--muted);
@@ -506,12 +533,13 @@ body [data-slot='tabs-list'][data-variant='line'] {
   background-color: transparent;
 }
 body [data-slot='tabs-trigger'][data-active] {
+  color: var(--brand-ink);
   background-color: var(--card);
 }
 body
   [data-slot='tabs-list'][data-variant='line']
   [data-slot='tabs-trigger'][data-active] {
-  color: var(--primary);
+  color: var(--brand-ink);
   background-color: transparent;
 }
 body .console-tabs [data-slot='tabs-list'][data-variant='line'],
@@ -522,7 +550,7 @@ body
   background-color: transparent;
 }
 body .console-tabs [data-slot='tabs-trigger'][data-active] {
-  color: var(--primary);
+  color: var(--brand-ink);
 }
 body .console-tabs [data-slot='tabs-trigger']::after {
   background-color: var(--primary);

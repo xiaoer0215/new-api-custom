@@ -1071,6 +1071,7 @@ function GroupPricingTable({
                       <Info className='h-4 w-4' />
                     </Button>
                     <Button
+                      tone='danger'
                       variant='ghost'
                       size='sm'
                       onClick={() => removeRow(row._id)}
@@ -1297,6 +1298,7 @@ function GroupOverrideRules({
                           <Plus className='h-4 w-4' />
                         </Button>
                         <Button
+                          tone='danger'
                           variant='ghost'
                           size='sm'
                           aria-label={t('Remove {{group}}', {

@@ -9,9 +9,9 @@
   --sb-border: var(--border);
   --sb-ink: var(--foreground);
   --sb-muted: var(--muted-foreground);
-  --sb-accent: var(--primary);
-  --sb-accent-line: var(--primary);
-  --sb-accent-soft: color-mix(in srgb, var(--primary) 8%, var(--card));
+  --sb-accent: var(--action);
+  --sb-accent-line: var(--action);
+  --sb-accent-soft: color-mix(in srgb, var(--action) 8%, var(--card));
   --sb-good: var(--status-good);
   --sb-slow: var(--status-slow);
   --sb-down: var(--status-error);

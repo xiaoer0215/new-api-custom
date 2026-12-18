@@ -98,6 +98,16 @@ function DropdownMenuLabel({
   )
 }
 
+const itemColors = {
+  default: 'focus:bg-accent focus:text-accent-foreground',
+  info: 'text-info focus:bg-info/10',
+  success: 'text-success focus:bg-success/10',
+  warning: 'text-warning focus:bg-warning/10',
+  violet: 'text-creative focus:bg-creative/10',
+  destructive:
+    'text-destructive focus:bg-destructive/10 dark:focus:bg-destructive/20',
+} as const
+
 function DropdownMenuItem({
   className,
   inset,
@@ -107,7 +117,7 @@ function DropdownMenuItem({
   ...props
 }: Omit<MenuPrimitive.Item.Props, 'onSelect'> & {
   inset?: boolean
-  variant?: 'default' | 'destructive'
+  variant?: keyof typeof itemColors
   onSelect?: DropdownMenuItemSelectHandler
 }) {
   const handleClick = React.useCallback(
@@ -123,7 +133,8 @@ function DropdownMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        "group/dropdown-menu-item focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:*:[svg]:text-destructive relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-inset:pl-7 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "group/dropdown-menu-item relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-inset:pl-7 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        itemColors[variant],
         className
       )}
       onClick={onClick || onSelect ? handleClick : undefined}
@@ -282,7 +293,7 @@ function DropdownMenuShortcut({
     <span
       data-slot='dropdown-menu-shortcut'
       className={cn(
-        'text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground ml-auto text-xs tracking-widest',
+        'ml-auto text-xs tracking-widest group-data-[variant=default]/dropdown-menu-item:text-muted-foreground group-data-[variant=default]/dropdown-menu-item:group-focus/dropdown-menu-item:text-accent-foreground',
         className
       )}
       {...props}

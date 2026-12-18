@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { getRouteApi } from '@tanstack/react-router'
-import { Loader2 } from 'lucide-react'
+import { Download, Loader2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -54,6 +54,7 @@ export function ExportLogsDialog() {
   const { canManageScope, isAdminView } = useLogsViewScope()
   const { status } = useStatus()
   const [open, setOpen] = useState(false)
+  const [now, setNow] = useState(0)
   const [range, setRange] = useState<{ start?: Date; end?: Date }>({})
   const [exportedCount, setExportedCount] = useState<number | null>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -67,7 +68,7 @@ export function ExportLogsDialog() {
   if (startMs !== undefined && endMs !== undefined) {
     if (endMs < startMs) {
       rangeError = t('End time must be after start time')
-    } else if (Math.min(endMs, Date.now()) - startMs > maxDays * DAY_MS) {
+    } else if (Math.min(endMs, now) - startMs > maxDays * DAY_MS) {
       rangeError = t('The time range cannot exceed {{days}} days', {
         days: maxDays,
       })
@@ -79,6 +80,7 @@ export function ExportLogsDialog() {
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) {
+      setNow(Date.now())
       const defaults = getDefaultTimeRange()
       setRange({
         start: searchParams.startTime
@@ -142,7 +144,8 @@ export function ExportLogsDialog() {
       open={open}
       onOpenChange={handleOpenChange}
       trigger={
-        <Button type='button' size='lg'>
+        <Button variant='outline' type='button' size='lg' className='h-9'>
+          <Download data-icon='inline-start' aria-hidden='true' />
           {t('Export')}
         </Button>
       }

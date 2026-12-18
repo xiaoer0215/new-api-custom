@@ -349,7 +349,7 @@ For commercial licensing, please contact support@quantumnous.com
   color: var(--muted-foreground);
 }
 .auth-switch a {
-  color: var(--primary);
+  color: var(--action);
   font-weight: 500;
 }
 .auth-switch a:hover {
@@ -372,7 +372,7 @@ For commercial licensing, please contact support@quantumnous.com
   justify-content: center;
   gap: 8px;
   min-height: 40px;
-  color: var(--primary);
+  color: var(--action);
   font-size: 13px;
   font-weight: 500;
 }
@@ -389,7 +389,7 @@ For commercial licensing, please contact support@quantumnous.com
   height: 48px;
   flex-shrink: 0;
   border-radius: var(--ui-radius);
-  color: var(--primary);
+  color: var(--action);
 }
 .auth-switch + .auth-content {
   margin-top: 0;
@@ -418,7 +418,7 @@ For commercial licensing, please contact support@quantumnous.com
   border: 1px solid var(--border);
   border-radius: var(--ui-radius);
   background: var(--card);
-  color: var(--primary);
+  color: var(--action);
   font-size: 12px;
   box-shadow: none;
 }
@@ -465,7 +465,7 @@ For commercial licensing, please contact support@quantumnous.com
 .auth-concept .auth-form input:not([type='checkbox']):focus {
   outline: none;
   border-color: var(--ring);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 8%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--action) 8%, transparent);
 }
 .auth-concept .auth-form input[aria-invalid='true'] {
   border-color: var(--destructive);
@@ -493,7 +493,7 @@ For commercial licensing, please contact support@quantumnous.com
 .auth-concept .auth-forgot {
   font-size: 12px;
   font-weight: 400;
-  color: var(--primary);
+  color: var(--action);
   line-height: 18px;
   top: 0;
 }
@@ -509,16 +509,16 @@ For commercial licensing, please contact support@quantumnous.com
   justify-content: center;
   gap: 10px;
   width: 100%;
-  border: 1px solid var(--primary);
+  border: 1px solid var(--action-solid);
   border-radius: var(--ui-radius);
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: var(--action-solid);
+  color: #fff;
   font-size: 13px;
   font-weight: 500;
   box-shadow: none;
 }
 .auth-concept .auth-submit:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--primary) 88%, black);
+  background: color-mix(in srgb, var(--action-solid) 88%, black);
 }
 .auth-concept .auth-submit svg {
   width: 16px;
@@ -549,7 +549,7 @@ For commercial licensing, please contact support@quantumnous.com
   margin-top: 3px;
 }
 .auth-concept .auth-legal a {
-  color: var(--primary);
+  color: var(--action);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -623,7 +623,7 @@ For commercial licensing, please contact support@quantumnous.com
 }
 .auth-concept .auth-oauth-button:hover:not(:disabled) {
   background: transparent;
-  color: var(--primary);
+  color: var(--action);
   transform: none;
 }
 .auth-concept .auth-oauth-button:hover:not(:disabled) > svg {
@@ -666,37 +666,7 @@ For commercial licensing, please contact support@quantumnous.com
   gap: 20px;
 }
 .auth-footer a:hover {
-  color: var(--primary);
-}
-.auth-top-right .auth-support {
-  position: relative;
-  font-size: 13px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  min-height: 0;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--ui-radius);
-  background: none;
-  color: var(--muted-foreground);
-  box-shadow: none;
-}
-.auth-top-right .auth-support svg {
-  width: 16px;
-  height: 16px;
-}
-.auth-top-right .auth-support > span {
-  max-width: 150px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.auth-top-right .auth-support:hover {
-  color: var(--foreground);
-  background: var(--muted);
+  color: var(--action);
 }
 @media (max-width: 1100px) and (min-width: 801px) {
   .auth-topbar {

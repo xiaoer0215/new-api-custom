@@ -182,7 +182,7 @@ export function useChannelPriorityDrag(options: DragOptions) {
         current.clone.style.outline =
           drop && drop.position !== 'same'
             ? '1px solid var(--warning)'
-            : '1px solid var(--primary)'
+            : '1px solid var(--action)'
       }
       const targetPriority =
         current.items.find((item) => item.id === drop?.target_id)?.priority ?? 0
@@ -213,11 +213,11 @@ export function useChannelPriorityDrag(options: DragOptions) {
         if (joining) slot.element.dataset.priorityDrop = 'same'
         else delete slot.element.dataset.priorityDrop
         slot.element.style.boxShadow = joining
-          ? 'inset 0 0 0 2px var(--primary)'
+          ? 'inset 0 0 0 2px var(--action)'
           : slot.boxShadow
         if (current.table) {
           slot.element.style.backgroundColor = joining
-            ? 'color-mix(in srgb, var(--primary) 8%, var(--card))'
+            ? 'color-mix(in srgb, var(--action) 8%, var(--card))'
             : slot.backgroundColor
         }
         const x = destination.left - slot.rect.left
@@ -433,7 +433,7 @@ export function useChannelPriorityDrag(options: DragOptions) {
           background: 'var(--card)',
           borderRadius: 'var(--radius)',
           boxShadow: '0 12px 28px #0003',
-          outline: '1px solid var(--primary)',
+          outline: '1px solid var(--action)',
           overflow: 'hidden',
           willChange: 'transform',
         })
@@ -487,7 +487,7 @@ export function useChannelPriorityDrag(options: DragOptions) {
           }
         }
         current.source.style.opacity = '0.2'
-        current.source.style.outline = '2px dashed var(--primary)'
+        current.source.style.outline = '2px dashed var(--action)'
         root.current.dataset.priorityDragging = 'true'
       }
       // No geometry reads, sorting or React table updates in the pointer frame.

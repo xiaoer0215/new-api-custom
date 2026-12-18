@@ -92,6 +92,7 @@ const STATUS_RELATED_KEYS = new Set([
   'console_setting.announcements_enabled',
   'console_setting.contact_methods',
   'SiteCornerRadius',
+  'SiteTheme',
   'console_setting.announcements',
   'console_setting.announcements_en',
   'console_setting.announcements_zh_tw',

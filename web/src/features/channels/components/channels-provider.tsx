@@ -29,6 +29,7 @@ import React, {
 } from 'react'
 
 import { getChannelMonitorStatus } from '../../channel-monitor/api'
+import { monitorRefresh } from '../../channel-monitor/refresh'
 import type { ChannelMonitorChannelStats } from '../../channel-monitor/types'
 import { useChannelUpstreamUpdates } from '../hooks/use-channel-upstream-updates'
 import { channelsQueryKeys } from '../lib'
@@ -122,8 +123,7 @@ export function ChannelsProvider({ children }: { children: React.ReactNode }) {
   const channelMonitorQuery = useQuery({
     queryKey: ['channel-monitor', 'channels-page'],
     queryFn: () => getChannelMonitorStatus({ window: '24h' }),
-    staleTime: 30_000,
-    refetchInterval: 30_000,
+    ...monitorRefresh,
   })
   const channelMonitorById = useMemo(() => {
     const map = new Map<number, ChannelMonitorChannelStats>()

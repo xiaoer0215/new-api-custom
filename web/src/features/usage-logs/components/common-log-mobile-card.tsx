@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { flexRender, type Cell } from '@tanstack/react-table'
-import { ChevronRight, KeyRound } from 'lucide-react'
+import { KeyRound } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -58,7 +58,6 @@ type LogField = {
   label: string
   value: string
   visible: boolean
-  sensitive?: boolean
 }
 
 /** Mobile summaries use tappable fields; desktop tooltip cells cannot reveal full text on touch. */
@@ -78,7 +77,7 @@ export function CommonLogMobileCard<TData>(props: {
     props.cells.has('group') ||
     (props.cells.has('token_name') && props.combinedGroup !== false)
   const model = formatModelName(log)
-  const config = getLogTypeConfig(log.type)
+  const config = getLogTypeConfig(log.type, other)
   const group = log.group || other?.group || ''
   const groupRatio =
     other?.user_group_ratio != null && other.user_group_ratio !== -1
@@ -104,32 +103,25 @@ export function CommonLogMobileCard<TData>(props: {
       label: t('User'),
       value: log.username,
       visible: props.cells.has('user') && !!log.username,
-      sensitive: true,
     },
     channel: {
       label: t('Channel'),
       value: [log.channel_name, `#${log.channel}`].filter(Boolean).join(' '),
       visible: displayable && props.cells.has('channel'),
-      sensitive: true,
     },
     token: {
       label: t('Token'),
       value: logTokenName(log, t),
       visible: displayable && props.cells.has('token_name') && !!log.token_name,
-      sensitive: true,
     },
     group: {
       label: t('Group'),
       value: group,
       visible: displayable && groupVisible && !!group,
-      sensitive: true,
     },
   }
   const selected = selectedField ? fields[selectedField] : undefined
-  const activeField =
-    selected?.visible && (!selected.sensitive || context.sensitiveVisible)
-      ? selected
-      : undefined
+  const activeField = selected?.visible ? selected : undefined
   const metadata: FieldName[] = ['user', 'channel', 'token', 'group']
   const visibleMetadata = metadata.filter((id) => fields[id].visible)
   const costCell = props.cells.get('quota')
@@ -150,7 +142,7 @@ export function CommonLogMobileCard<TData>(props: {
       cacheWrite > 0)
 
   return (
-    <div className='min-w-0 space-y-2.5 text-sm leading-5'>
+    <div className='min-w-0 space-y-2 text-sm leading-5'>
       <div className='flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2'>
         {fields.model.visible && (
           <div className='min-w-0 flex-[1_1_10rem]'>
@@ -169,177 +161,181 @@ export function CommonLogMobileCard<TData>(props: {
           </div>
         )}
       </div>
-      <div
-        className='grid min-w-0 grid-cols-2 items-stretch gap-x-3'
-        data-slot='log-time-and-timing'
-      >
-        {fields.time.visible && (
-          <div className='flex min-w-0 flex-col items-start justify-between gap-1'>
-            <StatusBadge
-              label={t(config.label)}
-              variant={config.color as StatusVariant}
-              copyable={false}
-              showDot
-              className='h-5 px-0 text-xs'
-            />
-            <Button
-              variant='ghost'
-              aria-label={`${t('Time')}: ${fields.time.value}`}
-              aria-haspopup='dialog'
-              onClick={() => setSelectedField('time')}
-              className='text-muted-foreground h-auto min-h-6 px-0 py-0 text-xs font-normal whitespace-normal tabular-nums'
-            >
-              {dayjs.unix(log.created_at).format('MM-DD HH:mm:ss')}
-            </Button>
+      <div data-slot='log-time-and-timing' className='grid min-w-0 gap-2'>
+        {(fields.time.visible || (timing && props.cells.has('is_stream'))) && (
+          <div className='flex flex-wrap items-center gap-x-2 gap-y-1'>
+            {fields.time.visible && (
+              <>
+                <StatusBadge
+                  label={t(config.label)}
+                  variant={config.color as StatusVariant}
+                  type='badge'
+                  copyable={false}
+                  showDot
+                  className='h-5 px-2.5 text-xs'
+                />
+                <Button
+                  variant='ghost'
+                  aria-label={`${t('Time')}: ${fields.time.value}`}
+                  aria-haspopup='dialog'
+                  onClick={() => setSelectedField('time')}
+                  className='text-muted-foreground h-auto min-h-6 px-0 py-0 text-xs font-normal tabular-nums'
+                >
+                  {dayjs.unix(log.created_at).format('MM-DD HH:mm:ss')}
+                </Button>
+              </>
+            )}
+            {timing && props.cells.has('is_stream') && (
+              <StreamTpsCell
+                compact
+                className='ms-auto min-h-5 max-w-full min-w-0 justify-end'
+                isStream={log.is_stream}
+                isTask={other?.is_task === true}
+                isSyncTask={other?.task_sync === true}
+                tokensPerSecond={
+                  log.use_time > 0 && log.completion_tokens > 0
+                    ? log.completion_tokens / log.use_time
+                    : null
+                }
+                streamStatus={other?.stream_status}
+              />
+            )}
           </div>
         )}
-        {timing &&
-          (props.cells.has('use_time') || props.cells.has('is_stream')) && (
-            <div className='col-start-2 flex min-w-0 flex-col items-end gap-1 [overflow-wrap:anywhere]'>
-              {props.cells.has('is_stream') && (
-                <StreamTpsCell
-                  compact
-                  className='min-h-5 max-w-full min-w-0 justify-end'
-                  isStream={log.is_stream}
-                  isTask={other?.is_task === true}
-                  isSyncTask={other?.task_sync === true}
-                  tokensPerSecond={
-                    log.use_time > 0 && log.completion_tokens > 0
-                      ? log.completion_tokens / log.use_time
-                      : null
-                  }
-                  streamStatus={other?.stream_status}
-                />
-              )}
-              {props.cells.has('use_time') && (
-                <TimingMetricsCell
-                  useTimeSec={log.use_time}
-                  completionTokens={log.completion_tokens}
-                  frtMs={other?.frt}
-                  isStream={log.is_stream}
-                  indicator='dot'
-                  compact
-                  className='min-h-6 max-w-full min-w-0 items-center justify-end [&>div]:justify-end'
-                />
-              )}
-            </div>
-          )}
-      </div>
-      {visibleMetadata.length > 0 && (
-        <div className='grid min-w-0 grid-cols-2 gap-x-4 gap-y-0.5'>
-          {visibleMetadata.map((id) => {
-            const field = fields[id]
-            let fieldContent = <span className='truncate'>{field.value}</span>
-            if (id === 'group') {
-              fieldContent = (
-                <GroupBadge
-                  group={field.value}
-                  type='text'
-                  className='max-w-full text-sm'
-                />
-              )
-            } else if (id === 'token') {
-              fieldContent = (
-                <StatusBadge
-                  label={field.value}
-                  copyable={false}
-                  icon={KeyRound}
-                  className='border-border/60 bg-muted/30 text-foreground max-w-full rounded-md border px-1.5 py-0.5 text-sm'
-                />
-              )
-            }
-            return (
-              <div key={id} className='flex min-w-0 items-center gap-2'>
-                <span className='text-muted-foreground max-w-[40%] shrink-0 text-xs [overflow-wrap:anywhere]'>
-                  {id === 'user' ? (
-                    <Avatar className='ring-border/60 size-6 shrink-0 ring-1'>
-                      {context.sensitiveVisible && (
-                        <AvatarImage
-                          alt=''
-                          src={getUserAvatarUrl(log.user_id)}
-                        />
-                      )}
+        {showTokens && (
+          <div className='text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 border-y py-2 text-xs [overflow-wrap:anywhere] tabular-nums'>
+            <span>
+              {t('Input')}{' '}
+              <strong className='text-foreground font-semibold'>
+                {log.prompt_tokens.toLocaleString()}
+              </strong>
+            </span>
+            <span>
+              {t('Output')}{' '}
+              <strong className='text-foreground font-semibold'>
+                {log.completion_tokens.toLocaleString()}
+              </strong>
+            </span>
+            {cacheRead > 0 && (
+              <span>
+                {t('Cache')} ↓ {cacheRead.toLocaleString()}
+              </span>
+            )}
+            {cacheWrite > 0 && (
+              <span>
+                {t('Cache')} ↑ {cacheWrite.toLocaleString()}
+              </span>
+            )}
+          </div>
+        )}
+        {visibleMetadata.length > 0 && (
+          <dl className='grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] gap-x-3 gap-y-0.5 @min-[300px]/usage:grid-cols-2'>
+            {visibleMetadata.map((id) => {
+              const field = fields[id]
+              let value = <span className='truncate'>{field.value}</span>
+              if (id === 'group') {
+                value = (
+                  <GroupBadge
+                    group={field.value}
+                    type='badge'
+                    className='max-w-full text-xs'
+                  />
+                )
+              } else if (id === 'token') {
+                value = (
+                  <StatusBadge
+                    label={field.value}
+                    type='badge'
+                    copyable={false}
+                    icon={KeyRound}
+                    className='border-border/60 bg-muted/30 text-foreground dark:bg-muted/30 max-w-full rounded-md border text-xs'
+                  />
+                )
+              } else if (id === 'channel') {
+                value = (
+                  <>
+                    <StatusBadge
+                      type='badge'
+                      autoColor={String(log.channel)}
+                      copyable={false}
+                      label={`#${log.channel}`}
+                      className='shrink-0 text-xs tabular-nums'
+                    />
+                    {log.channel_name && (
+                      <span className='truncate'>{log.channel_name}</span>
+                    )}
+                  </>
+                )
+              } else if (id === 'user') {
+                value = (
+                  <>
+                    <Avatar className='size-5 shrink-0'>
+                      <AvatarImage alt='' src={getUserAvatarUrl(log.user_id)} />
                       <AvatarFallback
-                        className='text-[11px] font-semibold'
-                        style={
-                          context.sensitiveVisible
-                            ? getUserAvatarStyle(log.username)
-                            : undefined
-                        }
+                        className='text-[10px] font-semibold'
+                        style={getUserAvatarStyle(log.username)}
                       >
-                        {context.sensitiveVisible
-                          ? getUserAvatarFallback(log.username)
-                          : '•'}
+                        {getUserAvatarFallback(log.username)}
                       </AvatarFallback>
                     </Avatar>
-                  ) : (
-                    field.label
-                  )}
-                </span>
-                {context.sensitiveVisible ? (
-                  <Button
-                    variant='ghost'
-                    aria-label={`${field.label}: ${field.value}`}
-                    aria-haspopup='dialog'
-                    onClick={() => setSelectedField(id)}
-                    className='text-foreground h-auto min-h-8 min-w-0 flex-1 shrink justify-start px-0 py-1 text-left text-sm font-normal'
-                  >
-                    {fieldContent}
-                  </Button>
-                ) : (
-                  <span className='min-w-0 py-1.5'>••••</span>
+                    {value}
+                  </>
+                )
+              }
+              return (
+                <div key={id} className='flex min-w-0 items-center gap-2'>
+                  <dt className='text-muted-foreground max-w-[40%] shrink-0 text-xs [overflow-wrap:anywhere]'>
+                    {field.label}
+                  </dt>
+                  <dd className='min-w-0 flex-1'>
+                    <Button
+                      variant='ghost'
+                      aria-label={`${field.label}: ${field.value}`}
+                      aria-haspopup='dialog'
+                      onClick={() => setSelectedField(id)}
+                      className='text-foreground h-auto min-h-8 w-full min-w-0 justify-start gap-1.5 px-0 py-1 text-start text-[13px] font-normal'
+                    >
+                      {value}
+                    </Button>
+                  </dd>
+                </div>
+              )
+            })}
+            {groupRatio != null &&
+              groupRatio !== 1 &&
+              Number.isFinite(groupRatio) &&
+              groupVisible && (
+                <div className='text-muted-foreground col-span-full flex gap-1 text-xs tabular-nums'>
+                  <dt>{t('Group Ratio')}</dt>
+                  <dd>{groupRatio}×</dd>
+                </div>
+              )}
+          </dl>
+        )}
+        {(contentCell || (timing && props.cells.has('use_time'))) && (
+          <div className='flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t pt-1.5'>
+            {timing && props.cells.has('use_time') && (
+              <TimingMetricsCell
+                useTimeSec={log.use_time}
+                completionTokens={log.completion_tokens}
+                frtMs={other?.frt}
+                isStream={log.is_stream}
+                indicator='dot'
+                compact
+                className='min-h-7 max-w-full min-w-0 items-center'
+              />
+            )}
+            {contentCell && (
+              <div className='ms-auto max-w-full min-w-0 [&_button]:min-h-8 [&_button]:max-w-full [&_button]:gap-1 [&_button>span]:line-clamp-2 [&_button>span]:[overflow-wrap:anywhere] [&_button>span]:whitespace-normal'>
+                {flexRender(
+                  contentCell.column.columnDef.cell,
+                  contentCell.getContext()
                 )}
               </div>
-            )
-          })}
-          {groupRatio != null &&
-            groupRatio !== 1 &&
-            Number.isFinite(groupRatio) &&
-            groupVisible && (
-              <div className='text-muted-foreground col-span-2 [overflow-wrap:anywhere]'>
-                {t('Group Ratio')}: {groupRatio}×
-              </div>
             )}
-        </div>
-      )}
-      {showTokens && (
-        <div className='text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs [overflow-wrap:anywhere]'>
-          <span>
-            {t('Input')}{' '}
-            <span className='text-foreground tabular-nums'>
-              {log.prompt_tokens.toLocaleString()}
-            </span>
-          </span>
-          <span>
-            {t('Output')}{' '}
-            <span className='text-foreground tabular-nums'>
-              {log.completion_tokens.toLocaleString()}
-            </span>
-          </span>
-          {cacheRead > 0 && (
-            <span>
-              {t('Cache')} ↓ {cacheRead.toLocaleString()}
-            </span>
-          )}
-          {cacheWrite > 0 && (
-            <span>
-              {t('Cache')} ↑ {cacheWrite.toLocaleString()}
-            </span>
-          )}
-        </div>
-      )}
-      {contentCell && (
-        <div className='relative min-w-0 border-t pt-2 [&_button]:min-h-8 [&_button]:w-full [&_button]:max-w-full [&_button]:pr-5 [&_button]:text-sm [&_button>span]:line-clamp-2 [&_button>span]:[overflow-wrap:anywhere] [&_button>span]:whitespace-normal'>
-          {flexRender(
-            contentCell.column.columnDef.cell,
-            contentCell.getContext()
-          )}
-          <ChevronRight
-            aria-hidden='true'
-            className='text-primary pointer-events-none absolute top-4 right-0 size-4'
-          />
-        </div>
-      )}
+          </div>
+        )}
+      </div>
       <Dialog
         open={!!activeField}
         onOpenChange={(open) => {

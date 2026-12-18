@@ -17,7 +17,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { ColumnDef } from '@tanstack/react-table'
-import { GitBranch, Sparkles, ChevronRight, UserRound } from 'lucide-react'
+import {
+  GitBranch,
+  KeyRound,
+  Sparkles,
+  ChevronRight,
+  UserRound,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -356,7 +362,7 @@ function buildTypeDetailSegments(
   return segments
 }
 
-function renderLogGroup(log: UsageLog, sensitiveVisible: boolean) {
+function renderLogGroup(log: UsageLog) {
   const other = parseLogOther(log.other)
   const group = log.group || other?.group || ''
   const groupRatio = getGroupRatio(other)
@@ -366,10 +372,9 @@ function renderLogGroup(log: UsageLog, sensitiveVisible: boolean) {
       {group ? (
         <GroupBadge
           group={group}
-          label={sensitiveVisible ? undefined : '••••'}
-          type='text'
+          type='badge'
           size='sm'
-          className='text-muted-foreground min-w-0 truncate text-xs leading-[18px] font-normal [&>span]:truncate'
+          className='min-w-0 truncate text-xs leading-[18px] [&>span]:truncate'
         />
       ) : null}
       {groupRatio != null ? (
@@ -396,7 +401,7 @@ export function useCommonLogsColumns(
         cell: ({ row }) => {
           const log = row.original
           const timestamp = row.getValue('created_at') as number
-          const config = getLogTypeConfig(log.type)
+          const config = getLogTypeConfig(log.type, parseLogOther(log.other))
           const formatted = formatTimestampToDate(timestamp)
           const [date, time] = formatted.split(' ')
 
@@ -446,11 +451,8 @@ export function useCommonLogsColumns(
           header: t('Channel'),
           accessorFn: (row) => row.channel,
           cell: function ChannelCell({ row }) {
-            const {
-              sensitiveVisible,
-              setAffinityTarget,
-              setAffinityDialogOpen,
-            } = useUsageLogsContext()
+            const { setAffinityTarget, setAffinityDialogOpen } =
+              useUsageLogsContext()
             const log = row.original
 
             if (!isDisplayableLogType(log.type)) return null
@@ -469,7 +471,6 @@ export function useCommonLogsColumns(
               ? `${log.channel_name} #${log.channel}`
               : `#${log.channel}`
             const channelIdDisplay = `#${log.channel}`
-            const channelName = sensitiveVisible ? log.channel_name : '••••'
             const multiKeyIndex = other?.admin_info?.multi_key_index
             const showMultiKeyIndex =
               other?.admin_info?.is_multi_key === true &&
@@ -487,11 +488,12 @@ export function useCommonLogsColumns(
                     <div className='relative inline-flex w-fit items-center gap-1'>
                       <StatusBadge
                         label={channelIdDisplay}
-                        type='text'
+                        type='badge'
+                        autoColor={String(log.channel)}
                         copyText={String(log.channel)}
                         size='sm'
                         showDot={false}
-                        className='text-muted-foreground text-[13px] leading-5 font-normal tabular-nums'
+                        className='shrink-0 text-xs leading-5 tabular-nums'
                       />
                       {showMultiKeyIndex && (
                         <StatusBadge
@@ -559,15 +561,13 @@ export function useCommonLogsColumns(
                     </div>
                     {log.channel_name && (
                       <span className='truncate text-[13px] leading-5'>
-                        {channelName}
+                        {log.channel_name}
                       </span>
                     )}
                   </TooltipTrigger>
                   <TooltipContent>
                     <div className='space-y-1'>
-                      <p>
-                        {sensitiveVisible ? channelDisplay : channelIdDisplay}
-                      </p>
+                      <p>{channelDisplay}</p>
                       {channelChain && (
                         <p className='text-muted-foreground text-xs'>
                           {t('Chain')}: {channelChain}
@@ -586,11 +586,9 @@ export function useCommonLogsColumns(
                           </p>
                           <p>
                             {t('Group')}:{' '}
-                            {sensitiveVisible
-                              ? affinity.using_group ||
-                                affinity.selected_group ||
-                                '-'
-                              : '••••'}
+                            {affinity.using_group ||
+                              affinity.selected_group ||
+                              '-'}
                           </p>
                         </div>
                       )}
@@ -606,11 +604,8 @@ export function useCommonLogsColumns(
           header: t('User'),
           accessorFn: (row) => row.username,
           cell: function UserCell({ row }) {
-            const {
-              sensitiveVisible,
-              setSelectedUserId,
-              setUserInfoDialogOpen,
-            } = useUsageLogsContext()
+            const { setSelectedUserId, setUserInfoDialogOpen } =
+              useUsageLogsContext()
             const log = row.original
 
             if (!log.username) return null
@@ -625,21 +620,19 @@ export function useCommonLogsColumns(
                   setUserInfoDialogOpen(true)
                 }}
               >
-                {sensitiveVisible && (
-                  <Avatar
-                    aria-hidden
-                    className='hidden size-[22px] shrink-0 @min-[1060px]/usage:inline-flex'
-                  >
-                    <AvatarImage
-                      src={getUserAvatarUrl(log.user_id)}
-                      alt=''
-                      referrerPolicy='no-referrer'
-                    />
-                    <AvatarFallback className='bg-muted text-muted-foreground'>
-                      <UserRound className='size-3.5' />
-                    </AvatarFallback>
-                  </Avatar>
-                )}
+                <Avatar
+                  aria-hidden
+                  className='hidden size-[22px] shrink-0 @min-[1060px]/usage:inline-flex'
+                >
+                  <AvatarImage
+                    src={getUserAvatarUrl(log.user_id)}
+                    alt=''
+                    referrerPolicy='no-referrer'
+                  />
+                  <AvatarFallback className='bg-muted text-muted-foreground'>
+                    <UserRound className='size-3.5' />
+                  </AvatarFallback>
+                </Avatar>
                 <TooltipProvider delay={300}>
                   <Tooltip>
                     <TooltipTrigger
@@ -647,9 +640,9 @@ export function useCommonLogsColumns(
                         <span className='max-w-20 truncate text-[13px] hover:underline' />
                       }
                     >
-                      {sensitiveVisible ? log.username : '••••'}
+                      {log.username}
                     </TooltipTrigger>
-                    {sensitiveVisible && log.username.length > 12 && (
+                    {log.username.length > 12 && (
                       <TooltipContent side='top'>{log.username}</TooltipContent>
                     )}
                   </Tooltip>
@@ -665,14 +658,11 @@ export function useCommonLogsColumns(
       accessorKey: 'token_name',
       header: isAdmin ? t('Token / group') : t('Token'),
       cell: function TokenNameCell({ row }) {
-        const { sensitiveVisible } = useUsageLogsContext()
         const log = row.original
         if (!isDisplayableLogType(log.type)) return null
 
         const tokenName = log.token_name
         if (!tokenName) return null
-
-        const displayName = sensitiveVisible ? tokenName : '••••'
 
         return (
           <div className='mx-auto flex max-w-[174px] min-w-24 flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-center'>
@@ -680,22 +670,23 @@ export function useCommonLogsColumns(
               <Tooltip>
                 <TooltipTrigger render={<div className='max-w-full' />}>
                   <StatusBadge
-                    label={displayName}
-                    copyText={sensitiveVisible ? tokenName : undefined}
+                    label={tokenName}
+                    copyable
+                    icon={KeyRound}
                     size='sm'
                     showDot={false}
-                    type='text'
-                    className='text-foreground max-w-full overflow-hidden text-[13px] leading-5'
+                    type='badge'
+                    className='border-border/60 bg-muted/30 text-foreground dark:bg-muted/30 max-w-full overflow-hidden rounded-md border px-1.5 py-0.5 text-[13px] leading-5'
                   />
                 </TooltipTrigger>
-                {sensitiveVisible && tokenName.length > 16 && (
+                {tokenName.length > 16 && (
                   <TooltipContent side='top' className='max-w-xs break-all'>
                     {tokenName}
                   </TooltipContent>
                 )}
               </Tooltip>
             </TooltipProvider>
-            {isAdmin && renderLogGroup(log, sensitiveVisible)}
+            {isAdmin && renderLogGroup(log)}
           </div>
         )
       },
@@ -706,11 +697,10 @@ export function useCommonLogsColumns(
         accessorKey: 'group',
         header: t('Group'),
         cell: function GroupCell({ row }) {
-          const { sensitiveVisible } = useUsageLogsContext()
           if (!isDisplayableLogType(row.original.type)) return null
           return (
             <div className='mx-auto flex max-w-44 justify-center'>
-              {renderLogGroup(row.original, sensitiveVisible)}
+              {renderLogGroup(row.original)}
             </div>
           )
         },

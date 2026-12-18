@@ -1,13 +1,14 @@
-import { ShieldCheck, SlidersHorizontal } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { TitledCard } from '@/components/ui/titled-card'
 
-import { COOKIE_SETTINGS_EVENT } from './consent'
+import { saveCookieChoice, useCookieChoice } from './consent'
 
 export function CookieSettingsCard() {
   const { t } = useTranslation()
+  const choice = useCookieChoice()
   return (
     <TitledCard
       title={t('Cookie settings')}
@@ -20,13 +21,15 @@ export function CookieSettingsCard() {
           'Essential cookies keep sign-in and security working. Optional analytics help us understand site usage and only run with your permission.'
         )}
       </p>
-      <Button
-        variant='outline'
-        onClick={() => window.dispatchEvent(new Event(COOKIE_SETTINGS_EVENT))}
-      >
-        <SlidersHorizontal aria-hidden='true' />
-        {t('Cookie settings')}
-      </Button>
+      <label className='flex min-h-10 cursor-pointer items-center justify-between gap-4 border-t pt-3 text-sm font-medium'>
+        {t('Allow analytics')}
+        <Switch
+          checked={choice === 'analytics'}
+          onCheckedChange={(checked) =>
+            saveCookieChoice(checked ? 'analytics' : 'necessary')
+          }
+        />
+      </label>
     </TitledCard>
   )
 }

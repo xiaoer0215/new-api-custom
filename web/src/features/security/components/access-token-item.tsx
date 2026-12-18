@@ -105,6 +105,7 @@ export function AccessTokenItem(props: AccessTokenItemProps) {
       </div>
       <DataTableRowActionMenu ariaLabel={t('Open menu')}>
         <DropdownMenuItem
+          variant='info'
           disabled={props.disabled || !props.canEdit}
           onClick={() => props.onEdit(token)}
         >
@@ -113,7 +114,10 @@ export function AccessTokenItem(props: AccessTokenItemProps) {
             <Pencil size={16} />
           </DropdownMenuShortcut>
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => props.onShowRecords(token)}>
+        <DropdownMenuItem
+          variant='info'
+          onClick={() => props.onShowRecords(token)}
+        >
           {t('Access records')}
           <DropdownMenuShortcut>
             <History size={16} />
@@ -121,8 +125,8 @@ export function AccessTokenItem(props: AccessTokenItemProps) {
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
+          variant='destructive'
           disabled={props.disabled}
-          className='text-destructive focus:text-destructive'
           onClick={() => props.onRevoke(token)}
         >
           {t('Revoke')}

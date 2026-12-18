@@ -146,7 +146,7 @@ export function ModelBatchChannelPicker(props: {
                 · {channel.group || t('Unassigned')}
               </span>{' '}
               {channel.status !== 1 && (
-                <Badge variant='outline'>{t('Disabled')}</Badge>
+                <Badge variant='warning'>{t('Disabled')}</Badge>
               )}
             </span>
           </li>

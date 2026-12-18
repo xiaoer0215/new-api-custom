@@ -3,6 +3,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -758,6 +759,7 @@ func CompleteSubscriptionOrder(tradeNo string, providerPayload string, expectedP
 	}
 	if logUserId > 0 {
 		msg := fmt.Sprintf("订阅购买成功，套餐: %s，支付金额: %.2f，支付方式: %s", logPlanTitle, logMoney, logPaymentMethod)
+		common.NotifyConsoleUser(logUserId, common.ConsoleBalance, common.ConsoleSubscriptions, common.ConsoleMessages)
 		RecordTopupOperationLog(logUserId, msg, "", logPaymentMethod, logPaymentMethod, "subscription.purchase", map[string]interface{}{
 			"plan":   logPlanTitle,
 			"amount": fmt.Sprintf("%.2f", logMoney),
@@ -851,6 +853,7 @@ func AdminBindSubscription(userId int, planId int, sourceNote string) (*common.M
 	if err != nil {
 		return nil, err
 	}
+	common.NotifyConsoleUser(userId, common.ConsoleBalance, common.ConsoleSubscriptions)
 	if groupChanged {
 		refreshSubscriptionUserGroupCache(userId, "admin subscription creation")
 		recordBalanceGroupConversionLog(userId, conversion)
@@ -964,6 +967,7 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 		}
 	}
 	msg := fmt.Sprintf("使用余额购买订阅成功，套餐: %s，支付金额: %.2f，扣除额度: %d", logPlanTitle, logMoney, chargedQuota)
+	common.NotifyConsoleUser(userId, common.ConsoleBalance, common.ConsoleSubscriptions, common.ConsoleMessages)
 	RecordTopupOperationLog(userId, msg, "", PaymentMethodBalance, PaymentProviderBalance, "subscription.balance_purchase", map[string]interface{}{
 		"plan":   logPlanTitle,
 		"amount": fmt.Sprintf("%.2f", logMoney),
@@ -1090,6 +1094,7 @@ func AdminInvalidateUserSubscription(userSubscriptionId int) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	common.NotifyConsoleUser(userId, common.ConsoleBalance, common.ConsoleSubscriptions)
 	if cacheGroup != "" && userId > 0 {
 		refreshSubscriptionUserGroupCache(userId, "admin subscription update")
 	}
@@ -1134,6 +1139,7 @@ func AdminDeleteUserSubscription(userSubscriptionId int) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	common.NotifyConsoleUser(userId, common.ConsoleBalance, common.ConsoleSubscriptions)
 	if cacheGroup != "" && userId > 0 {
 		refreshSubscriptionUserGroupCache(userId, "admin subscription deletion")
 	}
@@ -1240,6 +1246,7 @@ func AdminResetUserSubscriptionsByPlan(userId int, planId int, advanceResetTime 
 	if err != nil {
 		return nil, err
 	}
+	common.NotifyConsoleUser(userId, common.ConsoleSubscriptions)
 	return result, nil
 }
 
@@ -1259,6 +1266,9 @@ func AdminResetPlanSubscriptions(planId int, advanceResetTime bool) (*Subscripti
 	})
 	if err != nil {
 		return nil, err
+	}
+	for _, userId := range result.AffectedUserIds {
+		common.NotifyConsoleUser(userId, common.ConsoleSubscriptions)
 	}
 	return result, nil
 }
@@ -1369,6 +1379,7 @@ func ExpireDueSubscriptions(limit int) (int, error) {
 		if err != nil {
 			return expiredCount, err
 		}
+		common.NotifyConsoleUser(userId, common.ConsoleBalance, common.ConsoleSubscriptions)
 		if cacheGroup != "" {
 			refreshSubscriptionUserStateCache(userId, "subscription expiration")
 		}
@@ -1590,6 +1601,7 @@ func ResetDueSubscriptions(limit int) (int, error) {
 		if err != nil || plan == nil {
 			continue
 		}
+		reset := false
 		err = DB.Transaction(func(tx *gorm.DB) error {
 			var locked UserSubscription
 			if err := lockForUpdate(tx).
@@ -1600,11 +1612,15 @@ func ResetDueSubscriptions(limit int) (int, error) {
 			if err := maybeResetUserSubscriptionWithPlanTx(tx, &locked, plan, now); err != nil {
 				return err
 			}
-			resetCount++
+			reset = true
 			return nil
 		})
 		if err != nil {
 			return resetCount, err
+		}
+		if reset {
+			resetCount++
+			common.NotifyConsoleUser(subCopy.UserId, common.ConsoleSubscriptions)
 		}
 	}
 	return resetCount, nil
@@ -1671,4 +1687,46 @@ func PostConsumeUserSubscriptionDelta(userSubscriptionId int, delta int64) error
 		sub.AmountUsed = newUsed
 		return tx.Save(&sub).Error
 	})
+}
+
+// SettleUserSubscriptionDelta applies a post-request settlement delta and
+// returns the amount actually applied to AmountUsed. Unlike
+// PostConsumeUserSubscriptionDelta, which refuses overruns during reservation,
+// a positive delta that exceeds the remaining allowance fills the subscription
+// to AmountTotal and logs the uncovered part so subsequent requests do not keep
+// passing small pre-consumes on an unexhausted plan.
+func SettleUserSubscriptionDelta(userSubscriptionId int, delta int64) (applied int64, err error) {
+	if userSubscriptionId <= 0 {
+		return 0, errors.New("invalid userSubscriptionId")
+	}
+	if delta == 0 {
+		return 0, nil
+	}
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		var sub UserSubscription
+		if err := lockForUpdate(tx).
+			Where("id = ?", userSubscriptionId).
+			First(&sub).Error; err != nil {
+			return err
+		}
+		charge := delta
+		if charge > 0 {
+			limit := int64(math.MaxInt64)
+			if sub.AmountTotal > 0 {
+				limit = sub.AmountTotal
+			}
+			charge = min(charge, max(limit-max(sub.AmountUsed, 0), 0))
+		}
+		newUsed := max(sub.AmountUsed+charge, 0)
+		applied = newUsed - sub.AmountUsed
+		sub.AmountUsed = newUsed
+		return tx.Save(&sub).Error
+	})
+	if err != nil {
+		return 0, err
+	}
+	if delta > 0 && applied < delta {
+		common.SysLog(common.LogText("subscription %d exhausted at settlement, %d quota of the final delta uncovered", userSubscriptionId, delta-applied))
+	}
+	return applied, nil
 }

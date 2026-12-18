@@ -76,34 +76,34 @@ const TICKET_UNREAD_EVENT = 'ticket-unread-changed'
 
 export const STATUS_META: Record<string, { cls: string; label: string }> = {
   open: {
-    cls: 'bg-primary/10 text-primary border-primary/25',
+    cls: 'border-amber-200 bg-amber-100 text-amber-800 dark:border-amber-300/25 dark:bg-amber-400/20 dark:text-amber-200',
     label: '待处理',
   },
   pending: {
-    cls: 'bg-(--status-caution)/10 text-warning border-(--status-caution)/25',
+    cls: 'border-orange-200 bg-orange-100 text-orange-800 dark:border-orange-300/25 dark:bg-orange-400/20 dark:text-orange-200',
     label: '等待支持',
   },
   processing: {
-    cls: 'bg-primary/10 text-primary border-primary/25',
+    cls: 'border-violet-200 bg-violet-100 text-violet-800 dark:border-violet-300/25 dark:bg-violet-400/20 dark:text-violet-200',
     label: '正在处理',
   },
   replied: {
-    cls: 'bg-info/10 text-info',
+    cls: 'border-sky-200 bg-sky-100 text-sky-800 dark:border-sky-300/25 dark:bg-sky-400/20 dark:text-sky-200',
     label: '已回复',
   },
   resolved: {
-    cls: 'bg-success/10 text-success',
+    cls: 'border-emerald-200 bg-emerald-100 text-emerald-800 dark:border-emerald-300/25 dark:bg-emerald-400/20 dark:text-emerald-200',
     label: '处理完成',
   },
   closed: {
-    cls: 'bg-slate-100 text-slate-600 dark:bg-slate-400/15 dark:text-slate-300',
+    cls: 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-400/25 dark:bg-slate-400/15 dark:text-slate-200',
     label: '已关闭',
   },
 }
 export const PRIORITY_META: Record<string, { cls: string; label: string }> = {
   low: { cls: 'bg-muted text-muted-foreground border-border', label: '低' },
   normal: {
-    cls: 'bg-primary/10 text-primary border-primary/25',
+    cls: 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/25 dark:bg-sky-400/15 dark:text-sky-300',
     label: '普通',
   },
   high: {

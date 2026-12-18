@@ -94,7 +94,7 @@ export function TicketPage({ ticketRef = '' }: { ticketRef?: string }) {
       const items = all.filter((item) => isUnread(item, adminMode))
       return { items, total: items.length }
     },
-    staleTime: 15000,
+    staleTime: Infinity,
   })
   const summary = useQuery({
     queryKey: [
@@ -109,7 +109,7 @@ export function TicketPage({ ticketRef = '' }: { ticketRef?: string }) {
       )
       return res.data
     },
-    staleTime: 15000,
+    staleTime: Infinity,
   })
   const update = (params: TicketSearch, replace = false) =>
     void navigate({
@@ -234,14 +234,14 @@ export function TicketPage({ ticketRef = '' }: { ticketRef?: string }) {
                     type='button'
                     className={cn(
                       'h-7',
-                      !search.unread && 'text-primary font-semibold'
+                      !search.unread && 'text-brand-ink font-semibold'
                     )}
                     aria-pressed={!search.unread}
                     onClick={() => update({ unread: undefined })}
                   >
                     {t('All')}{' '}
                     {!search.unread && (
-                      <span className='bg-primary/10 ms-1 rounded px-1'>
+                      <span className='bg-brand/10 ms-1 rounded px-1'>
                         {count}
                       </span>
                     )}
@@ -250,7 +250,7 @@ export function TicketPage({ ticketRef = '' }: { ticketRef?: string }) {
                     type='button'
                     className={cn(
                       'h-7',
-                      search.unread && 'text-primary font-semibold'
+                      search.unread && 'text-brand-ink font-semibold'
                     )}
                     aria-pressed={!!search.unread}
                     onClick={() => update({ unread: true })}
@@ -301,7 +301,7 @@ export function TicketPage({ ticketRef = '' }: { ticketRef?: string }) {
                       icon={
                         <TicketCheck
                           className={
-                            active ? 'text-primary' : 'text-muted-foreground'
+                            active ? 'text-brand-ink' : 'text-muted-foreground'
                           }
                         />
                       }
@@ -310,7 +310,7 @@ export function TicketPage({ ticketRef = '' }: { ticketRef?: string }) {
                       badge={
                         <span
                           className={cn(
-                            'max-w-[45%] truncate rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-medium',
+                            'max-w-[45%] truncate rounded-md px-2 py-0.5 text-xs leading-4 font-medium',
                             meta.cls
                           )}
                         >

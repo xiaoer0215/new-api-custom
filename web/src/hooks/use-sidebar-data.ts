@@ -68,8 +68,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
     queryKey: ['site-message', 'summary', currentUser?.id],
     queryFn: getSiteMessageSummary,
     enabled: !!currentUser,
-    staleTime: 30_000,
-    refetchInterval: 60_000,
+    staleTime: Infinity,
   })
   const unreadMessages = Number(siteMessageSummary.data?.data?.unread || 0)
   // Only refresh inbox pages whose unread count disagrees with the summary.
@@ -97,7 +96,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
       return res.data
     },
     enabled: !!currentUser,
-    staleTime: 15_000,
+    staleTime: Infinity,
   })
   useEffect(() => {
     const handler = () => {
@@ -155,11 +154,6 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             url: usageLogsVisible ? '/usage-logs/common' : '/usage-logs/audit',
             activeUrls: ['/usage-logs/common', '/usage-logs/audit'],
             icon: FileText,
-          },
-          {
-            title: t('Group Monitor'),
-            url: '/group-monitor',
-            icon: Activity,
           },
           {
             title: t('Status Board'),

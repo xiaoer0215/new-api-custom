@@ -1,3 +1,11 @@
+.wallet-page .wallet-subscriptions,
+body .wallet-subscription-dialog {
+  --wallet-accent: var(--creative);
+  --wallet-accent-text: var(--creative);
+  --wallet-soft: color-mix(in srgb, var(--creative) 7%, var(--wallet-surface));
+  --wallet-selected: color-mix(in srgb, var(--creative) 5%, var(--wallet-surface));
+  --wallet-selected-border: color-mix(in srgb, var(--creative) 44%, var(--wallet-border));
+}
 .wallet-subscriptions {
   display: grid;
   gap: 18px;
@@ -34,7 +42,7 @@
   padding: 10px;
   border: 1px solid var(--wallet-border);
   background: var(--wallet-surface);
-  border-radius: 9px;
+  border-radius: var(--ui-radius);
 }
 .wallet-sub-current-list {
   display: grid;
@@ -141,12 +149,12 @@
   font-size: 13px;
 }
 .wallet-sub-status {
-  border: 1px solid var(--wallet-selected-border);
-  background: var(--wallet-surface);
-  border-radius: 4px;
+  background: color-mix(in srgb, var(--status-good) 10%, var(--wallet-surface));
+  border-radius: var(--ui-radius);
   padding: 4px 9px;
-  color: var(--wallet-accent-text);
-  font-size: 11px;
+  color: var(--success);
+  font-size: 12px;
+  font-weight: 500;
 }
 .wallet-sub-current-bottom {
   margin-top: auto;
@@ -285,8 +293,8 @@
   font-size: 12px;
 }
 .wallet-sub-cycle button[aria-pressed='true'] {
-  color: var(--wallet-accent-text);
-  background: var(--wallet-soft);
+  color: var(--brand-ink);
+  background: var(--brand-soft);
 }
 .wallet-sub-plans {
   display: grid;
@@ -299,7 +307,7 @@
   min-width: 0;
   border: 1px solid var(--wallet-border);
   background: var(--wallet-surface);
-  border-radius: 16px;
+  border-radius: 8px;
   padding: 24px;
 }
 .wallet-sub-plan[data-current='true'] {
@@ -312,7 +320,7 @@
   width: 34px;
   height: 34px;
   border: 1px solid var(--wallet-border);
-  border-radius: 9px;
+  border-radius: var(--ui-radius);
   color: var(--wallet-accent-text);
 }
 .wallet-sub-plan h4 {
@@ -383,13 +391,13 @@
   border: 1px solid var(--wallet-selected-border);
   background: var(--wallet-soft);
   color: var(--wallet-accent-text);
-  border-radius: 9px;
+  border-radius: var(--ui-radius);
   padding: 12px 16px;
   font-size: 13px;
   font-weight: 600;
 }
 .wallet-sub-plan[data-current='true'] .wallet-sub-button {
-  background: #f4614f;
+  background: var(--creative-solid);
   color: #fff;
 }
 .wallet-sub-button:disabled {
@@ -460,7 +468,7 @@
   gap: 30px;
   padding: 28px;
   border: 1px solid var(--wallet-border);
-  border-radius: 16px;
+  border-radius: 8px;
   background: var(--wallet-surface);
   scroll-margin-top: 20px;
 }
@@ -492,8 +500,6 @@
 }
 .wallet-subscription-dialog {
   --radius: 0.375rem;
-  --primary: var(--wallet-accent);
-  --primary-foreground: #fff;
   --background: var(--wallet-surface);
   --foreground: var(--wallet-ink);
   --muted: var(--wallet-neutral);

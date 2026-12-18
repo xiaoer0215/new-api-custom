@@ -1095,6 +1095,7 @@ function ChannelTestDialogContent({
                 <TooltipTrigger
                   render={
                     <Button
+                      tone='violet'
                       variant='ghost'
                       size='icon-sm'
                       onClick={() => testSingleModel(model)}
@@ -1116,6 +1117,7 @@ function ChannelTestDialogContent({
                   <TooltipTrigger
                     render={
                       <Button
+                        tone='info'
                         variant='ghost'
                         size='icon-sm'
                         onClick={() => openReviewForModels('restore', [model])}
@@ -1133,6 +1135,7 @@ function ChannelTestDialogContent({
                     <TooltipTrigger
                       render={
                         <Button
+                          tone='warning'
                           variant='ghost'
                           size='icon-sm'
                           onClick={() =>
@@ -1153,9 +1156,9 @@ function ChannelTestDialogContent({
                     <TooltipTrigger
                       render={
                         <Button
+                          tone='danger'
                           variant='ghost'
                           size='icon-sm'
-                          className='text-destructive'
                           onClick={() => openReviewForModels('delete', [model])}
                           disabled={
                             !hasTestResult || isTestingModel || isBatchTesting
@@ -1271,6 +1274,7 @@ function ChannelTestDialogContent({
                 <div className='flex flex-wrap items-center gap-2'>
                   {isBatchTesting ? (
                     <Button
+                      tone='warning'
                       variant='outline'
                       size='sm'
                       onClick={handleStopBatchTest}
@@ -1283,6 +1287,7 @@ function ChannelTestDialogContent({
                   ) : (
                     <>
                       <Button
+                        variant='violet'
                         size='sm'
                         onClick={() => handleBatchTest(filteredModels)}
                         disabled={isAnyTesting || filteredModels.length === 0}
@@ -1291,6 +1296,7 @@ function ChannelTestDialogContent({
                       </Button>
                       {successModels.length > 0 && (
                         <Button
+                          tone='success'
                           variant='outline'
                           size='sm'
                           onClick={handleSelectSuccessfulModels}
@@ -1303,6 +1309,7 @@ function ChannelTestDialogContent({
                       )}
                       {failedModels.length > 0 && (
                         <Button
+                          tone='danger'
                           variant='outline'
                           size='sm'
                           onClick={() => setIsDeleteFailedDialogOpen(true)}
@@ -1599,6 +1606,7 @@ function FailureDetailsSheet({
             </div>
             <SheetFooter className={sideDrawerFooterClassName('sm:px-5')}>
               <Button
+                tone='info'
                 variant='outline'
                 className='w-full sm:w-auto'
                 onClick={() => copyToClipboard(details.details)}
@@ -1655,6 +1663,7 @@ function TestModelsBulkActions({
         </TooltipContent>
       </Tooltip>
       <Button
+        tone='warning'
         size='sm'
         variant='outline'
         onClick={() => onReview('offline', selectedModels)}
@@ -1673,6 +1682,7 @@ function TestModelsBulkActions({
         {t('Delete selected permanently')}
       </Button>
       <Button
+        tone='info'
         size='sm'
         variant='outline'
         onClick={() => onReview('restore', selectedModels)}

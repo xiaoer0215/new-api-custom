@@ -979,6 +979,7 @@ export function Drawing() {
 
                   <div className='drawing-action-bar drawing-action-bar--full'>
                     <Button
+                      variant='violet'
                       className='drawing-generate-button'
                       onClick={() => void handleGenerate()}
                       disabled={submitting || booting}
@@ -1053,6 +1054,7 @@ export function Drawing() {
                     />
                     <div className='drawing-single-preview-actions'>
                       <Button
+                        tone='info'
                         size='sm'
                         variant='secondary'
                         onClick={() =>
@@ -1092,6 +1094,7 @@ export function Drawing() {
                         <img src={image.src} alt={`drawing-${index + 1}`} />
                         <div className='drawing-preview-grid-actions'>
                           <Button
+                            tone='info'
                             size='icon-sm'
                             variant='secondary'
                             onClick={() =>
@@ -1344,6 +1347,7 @@ export function Drawing() {
             </DialogTitle>
             {previewImage ? (
               <Button
+                tone='info'
                 size='sm'
                 variant='secondary'
                 onClick={() =>

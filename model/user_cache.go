@@ -188,12 +188,13 @@ func cacheDecrUserQuota(userId int, delta int64) error {
 }
 
 func syncCreditUserQuotaCache(userId int, quota int, operation string) {
-	if quota <= 0 || !common.RedisEnabled || common.RDB == nil {
+	if quota <= 0 || (common.RedisEnabled && common.RDB == nil) {
 		return
 	}
 	if err := cacheIncrUserQuota(userId, int64(quota)); err != nil {
 		common.SysLog(common.LogText("failed to sync %s credit to user quota cache: %s", operation, err.Error()))
 	}
+	rearmWalletQuotaReminderIfRecovered(userId)
 }
 
 // Helper functions to get individual fields if needed

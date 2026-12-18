@@ -135,6 +135,7 @@ export function MarketplaceSourcesDialog(props: MarketplaceSourcesDialogProps) {
                     </Badge>
                   )}
                   <Button
+                    tone='danger'
                     variant='ghost'
                     size='icon-sm'
                     aria-label={t('Remove source {{name}}', {

@@ -282,6 +282,7 @@ export function ChannelModelReviewDialog(props: Props) {
           </DialogHeader>
           <div className='flex flex-wrap items-center gap-2'>
             <Button
+              variant='violet'
               onClick={() => void runTests()}
               disabled={loading || running || items.length === 0}
             >
@@ -414,6 +415,7 @@ export function ChannelModelReviewDialog(props: Props) {
             </span>
             <div className='flex flex-wrap gap-2'>
               <Button
+                tone='warning'
                 variant='outline'
                 disabled={!selectedItems.length || loading || running}
                 onClick={() => setConfirmAction('offline')}

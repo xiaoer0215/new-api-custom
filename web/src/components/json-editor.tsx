@@ -253,6 +253,7 @@ export function JsonEditor({
                     disabled={disabled}
                   />
                   <Button
+                    tone='danger'
                     type='button'
                     variant='ghost'
                     size='icon'

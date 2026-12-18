@@ -176,6 +176,7 @@ export function RequestPluginConfigModelValues(
                   onChange={(next) => update(row, 'value', next)}
                 />
                 <Button
+                  tone='danger'
                   type='button'
                   variant='ghost'
                   size='icon-sm'

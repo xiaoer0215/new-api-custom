@@ -548,7 +548,10 @@ export function DrawingSettingsSection({
             </div>
           </div>
 
-          <Button type='submit' disabled={updateOption.isPending}>
+          <Button
+            type='submit'
+            disabled={updateOption.isPending}
+          >
             {updateOption.isPending
               ? t('Saving...')
               : t('Save drawing settings')}

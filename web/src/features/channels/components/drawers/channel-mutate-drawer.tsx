@@ -354,6 +354,7 @@ const SENSITIVE_FORM_FIELDS = [
   'http_protocol',
   'http2_connection_shards',
   'tls_insecure_skip_verify',
+  'no_charge_empty_failure',
   'pass_through_body_enabled',
   'responses_websocket_enabled',
   'system_prompt',
@@ -3634,6 +3635,7 @@ export function ChannelMutateDrawer({
                         </span>
                         <div className='flex shrink-0 flex-wrap gap-2'>
                           <Button
+                            tone='warning'
                             type='button'
                             variant='outline'
                             size='sm'
@@ -3866,6 +3868,7 @@ export function ChannelMutateDrawer({
                   {t('Copy All')}
                 </Button>
                 <Button
+                  tone='warning'
                   type='button'
                   variant='ghost'
                   size='sm'
@@ -4964,6 +4967,7 @@ export function ChannelMutateDrawer({
                             )}
                             {!isEditing && isBatchMode && (
                               <Button
+                                tone='warning'
                                 type='button'
                                 variant='outline'
                                 size='sm'

@@ -23,10 +23,6 @@
   font-size: 12px;
   margin-top: 4px;
 }
-.risk-primary {
-  background: var(--primary) !important;
-  color: var(--primary-foreground) !important;
-}
 .risk-overview {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -107,8 +103,8 @@
   margin-top: 6px;
 }
 .risk-tone-0 {
-  background: color-mix(in srgb, var(--primary) 8%, var(--card));
-  color: var(--primary);
+  background: color-mix(in srgb, var(--action) 8%, var(--card));
+  color: var(--action);
 }
 .risk-tone-1 {
   background: color-mix(in srgb, var(--muted-foreground) 8%, var(--card));
@@ -208,7 +204,7 @@
 }
 .risk-settings-tablist button[data-active] {
   background: var(--primary-soft) !important;
-  color: var(--primary) !important;
+  color: var(--action) !important;
   border-radius: var(--ui-radius);
 }
 .risk-settings-scroll {
@@ -248,8 +244,8 @@
   outline: none;
 }
 .risk-input:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 15%, transparent);
+  border-color: var(--action);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--action) 15%, transparent);
 }
 .risk-toggle {
   display: flex;
@@ -271,7 +267,7 @@
   cursor: pointer;
 }
 .risk-toggle input:checked {
-  background: var(--primary);
+  background: var(--action);
 }
 .risk-toggle input:after {
   content: '';
@@ -421,7 +417,7 @@
   padding-right: 180px;
 }
 .prompt-header > p:first-child {
-  color: var(--primary);
+  color: var(--action);
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;

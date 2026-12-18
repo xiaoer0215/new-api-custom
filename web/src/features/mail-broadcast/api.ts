@@ -25,8 +25,24 @@ export async function previewMailBroadcastTargets(params: {
 }
 
 export async function sendMailBroadcast(
-  payload: MailBroadcastPayload
+  payload: MailBroadcastPayload & { request_id: string }
 ): Promise<ApiResponse<MailBroadcastResult>> {
-  const res = await api.post('/api/user/mail_broadcast/send', payload)
+  const res = await api.post('/api/user/mail_broadcast/send', payload, {
+    skipErrorHandler: true,
+  })
   return res.data
+}
+
+export async function getMailBroadcastProgress(
+  requestId: string,
+  signal: AbortSignal
+) {
+  const res = await api.get<ApiResponse<MailBroadcastResult | null>>(
+    `/api/user/mail_broadcast/progress/${requestId}`,
+    { signal, skipErrorHandler: true }
+  )
+  if (!res.data.success || res.data.data === undefined) {
+    throw new Error('Unable to check broadcast progress')
+  }
+  return res.data.data
 }

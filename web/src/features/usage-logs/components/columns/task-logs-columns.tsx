@@ -32,7 +32,6 @@ import {
 } from '@/lib/avatar'
 import { formatTimestampToDate } from '@/lib/format'
 import { translateServerText } from '@/lib/server-error-message'
-import { cn } from '@/lib/utils'
 
 import { taskActionMapper, taskStatusMapper } from '../../lib/mappers'
 import type { TaskLog } from '../../types'
@@ -128,11 +127,8 @@ export function useTaskLogsColumns(
           header: t('User'),
           accessorFn: (row) => row.username || row.user_id,
           cell: function UserCell({ row }) {
-            const {
-              sensitiveVisible,
-              setSelectedUserId,
-              setUserInfoDialogOpen,
-            } = useUsageLogsContext()
+            const { setSelectedUserId, setUserInfoDialogOpen } =
+              useUsageLogsContext()
             const log = row.original
             const displayName = log.username || String(log.user_id || '?')
 
@@ -147,27 +143,16 @@ export function useTaskLogsColumns(
                 }}
               >
                 <Avatar className='ring-border/60 size-6 ring-1 max-sm:hidden'>
-                  {sensitiveVisible && (
-                    <AvatarImage alt='' src={getUserAvatarUrl(log.user_id)} />
-                  )}
+                  <AvatarImage alt='' src={getUserAvatarUrl(log.user_id)} />
                   <AvatarFallback
-                    className={cn(
-                      'text-[11px] font-semibold',
-                      !sensitiveVisible && 'bg-muted text-muted-foreground'
-                    )}
-                    style={
-                      sensitiveVisible
-                        ? getUserAvatarStyle(displayName)
-                        : undefined
-                    }
+                    className='text-[11px] font-semibold'
+                    style={getUserAvatarStyle(displayName)}
                   >
-                    {sensitiveVisible
-                      ? getUserAvatarFallback(displayName)
-                      : '•'}
+                    {getUserAvatarFallback(displayName)}
                   </AvatarFallback>
                 </Avatar>
                 <span className='text-muted-foreground truncate text-sm hover:underline'>
-                  {sensitiveVisible ? displayName : '••••'}
+                  {displayName}
                 </span>
               </button>
             )

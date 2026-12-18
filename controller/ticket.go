@@ -601,6 +601,7 @@ func CreateSelfTicket(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	common.NotifyTicketChange(ticket.UserId)
 	detail, err := buildTicketDetail(ticket)
 	if err != nil {
 		common.ApiError(c, err)
@@ -648,6 +649,7 @@ func CreateAdminTicket(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	common.NotifyTicketChange(ticket.UserId)
 	detail, err := buildTicketDetail(ticket)
 	if err != nil {
 		common.ApiError(c, err)
@@ -704,6 +706,7 @@ func ReplySelfTicket(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	common.NotifyTicketChange(ticket.UserId)
 	markTicketUserRepliedForNotification(ticket.Id)
 	ticket, _ = model.GetTicketById(ticket.Id)
 	detail, err := buildTicketDetail(ticket)
@@ -724,6 +727,7 @@ func CloseSelfTicket(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	common.NotifyTicketChange(ticket.UserId)
 	common.ApiSuccess(c, gin.H{"id": ticket.Id, "status": model.TicketStatusClosed, "ticket_no": ticket.DisplayNo()})
 }
 
@@ -883,6 +887,7 @@ func ReplyAdminTicket(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	common.NotifyTicketChange(ticket.UserId)
 	sendTicketUserNotificationAsync(ticket.Id, "Support Team", req.Content, requestEmailOrigin(c))
 	ticket, _ = model.GetTicketById(ticket.Id)
 	detail, err := buildTicketDetail(ticket)
@@ -918,6 +923,7 @@ func UpdateAdminTicketStatus(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	common.NotifyTicketChange(ticket.UserId)
 	sendTicketUserNotificationAsync(ticket.Id, "Support Team", ticketStatusSummary(status), requestEmailOrigin(c))
 	common.ApiSuccess(c, gin.H{"id": ticket.Id, "status": status, "ticket_no": ticket.DisplayNo()})
 }

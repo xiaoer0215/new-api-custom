@@ -45,4 +45,8 @@ export interface MailBroadcastResult {
   skipped: number
   site_message_sent: number
   failures?: string[]
+  request_id?: string
+  status?: 'pending' | 'running' | 'succeeded' | 'failed'
+  processed?: number
+  message?: string
 }

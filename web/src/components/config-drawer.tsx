@@ -18,8 +18,9 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { Radio as RadioPrimitive } from '@base-ui/react/radio'
 import { RadioGroup as Radio } from '@base-ui/react/radio-group'
+import { useQueryClient } from '@tanstack/react-query'
 import { CircleCheck, RotateCcw } from 'lucide-react'
-import { useState, type SVGProps } from 'react'
+import { useEffect, useState, type SVGProps } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { IconDir } from '@/assets/custom/icon-dir'
@@ -50,17 +51,25 @@ import {
 } from '@/components/ui/sheet'
 import { useDirection } from '@/context/direction-provider'
 import { type Collapsible, useLayout } from '@/context/layout-provider'
+import { useSiteTheme, type SiteTheme } from '@/context/site-theme-provider'
 import { useThemeCustomization } from '@/context/theme-customization-provider'
 import { useTheme } from '@/context/theme-provider'
 import { useUpdateOption } from '@/features/system-settings/hooks/use-update-option'
 import { ROLE } from '@/lib/roles'
 import {
+  STATUS_QUERY_KEY,
+  writeCachedStatus,
+  type StatusData,
+} from '@/lib/status-query'
+import {
+  DESK_BLUE,
   isHexColor,
   type ContentLayout,
   THEME_PRESETS,
   type ThemePreset,
   type ThemeRadius,
 } from '@/lib/theme-customization'
+import { THEME_STORAGE_KEYS, writeThemePreference } from '@/lib/theme-storage'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -69,58 +78,167 @@ import { useSidebar } from './ui/sidebar'
 
 const Item = RadioPrimitive.Root
 
+function useThemeField<K extends keyof SiteTheme>(
+  field: K,
+  localChange: (value: SiteTheme[K]) => void
+) {
+  const { patchDraft } = useSiteTheme()
+  return (value: SiteTheme[K]) => {
+    if (patchDraft) patchDraft({ [field]: value })
+    else localChange(value)
+  }
+}
+
 export function ConfigDrawer() {
   const { t } = useTranslation()
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const isAdmin = useAuthStore((s) => (s.auth.user?.role ?? 0) >= ROLE.ADMIN)
-  const { setOpen } = useSidebar()
-  const { resetDir } = useDirection()
-  const { resetTheme } = useTheme()
-  const { resetLayout } = useLayout()
-  const { resetCustomization } = useThemeCustomization()
-
+  const [invalidAccent, setInvalidAccent] = useState(false)
+  const role = useAuthStore((s) => s.auth.user?.role ?? 0)
+  const isRoot = role >= ROLE.SUPER_ADMIN
+  const { saved, draft, setDraft } = useSiteTheme()
+  const canEdit = isRoot || (!saved && role >= ROLE.ADMIN)
+  const { open, setOpen } = useSidebar()
+  const { dir, resetDir } = useDirection()
+  const { theme, resetTheme } = useTheme()
+  const { variant, collapsible, resetLayout } = useLayout()
+  const { customization, customAccent, resetCustomization } =
+    useThemeCustomization()
   const update = useUpdateOption()
-  const isRoot = useAuthStore(
-    (s) => (s.auth.user?.role ?? 0) >= ROLE.SUPER_ADMIN
-  )
+  const client = useQueryClient()
+
+  // A preview belongs to this drawer only. Never keep it across sign-out.
+  useEffect(() => () => setDraft(null), [setDraft])
+
+  const showSettings = (preset?: ThemePreset) => {
+    if (isRoot) {
+      const collapsedLayout = collapsible === 'offcanvas' ? 'offcanvas' : 'icon'
+      const current: SiteTheme = saved ?? {
+        mode: theme,
+        preset: customization.preset,
+        accent: customAccent,
+        radius: customization.radius,
+        variant,
+        contentLayout: customization.contentLayout,
+        layout: open ? 'default' : collapsedLayout,
+        dir,
+      }
+      setDraft(preset ? { ...current, preset } : current)
+    }
+    setInvalidAccent(false)
+    setSettingsOpen(true)
+  }
+  const close = () => {
+    setDraft(null)
+    setSettingsOpen(false)
+  }
   const handleReset = () => {
-    if (isRoot) update.mutate({ key: 'SiteCornerRadius', value: 'default' })
+    if (isRoot) {
+      setInvalidAccent(false)
+      setDraft({
+        mode: 'system',
+        preset: 'default',
+        accent: DESK_BLUE,
+        radius: 'default',
+        layout: 'default',
+        variant: 'sidebar',
+        contentLayout: 'full',
+        dir: 'ltr',
+      })
+      return
+    }
     setOpen(true)
     resetDir()
     resetTheme()
     resetLayout()
     resetCustomization()
   }
+  const save = () => {
+    if (!isRoot || !draft || update.isPending) return
+    update.mutate(
+      { key: 'SiteTheme', value: JSON.stringify(draft) },
+      {
+        onSuccess: () => {
+          // Keep the page and the next cold start in sync even on a slow status read.
+          const next = client.setQueryData<StatusData | null>(
+            STATUS_QUERY_KEY,
+            (current) =>
+              current && {
+                ...current,
+                site_theme: draft,
+                site_corner_radius: draft.radius,
+              }
+          )
+          if (next) writeCachedStatus(next)
+          if (saved?.mode === draft.mode) resetTheme()
+          else {
+            writeThemePreference(
+              `${THEME_STORAGE_KEYS.mode}:site:${draft.mode}`,
+              null
+            )
+          }
+          close()
+        },
+      }
+    )
+  }
 
   return (
-    <Sheet open={settingsOpen && isAdmin} onOpenChange={setSettingsOpen}>
+    <Sheet
+      open={settingsOpen && canEdit}
+      onOpenChange={(next) => {
+        if (update.isPending) return
+        if (next) showSettings()
+        else close()
+      }}
+    >
       <ThemeSwitch
-        onOpenSettings={isAdmin ? () => setSettingsOpen(true) : undefined}
+        onOpenSettings={canEdit ? () => showSettings() : undefined}
+        onPreviewPreset={isRoot ? showSettings : undefined}
       />
       <SheetContent className={sideDrawerContentClassName('sm:max-w-md')}>
         <SheetHeader className={sideDrawerHeaderClassName()}>
           <SheetTitle>{t('Theme Settings')}</SheetTitle>
           <SheetDescription id='config-drawer-description'>
-            {t('Adjust the appearance and layout to suit your preferences.')}
+            {isRoot
+              ? t(
+                  'Preview changes here. Saving applies this theme to all users.'
+                )
+              : t('Adjust the appearance and layout to suit your preferences.')}
           </SheetDescription>
         </SheetHeader>
-        <div className={sideDrawerFormClassName()}>
+        <div className={sideDrawerFormClassName()} inert={update.isPending}>
           <ThemeConfig />
-          <PresetConfig />
+          <PresetConfig onInvalidAccent={setInvalidAccent} />
           {isRoot && <RadiusConfig />}
           <SidebarConfig />
           <LayoutConfig />
           <ContentLayoutConfig />
           <DirConfig />
         </div>
-        <SheetFooter className={sideDrawerFooterClassName('grid-cols-1')}>
+        <SheetFooter
+          className={sideDrawerFooterClassName(isRoot ? '' : 'grid-cols-1')}
+        >
           <Button
-            variant='destructive'
+            tone='warning'
+            variant='outline'
             onClick={handleReset}
+            disabled={update.isPending}
             aria-label={t('Reset all settings to default values')}
           >
             {t('Reset')}
           </Button>
+          {isRoot && (
+            <Button
+              onClick={save}
+              disabled={
+                !draft ||
+                update.isPending ||
+                (draft.preset === 'custom' && invalidAccent)
+              }
+            >
+              {update.isPending ? t('Saving...') : t('Save')}
+            </Button>
+          )}
         </SheetFooter>
       </SheetContent>
     </Sheet>
@@ -175,7 +293,7 @@ function RadioGroupItem(props: {
       <div
         className={cn(
           'ring-border relative rounded-md ring-[1px]',
-          'group-data-checked:ring-primary group-data-checked:shadow-2xl',
+          'group-data-checked:ring-brand group-data-checked:shadow-2xl',
           'group-focus-visible:ring-2'
         )}
         role='img'
@@ -184,7 +302,7 @@ function RadioGroupItem(props: {
       >
         <CircleCheck
           className={cn(
-            'fill-primary size-6 stroke-white',
+            'fill-brand size-6 stroke-white',
             'group-data-unchecked:hidden',
             'absolute top-0 right-0 translate-x-1/2 -translate-y-1/2'
           )}
@@ -193,7 +311,7 @@ function RadioGroupItem(props: {
         <props.item.icon
           className={cn(
             !isTheme &&
-              'stroke-primary fill-primary group-data-unchecked:stroke-muted-foreground group-data-unchecked:fill-muted-foreground'
+              'stroke-brand fill-brand group-data-unchecked:stroke-muted-foreground group-data-unchecked:fill-muted-foreground'
           )}
           aria-hidden='true'
         />
@@ -211,7 +329,8 @@ function RadioGroupItem(props: {
 
 function ThemeConfig() {
   const { t } = useTranslation()
-  const { defaultTheme, theme, setTheme } = useTheme()
+  const { defaultTheme, theme, setTheme: changeTheme } = useTheme()
+  const setTheme = useThemeField('mode', changeTheme)
   return (
     <div>
       <SectionTitle
@@ -241,10 +360,22 @@ function ThemeConfig() {
   )
 }
 
-function PresetConfig() {
+function PresetConfig({
+  onInvalidAccent,
+}: {
+  onInvalidAccent: (invalid: boolean) => void
+}) {
   const { t } = useTranslation()
-  const { defaults, customization, setPreset, customAccent, setCustomAccent } =
-    useThemeCustomization()
+  const {
+    defaults,
+    customization,
+    setPreset: changePreset,
+    customAccent,
+    setCustomAccent,
+  } = useThemeCustomization()
+  const { patchDraft } = useSiteTheme()
+  const setPreset = useThemeField('preset', changePreset)
+  const setAccent = useThemeField('accent', setCustomAccent)
   return (
     <div>
       <SectionTitle
@@ -254,7 +385,10 @@ function PresetConfig() {
       />
       <Radio
         value={customization.preset}
-        onValueChange={(v) => setPreset(v as ThemePreset)}
+        onValueChange={(v) => {
+          onInvalidAccent(false)
+          setPreset(v as ThemePreset)
+        }}
         className='grid w-full grid-cols-4 gap-3'
         aria-label={t('Select color preset')}
       >
@@ -268,9 +402,9 @@ function PresetConfig() {
             <div
               className={cn(
                 'ring-border relative h-12 rounded-md ring-[1px] transition',
-                'group-data-checked:ring-primary group-data-checked:shadow-md',
+                'group-data-checked:ring-brand group-data-checked:shadow-md',
                 'group-focus-visible:ring-2',
-                'group-hover:ring-primary/60'
+                'group-hover:ring-brand/60'
               )}
             >
               <div
@@ -282,7 +416,7 @@ function PresetConfig() {
               />
               <CircleCheck
                 className={cn(
-                  'fill-primary absolute top-0 right-0 z-10 size-5 translate-x-1/2 -translate-y-1/2 stroke-white',
+                  'fill-brand absolute top-0 right-0 z-10 size-5 translate-x-1/2 -translate-y-1/2 stroke-white',
                   'group-data-unchecked:hidden'
                 )}
                 aria-hidden='true'
@@ -295,7 +429,19 @@ function PresetConfig() {
         ))}
       </Radio>
       {customization.preset === 'custom' && (
-        <CustomAccentControl color={customAccent} onChange={setCustomAccent} />
+        <CustomAccentControl
+          color={customAccent}
+          onChange={setAccent}
+          onPreview={
+            patchDraft
+              ? (value) => {
+                  const valid = isHexColor(value)
+                  onInvalidAccent(!valid)
+                  if (valid) setAccent(value)
+                }
+              : undefined
+          }
+        />
       )}
     </div>
   )
@@ -304,6 +450,7 @@ function PresetConfig() {
 export function CustomAccentControl(props: {
   color: string
   onChange: (value: string) => void
+  onPreview?: (value: string) => void
 }) {
   const { t } = useTranslation()
   const [draft, setDraft] = useState(props.color)
@@ -311,6 +458,7 @@ export function CustomAccentControl(props: {
   const change = (value: string) => {
     const next = value.startsWith('#') ? value : `#${value}`
     setDraft(next)
+    props.onPreview?.(next)
   }
   return (
     <div className='mt-4 space-y-2 rounded-md border p-3'>
@@ -344,13 +492,15 @@ export function CustomAccentControl(props: {
             }
           }}
         />
-        <Button
-          size='sm'
-          disabled={invalid || draft === props.color}
-          onClick={() => props.onChange(draft)}
-        >
-          {t('Apply')}
-        </Button>
+        {!props.onPreview && (
+          <Button
+            size='sm'
+            disabled={invalid || draft === props.color}
+            onClick={() => props.onChange(draft)}
+          >
+            {t('Apply')}
+          </Button>
+        )}
       </div>
       <p className='text-muted-foreground text-xs leading-5'>
         {invalid
@@ -375,10 +525,12 @@ const RADIUS_OPTIONS: { value: ThemeRadius; label: string; preview: string }[] =
 
 function RadiusConfig() {
   const { t } = useTranslation()
-  const { defaults, customization } = useThemeCustomization()
-  const update = useUpdateOption()
-  const setRadius = (value: ThemeRadius) =>
-    update.mutate({ key: 'SiteCornerRadius', value })
+  const {
+    defaults,
+    customization,
+    setRadius: changeRadius,
+  } = useThemeCustomization()
+  const setRadius = useThemeField('radius', changeRadius)
   return (
     <div>
       <SectionTitle
@@ -389,7 +541,6 @@ function RadiusConfig() {
       <Radio
         value={customization.radius}
         onValueChange={(v) => setRadius(v as ThemeRadius)}
-        disabled={update.isPending}
         className='grid w-full grid-cols-3 gap-2'
         aria-label={t('Select border radius')}
       >
@@ -405,14 +556,14 @@ function RadiusConfig() {
             <div
               className={cn(
                 'ring-border relative h-12 rounded-md ring-[1px] transition',
-                'group-data-checked:ring-primary group-data-checked:shadow-md',
+                'group-data-checked:ring-brand group-data-checked:shadow-md',
                 'group-focus-visible:ring-2',
-                'group-hover:ring-primary/60'
+                'group-hover:ring-brand/60'
               )}
             >
               <CircleCheck
                 className={cn(
-                  'fill-primary absolute top-0 right-0 z-10 size-5 translate-x-1/2 -translate-y-1/2 stroke-white',
+                  'fill-brand absolute top-0 right-0 z-10 size-5 translate-x-1/2 -translate-y-1/2 stroke-white',
                   'group-data-unchecked:hidden'
                 )}
                 aria-hidden='true'
@@ -433,7 +584,8 @@ function RadiusConfig() {
 
 function SidebarConfig() {
   const { t } = useTranslation()
-  const { defaultVariant, variant, setVariant } = useLayout()
+  const { defaultVariant, variant, setVariant: changeVariant } = useLayout()
+  const setVariant = useThemeField('variant', changeVariant)
   return (
     <div className='max-md:hidden'>
       <SectionTitle
@@ -472,7 +624,8 @@ function LayoutConfig() {
   const { open, setOpen } = useSidebar()
   const { defaultCollapsible, collapsible, setCollapsible } = useLayout()
 
-  const radioState = open ? 'default' : collapsible
+  const { draft, patchDraft } = useSiteTheme()
+  const radioState = draft?.layout ?? (open ? 'default' : collapsible)
 
   return (
     <div className='max-md:hidden'>
@@ -480,6 +633,7 @@ function LayoutConfig() {
         title={t('Layout')}
         showReset={radioState !== 'default'}
         onReset={() => {
+          if (patchDraft) return patchDraft({ layout: 'default' })
           setOpen(true)
           setCollapsible(defaultCollapsible)
         }}
@@ -487,6 +641,9 @@ function LayoutConfig() {
       <Radio
         value={radioState}
         onValueChange={(v) => {
+          if (patchDraft && v !== 'none') {
+            return patchDraft({ layout: v as SiteTheme['layout'] })
+          }
           if (v === 'default') {
             setOpen(true)
             return
@@ -521,7 +678,12 @@ function LayoutConfig() {
 
 function ContentLayoutConfig() {
   const { t } = useTranslation()
-  const { defaults, customization, setContentLayout } = useThemeCustomization()
+  const {
+    defaults,
+    customization,
+    setContentLayout: changeLayout,
+  } = useThemeCustomization()
+  const setContentLayout = useThemeField('contentLayout', changeLayout)
   return (
     <div className='max-md:hidden'>
       <SectionTitle
@@ -548,14 +710,14 @@ function ContentLayoutConfig() {
             <div
               className={cn(
                 'ring-border relative h-12 rounded-md ring-[1px] transition',
-                'group-data-checked:ring-primary group-data-checked:shadow-md',
+                'group-data-checked:ring-brand group-data-checked:shadow-md',
                 'group-focus-visible:ring-2',
-                'group-hover:ring-primary/60'
+                'group-hover:ring-brand/60'
               )}
             >
               <CircleCheck
                 className={cn(
-                  'fill-primary absolute top-0 right-0 z-10 size-5 translate-x-1/2 -translate-y-1/2 stroke-white',
+                  'fill-brand absolute top-0 right-0 z-10 size-5 translate-x-1/2 -translate-y-1/2 stroke-white',
                   'group-data-unchecked:hidden'
                 )}
                 aria-hidden='true'
@@ -595,7 +757,8 @@ function ContentLayoutPreview(props: { centered: boolean }) {
 
 function DirConfig() {
   const { t } = useTranslation()
-  const { defaultDir, dir, setDir } = useDirection()
+  const { defaultDir, dir, setDir: changeDir } = useDirection()
+  const setDir = useThemeField('dir', changeDir)
   return (
     <div>
       <SectionTitle

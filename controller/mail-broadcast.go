@@ -5,7 +5,6 @@ import (
 	"html"
 	"net"
 	"net/http"
-	"net/mail"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +21,7 @@ import (
 )
 
 type MailBroadcastRequest struct {
+	RequestID       string `json:"request_id"`
 	Mode            string `json:"mode"`
 	IdsText         string `json:"ids_text"`
 	IdsTextAlt      string `json:"idsText"`
@@ -55,16 +55,15 @@ func normalizeMailBroadcastMode(mode string) string {
 }
 
 func AdminPreviewMailBroadcastTargets(c *gin.Context) {
-	mode := normalizeMailBroadcastMode(c.Query("mode"))
+	mode := strings.TrimSpace(c.Query("mode"))
+	if mode != "" && mode != normalizeMailBroadcastMode(mode) {
+		common.ApiErrorMsg(c, "invalid recipient selection")
+		return
+	}
 	idFrom := common.String2Int(c.Query("id_from"))
 	idTo := common.String2Int(c.Query("id_to"))
 	recentDays := common.String2Int(c.Query("recent_days"))
 	skipZeroBalance := c.Query("skip_zero_balance") == "true" || c.Query("skip_zero_balance") == "1"
-	targets, err := model.GetMailBroadcastTargets(mode, c.Query("ids_text"), idFrom, idTo, recentDays, skipZeroBalance)
-	if err != nil {
-		common.ApiErrorMsg(c, err.Error())
-		return
-	}
 	page := common.String2Int(c.DefaultQuery("p", "1"))
 	pageSize := common.String2Int(c.DefaultQuery("page_size", "20"))
 	if page < 1 {
@@ -76,15 +75,15 @@ func AdminPreviewMailBroadcastTargets(c *gin.Context) {
 	if pageSize > 100 {
 		pageSize = 100
 	}
-	start := (page - 1) * pageSize
-	end := start + pageSize
-	if start > len(targets) {
-		start = len(targets)
+	audience := model.MailBroadcastAudience{
+		Mode: mode, IDsText: c.Query("ids_text"), IDFrom: idFrom, IDTo: idTo, RecentDays: recentDays, SkipZeroBalance: skipZeroBalance,
 	}
-	if end > len(targets) {
-		end = len(targets)
+	targets, count, err := audience.Targets(page, pageSize)
+	if err != nil {
+		common.ApiErrorMsg(c, err.Error())
+		return
 	}
-	common.ApiSuccess(c, gin.H{"count": len(targets), "preview": targets[start:end], "p": page, "page_size": pageSize})
+	common.ApiSuccess(c, gin.H{"count": count, "preview": targets, "p": page, "page_size": pageSize})
 }
 
 func PrepareMailBroadcastPolishToken(c *gin.Context) {
@@ -265,6 +264,10 @@ func AdminSendMailBroadcast(c *gin.Context) {
 		common.ApiErrorMsg(c, "invalid request")
 		return
 	}
+	if req.Mode != "" && normalizeMailBroadcastMode(req.Mode) != strings.TrimSpace(req.Mode) {
+		common.ApiErrorMsg(c, "invalid request")
+		return
+	}
 	req.Mode = normalizeMailBroadcastMode(req.Mode)
 	if strings.TrimSpace(req.IdsText) == "" {
 		req.IdsText = req.IdsTextAlt
@@ -293,67 +296,25 @@ func AdminSendMailBroadcast(c *gin.Context) {
 		return
 	}
 
-	skipZeroBalance := req.SkipZeroBalance && req.SendEmail
-	targets, err := model.GetMailBroadcastTargets(req.Mode, req.IdsText, req.IdFrom, req.IdTo, req.RecentDays, skipZeroBalance)
+	// New clients supply a stable id and never wait for SMTP in the HTTP request.
+	// Preserve the original synchronous response for legacy clients and dry runs.
+	if req.RequestID != "" && !req.DryRun {
+		queueMailBroadcast(c, req)
+		return
+	}
+	targets, err := req.targets()
 	if err != nil {
 		common.ApiErrorMsg(c, err.Error())
 		return
 	}
-	if len(targets) == 0 {
-		common.ApiErrorMsg(c, "no recipients matched")
-		return
+	result := mailBroadcastResult{Matched: len(targets)}
+	if !req.DryRun {
+		batch := "mail_" + common.GetRandomString(30)
+		result, err = deliverMailBroadcast(req, targets, requestEmailOrigin(c), batch, common.SendEmail, nil)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
 	}
-
-	now := time.Now().Unix()
-	batchId := "mail_" + common.GetRandomString(30)
-
-	if req.DryRun {
-		common.ApiSuccess(c, gin.H{
-			"matched": len(targets), "sent": 0, "failed": 0, "skipped": 0,
-			"site_message_sent": 0,
-		})
-		return
-	}
-
-	sent, failed, skipped, siteMessageSent := 0, 0, 0, 0
-	baseURL := requestEmailOrigin(c)
-	failures := make([]string, 0)
-	for _, target := range targets {
-		if req.SendSiteMessage {
-			if err := createBroadcastSiteMessage(req, target, now, batchId, baseURL); err != nil {
-				failed++
-				if len(failures) < 20 {
-					failures = append(failures, fmt.Sprintf("User #%d: platform message delivery failed", target.Id))
-				}
-			} else {
-				siteMessageSent++
-			}
-		}
-		if !req.SendEmail {
-			continue
-		}
-		email := strings.TrimSpace(target.Email)
-		if email == "" {
-			skipped++
-			continue
-		}
-		if _, err := mail.ParseAddress(email); err != nil {
-			skipped++
-			continue
-		}
-		if err := common.SendEmail(req.Subject, email, renderMailBroadcastContent(req, target, baseURL)); err != nil {
-			failed++
-			if len(failures) < 20 {
-				failures = append(failures, fmt.Sprintf("%s: %s", model.FormatMailBroadcastTargetLabel(target), err.Error()))
-			}
-			continue
-		}
-		sent++
-	}
-
-	common.ApiSuccess(c, gin.H{
-		"matched": len(targets), "sent": sent, "failed": failed, "skipped": skipped,
-		"site_message_sent": siteMessageSent,
-		"failures":          failures,
-	})
+	common.ApiSuccess(c, result)
 }

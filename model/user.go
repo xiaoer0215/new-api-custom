@@ -257,6 +257,10 @@ func (user *User) GetSetting() dto.UserSetting {
 			common.SysLog(common.LogText("failed to unmarshal setting: %s", err.Error()))
 		}
 	}
+	if setting.RecordIpLog == nil {
+		recordIpLog := true
+		setting.RecordIpLog = &recordIpLog
+	}
 	return setting
 }
 
@@ -704,7 +708,12 @@ func (user *User) TransferAffQuotaToQuota(quota int) error {
 	}
 
 	// 提交事务
-	return tx.Commit().Error
+	if err := tx.Commit().Error; err != nil {
+		return err
+	}
+	rearmWalletQuotaReminderIfRecovered(user.Id)
+	common.NotifyConsoleUser(user.Id, common.ConsoleBalance)
+	return nil
 }
 
 func (user *User) prepareForInsert(tx *gorm.DB) error {
@@ -1554,17 +1563,13 @@ func IncreaseUserQuota(id int, quota int, db bool) (err error) {
 	if err := common.ValidateWalletQuota(quota); err != nil {
 		return err
 	}
-	gopool.Go(func() {
-		err := cacheIncrUserQuota(id, int64(quota))
-		if err != nil {
-			common.SysLog("failed to increase user quota: " + err.Error())
-		}
-	})
 	if !db && common.BatchUpdateEnabled {
 		addNewRecord(BatchUpdateTypeUserQuota, id, quota)
-		return nil
+	} else if err := increaseUserQuota(id, quota); err != nil {
+		return err
 	}
-	return increaseUserQuota(id, quota)
+	syncCreditUserQuotaCache(id, quota, "wallet")
+	return nil
 }
 
 func increaseUserQuota(id int, quota int) (err error) {
@@ -1590,17 +1595,20 @@ func DecreaseUserQuota(id int, quota int, db bool) (err error) {
 	if quota < 0 {
 		return errors.New("quota cannot be negative")
 	}
-	gopool.Go(func() {
-		err := cacheDecrUserQuota(id, int64(quota))
-		if err != nil {
-			common.SysLog(common.LogText("failed to decrease user quota: %s", err.Error()))
-		}
-	})
 	if !db && common.BatchUpdateEnabled {
 		addNewRecord(BatchUpdateTypeUserQuota, id, -quota)
+		if cacheErr := cacheDecrUserQuota(id, int64(quota)); cacheErr != nil {
+			common.SysLog(common.LogText("failed to decrease user quota: %s", cacheErr.Error()))
+		}
 		return nil
 	}
-	return decreaseUserQuota(id, quota)
+	if err := decreaseUserQuota(id, quota); err != nil {
+		return err
+	}
+	if cacheErr := cacheDecrUserQuota(id, int64(quota)); cacheErr != nil {
+		common.SysLog(common.LogText("failed to decrease user quota: %s", cacheErr.Error()))
+	}
+	return nil
 }
 
 func decreaseUserQuota(id int, quota int) (err error) {
@@ -1637,6 +1645,7 @@ func GetRootUser() (user *User) {
 func RecordSuccessfulLogin(id int, ip, method string) {
 	current, _ := netip.ParseAddr(strings.TrimSpace(ip))
 	current = current.Unmap()
+	messageCreated := false
 	err := DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&User{}).Where("id = ?", id).Update("last_login_at", common.GetTimestamp()).Error; err != nil {
 			return err
@@ -1657,12 +1666,14 @@ func RecordSuccessfulLogin(id int, ip, method string) {
 			return err
 		}
 		if previous.IsValid() && !previous.IsUnspecified() {
-			notifyLoginIPChange(tx, id, method, current.String())
+			messageCreated = notifyLoginIPChange(tx, id, method, current.String())
 		}
 		return nil
 	})
 	if err != nil {
 		common.SysError(common.LogText("failed to update user last login data: %s", err.Error()))
+	} else if messageCreated {
+		common.NotifyConsoleUser(id, common.ConsoleMessages)
 	}
 }
 

@@ -394,9 +394,10 @@ function OAuthDomainAppsEditor({
                 </FormItem>
               )}
               <Button
+                tone='danger'
                 type='button'
                 variant='ghost'
-                className='text-destructive lg:self-end'
+                className='lg:self-end'
                 onClick={() =>
                   setApps((current) =>
                     current.filter((_, appIndex) => appIndex !== index)
@@ -425,7 +426,11 @@ function OAuthDomainAppsEditor({
             >
               {t('Add domain app')}
             </Button>
-            <Button type='button' onClick={saveApps} disabled={isSaving}>
+            <Button
+              type='button'
+              onClick={saveApps}
+              disabled={isSaving}
+            >
               {isSaving ? t('Saving...') : t('Save domain apps')}
             </Button>
           </div>

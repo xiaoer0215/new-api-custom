@@ -144,7 +144,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 				sr.Error(err)
 			}
 		}
-	})
+	}, helper.WithFirstResponsePredicate(hasOpenAIStreamOutput))
 
 	info.StreamStatus.RequireTerminal()
 	if service.GetCyberPolicyMark(c) != nil {
@@ -192,6 +192,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		usage.CompletionTokens += toolCount * 7
 	}
 	if info.RelayMode == relayconstant.RelayModeChatCompletions && strings.TrimSpace(responseTextBuilder.String()) == "" && toolCount == 0 &&
+		!info.PerformanceBusinessRejection &&
 		(info.StreamStatus == nil || info.StreamStatus.EndReason != relaycommon.StreamEndReasonClientGone) {
 		emptyErr := types.NewOpenAIError(errors.New("upstream returned an empty response"), types.ErrorCodeEmptyResponse, http.StatusOK)
 		emptyErr.SetClientOverride(http.StatusBadGateway, "upstream returned an empty response")
@@ -315,7 +316,7 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 			break
 		}
 	}
-	if info.RelayMode == relayconstant.RelayModeChatCompletions && !meaningful {
+	if info.RelayMode == relayconstant.RelayModeChatCompletions && !meaningful && !info.PerformanceBusinessRejection {
 		emptyErr := types.NewOpenAIError(errors.New("upstream returned an empty response"), types.ErrorCodeEmptyResponse, http.StatusOK)
 		emptyErr.SetClientOverride(http.StatusBadGateway, "upstream returned an empty response")
 		return &simpleResponse.Usage, emptyErr

@@ -109,6 +109,7 @@ export function ApiEndpointsSection({ data }: { data: string }) {
                 {index === 0 ? t('Default') : t('API Endpoint')}
               </span>
               <Button
+                tone='danger'
                 type='button'
                 variant='ghost'
                 size='icon'

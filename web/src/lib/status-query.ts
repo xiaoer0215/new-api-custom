@@ -135,7 +135,7 @@ export function readCachedStatus(): StatusData | null {
 }
 
 /** Persist the latest status so the next cold start can render before fetching. */
-function writeCachedStatus(status: StatusData | null): void {
+export function writeCachedStatus(status: StatusData | null): void {
   try {
     if (typeof window !== 'undefined' && status) {
       window.localStorage.setItem(STATUS_STORAGE_KEY, JSON.stringify(status))

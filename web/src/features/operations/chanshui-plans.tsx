@@ -121,6 +121,7 @@ function ScheduleControls({
       </label>
       {editable && Number(hours) !== schedule.interval_hours && (
         <Button
+          tone='info'
           size='sm'
           variant='outline'
           disabled={!valid || mutation.isPending}

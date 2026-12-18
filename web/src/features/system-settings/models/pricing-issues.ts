@@ -67,6 +67,7 @@ export function useModelPricingIssues() {
     queryKey: MODEL_PRICING_ISSUES_QUERY_KEY,
     queryFn: getModelPricingIssues,
     enabled: canEdit,
+    refetchOnWindowFocus: false,
     meta: { errorToast: false },
   })
 }

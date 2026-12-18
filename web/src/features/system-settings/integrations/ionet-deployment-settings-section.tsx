@@ -186,6 +186,7 @@ export function IoNetDeploymentSettingsSection({
                         />
                       </FormControl>
                       <Button
+                        tone='violet'
                         type='button'
                         variant='secondary'
                         onClick={handleTestConnection}

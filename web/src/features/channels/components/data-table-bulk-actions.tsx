@@ -113,6 +113,7 @@ export function DataTableBulkActions<TData>({
           <TooltipTrigger
             render={
               <Button
+                tone='success'
                 variant='outline'
                 size='icon'
                 onClick={handleEnableAll}
@@ -134,6 +135,7 @@ export function DataTableBulkActions<TData>({
           <TooltipTrigger
             render={
               <Button
+                tone='warning'
                 variant='outline'
                 size='icon'
                 onClick={handleDisableAll}

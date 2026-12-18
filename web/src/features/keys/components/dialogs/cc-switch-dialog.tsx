@@ -234,6 +234,7 @@ export function CCSwitchDialog(props: Props) {
         <>
           {status?.show_client_downloads && (
             <Button
+              tone='info'
               variant='ghost'
               render={
                 <a

@@ -276,7 +276,7 @@ export function RedPacketsPage() {
   const activeQuery = useQuery({
     queryKey: ['red-packets', 'active', 'display'],
     queryFn: () => getActiveRedPackets(true, true),
-    refetchInterval: 30_000,
+    staleTime: Infinity,
   })
   const now = Math.floor(Date.now() / 1000)
   const [titleI18n, setTitleI18n] = useState<Record<string, string>>({})

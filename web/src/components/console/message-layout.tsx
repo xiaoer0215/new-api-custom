@@ -73,10 +73,10 @@ export function MessageArticle(props: {
   children: ReactNode
 }) {
   return (
-    <article className='w-full min-w-0 px-5 py-7 [overflow-wrap:anywhere] sm:p-9'>
+    <article className='w-full min-w-0 p-4 [overflow-wrap:anywhere] @2xl/inbox:p-7 @5xl/inbox:p-9'>
       <header className='border-b pb-5'>
-        <div className='flex flex-wrap-reverse items-start justify-between gap-x-3 gap-y-1'>
-          <h2 className='min-w-0 flex-auto basis-44 text-[15px] leading-7 font-semibold tracking-tight'>
+        <div className='flex flex-col-reverse items-stretch justify-between gap-3 @2xl/inbox:flex-row @2xl/inbox:items-start'>
+          <h2 className='min-w-0 flex-auto text-base leading-6 font-semibold tracking-tight @2xl/inbox:basis-44'>
             {props.title}
           </h2>
           {props.tools}

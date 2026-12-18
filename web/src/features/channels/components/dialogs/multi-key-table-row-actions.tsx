@@ -42,6 +42,7 @@ export function MultiKeyTableRowActions({
     <div className='flex justify-end gap-2'>
       {isEnabled ? (
         <Button
+          tone='warning'
           variant='outline'
           size='sm'
           onClick={() => onAction({ type: 'disable', keyIndex })}
@@ -50,6 +51,7 @@ export function MultiKeyTableRowActions({
         </Button>
       ) : (
         <Button
+          tone='success'
           variant='outline'
           size='sm'
           onClick={() => onAction({ type: 'enable', keyIndex })}

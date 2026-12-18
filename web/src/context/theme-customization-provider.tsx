@@ -48,6 +48,8 @@ import {
   writeThemePreference,
 } from '@/lib/theme-storage'
 
+import { useSiteTheme } from './site-theme-provider'
+
 function applyAttribute(name: string, value: string | null) {
   if (typeof document === 'undefined') return
   const body = document.body
@@ -94,14 +96,16 @@ export function ThemeCustomizationProvider(props: {
   siteRadius?: unknown
   children: React.ReactNode
 }) {
-  const [preset, _setPreset] = useState<ThemePreset>(() =>
+  const { draft, saved } = useSiteTheme()
+  const site = draft ?? saved
+  const [localPreset, _setPreset] = useState<ThemePreset>(() =>
     readThemePreference<ThemePreset>(
       THEME_STORAGE_KEYS.preset,
       THEME_PRESET_VALUES,
       DEFAULT_THEME_CUSTOMIZATION.preset
     )
   )
-  const [customAccent, _setCustomAccent] = useState<string>(() =>
+  const [localAccent, _setCustomAccent] = useState<string>(() =>
     readThemePreference<string>(
       THEME_STORAGE_KEYS.accent,
       isHexColor,
@@ -115,9 +119,13 @@ export function ThemeCustomizationProvider(props: {
       DEFAULT_THEME_CUSTOMIZATION.radius
     )
   )
-  const radius = THEME_RADIUS_VALUES.has(props.siteRadius as ThemeRadius)
-    ? (props.siteRadius as ThemeRadius)
-    : localRadius
+  const preset = site?.preset ?? localPreset
+  const customAccent = site?.accent ?? localAccent
+  const radius =
+    site?.radius ??
+    (THEME_RADIUS_VALUES.has(props.siteRadius as ThemeRadius)
+      ? (props.siteRadius as ThemeRadius)
+      : localRadius)
   const [scale, _setScale] = useState<ThemeScale>(() =>
     readThemePreference<ThemeScale>(
       THEME_STORAGE_KEYS.scale,
@@ -125,13 +133,15 @@ export function ThemeCustomizationProvider(props: {
       DEFAULT_THEME_CUSTOMIZATION.scale
     )
   )
-  const [contentLayout, _setContentLayout] = useState<ContentLayout>(() =>
+  const [localContentLayout, _setContentLayout] = useState<ContentLayout>(() =>
     readThemePreference<ContentLayout>(
       THEME_STORAGE_KEYS.contentLayout,
       CONTENT_LAYOUT_VALUES,
       DEFAULT_THEME_CUSTOMIZATION.contentLayout
     )
   )
+
+  const contentLayout = site?.contentLayout ?? localContentLayout
 
   // Keep the first render and subsequent changes in sync before paint.
   useLayoutEffect(() => {

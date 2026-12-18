@@ -262,7 +262,7 @@ export function CheckinCalendarCard({
         disableHoverEffect
       >
         <div className='flex items-center gap-3'>
-          <span className='bg-primary/7 text-primary grid size-10 shrink-0 place-items-center rounded-md'>
+          <span className='bg-creative/8 text-creative grid size-10 shrink-0 place-items-center rounded-md'>
             <LockKeyhole className='size-5' aria-hidden />
           </span>
           <div className='grid min-w-0 gap-1'>
@@ -277,7 +277,8 @@ export function CheckinCalendarCard({
         {membershipVisible && (
           <Button
             variant='outline'
-            className='text-primary mt-4 w-full'
+            tone='violet'
+            className='mt-4 w-full'
             render={<Link to='/console/member_upgrade' />}
           >
             {t('View PRO membership')}
@@ -377,6 +378,7 @@ export function CheckinCalendarCard({
               </div>
             </button>
             <Button
+              variant='violet'
               onClick={() => doCheckin()}
               disabled={checkinLoading || checkedToday}
               size='sm'

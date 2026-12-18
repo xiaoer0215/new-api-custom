@@ -19,6 +19,8 @@ For commercial licensing, please contact support@quantumnous.com
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Alert, AlertDescription } from '@/components/ui/alert'
+
 declare global {
   interface Window {
     turnstile?: {
@@ -47,6 +49,7 @@ export function Turnstile(props: TurnstileProps) {
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    if (!props.siteKey) return
     const container = ref.current
     let disposed = false
     let rendered = false
@@ -54,6 +57,7 @@ export function Turnstile(props: TurnstileProps) {
     const fail = () => {
       if (disposed) return
       callbacks.current.onVerify('')
+      callbacks.current.onExpire?.()
       setFailed(true)
     }
     const render = () => {
@@ -105,6 +109,16 @@ export function Turnstile(props: TurnstileProps) {
       container?.replaceChildren()
     }
   }, [props.siteKey, attempt])
+
+  if (!props.siteKey) {
+    return (
+      <Alert variant='destructive'>
+        <AlertDescription>
+          {t('Turnstile is enabled but site key is empty.')}
+        </AlertDescription>
+      </Alert>
+    )
+  }
 
   return (
     <div className={props.className}>

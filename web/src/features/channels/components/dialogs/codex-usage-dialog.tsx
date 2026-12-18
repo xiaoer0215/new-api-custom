@@ -48,7 +48,11 @@ import { useTranslation } from 'react-i18next'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Dialog } from '@/components/dialog'
-import { StatusBadge, type StatusBadgeProps } from '@/components/status-badge'
+import {
+  StatusBadge,
+  textColorMap,
+  type StatusBadgeProps,
+} from '@/components/status-badge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -357,7 +361,7 @@ const RESET_CREDIT_STATUS_BADGE: Record<
   { label: string; variant: StatusBadgeProps['variant'] }
 > = {
   available: { label: 'Available', variant: 'success' },
-  redeemed: { label: 'Redeemed', variant: 'neutral' },
+  redeemed: { label: 'Redeemed', variant: 'info' },
   expired: { label: 'Expired', variant: 'warning' },
 }
 
@@ -404,7 +408,7 @@ function getUsageStatusBadge(
 ) {
   if (!rateLimit || Object.keys(rateLimit).length === 0) {
     return (
-      <StatusBadge label={t('Pending')} variant='neutral' copyable={false} />
+      <StatusBadge label={t('Pending')} variant='warning' copyable={false} />
     )
   }
   if (rateLimit.allowed && !rateLimit.limit_reached) {
@@ -417,33 +421,6 @@ function getUsageStatusBadge(
 
 function formatLabelValue(label: string, value: string) {
   return label.endsWith('：') ? `${label}${value}` : `${label} ${value}`
-}
-
-const percentTextClassName: Record<
-  NonNullable<StatusBadgeProps['variant']>,
-  string
-> = {
-  success: 'text-success',
-  warning: 'text-warning',
-  danger: 'text-destructive',
-  info: 'text-info',
-  neutral: 'text-muted-foreground',
-  purple: 'text-chart-4',
-  amber: 'text-warning',
-  blue: 'text-chart-1',
-  cyan: 'text-chart-2',
-  green: 'text-success',
-  grey: 'text-muted-foreground',
-  indigo: 'text-chart-1',
-  'light-blue': 'text-info',
-  'light-green': 'text-emerald-500 dark:text-emerald-300',
-  lime: 'text-chart-3',
-  orange: 'text-warning',
-  pink: 'text-chart-5',
-  red: 'text-destructive',
-  teal: 'text-chart-2',
-  violet: 'text-chart-4',
-  yellow: 'text-warning',
 }
 
 type RateLimitWindowProps = {
@@ -478,7 +455,7 @@ function RateLimitWindow(props: RateLimitWindowProps) {
             <div
               className={cn(
                 'text-xl leading-none font-semibold tabular-nums',
-                percentTextClassName[variant ?? 'neutral']
+                textColorMap[variant ?? 'neutral']
               )}
             >
               {hasData ? `${percent}%` : '-'}
@@ -496,7 +473,7 @@ function RateLimitWindow(props: RateLimitWindowProps) {
             aria-label={`${props.title} usage: ${percent}%`}
             className={cn(
               'mt-1 [&_[data-slot=progress-indicator]]:bg-current',
-              percentTextClassName[variant ?? 'neutral']
+              textColorMap[variant ?? 'neutral']
             )}
           />
         ) : (

@@ -381,6 +381,27 @@ afterAll(() => {
 })
 
 describe('API keys mutate drawer Auto group integration', () => {
+  test('gives the key name a full row and lets the group ratio wrap', async () => {
+    installApiFixtures([])
+    await renderCreateDrawer()
+
+    const fields = document.querySelector('[data-key-settings-fields]')
+    assert.ok(fields)
+    assert.ok(fields.classList.contains('grid-cols-1'))
+
+    const keyName = getControlByLabel<HTMLInputElement>('Key name')
+    const groupSelector = getControlByLabel<HTMLButtonElement>('Group')
+    assert.equal(
+      keyName.closest('[data-slot="form-item"]')?.parentElement,
+      fields
+    )
+    assert.equal(
+      groupSelector.closest('[data-slot="form-item"]')?.parentElement,
+      fields
+    )
+    assert.ok(groupSelector.firstElementChild?.classList.contains('flex-wrap'))
+  })
+
   test('hides disabled entries while keeping passwordless key copying available', async () => {
     installApiFixtures([], false)
     await renderCreateDrawer({

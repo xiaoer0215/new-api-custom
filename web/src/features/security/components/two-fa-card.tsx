@@ -116,7 +116,7 @@ export function TwoFACard({ loading: pageLoading }: TwoFACardProps) {
                     ) : (
                       <StatusBadge
                         label={t('Disabled')}
-                        variant='neutral'
+                        variant='warning'
                         showDot
                         copyable={false}
                       />
@@ -155,6 +155,7 @@ export function TwoFACard({ loading: pageLoading }: TwoFACardProps) {
             {status.enabled && (
               <div className='flex flex-col gap-3 border-t pt-6 sm:flex-row xl:flex-col 2xl:flex-row'>
                 <Button
+                  tone='warning'
                   variant='outline'
                   className='flex-1'
                   onClick={() => dialogs.open('backup')}

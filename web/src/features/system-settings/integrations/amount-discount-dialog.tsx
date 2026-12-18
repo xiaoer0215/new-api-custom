@@ -130,7 +130,10 @@ export function AmountDiscountDialog({
           >
             {t('Cancel')}
           </Button>
-          <Button type='submit' form={AMOUNT_DISCOUNT_FORM_ID}>
+          <Button
+            type='submit'
+            form={AMOUNT_DISCOUNT_FORM_ID}
+          >
             {isEditMode ? t('Update') : t('Add')}
           </Button>
         </>

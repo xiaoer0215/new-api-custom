@@ -50,7 +50,7 @@ export function WalletStatsCard(props: WalletStatsCardProps) {
             />
             {t('Current Balance')}
           </span>
-          <span className='rounded border border-[var(--wallet-divider)] bg-[var(--wallet-surface)] px-2 py-1 text-xs font-medium text-[var(--wallet-accent-text)]'>
+          <span className='text-success rounded-md bg-(--status-good)/10 px-2 py-1 text-xs font-medium'>
             {t('Active')}
           </span>
         </div>

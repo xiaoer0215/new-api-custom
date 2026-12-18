@@ -837,6 +837,7 @@ function AuditPage({ module }: { module: AuditModule }) {
                     </p>
                     <div className='flex flex-wrap gap-2'>
                       <Button
+                        tone='success'
                         type='button'
                         variant='outline'
                         disabled={!config.endpoints.length}
@@ -853,6 +854,7 @@ function AuditPage({ module }: { module: AuditModule }) {
                         {t('Enable all nodes')}
                       </Button>
                       <Button
+                        tone='warning'
                         type='button'
                         variant='outline'
                         disabled={!config.endpoints.length}
@@ -889,6 +891,7 @@ function AuditPage({ module }: { module: AuditModule }) {
                           </label>
                           <div className='flex gap-2'>
                             <Button
+                              tone='violet'
                               type='button'
                               variant='outline'
                               disabled={probing !== null}
@@ -927,6 +930,7 @@ function AuditPage({ module }: { module: AuditModule }) {
                               {t('Move down')}
                             </Button>
                             <Button
+                              tone='danger'
                               type='button'
                               variant='outline'
                               onClick={() =>
@@ -1282,6 +1286,7 @@ function AuditPage({ module }: { module: AuditModule }) {
                       {t('Reset')}
                     </Button>
                     <Button
+                      tone='danger'
                       variant='outline'
                       disabled={selected.length === 0 || busy}
                       onClick={() => setPendingDelete(selected)}
@@ -1525,6 +1530,7 @@ function AuditPage({ module }: { module: AuditModule }) {
                 </>
                 <div className='flex gap-3'>
                   <Button
+                    tone='danger'
                     variant='outline'
                     onClick={() => setPendingDelete([detail.id])}
                   >
@@ -1532,6 +1538,7 @@ function AuditPage({ module }: { module: AuditModule }) {
                   </Button>
                   {detail.auto_banned && (
                     <Button
+                      tone='success'
                       variant='outline'
                       disabled={busy}
                       onClick={() => void enableUser(detail.user_id)}
@@ -1560,6 +1567,7 @@ function AuditPage({ module }: { module: AuditModule }) {
                 {t('Cancel')}
               </Button>
               <Button
+                variant='warning'
                 onClick={() => {
                   update('mode', 'blocking')
                   setBlockingConfirm(false)

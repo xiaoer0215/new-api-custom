@@ -97,11 +97,11 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
             </DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuItem
+            variant='destructive'
             onSelect={(e) => {
               e.preventDefault()
               setDeleteConfirmOpen(true)
             }}
-            className='text-destructive focus:text-destructive'
           >
             {t('Delete')}
             <DropdownMenuShortcut>

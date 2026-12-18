@@ -304,6 +304,8 @@ func Recharge(referenceId string, customerId string, callerIp string, receipts .
 	}
 
 	content := fmt.Sprintf("使用在线充值成功，充值金额: %v，支付金额：%d", logger.FormatQuota(quotaToAdd), topUp.Amount)
+	syncCreditUserQuotaCache(topUp.UserId, quotaToAdd, "top-up")
+	common.NotifyConsoleUser(topUp.UserId, common.ConsoleBalance, common.ConsoleMessages)
 	RecordTopupOperationLog(topUp.UserId, content, callerIp, topUp.PaymentMethod, PaymentMethodStripe, "topup.success", map[string]interface{}{
 		"quota":  logger.FormatQuota(quotaToAdd),
 		"amount": fmt.Sprintf("%d", topUp.Amount),
@@ -375,6 +377,8 @@ func rechargeOnlineProvider(tradeNo string, actualPaymentMethod string, callerIP
 	}
 
 	content := fmt.Sprintf("使用在线充值成功，充值金额: %v，支付金额：%f", logger.LogQuota(quotaToAdd), payMoney)
+	syncCreditUserQuotaCache(userID, quotaToAdd, "top-up")
+	common.NotifyConsoleUser(userID, common.ConsoleBalance, common.ConsoleMessages)
 	RecordTopupOperationLog(userID, content, callerIP, paymentMethod, provider, "topup.success", map[string]interface{}{
 		"quota":  logger.LogQuota(quotaToAdd),
 		"amount": fmt.Sprintf("%.2f", payMoney),
@@ -893,6 +897,8 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 
 	// 事务外记录日志，避免阻塞
 	content := fmt.Sprintf("管理员补单成功，充值金额: %v，支付金额：%f", logger.FormatQuota(quotaToAdd), payMoney)
+	syncCreditUserQuotaCache(userId, quotaToAdd, "top-up")
+	common.NotifyConsoleUser(userId, common.ConsoleBalance, common.ConsoleMessages)
 	RecordTopupOperationLog(userId, content, callerIp, paymentMethod, "admin", "topup.manual", map[string]interface{}{
 		"quota":  logger.FormatQuota(quotaToAdd),
 		"amount": fmt.Sprintf("%.2f", payMoney),
@@ -977,6 +983,8 @@ func RechargeCreem(referenceId string, customerEmail string, customerName string
 	}
 
 	content := fmt.Sprintf("使用Creem充值成功，充值额度: %v，支付金额：%.2f", quotaToAdd, topUp.Money)
+	syncCreditUserQuotaCache(topUp.UserId, quotaToAdd, "top-up")
+	common.NotifyConsoleUser(topUp.UserId, common.ConsoleBalance, common.ConsoleMessages)
 	RecordTopupOperationLog(topUp.UserId, content, callerIp, topUp.PaymentMethod, PaymentMethodCreem, "topup.success", map[string]interface{}{
 		"quota":  logger.FormatQuota(quotaToAdd),
 		"amount": fmt.Sprintf("%.2f", topUp.Money),
@@ -1047,6 +1055,8 @@ func RechargeWaffo(tradeNo string, callerIp string, receipts ...TopUpPaidReceipt
 
 	if quotaToAdd > 0 {
 		content := fmt.Sprintf("Waffo充值成功，充值额度: %v，支付金额: %.2f", logger.FormatQuota(quotaToAdd), topUp.Money)
+		syncCreditUserQuotaCache(topUp.UserId, quotaToAdd, "top-up")
+		common.NotifyConsoleUser(topUp.UserId, common.ConsoleBalance, common.ConsoleMessages)
 		RecordTopupOperationLog(topUp.UserId, content, callerIp, topUp.PaymentMethod, PaymentMethodWaffo, "topup.success", map[string]interface{}{
 			"quota":  logger.FormatQuota(quotaToAdd),
 			"amount": fmt.Sprintf("%.2f", topUp.Money),
@@ -1118,6 +1128,8 @@ func RechargeWaffoPancake(tradeNo string, receipts ...TopUpPaidReceipt) (err err
 
 	if quotaToAdd > 0 {
 		content := fmt.Sprintf("Waffo Pancake充值成功，充值额度: %v，支付金额: %.2f", logger.FormatQuota(quotaToAdd), topUp.Money)
+		syncCreditUserQuotaCache(topUp.UserId, quotaToAdd, "top-up")
+		common.NotifyConsoleUser(topUp.UserId, common.ConsoleBalance, common.ConsoleMessages)
 		RecordTopupOperationLog(topUp.UserId, content, "", topUp.PaymentMethod, PaymentMethodWaffoPancake, "topup.success", map[string]interface{}{
 			"quota":  logger.FormatQuota(quotaToAdd),
 			"amount": fmt.Sprintf("%.2f", topUp.Money),

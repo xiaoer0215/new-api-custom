@@ -32,6 +32,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import useDialogState from '@/hooks/use-dialog'
+import { MembershipBadge } from '@/features/subscriptions/components/membership-badge'
+import { useMembership } from '@/features/subscriptions/hooks/use-membership'
 import { useIsSidebarModuleVisible } from '@/hooks/use-sidebar-config'
 import { useUserDisplay } from '@/hooks/use-user-display'
 import {
@@ -43,7 +45,7 @@ import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
-const avatarFallbackClassName = 'font-semibold text-white'
+const avatarFallbackClassName = 'font-semibold'
 
 export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
   const { t } = useTranslation()
@@ -62,7 +64,7 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
     [avatarName]
   )
   const avatarUrl = getUserAvatarUrl(user?.id)
-  const isProMember = /^(s?vip|pro)$/i.test(String(user?.group || ''))
+  const { active: isProMember } = useMembership(user?.group)
 
   return (
     <>
@@ -84,7 +86,7 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
             className={cn(
               'relative inline-flex rounded-full',
               isProMember &&
-                'bg-gradient-to-br from-amber-200 via-yellow-400 to-orange-500 p-[1.5px] shadow-[0_0_0_1px_rgba(251,191,36,0.26)]'
+                'bg-creative/40 p-[1.5px]'
             )}
           >
             <Avatar className='ring-background size-6 rounded-full ring-1'>
@@ -97,7 +99,7 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
               </AvatarFallback>
             </Avatar>
             {isProMember ? (
-              <span className='ring-background absolute -top-1.5 -right-1.5 grid h-3.5 w-3.5 place-items-center rounded-full bg-amber-400 text-white ring-1'>
+              <span className='ring-background absolute -top-1.5 -right-1.5 grid h-3.5 w-3.5 place-items-center rounded-full bg-creative-solid text-white ring-1'>
                 <Crown className='h-2.5 w-2.5' />
               </span>
             ) : null}
@@ -125,7 +127,7 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
               className={cn(
                 'relative inline-flex rounded-full',
                 isProMember &&
-                  'bg-gradient-to-br from-amber-200 via-yellow-400 to-orange-500 p-[1.5px] shadow-[0_0_0_1px_rgba(251,191,36,0.26)]'
+                  'bg-creative/40 p-[1.5px]'
               )}
             >
               <Avatar className='ring-background size-8 rounded-full ring-1'>
@@ -138,7 +140,7 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
                 </AvatarFallback>
               </Avatar>
               {isProMember ? (
-                <span className='ring-background absolute -top-1.5 -right-1.5 grid h-4 w-4 place-items-center rounded-full bg-amber-400 text-white ring-1'>
+                <span className='ring-background absolute -top-1.5 -right-1.5 grid h-4 w-4 place-items-center rounded-full bg-creative-solid text-white ring-1'>
                   <Crown className='h-2.5 w-2.5' />
                 </span>
               ) : null}
@@ -147,19 +149,19 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
               <p className='text-foreground truncate text-sm font-medium'>
                 {displayName}
               </p>
-              <div className='flex items-center gap-1.5'>
+              <div className='flex flex-wrap items-center gap-1.5'>
                 <span className='text-muted-foreground text-xs'>
                   {roleLabel}
                 </span>
-                {user?.group && (
+                {isProMember ? (
+                  <MembershipBadge active />
+                ) : user?.group && (
                   <>
                     <span className='text-muted-foreground text-xs'>
                       {'\u2022'}
                     </span>
                     <span className='text-muted-foreground truncate text-xs'>
-                      {/^(s?vip|pro)$/i.test(String(user.group))
-                        ? 'Pro'
-                        : String(user.group)}
+                      {user.group}
                     </span>
                   </>
                 )}
@@ -177,7 +179,10 @@ export function ProfileDropdown(props: { showDetails?: boolean } = {}) {
           )}
 
           {isWalletVisible && (
-            <DropdownMenuItem onClick={() => navigate({ to: '/wallet' })}>
+            <DropdownMenuItem
+              variant='info'
+              onClick={() => navigate({ to: '/wallet' })}
+            >
               <Wallet className='size-4' />
               {t('Wallet')}
             </DropdownMenuItem>

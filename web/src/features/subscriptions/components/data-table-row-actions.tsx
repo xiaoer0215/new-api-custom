@@ -60,9 +60,9 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
       <Tooltip>
         <TooltipTrigger render={<span className='inline-flex' />}>
           <Button
+            tone='danger'
             variant='ghost'
             size='icon-sm'
-            className='text-destructive'
             aria-label={t('Delete plan')}
             disabled={(row.original.active_subscriptions ?? 0) > 0}
             onClick={() => {
@@ -100,6 +100,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         <TooltipTrigger
           render={
             <Button
+              tone='warning'
               variant='ghost'
               size='icon-sm'
               disabled={!complianceConfirmed}

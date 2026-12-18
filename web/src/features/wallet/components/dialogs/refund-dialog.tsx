@@ -82,6 +82,7 @@ export function RefundDialog(props: {
             {t('Cancel')}
           </Button>
           <Button
+            variant='warning'
             disabled={!valid || quote.isFetching || mutation.isPending}
             onClick={() => mutation.mutate()}
           >

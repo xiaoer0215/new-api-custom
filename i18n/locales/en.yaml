@@ -44,6 +44,7 @@ relay.access_token_unsupported: "Access tokens are not supported here"
 relay.request_rejected: "Request rejected by policy"
 relay.request_plugin_failed: "A request plugin failed"
 relay.response_rejected: "Response stopped by policy"
+relay.upstream_no_output: "The upstream ended the response without returning anything"
 
 # Emails and the name of the token created at registration
 user.default_token_name: "{{.Username}}'s initial token"
@@ -149,3 +150,4 @@ common.invalid_input: "Invalid input"
 account.restricted: "Your account has been flagged by platform risk control, so some features are temporarily suspended. Please contact customer support for assistance."
 channel.notify_scheduled_subject: "Channel \"{{.Name}}\" (#{{.Id}}) plugin notification"
 user.registration_password_weak: "Password requirements not met."
+user.registration_password_length: "Password must contain between 8 and 32 characters."

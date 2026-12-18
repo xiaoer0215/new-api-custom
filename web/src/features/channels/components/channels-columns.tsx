@@ -185,7 +185,7 @@ function ChannelMonitorRoleBadge({
     return (
       <StatusBadge
         label={t('Disabled')}
-        variant='neutral'
+        variant='warning'
         size='sm'
         copyable={false}
       />

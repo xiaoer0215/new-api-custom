@@ -462,14 +462,22 @@ func MarkTicketReadByUser(ticketId int, userId int) error {
 	if ticketId <= 0 || userId <= 0 {
 		return errors.New("invalid ticket id")
 	}
-	return DB.Model(&Ticket{}).Where("id = ? AND user_id = ?", ticketId, userId).Update("user_unread", false).Error
+	result := DB.Model(&Ticket{}).Where("id = ? AND user_id = ? AND user_unread = ?", ticketId, userId, true).Update("user_unread", false)
+	if result.Error == nil && result.RowsAffected > 0 {
+		common.NotifyConsoleUser(userId, common.ConsoleTicketUnread)
+	}
+	return result.Error
 }
 
 func MarkTicketReadByAdmin(ticketId int) error {
 	if ticketId <= 0 {
 		return errors.New("invalid ticket id")
 	}
-	return DB.Model(&Ticket{}).Where("id = ?", ticketId).Update("admin_unread", false).Error
+	result := DB.Model(&Ticket{}).Where("id = ? AND admin_unread = ?", ticketId, true).Update("admin_unread", false)
+	if result.Error == nil && result.RowsAffected > 0 {
+		common.NotifyTicketAdminsRead()
+	}
+	return result.Error
 }
 
 func CountUnreadUserTickets(userId int) (int64, error) {

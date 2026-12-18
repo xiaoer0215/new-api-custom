@@ -266,13 +266,19 @@ export function useDeploymentsColumns(opts: {
               <Eye />
             </Button>
             <DataTableRowActionMenu ariaLabel={t('Open menu')}>
-              <DropdownMenuItem onClick={() => opts.onViewDetails(id)}>
+              <DropdownMenuItem
+                variant='info'
+                onClick={() => opts.onViewDetails(id)}
+              >
                 {t('View details')}
                 <DropdownMenuShortcut>
                   <Info size={16} />
                 </DropdownMenuShortcut>
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => opts.onUpdateConfig(id)}>
+              <DropdownMenuItem
+                variant='info'
+                onClick={() => opts.onUpdateConfig(id)}
+              >
                 {t('Update configuration')}
                 <DropdownMenuShortcut>
                   <Settings2 size={16} />
@@ -284,7 +290,10 @@ export function useDeploymentsColumns(opts: {
                   <Timer size={16} />
                 </DropdownMenuShortcut>
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => opts.onRename(id, currentName)}>
+              <DropdownMenuItem
+                variant='info'
+                onClick={() => opts.onRename(id, currentName)}
+              >
                 {t('Rename deployment')}
                 <DropdownMenuShortcut>
                   <Pencil size={16} />
@@ -292,8 +301,8 @@ export function useDeploymentsColumns(opts: {
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
+                variant='destructive'
                 onClick={() => opts.onDelete(row.original)}
-                className='text-destructive focus:text-destructive'
               >
                 {t('Delete')}
                 <DropdownMenuShortcut>

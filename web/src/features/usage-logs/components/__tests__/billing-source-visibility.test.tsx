@@ -67,6 +67,7 @@ async function renderLogs(props: {
       created_at: 1788840000,
       type: 2,
       content: '',
+      token_name: 'support-test-key',
       quota: 5000,
       other: JSON.stringify({ billing_source: source }),
     })
@@ -126,6 +127,19 @@ afterEach(() => {
   useAuthStore.setState(useAuthStore.getInitialState(), true)
   useSystemConfigStore.setState(useSystemConfigStore.getInitialState(), true)
   localStorage.clear()
+})
+
+test('shows the token as a compact key badge alongside the usage record', async () => {
+  await renderLogs({
+    role: ROLE.ADMIN,
+    enabledPlans: [],
+    activeSubscription: false,
+  })
+  const badge = screen
+    .getAllByText('support-test-key')[0]
+    .closest('[data-slot="status-badge"]')
+  expect(badge).toHaveClass('rounded-md', 'border')
+  expect(badge?.querySelector('svg')).not.toBeNull()
 })
 
 test.each([{ enabledPlans: [] }, { enabledPlans: [false] }])(

@@ -192,6 +192,12 @@ function maskAffiliateOrderNo(value?: string | null) {
   return `${chars.slice(0, 4).join('')}****${chars.slice(-4).join('')}`
 }
 
+function withdrawalStatusVariant(status: string) {
+  if (status === 'rejected') return 'destructive'
+  if (status === 'paid' || status === 'approved') return 'success'
+  return status === 'pending' ? 'warning' : 'secondary'
+}
+
 function getAffiliateWithdrawalStatusLabel(
   status: string,
   t: (key: string, options?: Record<string, unknown>) => string
@@ -1522,13 +1528,7 @@ function AffiliateManagementPage({
                       </TableCell>
                       <TableCell>
                         <Badge
-                          variant={
-                            row.status === 'rejected'
-                              ? 'destructive'
-                              : row.status === 'paid'
-                                ? 'default'
-                                : 'outline'
-                          }
+                          variant={withdrawalStatusVariant(row.status)}
                         >
                           {getAffiliateWithdrawalStatusLabel(row.status, t)}
                         </Badge>
@@ -2056,6 +2056,7 @@ function AffiliateManagementPage({
                       </Button>
                       {canShowResetCode ? (
                         <Button
+                          tone='warning'
                           variant='outline'
                           onClick={() => setResetCodeDialogOpen(true)}
                           className='h-9 flex-1 rounded-md px-4 sm:flex-none'
@@ -2639,6 +2640,7 @@ function AffiliateManagementPage({
                       </div>
                       <div className='grid gap-2 sm:grid-cols-2'>
                         <Button
+                          variant='violet'
                           onClick={() => void submitWithdrawal()}
                           disabled={!canWithdraw || submittingWithdrawal}
                           className='w-full rounded-[6px]'
@@ -2720,13 +2722,7 @@ function AffiliateManagementPage({
                                 </div>
                               </div>
                               <Badge
-                                variant={
-                                  row.status === 'rejected'
-                                    ? 'destructive'
-                                    : row.status === 'paid'
-                                      ? 'default'
-                                      : 'outline'
-                                }
+                                variant={withdrawalStatusVariant(row.status)}
                               >
                                 {getAffiliateWithdrawalStatusLabel(
                                   row.status,
@@ -2857,13 +2853,7 @@ function AffiliateManagementPage({
                                 <TableCell className='w-[14%] px-4 text-center align-middle'>
                                   <Badge
                                     className='rounded-[5px]'
-                                    variant={
-                                      row.status === 'rejected'
-                                        ? 'destructive'
-                                        : row.status === 'paid'
-                                          ? 'default'
-                                          : 'outline'
-                                    }
+                                    variant={withdrawalStatusVariant(row.status)}
                                   >
                                     {getAffiliateWithdrawalStatusLabel(
                                       row.status,
@@ -3065,6 +3055,7 @@ function AffiliateManagementPage({
                 {t('Cancel')}
               </Button>
               <Button
+                variant='warning'
                 onClick={() => void handleResetCode()}
                 disabled={resetRemaining <= 0}
               >
@@ -3179,6 +3170,11 @@ function AffiliateManagementPage({
                 {t('Cancel')}
               </Button>
               <Button
+                variant={
+                  reviewWithdrawalStatus === 'rejected'
+                    ? 'destructive'
+                    : 'success'
+                }
                 onClick={() =>
                   reviewWithdrawalId != null
                     ? void reviewWithdrawal(

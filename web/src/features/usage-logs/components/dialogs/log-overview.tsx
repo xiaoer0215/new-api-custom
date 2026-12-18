@@ -64,12 +64,11 @@ export function LogOverview(props: {
   log: UsageLog
   other: LogOtherData | null
   isAdmin: boolean
-  sensitiveVisible: boolean
 }) {
   const { t } = useTranslation()
-  const { log, other, isAdmin, sensitiveVisible } = props
+  const { log, other, isAdmin } = props
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
-  const config = getLogTypeConfig(log.type)
+  const config = getLogTypeConfig(log.type, other)
   const timing = isTimingLogType(log.type)
   const provider = log.model_name ? resolveModelProvider(log.model_name) : null
   const conversions = Array.isArray(other?.request_conversion)
@@ -115,9 +114,7 @@ export function LogOverview(props: {
             <div className='text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs tabular-nums'>
               <time>{formatTimestampToDate(log.created_at)}</time>
               {isAdmin && log.username && (
-                <span className='max-w-full truncate'>
-                  · {sensitiveVisible ? log.username : '••••'}
-                </span>
+                <span className='max-w-full truncate'>· {log.username}</span>
               )}
               {timing && (
                 <>
@@ -166,27 +163,18 @@ export function LogOverview(props: {
         {isAdmin && log.channel > 0 && (
           <Metric label={t('Channel')}>
             {log.channel}
-            {log.channel_name &&
-              ` (${sensitiveVisible ? log.channel_name : '••••'})`}
+            {log.channel_name && ` (${log.channel_name})`}
           </Metric>
         )}
         {isAdmin && Array.isArray(channelIds) && channelIds.length > 0 && (
           <Metric label={t('Retry Chain')}>{channelIds.join(' → ')}</Metric>
         )}
         {log.token_name && (
-          <Metric label={t('Token')}>
-            {sensitiveVisible ? logTokenName(log, t) : '••••'}
-          </Metric>
+          <Metric label={t('Token')}>{logTokenName(log, t)}</Metric>
         )}
-        {group && (
-          <Metric label={t('Group')}>
-            {sensitiveVisible ? group : '••••'}
-          </Metric>
-        )}
+        {group && <Metric label={t('Group')}>{group}</Metric>}
         {showIp && (
-          <Metric label={t('IP Address')}>
-            {sensitiveVisible ? log.ip || t('Not recorded') : '••••'}
-          </Metric>
+          <Metric label={t('IP Address')}>{log.ip || t('Not recorded')}</Metric>
         )}
         {timing && log.use_time > 0 && (
           <Metric label={t('Response Time')}>
@@ -215,7 +203,7 @@ export function LogOverview(props: {
                 title={t('Copy to clipboard')}
                 aria-label={`${t('Request Conversion')} · ${conversion}`}
                 onClick={() => copyToClipboard(conversion)}
-                className='bg-primary/8 text-primary ms-2 inline-flex max-w-full cursor-pointer items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs [overflow-wrap:anywhere] hover:underline'
+                className='bg-info/8 text-info ms-2 inline-flex max-w-full cursor-pointer items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs [overflow-wrap:anywhere] hover:underline'
               >
                 {copiedText === conversion ? (
                   <Check className='size-3' />

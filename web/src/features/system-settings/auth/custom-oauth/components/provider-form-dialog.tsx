@@ -210,7 +210,11 @@ export function ProviderFormDialog(props: ProviderFormDialogProps) {
           >
             {t('Cancel')}
           </Button>
-          <Button type='submit' form={PROVIDER_FORM_ID} disabled={isPending}>
+          <Button
+            type='submit'
+            form={PROVIDER_FORM_ID}
+            disabled={isPending}
+          >
             {submitLabel}
           </Button>
         </>

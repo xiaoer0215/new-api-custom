@@ -57,7 +57,11 @@ func appendPricingHistory(entries []PricingHistoryEntry) {
 	}
 	option.Key = pricingHistoryOption
 	option.Value = string(data)
-	model.DB.Save(&option)
+	if err := model.DB.Save(&option).Error; err != nil {
+		common.SysError("failed to save pricing history: " + err.Error())
+		return
+	}
+	model.RecordPricingOption(option.Key, option.Value)
 }
 
 func GetPricingHistory(c *gin.Context) {

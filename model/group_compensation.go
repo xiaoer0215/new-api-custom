@@ -48,7 +48,7 @@ func GrantGroupCompensation(grant *GroupCompensation, operatorRole int) error {
 		grant.ExpiresAt <= common.GetTimestamp() || grant.RPM < 0 || grant.RPM > 100000 || grant.Concurrency < 0 || grant.Concurrency > 1000 {
 		return ErrInvalidUserQuotaAdjustment
 	}
-	return DB.Transaction(func(tx *gorm.DB) error {
+	err := DB.Transaction(func(tx *gorm.DB) error {
 		var user User
 		if err := lockForUpdate(tx).First(&user, grant.UserID).Error; err != nil {
 			return err
@@ -76,6 +76,10 @@ func GrantGroupCompensation(grant *GroupCompensation, operatorRole int) error {
 			DoUpdates: clause.AssignmentColumns([]string{"system_group", "reason", "token_id", "ratio", "expires_at", "rpm", "concurrency", "batch_id", "created_at", "ended_at"}),
 		}).Create(grant).Error
 	})
+	if err == nil {
+		common.NotifyConsoleUser(grant.UserID, common.ConsoleCompensation, common.ConsoleKeys)
+	}
+	return err
 }
 
 func ActiveGroupCompensations(userID int) ([]GroupCompensation, error) {
@@ -110,8 +114,8 @@ func ActiveGroupCompensationForSystemGroup(userID int, systemGroup string) ([]Gr
 
 func EndGroupCompensation(id int, now int64) error {
 	var token *Token
+	var grant GroupCompensation
 	err := DB.Transaction(func(tx *gorm.DB) error {
-		var grant GroupCompensation
 		if err := lockForUpdate(tx).First(&grant, id).Error; err != nil {
 			return err
 		}
@@ -135,6 +139,9 @@ func EndGroupCompensation(id int, now int64) error {
 		}
 		return tx.Model(&grant).Updates(map[string]any{"ended_at": now, "expires_at": now}).Error
 	})
+	if err == nil {
+		common.NotifyConsoleUser(grant.UserID, common.ConsoleCompensation, common.ConsoleKeys)
+	}
 	if err == nil && token != nil {
 		if cacheErr := invalidateTokenCacheForMutation(token.Key); cacheErr != nil {
 			common.SysError("compensation token cache invalidation: " + cacheErr.Error())
@@ -144,7 +151,7 @@ func EndGroupCompensation(id int, now int64) error {
 }
 
 func ClaimGroupCompensationToken(userID, compensationID int, token *Token) error {
-	return DB.Transaction(func(tx *gorm.DB) error {
+	err := DB.Transaction(func(tx *gorm.DB) error {
 		var grant GroupCompensation
 		if err := lockForUpdate(tx).First(&grant, compensationID).Error; err != nil {
 			return err
@@ -179,6 +186,10 @@ func ClaimGroupCompensationToken(userID, compensationID int, token *Token) error
 		}
 		return tx.Model(&grant).Update("token_id", token.Id).Error
 	})
+	if err == nil {
+		common.NotifyConsoleUser(userID, common.ConsoleCompensation, common.ConsoleKeys)
+	}
+	return err
 }
 
 func EndGroupCompensationsByBatch(batchID string, now int64) ([]GroupCompensation, error) {

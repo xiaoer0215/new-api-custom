@@ -18,6 +18,7 @@ import { useStatus } from '@/hooks/use-status'
 import { localizedNavigationHref } from '@/i18n/language-routing'
 import { api } from '@/lib/api'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
+import { getQuickStartUrl } from '@/lib/docs-url'
 import { cn } from '@/lib/utils'
 
 import { ApiKeyIllustration } from './api-key-illustration'
@@ -103,15 +104,15 @@ export function ApiEndpointsPanel() {
   return (
     <Card
       data-card-hover='false'
-      className='relative isolate flex min-w-0 shrink-0 gap-4 overflow-hidden rounded-lg px-4 py-4 shadow-none @min-[610px]/keys:px-5 @min-[950px]/keys:flex-row @min-[950px]/keys:items-center @min-[950px]/keys:gap-6 @min-[950px]/keys:py-5 @min-[1050px]/keys:pe-[clamp(13rem,27cqi,25rem)]'
+      className='relative isolate flex min-w-0 shrink-0 gap-2.5 overflow-hidden rounded-lg p-3.5 shadow-none @min-[560px]/keys:gap-4 @min-[560px]/keys:px-5 @min-[950px]/keys:flex-row @min-[950px]/keys:items-center @min-[950px]/keys:gap-6 @min-[950px]/keys:py-5 @min-[1050px]/keys:pe-[clamp(13rem,27cqi,25rem)]'
     >
       <div className='flex items-center justify-between gap-2 @min-[950px]/keys:min-w-44 @min-[950px]/keys:flex-col @min-[950px]/keys:items-start @min-[950px]/keys:border-e @min-[950px]/keys:pe-6'>
-        <h1 className='text-xl font-semibold tracking-tight sm:text-[23px] sm:leading-8'>
+        <h1 className='text-base font-semibold tracking-tight sm:text-[23px] sm:leading-8'>
           {t('API Keys')}
         </h1>
         <a
           className='text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[13px] transition-colors hover:underline'
-          href={localizedNavigationHref('/docs')}
+          href={localizedNavigationHref(getQuickStartUrl(status?.docs_link))}
           target='_blank'
           rel='noreferrer'
         >
@@ -119,7 +120,7 @@ export function ApiEndpointsPanel() {
           <ArrowUpRight className='size-4' />
         </a>
       </div>
-      <div className='grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(6.75rem,max-content)_auto] gap-x-2 gap-y-3 @min-[560px]/keys:grid-cols-[max-content_minmax(0,21rem)_minmax(7rem,max-content)_max-content] @min-[560px]/keys:justify-start @min-[560px]/keys:gap-x-3 @min-[560px]/keys:gap-y-2.5'>
+      <div className='grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(5rem,auto)_auto] gap-x-1.5 gap-y-2 @min-[560px]/keys:grid-cols-[max-content_minmax(0,21rem)_minmax(7rem,max-content)_max-content] @min-[560px]/keys:justify-start @min-[560px]/keys:gap-x-3 @min-[560px]/keys:gap-y-2.5'>
         {rows.map(({ url }, index) => {
           const testing = testingMap[url]
           const result = resultMap[url]
@@ -145,10 +146,10 @@ export function ApiEndpointsPanel() {
           return (
             <div
               key={url}
-              className='col-span-full grid min-w-0 grid-cols-subgrid items-center gap-y-1.5 text-[13px]'
+              className='col-span-full grid min-w-0 grid-cols-subgrid items-center gap-y-1 text-xs @min-[560px]/keys:text-[13px]'
             >
-              <span className='text-foreground inline-flex min-w-0 items-center gap-2 font-medium'>
-                <Icon className='text-muted-foreground hidden size-4 shrink-0 @min-[360px]/keys:block' />
+              <span className='text-foreground inline-flex min-w-0 items-center gap-1.5 font-medium [overflow-wrap:anywhere]'>
+                <Icon className='text-muted-foreground hidden size-3.5 shrink-0 @min-[325px]/keys:block @min-[560px]/keys:size-4' />
                 {index ? t('Backup endpoint') : t('Primary endpoint')}
               </span>
               <button
@@ -161,7 +162,12 @@ export function ApiEndpointsPanel() {
                 title={url}
                 aria-label={`${t('Copy API URL')} ${url}`}
               >
-                <code className='truncate text-[13px]'>{url}</code>
+                <code
+                  className='truncate text-xs @min-[560px]/keys:text-[13px]'
+                  dir='ltr'
+                >
+                  {url}
+                </code>
                 <Copy className='text-muted-foreground group-hover/endpoint:text-primary size-3.5 shrink-0' />
               </button>
               <div
@@ -171,7 +177,7 @@ export function ApiEndpointsPanel() {
               >
                 <span
                   className={cn(
-                    'inline-flex h-8 w-full min-w-0 items-center justify-center gap-1.5 rounded-md px-2 font-medium whitespace-nowrap [&_svg]:size-3.5',
+                    'inline-flex min-h-7 w-full min-w-0 items-center justify-center gap-1 rounded-md px-1.5 text-center font-medium [overflow-wrap:anywhere] @min-[560px]/keys:min-h-8 @min-[560px]/keys:px-2 [&_svg]:size-3.5 [&_svg]:shrink-0',
                     tone
                   )}
                 >
@@ -180,10 +186,11 @@ export function ApiEndpointsPanel() {
                 </span>
               </div>
               <Button
+                tone='violet'
                 type='button'
                 size='sm'
                 variant='outline'
-                className='bg-card hover:bg-muted hover:text-foreground h-8 gap-1.5 px-2.5 text-xs shadow-none'
+                className='h-8 gap-1 px-2 text-xs shadow-none @min-[560px]/keys:gap-1.5 @min-[560px]/keys:px-2.5'
                 aria-label={`${t('Test')} · ${index ? t('Backup endpoint') : t('Primary endpoint')}`}
                 disabled={testing}
                 onClick={() => void testEndpoint(url)}

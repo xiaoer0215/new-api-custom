@@ -140,6 +140,7 @@ export function ApiKeysDialogs({
                   {t('Cancel')}
                 </Button>
                 <Button
+                  variant='warning'
                   onClick={async () => {
                     if (expiredRevealTokenId === null) return
                     const result =

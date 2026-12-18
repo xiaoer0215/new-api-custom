@@ -97,7 +97,9 @@ import {
   MonitorTrace,
 } from './monitor-overview'
 import { MonitorTabs } from './monitor-tabs'
+import { getPageCount, getPageRows } from './pagination'
 import { QualityResult, useQualityResults } from './quality-result'
+import { monitorRefresh } from './refresh'
 import type { ChannelMonitorTabKey } from './section-registry'
 import type {
   ChannelMonitorChannelStats,
@@ -109,7 +111,8 @@ import type {
 import { useChannelCache } from './use-channel-cache'
 
 const WINDOWS = ['1h', '6h', '12h', '24h', '7d']
-const MONITOR_PAGE_SIZE = 10
+const MONITOR_PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
+const DEFAULT_MONITOR_PAGE_SIZE = 10
 const pinnedActionsClass = 'bg-card sticky right-0 z-10 text-center border-l'
 const STABILITY_COLUMNS = [
   { label: 'Channel name', width: 208, mobile: true },
@@ -375,53 +378,78 @@ const ZH: Record<string, string> = {
   'Blocked channel recovery completed':
     '\u7981\u6d41\u6062\u590d\u6d4b\u8bd5\u5b8c\u6210',
 }
-function paginateRows<T>(rows: T[], page: number): T[] {
-  const safePage = Math.max(
-    1,
-    Math.min(page, Math.ceil(rows.length / MONITOR_PAGE_SIZE) || 1)
-  )
-  const start = (safePage - 1) * MONITOR_PAGE_SIZE
-  return rows.slice(start, start + MONITOR_PAGE_SIZE)
-}
-
 function MonitorPagination({
   page,
   total,
+  pageSize,
   onPageChange,
+  onPageSizeChange,
 }: {
   page: number
   total: number
+  pageSize: number
   onPageChange: (page: number) => void
+  onPageSizeChange: (pageSize: number) => void
 }) {
-  const totalPages = Math.max(1, Math.ceil(total / MONITOR_PAGE_SIZE))
-  if (totalPages <= 1) return null
+  const { t } = useTranslation()
+  const totalPages = getPageCount(total, pageSize)
+  if (total === 0) return null
   const safePage = Math.max(1, Math.min(page, totalPages))
 
   return (
-    <div className='flex items-center justify-end gap-2 border-t px-4 py-3'>
-      <span className='text-muted-foreground mr-1 text-sm'>
-        {safePage}/{totalPages} · {total}
-      </span>
-      <Button
-        type='button'
-        size='icon-sm'
-        variant='outline'
-        disabled={safePage <= 1}
-        onClick={() => onPageChange(safePage - 1)}
-        aria-label='Previous page'
-      >
-        <ChevronLeft className='size-4' />
-      </Button>
-      <Button
-        type='button'
-        size='icon-sm'
-        variant='outline'
-        disabled={safePage >= totalPages}
-        onClick={() => onPageChange(safePage + 1)}
-        aria-label='Next page'
-      >
-        <ChevronRight className='size-4' />
-      </Button>
+    <div className='flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3'>
+      <div className='flex items-center gap-2'>
+        <span className='text-muted-foreground text-sm'>
+          {t('Rows per page')}
+        </span>
+        <Select
+          value={String(pageSize)}
+          onValueChange={(value) => {
+            if (value) onPageSizeChange(Number(value))
+          }}
+        >
+          <SelectTrigger
+            aria-label={t('Rows per page')}
+            className='bg-background h-8 w-[82px]'
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {MONITOR_PAGE_SIZE_OPTIONS.map((size) => (
+                <SelectItem key={size} value={String(size)}>
+                  {size}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className='flex items-center gap-2'>
+        <span className='text-muted-foreground mr-1 text-sm'>
+          {safePage}/{totalPages} · {total}
+        </span>
+        <Button
+          type='button'
+          size='icon-sm'
+          variant='outline'
+          disabled={safePage <= 1}
+          onClick={() => onPageChange(safePage - 1)}
+          aria-label='Previous page'
+        >
+          <ChevronLeft className='size-4' />
+        </Button>
+        <Button
+          type='button'
+          size='icon-sm'
+          variant='outline'
+          disabled={safePage >= totalPages}
+          onClick={() => onPageChange(safePage + 1)}
+          aria-label='Next page'
+        >
+          <ChevronRight className='size-4' />
+        </Button>
+      </div>
     </div>
   )
 }
@@ -681,7 +709,7 @@ export function ChannelMonitorPage({
   const [model, setModel] = useState('')
   const [window, setWindow] = useState('24h')
   const [onlyAbnormal, setOnlyAbnormal] = useState(false)
-  const [tab, setTab] = useState<ChannelMonitorTabKey>(initialTab)
+  const tab = initialTab
   const [hiddenColumns, setHiddenColumns] = useState(loadHiddenColumns)
   const balances = useMonitorBalances()
   const admin = useAuthStore(
@@ -726,20 +754,15 @@ export function ChannelMonitorPage({
     total: 0,
     progress: 0,
   })
-  const [autoTestEnabled, setAutoTestEnabled] = useState(false)
-  const [autoTestInterval, setAutoTestInterval] = useState(10)
-  const [autoTestLastRun, setAutoTestLastRun] = useState(0)
   const [historyChannelId, setHistoryChannelId] = useState(0)
   const [selectedFailedModels, setSelectedFailedModels] = useState<string[]>([])
   const [tablePages, setTablePages] = useState<Record<string, number>>({})
-
-  useEffect(() => {
-    setTab(initialTab)
-  }, [initialTab])
+  const [monitorPageSize, setMonitorPageSize] = useState(
+    DEFAULT_MONITOR_PAGE_SIZE
+  )
 
   const selectMonitorTab = useCallback(
     (nextTab: ChannelMonitorTabKey) => {
-      setTab(nextTab)
       const href =
         nextTab === 'stability'
           ? '/console/channel_monitor'
@@ -770,15 +793,17 @@ export function ChannelMonitorPage({
         slow_threshold: settings.slow_threshold_seconds,
         failure_threshold: settings.failure_threshold,
       }),
-    refetchInterval: 30_000,
+    ...monitorRefresh,
   })
   const refetchMonitor = monitorQuery.refetch
   const settingsQuery = useQuery({
     queryKey: ['channel-monitor-settings'],
+    staleTime: monitorRefresh.staleTime,
     queryFn: getChannelMonitorSettings,
   })
   const usersQuery = useQuery({
     queryKey: ['channel-monitor-users', settings.high_balance_usd],
+    staleTime: monitorRefresh.staleTime,
     queryFn: () =>
       getChannelMonitorUsers({
         limit: 300,
@@ -963,32 +988,60 @@ export function ChannelMonitorPage({
   const setTablePage = (key: string, page: number) => {
     setTablePages((current) => ({ ...current, [key]: page }))
   }
-  const stabilityRows = paginateRows(
-    statusFilteredChannels,
-    tablePage('stability')
-  )
-  const groupRows = paginateRows(visibleGroups, tablePage('groups'))
-  const failedModelRows = paginateRows(failedModels, tablePage('failed-models'))
-  const failedChannelRows = paginateRows(
-    failedChannels,
-    tablePage('failed-channels')
-  )
-  const priorityRows = paginateRows(dynamicPriority, tablePage('priority'))
-  const autoPriorityRows = paginateRows(
-    autoPriorityEvents,
-    tablePage('auto-priority')
-  )
-  const errorReasonRows = paginateRows(errorReasons, tablePage('error-reasons'))
-  const modelStabilityPageRows = paginateRows(
-    modelStabilityRows,
-    tablePage('model-stability')
-  )
-  const healthScoreRows = paginateRows(healthScores, tablePage('health-scores'))
-  const dispatchRows = paginateRows(orderedChannels, tablePage('dispatch'))
-
-  useEffect(() => {
+  const updateMonitorPageSize = (pageSize: number) => {
+    setMonitorPageSize(pageSize)
     setTablePages({})
-  }, [keyword, group, model, window, onlyAbnormal])
+  }
+  const stabilityRows = getPageRows(
+    statusFilteredChannels,
+    tablePage('stability'),
+    monitorPageSize
+  )
+  const groupRows = getPageRows(
+    visibleGroups,
+    tablePage('groups'),
+    monitorPageSize
+  )
+  const failedModelRows = getPageRows(
+    failedModels,
+    tablePage('failed-models'),
+    monitorPageSize
+  )
+  const failedChannelRows = getPageRows(
+    failedChannels,
+    tablePage('failed-channels'),
+    monitorPageSize
+  )
+  const priorityRows = getPageRows(
+    dynamicPriority,
+    tablePage('priority'),
+    monitorPageSize
+  )
+  const autoPriorityRows = getPageRows(
+    autoPriorityEvents,
+    tablePage('auto-priority'),
+    monitorPageSize
+  )
+  const errorReasonRows = getPageRows(
+    errorReasons,
+    tablePage('error-reasons'),
+    monitorPageSize
+  )
+  const modelStabilityPageRows = getPageRows(
+    modelStabilityRows,
+    tablePage('model-stability'),
+    monitorPageSize
+  )
+  const healthScoreRows = getPageRows(
+    healthScores,
+    tablePage('health-scores'),
+    monitorPageSize
+  )
+  const dispatchRows = getPageRows(
+    orderedChannels,
+    tablePage('dispatch'),
+    monitorPageSize
+  )
 
   const selectedFailedModelIds = failedModels
     .filter((item) =>
@@ -999,6 +1052,8 @@ export function ChannelMonitorPage({
 
   useEffect(() => {
     if (settingsReady || !settingsQuery.data?.data) return
+    // This initializes the editable draft after the async settings query resolves.
+    // eslint-disable-next-line react/set-state-in-effect
     setSettings(normalizeSettings(settingsQuery.data.data))
     setSettingsReady(true)
   }, [settingsReady, settingsQuery.data])
@@ -1065,7 +1120,6 @@ export function ChannelMonitorPage({
           globalThis.setTimeout(resolve, 1000)
         })
       }
-      setAutoTestLastRun(Math.floor(Date.now() / 1000))
       await refetchMonitor()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('Operation failed'))
@@ -1073,17 +1127,6 @@ export function ChannelMonitorPage({
       setTestingAll(false)
     }
   }, [refetchMonitor, t, testingAll])
-
-  useEffect(() => {
-    if (!autoTestEnabled) return
-    const timer = globalThis.setInterval(
-      () => {
-        void testAllChannels()
-      },
-      Math.max(1, autoTestInterval) * 60_000
-    )
-    return () => globalThis.clearInterval(timer)
-  }, [autoTestEnabled, autoTestInterval, testAllChannels])
 
   const testOneChannel = async (item: ChannelMonitorChannelStats) => {
     if (rowTesting[item.channel_id]) return
@@ -1378,6 +1421,7 @@ export function ChannelMonitorPage({
           {t('Refresh Data')}
         </Button>
         <Button
+          tone='violet'
           variant='outline'
           disabled={busy || testingAll}
           onClick={() => void testAllChannels()}
@@ -1403,6 +1447,7 @@ export function ChannelMonitorPage({
           </DropdownMenuTrigger>
           <DropdownMenuContent align='end'>
             <DropdownMenuItem
+              variant='violet'
               disabled={busy || testingAll}
               onClick={() =>
                 void run(async () => {
@@ -1539,6 +1584,7 @@ export function ChannelMonitorPage({
                         ))}
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
+                          variant='warning'
                           disabled={!hiddenColumns.length}
                           onClick={() => setHiddenColumns(defaultHidden)}
                         >
@@ -1782,12 +1828,14 @@ export function ChannelMonitorPage({
                                     className='w-40'
                                   >
                                     <DropdownMenuItem
+                                      variant='info'
                                       onClick={() => editChannelName(item)}
                                     >
                                       {t('Edit channel name')}
                                     </DropdownMenuItem>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuItem
+                                      variant='violet'
                                       disabled={Boolean(
                                         rowTesting[item.channel_id]
                                       )}
@@ -1801,6 +1849,7 @@ export function ChannelMonitorPage({
                                     {!excluded && !item.manual_fused ? (
                                       <>
                                         <DropdownMenuItem
+                                          variant='warning'
                                           onClick={() =>
                                             handleChannelAction(item, 'fuse_5m')
                                           }
@@ -1808,6 +1857,7 @@ export function ChannelMonitorPage({
                                           {t('Fuse 5m')}
                                         </DropdownMenuItem>
                                         <DropdownMenuItem
+                                          variant='warning'
                                           onClick={() =>
                                             handleChannelAction(
                                               item,
@@ -1818,6 +1868,7 @@ export function ChannelMonitorPage({
                                           {t('Fuse 30m')}
                                         </DropdownMenuItem>
                                         <DropdownMenuItem
+                                          variant='warning'
                                           onClick={() =>
                                             handleChannelAction(item, 'fuse_1h')
                                           }
@@ -1828,6 +1879,7 @@ export function ChannelMonitorPage({
                                     ) : null}
                                     {item.manual_fused ? (
                                       <DropdownMenuItem
+                                        variant='info'
                                         onClick={() =>
                                           handleChannelAction(item, 'unfuse')
                                         }
@@ -1837,6 +1889,7 @@ export function ChannelMonitorPage({
                                     ) : null}
                                     {excluded ? (
                                       <DropdownMenuItem
+                                        variant='info'
                                         onClick={() =>
                                           handleChannelAction(
                                             item,
@@ -1860,6 +1913,7 @@ export function ChannelMonitorPage({
                                       </DropdownMenuItem>
                                     )}
                                     <DropdownMenuItem
+                                      variant='warning'
                                       onClick={() =>
                                         handleChannelAction(item, 'reset')
                                       }
@@ -2173,12 +2227,14 @@ export function ChannelMonitorPage({
                                       className='w-44'
                                     >
                                       <DropdownMenuItem
+                                        variant='info'
                                         onClick={() => editChannelName(item)}
                                       >
                                         {t('Edit channel name')}
                                       </DropdownMenuItem>
                                       <DropdownMenuSeparator />
                                       <DropdownMenuItem
+                                        variant='violet'
                                         disabled={Boolean(
                                           rowTesting[item.channel_id]
                                         )}
@@ -2192,6 +2248,7 @@ export function ChannelMonitorPage({
                                       {!excluded && !item.manual_fused ? (
                                         <>
                                           <DropdownMenuItem
+                                            variant='warning'
                                             onClick={() =>
                                               handleChannelAction(
                                                 item,
@@ -2202,6 +2259,7 @@ export function ChannelMonitorPage({
                                             {t('Fuse 5m')}
                                           </DropdownMenuItem>
                                           <DropdownMenuItem
+                                            variant='warning'
                                             onClick={() =>
                                               handleChannelAction(
                                                 item,
@@ -2212,6 +2270,7 @@ export function ChannelMonitorPage({
                                             {t('Fuse 30m')}
                                           </DropdownMenuItem>
                                           <DropdownMenuItem
+                                            variant='warning'
                                             onClick={() =>
                                               handleChannelAction(
                                                 item,
@@ -2225,6 +2284,7 @@ export function ChannelMonitorPage({
                                       ) : null}
                                       {item.manual_fused ? (
                                         <DropdownMenuItem
+                                          variant='info'
                                           onClick={() =>
                                             handleChannelAction(item, 'unfuse')
                                           }
@@ -2234,6 +2294,7 @@ export function ChannelMonitorPage({
                                       ) : null}
                                       {excluded ? (
                                         <DropdownMenuItem
+                                          variant='info'
                                           onClick={() =>
                                             handleChannelAction(
                                               item,
@@ -2279,7 +2340,9 @@ export function ChannelMonitorPage({
                   <MonitorPagination
                     page={tablePage('stability')}
                     total={statusFilteredChannels.length}
+                    pageSize={monitorPageSize}
                     onPageChange={(page) => setTablePage('stability', page)}
+                    onPageSizeChange={updateMonitorPageSize}
                   />
                 </TabsContent>
 
@@ -2370,7 +2433,7 @@ export function ChannelMonitorPage({
                                     variant='outline'
                                     onClick={() => {
                                       setGroup(item.group)
-                                      setTab('stability')
+                                      selectMonitorTab('stability')
                                     }}
                                   >
                                     {t('View channels')}
@@ -2384,7 +2447,9 @@ export function ChannelMonitorPage({
                       <MonitorPagination
                         page={tablePage('groups')}
                         total={visibleGroups.length}
+                        pageSize={monitorPageSize}
                         onPageChange={(page) => setTablePage('groups', page)}
+                        onPageSizeChange={updateMonitorPageSize}
                       />
                     </CardContent>
                   </Card>
@@ -2475,9 +2540,10 @@ export function ChannelMonitorPage({
                               </TableRow>
                             </TableHeader>
                             <TableBody>
-                              {paginateRows(
+                              {getPageRows(
                                 Array.isArray(list) ? list : [],
-                                tablePage(`users-${String(key)}`)
+                                tablePage(`users-${String(key)}`),
+                                monitorPageSize
                               ).map((user) => (
                                 <TableRow key={user.id}>
                                   <TableCell>{user.id}</TableCell>
@@ -2505,9 +2571,11 @@ export function ChannelMonitorPage({
                         <MonitorPagination
                           page={tablePage(`users-${String(key)}`)}
                           total={(Array.isArray(list) ? list : []).length}
+                          pageSize={monitorPageSize}
                           onPageChange={(page) =>
                             setTablePage(`users-${String(key)}`, page)
                           }
+                          onPageSizeChange={updateMonitorPageSize}
                         />
                       </TabsContent>
                     ))}
@@ -2521,6 +2589,7 @@ export function ChannelMonitorPage({
                       {selectedFailedModels.length}
                     </span>
                     <Button
+                      tone='warning'
                       variant='outline'
                       disabled={busy || selectedFailedModels.length === 0}
                       onClick={disableSelectedFailedModels}
@@ -2630,6 +2699,9 @@ export function ChannelMonitorPage({
                             </TableCell>
                             <TableCell className='text-right'>
                               <Button
+                                tone={
+                                  item.ability_enabled ? 'warning' : 'success'
+                                }
                                 size='sm'
                                 variant='outline'
                                 onClick={() =>
@@ -2660,7 +2732,9 @@ export function ChannelMonitorPage({
                   <MonitorPagination
                     page={tablePage('failed-models')}
                     total={failedModels.length}
+                    pageSize={monitorPageSize}
                     onPageChange={(page) => setTablePage('failed-models', page)}
+                    onPageSizeChange={updateMonitorPageSize}
                   />
                   <div className='overflow-x-auto rounded-lg border'>
                     <Table className='console-table'>
@@ -2695,9 +2769,11 @@ export function ChannelMonitorPage({
                   <MonitorPagination
                     page={tablePage('failed-channels')}
                     total={failedChannels.length}
+                    pageSize={monitorPageSize}
                     onPageChange={(page) =>
                       setTablePage('failed-channels', page)
                     }
+                    onPageSizeChange={updateMonitorPageSize}
                   />
                 </TabsContent>
 
@@ -2746,6 +2822,7 @@ export function ChannelMonitorPage({
                             </TableCell>
                             <TableCell className='text-right'>
                               <Button
+                                tone='warning'
                                 size='sm'
                                 variant='outline'
                                 onClick={() =>
@@ -2773,7 +2850,9 @@ export function ChannelMonitorPage({
                   <MonitorPagination
                     page={tablePage('priority')}
                     total={dynamicPriority.length}
+                    pageSize={monitorPageSize}
                     onPageChange={(page) => setTablePage('priority', page)}
+                    onPageSizeChange={updateMonitorPageSize}
                   />
                 </TabsContent>
                 <TabsContent value='diagnostics' className='mt-4 space-y-4'>
@@ -2875,9 +2954,11 @@ export function ChannelMonitorPage({
                       <MonitorPagination
                         page={tablePage('auto-priority')}
                         total={autoPriorityEvents.length}
+                        pageSize={monitorPageSize}
                         onPageChange={(page) =>
                           setTablePage('auto-priority', page)
                         }
+                        onPageSizeChange={updateMonitorPageSize}
                       />
                     </CardContent>
                   </Card>
@@ -2923,9 +3004,11 @@ export function ChannelMonitorPage({
                       <MonitorPagination
                         page={tablePage('error-reasons')}
                         total={errorReasons.length}
+                        pageSize={monitorPageSize}
                         onPageChange={(page) =>
                           setTablePage('error-reasons', page)
                         }
+                        onPageSizeChange={updateMonitorPageSize}
                       />
                     </CardContent>
                   </Card>
@@ -2973,6 +3056,11 @@ export function ChannelMonitorPage({
                                 </TableCell>
                                 <TableCell className='text-right'>
                                   <Button
+                                    tone={
+                                      item.ability_enabled
+                                        ? 'warning'
+                                        : 'success'
+                                    }
                                     size='sm'
                                     variant='outline'
                                     onClick={() =>
@@ -3002,9 +3090,11 @@ export function ChannelMonitorPage({
                       <MonitorPagination
                         page={tablePage('model-stability')}
                         total={modelStabilityRows.length}
+                        pageSize={monitorPageSize}
                         onPageChange={(page) =>
                           setTablePage('model-stability', page)
                         }
+                        onPageSizeChange={updateMonitorPageSize}
                       />
                     </CardContent>
                   </Card>
@@ -3064,9 +3154,11 @@ export function ChannelMonitorPage({
                       <MonitorPagination
                         page={tablePage('health-scores')}
                         total={healthScores.length}
+                        pageSize={monitorPageSize}
                         onPageChange={(page) =>
                           setTablePage('health-scores', page)
                         }
+                        onPageSizeChange={updateMonitorPageSize}
                       />
                     </CardContent>
                   </Card>
@@ -3171,6 +3263,7 @@ export function ChannelMonitorPage({
                                 <DropdownMenuContent align='end'>
                                   {isDispatchExcluded(item) ? (
                                     <DropdownMenuItem
+                                      variant='info'
                                       onClick={() =>
                                         handleChannelAction(
                                           item,
@@ -3189,6 +3282,7 @@ export function ChannelMonitorPage({
                                   !item.manual_fused ? (
                                     <>
                                       <DropdownMenuItem
+                                        variant='warning'
                                         onClick={() =>
                                           handleChannelAction(item, 'fuse_5m')
                                         }
@@ -3196,6 +3290,7 @@ export function ChannelMonitorPage({
                                         {t('Fuse 5m')}
                                       </DropdownMenuItem>
                                       <DropdownMenuItem
+                                        variant='warning'
                                         onClick={() =>
                                           handleChannelAction(item, 'fuse_30m')
                                         }
@@ -3203,6 +3298,7 @@ export function ChannelMonitorPage({
                                         {t('Fuse 30m')}
                                       </DropdownMenuItem>
                                       <DropdownMenuItem
+                                        variant='warning'
                                         onClick={() =>
                                           handleChannelAction(item, 'fuse_1h')
                                         }
@@ -3213,6 +3309,7 @@ export function ChannelMonitorPage({
                                   ) : null}
                                   {item.manual_fused ? (
                                     <DropdownMenuItem
+                                      variant='info'
                                       onClick={() =>
                                         handleChannelAction(item, 'unfuse')
                                       }
@@ -3244,61 +3341,10 @@ export function ChannelMonitorPage({
                   <MonitorPagination
                     page={tablePage('dispatch')}
                     total={orderedChannels.length}
+                    pageSize={monitorPageSize}
                     onPageChange={(page) => setTablePage('dispatch', page)}
+                    onPageSizeChange={updateMonitorPageSize}
                   />
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>{t('Auto test task')}</CardTitle>
-                    </CardHeader>
-                    <CardContent className='grid gap-4 md:grid-cols-3'>
-                      <div className='flex items-center gap-3 rounded-lg border p-3'>
-                        <Switch
-                          checked={autoTestEnabled}
-                          onCheckedChange={(v) =>
-                            setAutoTestEnabled(Boolean(v))
-                          }
-                        />
-                        <div>
-                          <div className='font-semibold'>
-                            {t('Page auto test')}
-                          </div>
-                          <div className='text-muted-foreground text-xs'>
-                            {autoTestEnabled ? t('Enabled') : t('Disabled')}
-                          </div>
-                        </div>
-                      </div>
-                      <div className='space-y-2'>
-                        <Label>{t('Test interval')}</Label>
-                        <Select
-                          value={String(autoTestInterval)}
-                          onValueChange={(v) =>
-                            setAutoTestInterval(Number(v || 10))
-                          }
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectGroup>
-                              {[5, 10, 30, 60].map((item) => (
-                                <SelectItem key={item} value={String(item)}>
-                                  {item} {t('Minutes')}
-                                </SelectItem>
-                              ))}
-                            </SelectGroup>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className='space-y-2'>
-                        <Label>{t('Last triggered')}</Label>
-                        <div className='rounded-lg border px-3 py-2 text-sm'>
-                          {autoTestLastRun
-                            ? fmtTime(autoTestLastRun)
-                            : t('Not triggered yet')}
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
                 </TabsContent>
 
                 <TabsContent value='history' className='mt-4 space-y-4'>
@@ -3831,6 +3877,7 @@ export function ChannelMonitorPage({
                       {t('Save settings')}
                     </Button>
                     <Button
+                      tone='warning'
                       variant='outline'
                       disabled={busy}
                       onClick={resetSettings}

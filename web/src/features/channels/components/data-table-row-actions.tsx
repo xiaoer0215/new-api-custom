@@ -193,6 +193,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         <TooltipTrigger
           render={
             <Button
+              tone='violet'
               variant='ghost'
               size='icon-sm'
               onClick={handleDirectTest}
@@ -215,6 +216,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
           <TooltipTrigger
             render={
               <Button
+                tone='violet'
                 variant='ghost'
                 size='icon-sm'
                 onClick={(e) => {
@@ -235,16 +237,12 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         <TooltipTrigger
           render={
             <Button
+              tone={isEnabled ? 'warning' : 'success'}
               variant='ghost'
               size='icon-sm'
               onClick={handleToggleStatus}
               disabled={isTogglingStatus}
               aria-label={isEnabled ? t('Disable') : t('Enable')}
-              className={
-                isEnabled
-                  ? 'text-destructive hover:text-destructive'
-                  : 'text-success hover:text-success'
-              }
             />
           }
         >
@@ -269,7 +267,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align='end' className='w-48'>
           {layout === 'card' && (
-            <DropdownMenuItem onClick={handleEdit}>
+            <DropdownMenuItem variant='info' onClick={handleEdit}>
               {t('Edit')}
               <DropdownMenuShortcut>
                 <Pencil size={16} />
@@ -278,7 +276,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
           )}
 
           {/* Test Connection */}
-          <DropdownMenuItem onClick={handleTest}>
+          <DropdownMenuItem variant='violet' onClick={handleTest}>
             {t('Test Connection')}
             <DropdownMenuShortcut>
               <PlugZap size={16} />
@@ -287,7 +285,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
 
           {/* Query Balance */}
           {balanceQueryable && (
-            <DropdownMenuItem onClick={handleQueryBalance}>
+            <DropdownMenuItem variant='info' onClick={handleQueryBalance}>
               {t('Query Balance')}
               <DropdownMenuShortcut>
                 <DollarSign size={16} />
@@ -329,6 +327,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
 
           {/* Copy Channel */}
           <DropdownMenuItem
+            variant='info'
             disabled={!canEditSensitive}
             onClick={canEditSensitive ? handleCopy : undefined}
           >
@@ -357,13 +356,13 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
 
           {/* Delete */}
           <DropdownMenuItem
+            variant='destructive'
             disabled={!canEditSensitive}
             onSelect={(e) => {
               e.preventDefault()
               if (!canEditSensitive) return
               setDeleteConfirmOpen(true)
             }}
-            className='text-destructive focus:text-destructive'
           >
             {t('Delete')}
             <DropdownMenuShortcut>

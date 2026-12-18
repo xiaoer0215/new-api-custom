@@ -715,14 +715,14 @@ export function AdvancedCustomEditorDialog({
             <TabsTrigger value='models'>
               <ListTree className='size-4' aria-hidden='true' />
               {t('Model List')}
-              <Badge variant='outline'>
+              <Badge variant={modelListRoute ? 'success' : 'secondary'}>
                 {modelListRoute ? t('Configured') : t('Not configured')}
               </Badge>
             </TabsTrigger>
             <TabsTrigger value='balance'>
               <CircleDollarSign className='size-4' aria-hidden='true' />
               {t('Balance Query')}
-              <Badge variant='outline'>
+              <Badge variant={balanceRoute ? 'success' : 'secondary'}>
                 {balanceRoute ? t('Configured') : t('Not configured')}
               </Badge>
             </TabsTrigger>
@@ -1038,6 +1038,7 @@ function ManagementRouteEditor({
           <p className='text-muted-foreground mt-1 font-mono text-xs'>{path}</p>
         </div>
         <Button
+          tone='danger'
           type='button'
           variant='ghost'
           size='sm'

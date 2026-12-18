@@ -183,7 +183,7 @@ const codeMirrorTheme = EditorView.theme({
   },
   '.cm-selectionBackground': {
     background:
-      'color-mix(in oklch, var(--primary) 28%, transparent) !important',
+      'color-mix(in oklch, var(--action) 28%, transparent) !important',
   },
 })
 
@@ -557,6 +557,7 @@ export const CodeBlock = ({
               <TooltipTrigger
                 render={
                   <Button
+                    tone='info'
                     aria-label={t('Download')}
                     className='size-8'
                     onClick={downloadCode}

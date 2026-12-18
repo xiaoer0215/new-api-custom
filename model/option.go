@@ -462,6 +462,10 @@ func validateOptionValue(key string, value string) error {
 	if key == system_setting.AuthArtworkOptionKey {
 		return system_setting.ValidateAuthArtworkConfig(value)
 	}
+	if key == system_setting.SiteThemeOptionKey {
+		_, err := system_setting.ParseSiteTheme(value)
+		return err
+	}
 	if key == legacyAccessTokenRetireAtKey {
 		return errLegacyRetireAtReadOnly
 	}
@@ -526,7 +530,7 @@ func UpdateOption(key string, value string) error {
 	if key == system_setting.BotProtectionOptionKey {
 		return UpdateOptionsBulk(map[string]string{key: value})
 	}
-	if key == system_setting.AuthArtworkOptionKey {
+	if key == system_setting.AuthArtworkOptionKey || key == system_setting.SiteThemeOptionKey {
 		return UpdateOptionsBulk(map[string]string{key: value})
 	}
 	if IsRequestPolicyOption(key) {
@@ -566,6 +570,19 @@ func UpdateOption(key string, value string) error {
 func UpdateOptionsBulk(values map[string]string) error {
 	if len(values) == 0 {
 		return nil
+	}
+	if raw, exists := values[system_setting.SiteThemeOptionKey]; exists {
+		theme, err := system_setting.ParseSiteTheme(raw)
+		if err != nil {
+			return err
+		}
+		normalized, err := common.Marshal(theme)
+		if err != nil {
+			return err
+		}
+		// Keep the legacy radius option available to older clients.
+		values[system_setting.SiteThemeOptionKey] = string(normalized)
+		values["SiteCornerRadius"] = theme.Radius
 	}
 	if raw, exists := values[system_setting.WebRegionCountriesOptionKey]; exists {
 		normalized, err := system_setting.NormalizeWebRegionCountries(raw)
@@ -678,6 +695,16 @@ func updateOptionMap(key string, value string) (err error) {
 	defer common.OptionMapRWMutex.Unlock()
 	if key == "QuotaPerUnit" {
 		common.QuotaPerUnit, _ = strconv.ParseFloat(value, 64)
+	}
+	if old, ok := common.OptionMap[key]; !ok || old != value {
+		defer func() {
+			if err == nil {
+				if key == system_setting.SiteThemeOptionKey || key == "SiteCornerRadius" {
+					common.NotifyConsoleAppearance()
+				}
+				RecordPricingOption(key, value)
+			}
+		}()
 	}
 	common.OptionMap[key] = value
 

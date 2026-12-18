@@ -305,7 +305,7 @@ describe('concept auth integration', () => {
     const submit = screen.getByRole('button', { name: 'Create account' })
     expect(input).toHaveAttribute(
       'placeholder',
-      'Enter password (8–128 characters)'
+      'Enter password (8–32 characters)'
     )
     expect(screen.queryByRole('meter')).not.toBeInTheDocument()
     expect(submit).toBeDisabled()
@@ -344,6 +344,32 @@ describe('concept auth integration', () => {
     await user.clear(input)
     expect(screen.queryByRole('meter')).not.toBeInTheDocument()
     expect(submit).toBeDisabled()
+  })
+
+  it('counts Unicode characters for both registration inputs and does not silently truncate long passwords', async () => {
+    await renderAuth('/sign-up')
+    const user = userEvent.setup()
+    const input = screen.getByLabelText('Password', { exact: true })
+    const confirmation = screen.getByLabelText('Confirm password', {
+      exact: true,
+    })
+    const submit = screen.getByRole('button', { name: 'Create account' })
+    const password = '海🌊'.repeat(16)
+    await user.click(input)
+    await user.paste(password)
+    expect(submit).toBeEnabled()
+    await user.paste('A')
+    expect(input).toHaveValue(`${password}A`)
+    expect(
+      screen.getByText('Password must contain between 8 and 32 characters.')
+    ).toBeVisible()
+    expect(submit).toBeDisabled()
+    await user.keyboard('{Backspace}')
+    await user.click(confirmation)
+    await user.paste(`${password}A`)
+    expect(submit).toBeDisabled()
+    await user.keyboard('{Backspace}')
+    expect(submit).toBeEnabled()
   })
 
   it('rejects mismatched registration passwords without sending a request', async () => {

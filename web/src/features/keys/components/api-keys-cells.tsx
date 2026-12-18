@@ -325,7 +325,7 @@ function ApiKeyRestrictionCell(props: {
   if (!props.items.length) {
     if (props.detailsTrigger === 'click') {
       return (
-        <span className='inline-flex items-center gap-1.5 text-xs'>
+        <span className='inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs [overflow-wrap:anywhere]'>
           <span className='text-muted-foreground'>{props.title}</span>
           <span>{props.emptyLabel}</span>
         </span>
@@ -353,11 +353,14 @@ function ApiKeyRestrictionCell(props: {
               variant='ghost'
               size='sm'
               aria-label={`${props.title}: ${props.label}`}
-              className='h-7 max-w-full justify-start px-0 text-xs font-normal underline decoration-dotted underline-offset-4'
+              className='h-auto min-h-8 max-w-full justify-start gap-1.5 px-0 text-xs font-normal whitespace-normal'
             />
           }
         >
-          {props.label}
+          <span className='text-muted-foreground'>{props.title}</span>
+          <span className='underline decoration-dotted underline-offset-4'>
+            {props.label}
+          </span>
         </PopoverTrigger>
         <PopoverContent align='start' className='max-w-[calc(100vw-2rem)]'>
           <PopoverTitle>{props.title}</PopoverTitle>

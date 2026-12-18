@@ -35,6 +35,7 @@ import {
   REGISTRATION_MIN_PASSWORD_SCORE,
 } from '@/components/password-strength-utils'
 import { Turnstile } from '@/components/turnstile'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
   Form,
@@ -59,6 +60,10 @@ import {
 } from '@/features/auth/lib/storage'
 import { useStatus } from '@/hooks/use-status'
 import { handleServerError } from '@/lib/handle-server-error'
+import {
+  countPasswordCharacters,
+  REGISTRATION_PASSWORD_MAX_LENGTH,
+} from '@/lib/password-policy'
 import { AuthOperationError } from '@/lib/secure-verification'
 import { createServerError } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
@@ -86,12 +91,10 @@ export function SignUpForm({
   const { status } = useStatus()
   const {
     isTurnstileEnabled,
-    turnstileSiteKey,
-    turnstileToken,
-    setTurnstileToken,
-    validateTurnstile,
+    turnstileReady,
     turnstileWidgetKey,
-    resetTurnstile,
+    turnstileProps,
+    consumeTurnstileToken,
   } = useTurnstile()
   const { redirectToLogin, handleLoginResult } = useAuthRedirect()
   const {
@@ -99,11 +102,7 @@ export function SignUpForm({
     secondsLeft,
     isActive,
     sendCode,
-  } = useEmailVerification({
-    turnstileToken,
-    validateTurnstile,
-    onComplete: resetTurnstile,
-  })
+  } = useEmailVerification(consumeTurnstileToken)
 
   const form = useForm<z.infer<typeof registerFormSchema>>({
     resolver: zodResolver(registerFormSchema),
@@ -121,7 +120,18 @@ export function SignUpForm({
   })
 
   const emailValue = form.watch('email')
-  const emailVerificationRequired = !!status?.email_verification
+  const emailVerificationRequired = Boolean(
+    status?.email_verification ?? status?.data?.email_verification
+  )
+  const invited = inviteLinkMode && Boolean(
+    status?.invite_only_register_enabled || status?.invite_only_register_quick_only_enabled
+  )
+  const registrationEnabled =
+    invited ||
+    (status?.register_enabled ?? status?.data?.register_enabled ?? true)
+  const confirmationTooLong =
+    countPasswordCharacters(confirmationValue) >
+    REGISTRATION_PASSWORD_MAX_LENGTH
   const passwordRegistrationEnabled =
     status?.password_register_enabled ??
     status?.data?.password_register_enabled ??
@@ -134,8 +144,7 @@ export function SignUpForm({
     status?.data?.oauth_register_enabled ??
     true
   const hasWeChatLogin = Boolean(status?.wechat_login)
-  const turnstileReady = !isTurnstileEnabled || Boolean(turnstileToken)
-  const showPasswordFields = passwordRegistrationEnabled && !quickOnlyMode
+  const showPasswordFields = (passwordRegistrationEnabled || invited) && !quickOnlyMode
   const wechatQrCodeUrl = useMemo(() => {
     return (
       status?.wechat_qrcode ||
@@ -166,6 +175,7 @@ export function SignUpForm({
   }, [])
 
   async function onSubmit(data: z.infer<typeof registerFormSchema>) {
+    if (!registrationEnabled || !showPasswordFields || isLoading || isSendingCode) return
     if (requiresLegalConsent && !agreedToLegal) {
       toast.error(legalConsentErrorMessage)
       return
@@ -183,7 +193,8 @@ export function SignUpForm({
       }
     }
 
-    if (!validateTurnstile()) return
+    const turnstileToken = consumeTurnstileToken()
+    if (turnstileToken === null) return
 
     setIsLoading(true)
     try {
@@ -208,12 +219,11 @@ export function SignUpForm({
       )
     } finally {
       setIsLoading(false)
-      resetTurnstile()
     }
   }
 
   async function handleSendVerificationCode() {
-    await sendCode(emailValue || '')
+    await sendCode(emailValue || '', inviteLinkMode ? getAffiliateCode() || undefined : undefined)
   }
 
   const handleOpenWeChatDialog = () => {
@@ -257,6 +267,16 @@ export function SignUpForm({
     } finally {
       setIsWeChatSubmitting(false)
     }
+  }
+
+  if (!registrationEnabled) {
+    return (
+      <Alert>
+        <AlertDescription>
+          {t('New user registration has been disabled by administrator')}
+        </AlertDescription>
+      </Alert>
+    )
   }
 
   let verificationCodeAction: ReactNode = t('Send code')
@@ -311,7 +331,7 @@ export function SignUpForm({
                   >
                     <PasswordInput
                       className='rounded-[6px] [&_input]:rounded-[6px]'
-                      placeholder={t('Enter password (8–128 characters)')}
+                      placeholder={t('Enter password (8–32 characters)')}
                       autoComplete='new-password'
                       {...field}
                     />
@@ -341,12 +361,22 @@ export function SignUpForm({
                       {...field}
                     />
                   </FormControl>
-                  <PasswordConfirmationStatus
-                    id='sign-up-password-confirmation-status'
-                    password={passwordValue}
-                    confirmation={confirmationValue}
-                    hasFieldError={!!fieldState.error}
-                  />
+                  {confirmationTooLong ? (
+                    <p
+                      role='alert'
+                      id='sign-up-password-confirmation-status'
+                      className='text-destructive text-xs'
+                    >
+                      {t('Password must contain between 8 and 32 characters.')}
+                    </p>
+                  ) : (
+                    <PasswordConfirmationStatus
+                      id='sign-up-password-confirmation-status'
+                      password={passwordValue}
+                      confirmation={confirmationValue}
+                      hasFieldError={!!fieldState.error}
+                    />
+                  )}
                   <FormMessage />
                 </FormItem>
               )}
@@ -414,11 +444,7 @@ export function SignUpForm({
         {/* Turnstile */}
         {showPasswordFields && isTurnstileEnabled && (
           <div className='mt-2'>
-            <Turnstile
-              key={turnstileWidgetKey}
-              siteKey={turnstileSiteKey}
-              onVerify={setTurnstileToken}
-            />
+            <Turnstile key={turnstileWidgetKey} {...turnstileProps} />
           </div>
         )}
 
@@ -438,8 +464,11 @@ export function SignUpForm({
             className='auth-submit'
             disabled={
               isLoading ||
-              evaluatePasswordStrength(passwordValue).score <
-                REGISTRATION_MIN_PASSWORD_SCORE ||
+              confirmationTooLong ||
+              evaluatePasswordStrength(
+                passwordValue,
+                REGISTRATION_PASSWORD_MAX_LENGTH
+              ).score < REGISTRATION_MIN_PASSWORD_SCORE ||
               (requiresLegalConsent && !agreedToLegal) ||
               !turnstileReady
             }

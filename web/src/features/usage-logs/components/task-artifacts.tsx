@@ -272,6 +272,7 @@ function TaskArtifactCard(props: { artifact: TaskArtifact }) {
       <CardContent>{cardContent}</CardContent>
       <CardFooter>
         <Button
+          tone='info'
           variant='outline'
           size='sm'
           nativeButton={false}

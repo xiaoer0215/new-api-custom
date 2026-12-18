@@ -24,6 +24,26 @@ const (
 var batchUpdateStores []map[int]int
 var batchUpdateLocks []sync.Mutex
 
+// With batched wallet writes, GetSelf still reads the previous balance until
+// the batch commits. Only queue accounts whose warning state actually changed.
+var pendingBalanceNotices = struct {
+	sync.Mutex
+	users map[int]struct{}
+}{}
+
+func NotifyWalletThreshold(userID int) {
+	if !common.BatchUpdateEnabled {
+		common.NotifyConsoleUser(userID, common.ConsoleBalance)
+		return
+	}
+	pendingBalanceNotices.Lock()
+	defer pendingBalanceNotices.Unlock()
+	if pendingBalanceNotices.users == nil {
+		pendingBalanceNotices.users = make(map[int]struct{})
+	}
+	pendingBalanceNotices.users[userID] = struct{}{}
+}
+
 func init() {
 	for range BatchUpdateTypeCount {
 		batchUpdateStores = append(batchUpdateStores, make(map[int]int))
@@ -59,7 +79,26 @@ func addNewRecord(type_ int, id int, value int) {
 	batchUpdateStores[type_][id] = current + value
 }
 
+func pendingBatchUpdateDelta(type_ int, id int) int {
+	if !common.BatchUpdateEnabled {
+		return 0
+	}
+	batchUpdateLocks[type_].Lock()
+	delta := batchUpdateStores[type_][id]
+	batchUpdateLocks[type_].Unlock()
+	return delta
+}
+
 func batchUpdate() {
+	pendingBalanceNotices.Lock()
+	notices := pendingBalanceNotices.users
+	pendingBalanceNotices.users = nil
+	pendingBalanceNotices.Unlock()
+	defer func() {
+		for id := range notices {
+			common.NotifyConsoleUser(id, common.ConsoleBalance)
+		}
+	}()
 	// check if there's any data to update
 	hasData := false
 	for i := range BatchUpdateTypeCount {

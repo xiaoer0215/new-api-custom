@@ -21,6 +21,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from 'react'
@@ -30,6 +31,8 @@ import {
   THEME_STORAGE_KEYS,
   writeThemePreference,
 } from '@/lib/theme-storage'
+
+import { useSiteTheme } from './site-theme-provider'
 
 type Theme = 'dark' | 'light' | 'system'
 type ResolvedTheme = Exclude<Theme, 'system'>
@@ -75,12 +78,23 @@ function resolveTheme(theme: Theme): ResolvedTheme {
 export function ThemeProvider({
   children,
   defaultTheme = DEFAULT_THEME,
-  storageKey = THEME_STORAGE_KEYS.mode,
+  storageKey: baseKey = THEME_STORAGE_KEYS.mode,
   ...props
 }: ThemeProviderProps) {
-  const [theme, _setTheme] = useState<Theme>(() =>
-    readThemePreference(storageKey, THEMES, defaultTheme)
-  )
+  const { saved, draft } = useSiteTheme()
+  // A saved site mode takes precedence over preferences from before it was
+  // set. Users can still choose a personal light/dark mode afterwards.
+  const storageKey = saved ? `${baseKey}:site:${saved.mode}` : baseKey
+  const fallback = saved?.mode ?? defaultTheme
+  const [preference, setPreference] = useState(() => ({
+    key: storageKey,
+    value: readThemePreference(storageKey, THEMES, fallback),
+  }))
+  const theme =
+    draft?.mode ??
+    (preference.key === storageKey
+      ? preference.value
+      : readThemePreference(storageKey, THEMES, fallback))
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
     resolveTheme(theme)
   )
@@ -88,14 +102,17 @@ export function ThemeProvider({
   useEffect(() => {
     const syncTheme = (event: StorageEvent) => {
       if (event.key === storageKey || event.key === null) {
-        _setTheme(readThemePreference(storageKey, THEMES, defaultTheme))
+        setPreference({
+          key: storageKey,
+          value: readThemePreference(storageKey, THEMES, fallback),
+        })
       }
     }
     window.addEventListener('storage', syncTheme)
     return () => window.removeEventListener('storage', syncTheme)
-  }, [storageKey, defaultTheme])
+  }, [storageKey, fallback])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = window.document.documentElement
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
 
@@ -116,15 +133,15 @@ export function ThemeProvider({
   const setTheme = useCallback(
     (theme: Theme) => {
       writeThemePreference(storageKey, theme)
-      _setTheme(theme)
+      setPreference({ key: storageKey, value: theme })
     },
     [storageKey]
   )
 
   const resetTheme = useCallback(() => {
     writeThemePreference(storageKey, null)
-    _setTheme(defaultTheme)
-  }, [defaultTheme, storageKey])
+    setPreference({ key: storageKey, value: fallback })
+  }, [fallback, storageKey])
 
   const contextValue = useMemo(
     () => ({

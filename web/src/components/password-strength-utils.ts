@@ -148,7 +148,8 @@ function getPasswordScore(
 }
 
 export function evaluatePasswordStrength(
-  password: string
+  password: string,
+  maxLength = ACCOUNT_PASSWORD_MAX_LENGTH
 ): PasswordStrengthResult {
   const characterCount = countPasswordCharacters(password)
   let lengthState: PasswordLengthState = 'valid'
@@ -156,7 +157,7 @@ export function evaluatePasswordStrength(
     lengthState = 'empty'
   } else if (characterCount < ACCOUNT_PASSWORD_MIN_LENGTH) {
     lengthState = 'too-short'
-  } else if (characterCount > ACCOUNT_PASSWORD_MAX_LENGTH) {
+  } else if (characterCount > maxLength) {
     lengthState = 'too-long'
   }
   const meetsRequirements = lengthState === 'valid'

@@ -94,6 +94,7 @@ func UpdateSubscriptionPreference(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	common.NotifyConsoleUser(userId, common.ConsoleSubscriptions)
 	common.ApiSuccess(c, gin.H{"billing_preference": pref})
 }
 

@@ -251,7 +251,10 @@ export function AuthArtworkSection(props: { defaultValue: string }) {
             <AuthArtwork configuration={config} language={previewLanguage} />
           </div>
         </div>
-        <Button type='submit' disabled={isSubmitting || invalidSVG}>
+        <Button
+          type='submit'
+          disabled={isSubmitting || invalidSVG}
+        >
           {t('Save Changes')}
         </Button>
       </form>

@@ -461,6 +461,7 @@ export function ModelMaintenanceDialog({
                               </p>
                             </div>
                             <Button
+                              tone='info'
                               variant='outline'
                               size='sm'
                               disabled={!canWrite || mutation.isPending}

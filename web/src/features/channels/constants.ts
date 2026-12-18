@@ -288,7 +288,7 @@ export const MULTI_KEY_STATUS_CONFIG = {
     label: 'Enabled',
   },
   [MULTI_KEY_STATUS.MANUAL_DISABLED]: {
-    variant: 'neutral' as const,
+    variant: 'warning' as const,
     label: 'Manual Disabled',
   },
   [MULTI_KEY_STATUS.AUTO_DISABLED]: {
@@ -519,6 +519,7 @@ export const MODEL_FETCHABLE_TYPES = new Set([
   40,
   42,
   43,
+  45,
   47,
   48,
   57,

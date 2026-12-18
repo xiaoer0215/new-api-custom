@@ -180,6 +180,7 @@ export function ModelPricingPanel(props: {
                 </p>
               </div>
               <Button
+                tone='warning'
                 variant='outline'
                 size='sm'
                 onClick={() => setResetOpen(true)}

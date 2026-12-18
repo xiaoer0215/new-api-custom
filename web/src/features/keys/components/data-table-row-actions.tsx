@@ -49,10 +49,13 @@ import {
 import { useChatPresets } from '@/features/chat/hooks/use-chat-presets'
 import { resolveChatUrl, type ChatPreset } from '@/features/chat/lib/chat-links'
 import { sendToFluent } from '@/features/chat/lib/send-to-fluent'
+import { useStatus } from '@/hooks/use-status'
+import { getUserModels } from '@/lib/api'
 import { encodeChannelConnectionInfo } from '@/lib/channel-connection-info'
 import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { handleServerError } from '@/lib/handle-server-error'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { requirePasswordReveal, updateApiKeyStatus } from '../api'
 import {
@@ -61,6 +64,7 @@ import {
   ERROR_MESSAGES,
   SUCCESS_MESSAGES,
 } from '../constants'
+import { buildAstrLinkImportUrl, getAstrLinkModelGroups } from '../lib'
 import { apiKeySchema, type ApiKey } from '../types'
 import { ApiKeyQuickStart } from './api-keys-cells'
 import { useApiKeys } from './api-keys-provider'
@@ -124,6 +128,7 @@ export function ApiKeyStatusAction({
   if (menu) {
     return (
       <DropdownMenuItem
+        variant={isEnabled ? 'warning' : 'success'}
         disabled={isTogglingStatus}
         onClick={() => void handleToggleStatus()}
       >
@@ -168,12 +173,12 @@ export function ApiKeyStatusAction({
 
 type DataTableRowActionsProps<TData> = {
   row: Row<TData>
-  showStatusAction?: boolean
+  mobile?: boolean
 }
 
 export function DataTableRowActions<TData>({
   row,
-  showStatusAction = false,
+  mobile = false,
 }: DataTableRowActionsProps<TData>) {
   const { t } = useTranslation()
   const apiKey = apiKeySchema.parse(row.original)
@@ -189,8 +194,17 @@ export function DataTableRowActions<TData>({
   } = useApiKeys()
   const compensationTokenIds = useCompensationTokenIds()
   const isCompensationToken = compensationTokenIds.has(apiKey.id)
+  const { status } = useStatus()
   const { chatPresets, serverAddress } = useChatPresets()
+  const userGroup = useAuthStore((s) => s.auth.user?.group) ?? ''
+  const [isOpeningAstrLink, setIsOpeningAstrLink] = useState(false)
   const isRealKeyLoading = Boolean(loadingKeys[apiKey.id])
+
+  const systemName =
+    (typeof status?.system_name === 'string' && status.system_name) ||
+    (typeof status?.data?.system_name === 'string' &&
+      status.data.system_name) ||
+    ''
 
   const hasChatPresets = chatPresets.length > 0
 
@@ -201,6 +215,88 @@ export function DataTableRowActions<TData>({
     setCurrentRow(apiKey)
     setOpen(target)
   }
+
+  const handleOpenAstrLink = useCallback(async () => {
+    if (isOpeningAstrLink) return
+    setIsOpeningAstrLink(true)
+    try {
+      const hasExplicitLimits =
+        apiKey.model_limits_enabled &&
+        Boolean(apiKey.model_limits?.split(',').some((item) => item.trim()))
+
+      let modelsPromise: Promise<string[]>
+      if (hasExplicitLimits) {
+        modelsPromise = Promise.resolve([])
+      } else {
+        const groups = getAstrLinkModelGroups({
+          tokenGroup: apiKey.group,
+          autoGroups: apiKey.auto_groups,
+          userGroup,
+        })
+        const request =
+          groups === null
+            ? getUserModels().then((res) => [res])
+            : Promise.all(groups.map((group) => getUserModels(group)))
+        modelsPromise = request
+          .then((results) =>
+            results.flatMap((res) =>
+              res.success && Array.isArray(res.data) ? res.data : []
+            )
+          )
+          .catch(() => [])
+      }
+
+      const [realKey, fetchedModels] = await Promise.all([
+        resolveRealKey(apiKey.id, apiKey.key_reveal_policy),
+        modelsPromise,
+      ])
+      if (!realKey) return
+
+      const fallbackOrigin =
+        typeof window !== 'undefined' ? window.location.origin : undefined
+      const astrLinkUrl = buildAstrLinkImportUrl({
+        serverAddress,
+        apiKey: realKey,
+        systemName,
+        tokenName: apiKey.name,
+        models: fetchedModels,
+        modelLimitsEnabled: apiKey.model_limits_enabled,
+        modelLimits: apiKey.model_limits,
+        fallbackOrigin,
+      })
+
+      if (!astrLinkUrl) {
+        toast.error(
+          t('Invalid AstrLink import link. Please contact your administrator.')
+        )
+        return
+      }
+
+      if (typeof window === 'undefined') return
+
+      try {
+        window.open(astrLinkUrl, '_blank', 'noopener')
+      } catch {
+        window.location.href = astrLinkUrl
+      }
+    } finally {
+      setIsOpeningAstrLink(false)
+    }
+  }, [
+    isOpeningAstrLink,
+    resolveRealKey,
+    apiKey.id,
+    apiKey.key_reveal_policy,
+    apiKey.name,
+    apiKey.group,
+    apiKey.auto_groups,
+    apiKey.model_limits_enabled,
+    apiKey.model_limits,
+    userGroup,
+    serverAddress,
+    systemName,
+    t,
+  ])
 
   const handleOpenChatPreset = useCallback(
     async (preset: ChatPreset) => {
@@ -245,11 +341,12 @@ export function DataTableRowActions<TData>({
 
   return (
     <div className='text-muted-foreground flex items-center justify-center gap-0.5'>
-      <ApiKeyQuickStart apiKey={apiKey} />
+      {!mobile && <ApiKeyQuickStart apiKey={apiKey} />}
       <Tooltip>
         <TooltipTrigger
           render={
             <Button
+              tone='info'
               variant='ghost'
               size='icon-sm'
               onClick={() => {
@@ -272,6 +369,7 @@ export function DataTableRowActions<TData>({
         modal={false}
       >
         <DropdownMenuItem
+          variant='info'
           disabled={isRealKeyLoading}
           onClick={async () => {
             const realKey = await resolveRealKey(
@@ -288,8 +386,8 @@ export function DataTableRowActions<TData>({
             <Copy size={16} />
           </DropdownMenuShortcut>
         </DropdownMenuItem>
-        {showStatusAction && <ApiKeyStatusAction apiKey={apiKey} menu />}
-        {showAIHelper && (
+        {!mobile && <ApiKeyStatusAction apiKey={apiKey} menu />}
+        {!mobile && showAIHelper && (
           <DropdownMenuItem
             disabled={isRealKeyLoading}
             onClick={() => openImport('ai-helper')}
@@ -328,6 +426,7 @@ export function DataTableRowActions<TData>({
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
+          variant='info'
           disabled={isRealKeyLoading}
           onClick={async () => {
             const realKey = await resolveRealKey(
@@ -348,21 +447,34 @@ export function DataTableRowActions<TData>({
             <Link size={16} />
           </DropdownMenuShortcut>
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          disabled={isRealKeyLoading}
-          onClick={() => openImport('cc-switch')}
-        >
-          {t('CC Switch')}
-          <DropdownMenuShortcut>
-            <img
-              src='/sub2api-docs/agent-icons/cc-switch.png'
-              alt=''
-              className='size-4 object-contain'
-            />
-          </DropdownMenuShortcut>
-        </DropdownMenuItem>
-        {showMagpie && (
+        {!mobile && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabled={isRealKeyLoading || isOpeningAstrLink}
+              onClick={handleOpenAstrLink}
+            >
+              {t('AstrLink')}
+              <DropdownMenuShortcut>
+                <ExternalLink size={16} aria-hidden='true' />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={isRealKeyLoading}
+              onClick={() => openImport('cc-switch')}
+            >
+              {t('CC Switch')}
+              <DropdownMenuShortcut>
+                <img
+                  src='/sub2api-docs/agent-icons/cc-switch.png'
+                  alt=''
+                  className='size-4 object-contain'
+                />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+          </>
+        )}
+        {!mobile && showMagpie && (
           <DropdownMenuItem
             disabled={isRealKeyLoading}
             onClick={() => openImport('magpie')}
@@ -377,6 +489,7 @@ export function DataTableRowActions<TData>({
             </DropdownMenuShortcut>
           </DropdownMenuItem>
         )}
+        {hasChatPresets && mobile && <DropdownMenuSeparator />}
         {hasChatPresets && (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>{t('Chat')}</DropdownMenuSubTrigger>
@@ -399,11 +512,11 @@ export function DataTableRowActions<TData>({
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem
+          variant='destructive'
           onClick={() => {
             setCurrentRow(apiKey)
             setOpen('delete')
           }}
-          className='text-destructive focus:text-destructive'
         >
           {t('Delete')}
           <DropdownMenuShortcut>

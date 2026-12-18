@@ -62,11 +62,12 @@ export function ModelsPrimaryButtons() {
 
   return (
     <div className='flex flex-wrap items-center gap-2'>
-      <Button onClick={handleSync} variant='outline' size='sm'>
+      <Button tone='info' onClick={handleSync} variant='outline' size='sm'>
         {t('Sync metadata')}
       </Button>
       {canPrice && (
         <Button
+          tone='info'
           onClick={() => setOpen('price-sync')}
           variant='outline'
           size='sm'

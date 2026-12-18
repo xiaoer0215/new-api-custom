@@ -157,7 +157,11 @@ function FillColumnPopover(props: FillColumnPopoverProps) {
             }}
             className='font-mono'
           />
-          <Button type='button' size='sm' onClick={handleSubmit}>
+          <Button
+            type='button'
+            size='sm'
+            onClick={handleSubmit}
+          >
             {t('Apply to all rows')}
           </Button>
         </Field>

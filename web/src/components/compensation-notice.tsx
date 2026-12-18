@@ -55,8 +55,7 @@ export function CompensationNotice() {
   const { data } = useQuery({
     queryKey: ['compensation-benefits', userID],
     enabled: Boolean(userID),
-    refetchInterval: 30_000,
-    staleTime: 15_000,
+    staleTime: Infinity,
     queryFn: async () => {
       const response = await api.get('/api/user/self/compensation')
       return requireServerSuccess(response.data).data as CompensationBenefits
@@ -69,6 +68,8 @@ export function CompensationNotice() {
       Math.min(...data.groups.map((group) => group.expires_at)) * 1000
     let timer: number
     const removeExpired = () => {
+      window.clearTimeout(timer)
+      if (document.hidden) return
       const remaining = expiresAt - Date.now()
       if (remaining > 0) {
         timer = window.setTimeout(
@@ -88,9 +89,20 @@ export function CompensationNotice() {
           }
       )
       void queryClient.invalidateQueries({ queryKey: ['user-groups'] })
+      if (
+        data.groups.some(
+          (group) => group.token_id && group.expires_at * 1000 <= Date.now()
+        )
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ['keys'] })
+      }
     }
+    document.addEventListener('visibilitychange', removeExpired)
     removeExpired()
-    return () => window.clearTimeout(timer)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', removeExpired)
+    }
   }, [data?.groups, queryClient, userID])
 
   if (!data || (!data.groups.length && !data.receipts.length)) return null

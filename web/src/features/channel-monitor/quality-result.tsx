@@ -23,6 +23,7 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { qualityData } from './api'
+import { monitorRefresh } from './refresh'
 
 type Task = {
   id: number
@@ -83,7 +84,7 @@ export function useQualityResults(enabled: boolean) {
   return useQuery({
     queryKey: ['quality-results', user?.id],
     enabled: enabled && canRead,
-    refetchInterval: 10000,
+    ...monitorRefresh,
     queryFn: async () => {
       const data = await qualityData<{ tasks: Task[]; counts: Count[] }>(
         'status'
@@ -412,6 +413,7 @@ export function QualityResult({
           </div>
           {canTest && row.tasks.length > 0 && (
             <Button
+              tone='violet'
               variant='outline'
               disabled={
                 manual.isPending || row.tasks.every((task) => task.lease > now)

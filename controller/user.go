@@ -50,9 +50,18 @@ func GetPasswordEncryptionKey(c *gin.Context) {
 	})
 }
 
-func Login(c *gin.Context) {
-	if !common.PasswordLoginEnabled {
+func requirePasswordLogin(c *gin.Context) bool {
+	common.OptionMapRWMutex.RLock()
+	enabled := common.PasswordLoginEnabled
+	common.OptionMapRWMutex.RUnlock()
+	if !enabled {
 		common.ApiErrorT(c, "Password login has been disabled by administrator")
+	}
+	return enabled
+}
+
+func Login(c *gin.Context) {
+	if !requirePasswordLogin(c) {
 		return
 	}
 	var loginRequest LoginRequest
@@ -214,6 +223,24 @@ func writeLoginResponse(c *gin.Context, user *model.User, bundle *service.AuthBu
 	})
 }
 
+// Read the registration and email requirements together so a settings change
+// cannot make a single request skip verification and still bind an email.
+func passwordRegistrationPolicy(affCode string, inviterId int) (requireEmail bool, err error) {
+	common.OptionMapRWMutex.RLock()
+	defer common.OptionMapRWMutex.RUnlock()
+	allowed, inviteLinkRegister, message := checkNewUserRegistrationAllowed(affCode, inviterId)
+	if !allowed {
+		if common.RegisterPageDisabled {
+			return false, common.NewMessage("New user registration has been disabled by administrator")
+		}
+		return false, common.NewMessage(message)
+	}
+	if (inviteLinkRegister && common.InviteOnlyRegisterQuickOnlyEnabled) || (!common.PasswordRegisterEnabled && !inviteLinkRegister) {
+		return false, common.NewMessage("Password registration has been disabled by administrator, please use third-party account verification")
+	}
+	return common.EmailVerificationEnabled, nil
+}
+
 func Register(c *gin.Context) {
 	var user model.User
 	if err := common.DecodeJson(c.Request.Body, &user); err != nil {
@@ -229,21 +256,9 @@ func Register(c *gin.Context) {
 	if affCode != "" {
 		inviterId, _ = model.GetUserIdByAffCode(affCode)
 	}
-	allowed, inviteLinkRegister, message := checkNewUserRegistrationAllowed(affCode, inviterId)
-	if !allowed {
-		if common.RegisterPageDisabled {
-			common.ApiErrorI18n(c, i18n.MsgUserRegisterDisabled)
-			return
-		}
-		common.ApiErrorMsg(c, message)
-		return
-	}
-	if inviteLinkRegister && common.InviteOnlyRegisterQuickOnlyEnabled {
-		common.ApiErrorI18n(c, i18n.MsgUserPasswordRegisterDisabled)
-		return
-	}
-	if !common.PasswordRegisterEnabled && !inviteLinkRegister {
-		common.ApiErrorI18n(c, i18n.MsgUserPasswordRegisterDisabled)
+	requireEmail, err := passwordRegistrationPolicy(affCode, inviterId)
+	if err != nil {
+		common.ApiError(c, err)
 		return
 	}
 
@@ -251,6 +266,10 @@ func Register(c *gin.Context) {
 	user.Email = model.NormalizeEmail(user.Email)
 	if user.Username == "" {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+		return
+	}
+	if !common.ValidRegistrationPasswordLength(user.Password) {
+		common.ApiErrorI18n(c, i18n.MsgUserRegistrationPasswordLength)
 		return
 	}
 	if err := common.Validate.Struct(&user); err != nil {
@@ -261,13 +280,14 @@ func Register(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgUserRegistrationPasswordWeak)
 		return
 	}
-	if common.EmailVerificationEnabled {
+	verifiedEmail := ""
+	if requireEmail {
 		if user.Email == "" || user.VerificationCode == "" {
 			common.ApiErrorI18n(c, i18n.MsgUserEmailVerificationRequired)
 			return
 		}
 		if !common.VerifyCodeWithKey(user.Email, user.VerificationCode, common.EmailVerificationPurpose) {
-			common.ApiErrorI18n(c, i18n.MsgUserVerificationCodeError)
+			common.ApiErrorT(c, "Verification code is incorrect or has expired")
 			return
 		}
 		if err := model.EnsureEmailAvailable(user.Email, 0); err != nil {
@@ -278,12 +298,9 @@ func Register(c *gin.Context) {
 			common.ApiErrorI18n(c, i18n.MsgDatabaseError)
 			return
 		}
+		verifiedEmail = user.Email
 	}
-	emailForExistCheck := ""
-	if common.EmailVerificationEnabled {
-		emailForExistCheck = user.Email
-	}
-	exist, err := model.CheckUserExistOrDeleted(user.Username, emailForExistCheck)
+	exist, err := model.CheckUserExistOrDeleted(user.Username, verifiedEmail)
 	if err != nil {
 		common.ApiErrorI18n(c, i18n.MsgDatabaseError)
 		common.SysLog(fmt.Sprintf("CheckUserExistOrDeleted error: %v", err))
@@ -293,16 +310,19 @@ func Register(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgUserExists)
 		return
 	}
+	// Allow correcting a taken username, then claim the code atomically before insertion.
+	if requireEmail && !common.ConsumeCodeWithKey(verifiedEmail, user.VerificationCode, common.EmailVerificationPurpose) {
+		common.ApiErrorT(c, "Verification code is incorrect or has expired")
+		return
+	}
 	cleanUser := model.User{
 		Username:    user.Username,
 		Password:    user.Password,
+		Email:       verifiedEmail,
 		DisplayName: user.Username,
 		InviterId:   inviterId,
 		Role:        common.RoleCommonUser,
 		RegisterIP:  c.ClientIP(),
-	}
-	if common.EmailVerificationEnabled {
-		cleanUser.Email = user.Email
 	}
 	if err := cleanUser.Insert(inviterId); err != nil {
 		if errors.Is(err, model.ErrEmailAlreadyTaken) {
@@ -1547,7 +1567,7 @@ type UpdateUserSettingRequest struct {
 	GotifyPriority                   int     `json:"gotify_priority,omitempty"`
 	UpstreamModelUpdateNotifyEnabled *bool   `json:"upstream_model_update_notify_enabled,omitempty"`
 	AcceptUnsetModelRatioModel       bool    `json:"accept_unset_model_ratio_model"`
-	RecordIpLog                      bool    `json:"record_ip_log"`
+	RecordIpLog                      *bool   `json:"record_ip_log"`
 }
 
 func UpdateUserSetting(c *gin.Context) {
@@ -1649,7 +1669,9 @@ func UpdateUserSetting(c *gin.Context) {
 	settings.QuotaWarningThreshold = common.ResolveQuotaWarningThreshold(req.QuotaWarningThreshold)
 	settings.UpstreamModelUpdateNotifyEnabled = upstreamModelUpdateNotifyEnabled
 	settings.AcceptUnsetRatioModel = req.AcceptUnsetModelRatioModel
-	settings.RecordIpLog = req.RecordIpLog
+	if req.RecordIpLog != nil {
+		settings.RecordIpLog = req.RecordIpLog
+	}
 	if req.QuotaWarningEnabled != nil {
 		settings.QuotaWarningEnabled = req.QuotaWarningEnabled
 	}
@@ -1692,6 +1714,6 @@ func UpdateUserSetting(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgUpdateFailed)
 		return
 	}
-
+	common.NotifyConsoleUser(user.Id, common.ConsoleBalance)
 	common.ApiSuccessI18n(c, i18n.MsgSettingSaved, nil)
 }

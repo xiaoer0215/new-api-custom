@@ -423,7 +423,11 @@ function InstanceEditorDialog(props: RequestPluginInstanceEditorProps) {
             >
               {t('Cancel')}
             </Button>
-            <Button type='submit' form={formId} disabled={props.saving}>
+            <Button
+              type='submit'
+              form={formId}
+              disabled={props.saving}
+            >
               {props.saving && <Spinner aria-hidden='true' />}
               {props.saving ? t('Saving...') : t('Save')}
             </Button>

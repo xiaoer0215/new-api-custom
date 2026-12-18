@@ -61,6 +61,7 @@ export function MagpieImportDialog({
         <DialogFooter>
           {status?.show_client_downloads && (
             <Button
+              tone='info'
               variant='ghost'
               render={
                 <a

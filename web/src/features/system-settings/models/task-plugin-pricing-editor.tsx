@@ -188,6 +188,7 @@ export function TaskPluginPricingEditor(props: TaskPluginPricingEditorProps) {
                     {props.expressions[key]}
                   </code>
                   <Button
+                    tone='danger'
                     type='button'
                     variant='outline'
                     onClick={() => {

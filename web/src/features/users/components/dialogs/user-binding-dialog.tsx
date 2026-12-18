@@ -405,7 +405,7 @@ export function UserBindingDialog(props: Props) {
                             </span>
                             {!binding.isEnabled && (
                               <StatusBadge
-                                variant='neutral'
+                                variant='warning'
                                 label={t('Disabled')}
                                 copyable={false}
                                 size='sm'

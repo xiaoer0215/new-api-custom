@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 
 import { useIsAdmin } from '@/hooks/use-admin'
@@ -29,11 +29,13 @@ import { getPricing } from '../api'
 export function usePricingData(enabled = true) {
   const { status, isPlaceholderData } = useStatus()
   const isAdmin = useIsAdmin()
+  const revision = status?.pricing_revision
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['pricing'],
+    queryKey: revision ? ['pricing', revision] : ['pricing'],
     queryFn: async () => requireServerSuccess(await getPricing()),
-    staleTime: 0,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
     enabled,
   })
 
@@ -69,6 +71,7 @@ export function usePricingData(enabled = true) {
 
   return {
     models,
+    revision,
     showAvailabilityBars:
       isAdmin ||
       (status !== null &&

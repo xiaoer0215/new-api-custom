@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Area, AreaChart, CartesianGrid, XAxis } from 'recharts'
+import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 
 import {
   ChartContainer,
@@ -29,6 +29,7 @@ import {
 import { getUserQuotaDates } from '@/features/dashboard/api'
 import { toIntlLocale } from '@/i18n/languages'
 import { formatCredits } from '@/lib/format'
+import { formatUsageTick, usageChartScale } from '@/lib/usage-chart-scale'
 
 export function WalletUsageTrend() {
   const { t, i18n } = useTranslation()
@@ -75,23 +76,31 @@ export function WalletUsageTrend() {
     quota,
   }))
   const creditsLabel = t('Credits')
+  const scale = usageChartScale(Math.max(0, ...values), true)
   let totalLabel = `${formatCredits(values.reduce((sum, value) => sum + value, 0))} ${creditsLabel}`
   if (query.isPending) totalLabel = t('Loading...')
   if (query.isError) totalLabel = t('Unavailable')
   return (
     <div className='wallet-usage-trend'>
       <div className='wallet-usage-trend-head'>
-        <span>{t('Last 7 days usage')}</span>
+        <span className='inline-flex items-center gap-2'>
+          <span
+            aria-hidden
+            className='size-2 shrink-0 rounded-full'
+            style={{ backgroundColor: 'var(--chart-1)' }}
+          />
+          {t('Last 7 days usage')}
+        </span>
         <strong>{totalLabel}</strong>
       </div>
       {query.isSuccess && (
         <>
           <ChartContainer
-            className='wallet-usage-chart mt-2 aspect-auto h-[108px] w-full'
+            className='wallet-usage-chart mt-2 aspect-auto h-[116px] w-full tabular-nums'
             config={{
               quota: {
                 label: creditsLabel,
-                color: 'var(--wallet-accent, var(--chart-1))',
+                color: 'var(--chart-1)',
               },
             }}
           >
@@ -99,7 +108,7 @@ export function WalletUsageTrend() {
               accessibilityLayer
               aria-label={t('Last 7 days usage')}
               data={data}
-              margin={{ top: 8, right: 12, bottom: 0, left: 12 }}
+              margin={{ top: 9, right: 14, bottom: 1, left: 0 }}
             >
               <defs>
                 <linearGradient id={gradientId} x1='0' y1='0' x2='0' y2='1'>
@@ -119,6 +128,23 @@ export function WalletUsageTrend() {
                 vertical={false}
                 stroke='var(--wallet-border, var(--border))'
                 strokeDasharray='3 4'
+              />
+              <YAxis
+                domain={[0, scale.max]}
+                ticks={scale.ticks}
+                tickFormatter={formatUsageTick}
+                tickLine={false}
+                axisLine={false}
+                tickMargin={8}
+                interval={0}
+                tickSize={0}
+                width={
+                  Math.max(
+                    ...scale.ticks.map((n) => formatUsageTick(n).length)
+                  ) *
+                    8 +
+                  14
+                }
               />
               <XAxis
                 dataKey='day'
@@ -161,7 +187,8 @@ export function WalletUsageTrend() {
                 stroke='var(--color-quota)'
                 strokeWidth={2}
                 fill={`url(#${gradientId})`}
-                activeDot={{ r: 4 }}
+                dot={false}
+                activeDot={{ r: 4, stroke: 'none', fill: 'var(--color-quota)' }}
                 isAnimationActive={false}
               />
             </AreaChart>

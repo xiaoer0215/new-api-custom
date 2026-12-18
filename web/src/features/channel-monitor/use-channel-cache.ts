@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { toIntlLocale } from '@/i18n/languages'
 import { api } from '@/lib/api'
 
+import { monitorRefresh } from './refresh'
 import type { ApiResponse } from './types'
 
 type Usage = { read: number; input: number }
@@ -23,8 +24,7 @@ export function useChannelCache(enabled: boolean) {
       return data.data
     },
     retry: false,
-    refetchInterval: 60000,
-    staleTime: 30000,
+    ...monitorRefresh,
   })
   const usage = query.data?.[period] ?? {}
   const locale = toIntlLocale(i18n.language)

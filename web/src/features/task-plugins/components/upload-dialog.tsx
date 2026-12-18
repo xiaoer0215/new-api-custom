@@ -195,6 +195,7 @@ export function UploadDialog(props: UploadDialogProps) {
             </Button>
             {needsActivation && (
               <Button
+                variant='success'
                 ref={primaryActionRef}
                 disabled={activateMutation.isPending}
                 onClick={() => activateMutation.mutate(result)}
@@ -356,6 +357,7 @@ export function UploadDialog(props: UploadDialogProps) {
             />
             {icon ? (
               <Button
+                tone='danger'
                 type='button'
                 variant='ghost'
                 size='sm'

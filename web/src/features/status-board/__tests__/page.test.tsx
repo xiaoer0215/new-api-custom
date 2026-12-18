@@ -230,19 +230,33 @@ it('shows measured latency but omits the placeholder when no latency has been me
     .closest('.group-row')
   expect(missing?.querySelector('.group-chart-heading > span')).toBeNull()
 })
-it('reloads status data when the browser window regains focus', async () => {
+it('does not reload on a short focus change and catches up once after three minutes hidden', async () => {
   renderBoard()
   await screen.findByRole('heading', { name: 'Custom menu' })
   vi.mocked(api.get).mockClear()
 
   window.dispatchEvent(new Event('focus'))
-
-  await waitFor(() =>
+  const visibility = vi.spyOn(document, 'hidden', 'get')
+  const now = vi.spyOn(Date, 'now')
+  try {
+    visibility.mockReturnValue(false)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(api.get).not.toHaveBeenCalled()
+    visibility.mockReturnValue(true)
+    now.mockReturnValue(Date.now() + 180_001)
+    fireEvent(document, new Event('visibilitychange'))
+    expect(api.get).not.toHaveBeenCalled()
+    visibility.mockReturnValue(false)
+    fireEvent(document, new Event('visibilitychange'))
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1))
     expect(api.get).toHaveBeenCalledWith(
       '/api/status-board/status',
       expect.any(Object)
     )
-  )
+  } finally {
+    now.mockRestore()
+    visibility.mockRestore()
+  }
 })
 it('filters service health with deduplicated counts while preserving full linked-group details', async () => {
   renderBoard()

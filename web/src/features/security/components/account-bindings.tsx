@@ -417,9 +417,10 @@ export function AccountBindings({
               </div>
               {isBound ? (
                 <Button
+                  tone='danger'
                   variant='ghost'
                   size='sm'
-                  className='text-destructive h-7 shrink-0 px-2.5 text-xs'
+                  className='h-7 shrink-0 px-2.5 text-xs'
                   onClick={() => setUnbindTarget(binding)}
                   disabled={bindingsLocked}
                 >

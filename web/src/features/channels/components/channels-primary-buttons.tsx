@@ -147,6 +147,7 @@ export function ChannelsPrimaryButtons() {
           {t('Model maintenance')}
         </Button>
         <Button
+          tone='warning'
           variant='outline'
           size='sm'
           onClick={() => setOpen('model-offline')}
@@ -214,6 +215,7 @@ export function ChannelsPrimaryButtons() {
             <DropdownMenuSeparator className='sm:hidden' />
 
             <DropdownMenuItem
+              variant='violet'
               onClick={() => {
                 handleTestAllChannels(queryClient)
               }}
@@ -225,6 +227,7 @@ export function ChannelsPrimaryButtons() {
             </DropdownMenuItem>
 
             <DropdownMenuItem
+              variant='info'
               onClick={() => {
                 handleUpdateAllBalances(queryClient)
               }}
@@ -237,6 +240,7 @@ export function ChannelsPrimaryButtons() {
 
             {canEditSensitive && (
               <DropdownMenuItem
+                variant='violet'
                 disabled={detectingBalances}
                 onClick={async () => {
                   setDetectingBalances(true)
@@ -256,12 +260,16 @@ export function ChannelsPrimaryButtons() {
 
             <DropdownMenuSeparator />
 
-            <DropdownMenuItem onClick={() => setOpen('unified-model-sync')}>
+            <DropdownMenuItem
+              variant='violet'
+              onClick={() => setOpen('unified-model-sync')}
+            >
               <Boxes className='mr-2 h-4 w-4' />
               {t('Unified Model Sync')}
             </DropdownMenuItem>
 
             <DropdownMenuItem
+              variant='violet'
               onClick={() => upstream.detectAllUpdates()}
               disabled={upstream.detectAllLoading}
             >
@@ -272,6 +280,7 @@ export function ChannelsPrimaryButtons() {
             </DropdownMenuItem>
 
             <DropdownMenuItem
+              variant='info'
               onClick={() => upstream.applyAllUpdates()}
               disabled={upstream.applyAllLoading}
             >
@@ -284,6 +293,7 @@ export function ChannelsPrimaryButtons() {
             <DropdownMenuSeparator />
 
             <DropdownMenuItem
+              variant='info'
               onSelect={(e) => {
                 e.preventDefault()
                 setShowConsistencyDialog(true)
@@ -298,13 +308,13 @@ export function ChannelsPrimaryButtons() {
             <DropdownMenuSeparator />
 
             <DropdownMenuItem
+              variant='destructive'
               onSelect={(e) => {
                 e.preventDefault()
                 if (!canEditSensitive) return
                 setShowDeleteDialog(true)
               }}
               disabled={!canEditSensitive}
-              className='text-destructive focus:text-destructive'
             >
               {t('Delete All Disabled')}
               <DropdownMenuShortcut>

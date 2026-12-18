@@ -182,6 +182,7 @@ export function LoginSessionsCard() {
           </CardDescription>
           <CardAction>
             <Button
+              tone='warning'
               type='button'
               variant='outline'
               size='sm'

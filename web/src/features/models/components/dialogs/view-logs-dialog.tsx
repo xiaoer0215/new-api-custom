@@ -248,6 +248,7 @@ export function ViewLogsDialog({
             {t('Refresh')}
           </Button>
           <Button
+            tone='info'
             variant='outline'
             size='sm'
             onClick={handleDownload}

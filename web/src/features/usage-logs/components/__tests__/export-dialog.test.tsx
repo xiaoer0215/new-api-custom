@@ -145,6 +145,18 @@ it('keeps Export for administrators when user export is off', async () => {
   expect(await screen.findByRole('button', { name: 'Export' })).toBeVisible()
 })
 
+it('uses a clear outlined toolbar action with a download icon', async () => {
+  renderExport({ role: ROLE.ADMIN, search: recentRange() })
+
+  const exportButton = await screen.findByRole('button', { name: 'Export' })
+  expect(exportButton).toHaveAttribute('data-variant', 'outline')
+  expect(exportButton).toHaveClass('h-9')
+  expect(exportButton.querySelector('svg')).toHaveAttribute(
+    'data-icon',
+    'inline-start'
+  )
+})
+
 it('blocks a range longer than the configured limit before any request', async () => {
   const fetchSpy = vi.spyOn(globalThis, 'fetch')
   const user = userEvent.setup()

@@ -216,9 +216,7 @@ export function RequestProcessing() {
                           : instance.plugin}
                       </span>
                       {!plugin && pluginsQuery.isSuccess && (
-                        <Badge variant='secondary'>
-                          {t('Plugin disabled')}
-                        </Badge>
+                        <Badge variant='warning'>{t('Plugin disabled')}</Badge>
                       )}
                     </div>
                   </TableCell>
@@ -286,6 +284,7 @@ export function RequestProcessing() {
                         <Pencil aria-hidden='true' />
                       </Button>
                       <Button
+                        tone='danger'
                         variant='ghost'
                         size='icon-sm'
                         disabled={busy}
@@ -316,6 +315,7 @@ export function RequestProcessing() {
         <SectionPageLayout.Actions>
           <NodeSyncIndicator topics={['options']} />
           <Button
+            tone='violet'
             variant='outline'
             disabled={!instancesQuery.isSuccess}
             onClick={() => setDryRunOpen(true)}

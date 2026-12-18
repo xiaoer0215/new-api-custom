@@ -232,6 +232,7 @@ export function RedemptionBatchManager() {
           {batchID && (
             <>
               <Button
+                tone='info'
                 variant='outline'
                 size='sm'
                 onClick={() => void handleExport()}
@@ -241,6 +242,7 @@ export function RedemptionBatchManager() {
                 {t('Export batch CSV')}
               </Button>
               <Button
+                tone='success'
                 variant='outline'
                 size='sm'
                 onClick={() => void handleBatchStatus(1)}
@@ -251,6 +253,7 @@ export function RedemptionBatchManager() {
                 <span className='hidden lg:inline'>{t('Enable')}</span>
               </Button>
               <Button
+                tone='warning'
                 variant='outline'
                 size='sm'
                 onClick={() => void handleBatchStatus(2)}

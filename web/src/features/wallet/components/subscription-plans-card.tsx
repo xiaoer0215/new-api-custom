@@ -16,8 +16,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Check, RefreshCw } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -33,13 +34,12 @@ import {
   AlertDialogAction,
 } from '@/components/ui/alert-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  getPublicPlans,
-  getSelfSubscriptionFull,
-  updateBillingPreference,
-} from '@/features/subscriptions/api'
+import { updateBillingPreference } from '@/features/subscriptions/api'
 import { SubscriptionPurchaseDialog } from '@/features/subscriptions/components/dialogs/subscription-purchase-dialog'
+import { useSubscriptionPlans } from '@/features/subscriptions/hooks/use-membership'
+import { useSelfSubscriptions } from '@/features/subscriptions/hooks/use-self-subscriptions'
 import { formatDuration, formatResetPeriod } from '@/features/subscriptions/lib'
+import { isMemberPlan } from '@/features/subscriptions/lib/membership'
 import type {
   PlanRecord,
   SelfSubscriptionData,
@@ -49,6 +49,7 @@ import { toIntlLocale } from '@/i18n/languages'
 import { formatCredits } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 import { requireServerSuccess } from '@/lib/server-error-message'
+import { useAuthStore } from '@/stores/auth-store'
 
 import type { TopupInfo } from '../types'
 
@@ -61,10 +62,14 @@ interface SubscriptionPlansCardProps {
 
 export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
   const { t, i18n } = useTranslation()
-  const [plans, setPlans] = useState<PlanRecord[]>([])
-  const [account, setAccount] = useState<SelfSubscriptionData | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [failed, setFailed] = useState(false)
+  const client = useQueryClient()
+  const userId = useAuthStore((s) => s.auth.user?.id)
+  const catalog = useSubscriptionPlans()
+  const self = useSelfSubscriptions()
+  const plans = catalog.data ?? []
+  const account = self.data
+  const loading = catalog.isLoading || self.isLoading
+  const failed = catalog.isLoadingError || self.isLoadingError
   const [saving, setSaving] = useState(false)
   const [cycle, setCycle] = useState('month')
   const [selectedPlan, setSelectedPlan] = useState<PlanRecord | null>(null)
@@ -73,38 +78,10 @@ export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
   const [purchaseWarning, setPurchaseWarning] = useState<
     UserSubscriptionRecord[] | null
   >(null)
-  const load = useCallback(async () => {
-    setLoading(true)
-    setFailed(false)
-    try {
-      const [catalog, self] = await Promise.all([
-        getPublicPlans().then(requireServerSuccess),
-        getSelfSubscriptionFull().then(requireServerSuccess),
-      ])
-      if (!self.data) throw new Error('Missing subscription account data')
-      setPlans(catalog.data || [])
-      setAccount(self.data)
-    } catch (error) {
-      setFailed(true)
-      handleServerError(error)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-  useEffect(() => {
-    void load()
-  }, [load])
+  const load = () => Promise.all([catalog.refetch(), self.refetch()])
 
   const excluded = new Set(
-    plans
-      .filter(
-        ({ plan }) =>
-          plan.show_in_member_upgrade &&
-          ['svip', 'pro'].includes(
-            (plan.upgrade_group || '').trim().toLowerCase()
-          )
-      )
-      .map(({ plan }) => plan.id)
+    plans.filter(isMemberPlan).map(({ plan }) => plan.id)
   )
   const available = plans.filter(
     ({ plan }) => plan.enabled && !excluded.has(plan.id)
@@ -150,7 +127,8 @@ export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
       const response = requireServerSuccess(
         await updateBillingPreference(preference)
       )
-      setAccount(
+      client.setQueryData<SelfSubscriptionData>(
+        ['balance-subscriptions', userId],
         (previous) =>
           previous && {
             ...previous,
@@ -175,9 +153,8 @@ export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
     if (checkingPurchase) return
     setCheckingPurchase(true)
     try {
-      const response = requireServerSuccess(await getSelfSubscriptionFull())
+      const response = await self.refetch({ throwOnError: true })
       if (!response.data) throw new Error('Missing subscription account data')
-      setAccount(response.data)
       const currentTime = Date.now() / 1000
       const freshRecords = [
         ...new Map(
@@ -235,7 +212,7 @@ export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
       setCheckingPurchase(false)
     }
   }
-  if (loading && !account) {
+  if (loading) {
     return (
       <section
         className='wallet-subscriptions'
@@ -329,7 +306,7 @@ export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
             onClick={(event) => {
               event.preventDefault()
               document
-                .getElementById('wallet-subscription-faq')
+                .querySelector('#wallet-subscription-faq')
                 ?.scrollIntoView({ behavior: 'smooth' })
             }}
           >
@@ -367,7 +344,7 @@ export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
                   <span className='wallet-sub-status'>{t('Active')}</span>
                 </div>
                 <h3>
-                  {plan?.title || t('Subscription') + ' #' + subscription.id}
+                  {plan?.title || `${t('Subscription')} #${subscription.id}`}
                 </h3>
                 {plan && <p>{plan.subtitle || formatDuration(plan, t)}</p>}
                 <div className='wallet-sub-current-bottom'>
@@ -691,10 +668,7 @@ export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
       {selectedPlan && (
         <SubscriptionPurchaseDialog
           open={purchaseOpen}
-          onOpenChange={(open) => {
-            setPurchaseOpen(open)
-            if (!open) void load()
-          }}
+          onOpenChange={setPurchaseOpen}
           plan={selectedPlan}
           enableStripe={!!props.topupInfo?.enable_stripe_topup}
           enableCreem={!!props.topupInfo?.enable_creem_topup}
@@ -705,7 +679,12 @@ export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
               method.type && !['stripe', 'creem'].includes(method.type)
           )}
           userQuota={props.userQuota}
-          onPurchaseSuccess={props.onPurchaseSuccess}
+          onPurchaseSuccess={async () => {
+            await Promise.all([
+              self.refetch({ cancelRefetch: false }),
+              props.onPurchaseSuccess?.(),
+            ])
+          }}
           purchaseLimit={selectedPlan.plan.max_purchase_per_user}
           purchaseCount={
             records.filter(

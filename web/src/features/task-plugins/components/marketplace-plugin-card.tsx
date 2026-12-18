@@ -248,7 +248,7 @@ function InstallStateBadge({ state }: { state: InstallState }) {
   }
   if (state.status === 'up_to_date') {
     return (
-      <Badge variant='secondary'>
+      <Badge variant='success'>
         <CheckCircle2 aria-hidden='true' />
         {t('Up to date')}
       </Badge>
@@ -257,6 +257,7 @@ function InstallStateBadge({ state }: { state: InstallState }) {
   if (state.status === 'upgradable') {
     return (
       <Badge
+        variant='violet'
         aria-label={t('Upgrade available: v{{installed}} to v{{latest}}', {
           installed: state.installedVersion,
           latest: state.latestVersion,

@@ -316,7 +316,7 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
             ) : (
               <ChartContainer
                 config={{
-                  credits: { label: 'Credits', color: 'var(--primary)' },
+                  credits: { label: 'Credits', color: 'var(--status-good)' },
                 }}
                 className='absolute inset-0 aspect-auto h-full w-full'
               >
@@ -332,10 +332,10 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
                       x2='0'
                       y2='1'
                     >
-                      <stop stopColor='var(--primary)' stopOpacity={0.18} />
+                      <stop stopColor='var(--status-good)' stopOpacity={0.18} />
                       <stop
                         offset='1'
-                        stopColor='var(--primary)'
+                        stopColor='var(--status-good)'
                         stopOpacity={0}
                       />
                     </linearGradient>
@@ -378,7 +378,7 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
                   <Area
                     dataKey='credits'
                     type='monotone'
-                    stroke='var(--primary)'
+                    stroke='var(--status-good)'
                     strokeWidth={1.8}
                     fill='url(#dashboard-wallet-fill)'
                     isAnimationActive={false}
@@ -387,7 +387,11 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
               </ChartContainer>
             )}
           </div>
-          <Button className='mt-1 w-full' render={<Link to='/wallet' />}>
+          <Button
+            variant='info'
+            className='mt-1 w-full bg-[#0877c9] hover:bg-[#056bb5]'
+            render={<Link to='/wallet' />}
+          >
             {t('Wallet')}
           </Button>
           <p className='text-muted-foreground mt-2 text-center text-[11px]'>

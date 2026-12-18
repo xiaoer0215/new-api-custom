@@ -73,7 +73,11 @@ export function PluginSandbox(props: { pluginKey: string }) {
         title={t('Arguments JSON')}
         value={args}
       />
-      <Button disabled={mutation.isPending} onClick={() => mutation.mutate()}>
+      <Button
+        variant='violet'
+        disabled={mutation.isPending}
+        onClick={() => mutation.mutate()}
+      >
         <Play aria-hidden='true' />
         {mutation.isPending ? t('Running dry run') : t('Run dry run')}
       </Button>

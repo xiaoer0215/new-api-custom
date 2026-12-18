@@ -20,6 +20,7 @@ const (
 	SystemTaskStatusFailed    SystemTaskStatus = "failed"
 
 	SystemTaskTypeLogCleanup                = "log_cleanup"
+	SystemTaskTypeMailBroadcast             = "mail_broadcast"
 	SystemTaskTypeChannelTest               = "channel_test"
 	SystemTaskTypeIdleModelProbe            = "idle_model_probe"
 	SystemTaskTypeChannel429Recovery        = "channel_429_recovery"
@@ -108,6 +109,12 @@ func CreateSystemTask(taskType string, payload any, state any) (*SystemTask, err
 	if err != nil {
 		return nil, err
 	}
+	return CreateSystemTaskWithID(taskID, taskType, payload, state)
+}
+
+// CreateSystemTaskWithID lets an idempotent submission use the unique task_id
+// index to recognize the same request even after the task has finished.
+func CreateSystemTaskWithID(taskID, taskType string, payload any, state any) (*SystemTask, error) {
 	payloadText, err := marshalSystemTaskJSON(payload)
 	if err != nil {
 		return nil, err
@@ -295,11 +302,11 @@ func GetLatestSystemTaskIDs(taskTypes []string) (map[string]int64, error) {
 	}
 	if rows.Next() {
 		if err := rows.Scan(dest...); err != nil {
-			return nil, err
+			return nil, reportDirectDatabaseError(DB, err)
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, reportDirectDatabaseError(DB, err)
 	}
 	for i, taskType := range taskTypes {
 		if latest[i].Valid {
@@ -387,13 +394,19 @@ func ClaimSystemTask(id int64, taskType string, runnerID string, lockUntil int64
 		}
 	}
 
+	updates := map[string]any{
+		"status":     SystemTaskStatusRunning,
+		"locked_by":  runnerID,
+		"updated_at": now,
+	}
+	// A claimed broadcast is never replayed. Erase its body and audience
+	// selection atomically so task history contains only delivery statistics.
+	if taskType == SystemTaskTypeMailBroadcast {
+		updates["payload"] = ""
+	}
 	result := DB.Model(&SystemTask{}).
 		Where("id = ? AND type = ? AND status = ?", id, taskType, SystemTaskStatusPending).
-		Updates(map[string]any{
-			"status":     SystemTaskStatusRunning,
-			"locked_by":  runnerID,
-			"updated_at": now,
-		})
+		Updates(updates)
 	if result.Error != nil {
 		_ = ReleaseSystemTaskLock(task.TaskID, runnerID)
 		return nil, false, result.Error
@@ -403,6 +416,10 @@ func ClaimSystemTask(id int64, taskType string, runnerID string, lockUntil int64
 		return nil, false, nil
 	}
 
+	if taskType == SystemTaskTypeMailBroadcast {
+		task.Status, task.LockedBy, task.UpdatedAt = SystemTaskStatusRunning, runnerID, now
+		return &task, true, nil
+	}
 	if err := DB.Where("id = ?", id).First(&task).Error; err != nil {
 		return nil, false, err
 	}
@@ -574,16 +591,20 @@ func (task *SystemTask) DecodeState(v any) error {
 }
 
 func (task *SystemTask) ToResponse() SystemTaskResponse {
+	var payload any
+	if task.Type != SystemTaskTypeMailBroadcast {
+		payload = decodeSystemTaskJSONValue(task.Payload)
+	}
 	return SystemTaskResponse{
 		ID:        task.ID,
 		TaskID:    task.TaskID,
 		Type:      task.Type,
 		Status:    task.Status,
 		ActiveKey: task.ActiveKey,
-		Payload:   decodeSystemTaskJSONValue(task.Payload),
-		State:     decodeSystemTaskJSONValue(task.State),
-		Result:    decodeSystemTaskJSONValue(task.Result),
-		Error:     task.Error,
+		Payload:   payload,
+		State:     decodeSystemTaskJSONValue(common.PublicErrorFieldsJSON(task.State)),
+		Result:    decodeSystemTaskJSONValue(common.PublicErrorFieldsJSON(task.Result)),
+		Error:     common.PublicErrorText(task.Error),
 		LockedBy:  task.LockedBy,
 		CreatedAt: task.CreatedAt,
 		UpdatedAt: task.UpdatedAt,

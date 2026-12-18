@@ -123,7 +123,12 @@ export function AnnouncementPolish(props: {
   }
   if (!open) {
     return (
-      <Button size='sm' variant='outline' onClick={() => setOpen(true)}>
+      <Button
+        tone='violet'
+        size='sm'
+        variant='outline'
+        onClick={() => setOpen(true)}
+      >
         {t('Polish announcement')}
       </Button>
     )
@@ -230,6 +235,7 @@ export function AnnouncementPolish(props: {
         </Button>
       )}
       <Button
+        variant='violet'
         size='sm'
         disabled={busy || !selectedModel || !draft.trim()}
         onClick={generate}
@@ -269,6 +275,7 @@ export function AnnouncementPolish(props: {
             </div>
           ))}
           <Button
+            variant='violet'
             size='sm'
             onClick={() => {
               props.onApply(languages, result[selected])

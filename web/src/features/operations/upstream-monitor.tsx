@@ -313,6 +313,7 @@ export function UpstreamMonitor() {
         tab === 'overview' && (
           <div className='flex flex-wrap gap-2'>
             <Button
+              tone='info'
               variant='outline'
               size='sm'
               disabled={!monitor.data}

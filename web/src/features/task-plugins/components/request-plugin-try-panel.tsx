@@ -298,7 +298,7 @@ function TextChange(props: {
               'rounded px-0.5',
               kind === 'removed'
                 ? 'bg-warning/15 decoration-warning text-foreground underline decoration-dotted underline-offset-4'
-                : 'bg-primary/10 text-primary'
+                : 'bg-success/10 text-success'
             )}
           >
             {part.text}
@@ -672,6 +672,7 @@ export function RequestPluginTryPanel(props: RequestPluginTryPanelProps) {
           {t('Try it')}
         </h3>
         <Button
+          tone='violet'
           type='button'
           size='sm'
           variant='outline'

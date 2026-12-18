@@ -13,6 +13,8 @@ import {
 import { statusQueryOptions } from '@/lib/status-query'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { monitorRefresh } from './refresh'
+
 export function useMonitorBalances() {
   const user = useAuthStore((s) => s.auth.user)
   const allowed = hasPermission(
@@ -36,8 +38,7 @@ export function useMonitorBalances() {
     queryFn: () => getMonitor(enabled),
     enabled: active,
     retry: false,
-    staleTime: 30000,
-    refetchInterval: 60000,
+    ...monitorRefresh,
     select: (result) => result.accounts,
   })
   return {

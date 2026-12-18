@@ -1,6 +1,7 @@
 package helper
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,19 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestStreamErrorData_OpenAIResponsesWithoutStatus(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+
+	apiError := types.NewOpenAIError(errors.New("stream failed"), types.ErrorCodeBadResponse, http.StatusBadGateway)
+	assert.NotPanics(t, func() {
+		StreamErrorData(c, types.RelayFormatOpenAIResponses, apiError)
+	})
+	assert.Contains(t, recorder.Body.String(), `"error"`)
+	assert.Contains(t, recorder.Body.String(), "[DONE]")
+}
 
 func TestCyberStreamPreservesProtocolAndStopsAfterFailure(t *testing.T) {
 	for _, tc := range []struct {

@@ -125,6 +125,11 @@ export function SettingsPageFormActions(props: SettingsPageFormActionsProps) {
           type='button'
           size='sm'
           variant={props.resetVariant ?? 'outline'}
+          tone={
+            !props.resetVariant || props.resetVariant === 'outline'
+              ? 'warning'
+              : undefined
+          }
           onClick={props.onReset}
           disabled={props.isResetDisabled || props.isSaving}
         >

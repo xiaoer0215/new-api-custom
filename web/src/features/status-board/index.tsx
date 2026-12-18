@@ -813,6 +813,8 @@ export function StatusBoardPage() {
   const [showOverallSuccessRate, setShowOverallSuccessRate] = useState(true)
   const viewingToday = formatDateKey(incidentDate) === formatDateKey(new Date())
   const fixedDay = history || !viewingToday
+  const selectedDay = fixedDay ? formatDateKey(incidentDate) : undefined
+  const requestSequence = useRef(0)
   const windowHours = fixedDay ? 24 : getWindowHours(windowKey)
   const rangeEnd = fixedDay
     ? new Date(
@@ -835,68 +837,76 @@ export function StatusBoardPage() {
   }, [])
 
   const load = useCallback(async () => {
+    const request = ++requestSequence.current
     setLoading(true)
     try {
       const response = await api.get<ApiPayload>('/api/status-board/status', {
         params: {
-          window: fixedDay ? '24h' : windowKey,
-          ...(fixedDay ? { date: formatDateKey(incidentDate) } : {}),
+          window: selectedDay ? '24h' : windowKey,
+          ...(selectedDay ? { date: selectedDay } : {}),
         },
         skipErrorHandler: true,
-        disableDuplicate: true,
       })
+      if (request !== requestSequence.current) return
       if (!response.data.success) {
         throw new Error(
           response.data.message || t('Failed to load group monitor data')
         )
       }
-      const nextStats = response.data.data || []
+      const nextStats = Array.isArray(response.data.data)
+        ? response.data.data
+        : []
       setStats(nextStats)
       setThemes(response.data.themes || [])
       setShowOverallSuccessRate(
         response.data.show_overall_success_rate !== false
       )
-      const directNames = normalizeGroupDisplayNames(
-        response.data.group_display_names
+      setGroupDisplayNames(
+        normalizeGroupDisplayNames(response.data.group_display_names)
       )
-      try {
-        const pricingResponse = await api.get<{
-          user_group_display_names_localized?: Record<string, GroupDisplayName>
-        }>('/api/pricing', {
-          skipErrorHandler: true,
-          disableDuplicate: true,
-        })
-        setGroupDisplayNames({
-          ...normalizeGroupDisplayNames(
-            pricingResponse.data.user_group_display_names_localized
-          ),
-          ...directNames,
-        })
-      } catch {
-        setGroupDisplayNames(directNames)
-      }
       setError('')
       setUpdatedAt(Date.now())
     } catch (cause) {
+      if (request !== requestSequence.current) return
       setError(
         cause instanceof Error
           ? cause.message
           : t('Failed to load group monitor data')
       )
     } finally {
-      setLoading(false)
+      if (request === requestSequence.current) setLoading(false)
     }
-  }, [fixedDay, incidentDate, t, windowKey])
+  }, [selectedDay, t, windowKey])
 
   useEffect(() => {
-    load()
-    const timer = window.setInterval(load, 180000)
-    window.addEventListener('focus', load)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener('focus', load)
+    let timer: number | undefined
+    let cancelled = false
+    let pending = false
+    let nextRefresh = 0
+    const refresh = async () => {
+      window.clearTimeout(timer)
+      if (cancelled || pending || document.hidden) return
+      if (!nextRefresh || (!fixedDay && Date.now() >= nextRefresh)) {
+        pending = true
+        await load()
+        pending = false
+        nextRefresh = Date.now() + 180_000
+      }
+      if (!cancelled && !document.hidden && !fixedDay) {
+        timer = window.setTimeout(
+          refresh,
+          Math.max(0, nextRefresh - Date.now())
+        )
+      }
     }
-  }, [load])
+    timer = window.setTimeout(refresh, 0)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [fixedDay, load])
 
   useEffect(() => {
     setIncidentDate(new Date())

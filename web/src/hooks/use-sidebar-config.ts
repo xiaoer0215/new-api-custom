@@ -55,7 +55,6 @@ const DEFAULT_SIDEBAR_MODULES: SidebarModulesAdminConfig = {
     audit: true,
     midjourney: true,
     task: true,
-    group_monitor: true,
     status_board: true,
   },
   personal: {
@@ -119,7 +118,6 @@ const URL_TO_CONFIG_MAP: Record<string, { section: string; module: string }> = {
   '/usage-logs/audit': { section: 'console', module: 'audit' },
   '/usage-logs/drawing': { section: 'console', module: 'midjourney' },
   '/usage-logs/task': { section: 'console', module: 'task' },
-  '/group-monitor': { section: 'console', module: 'group_monitor' },
   '/status-board': { section: 'console', module: 'status_board' },
   '/wallet': { section: 'personal', module: 'topup' },
   '/red-packets': { section: 'personal', module: 'red_packets' },

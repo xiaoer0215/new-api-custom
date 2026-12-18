@@ -325,6 +325,7 @@ export function PromptInputAttachment({
             )}
           </div>
           <Button
+            tone='danger'
             aria-label={t('Remove attachment')}
             className='absolute inset-0 size-5 cursor-pointer rounded p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 [&>svg]:size-2.5'
             onClick={(e) => {

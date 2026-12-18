@@ -120,6 +120,7 @@ export function AutoGroupOrderItem(props: AutoGroupOrderItemProps) {
           />
         </Button>
         <Button
+          tone='danger'
           type='button'
           variant='ghost'
           size='icon-sm'

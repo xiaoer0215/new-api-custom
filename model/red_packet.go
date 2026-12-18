@@ -329,6 +329,8 @@ func CreateRedPacket(packet *RedPacket) error {
 		if cacheErr := cacheDecrUserQuota(packet.CreatedBy, int64(packet.TotalQuota)); cacheErr != nil {
 			common.SysError("failed to sync red packet creator quota: " + cacheErr.Error())
 		}
+		common.NotifyConsoleUser(packet.CreatedBy, common.ConsoleBalance)
+		common.NotifyRedPackets()
 		RecordLog(packet.CreatedBy, LogTypeSystem, fmt.Sprintf("红包发放：%s（ID: %d），总额 %s，%d 个红包", packet.Title, packet.Id, logger.LogQuota(packet.TotalQuota), packet.PacketCount))
 	}
 	return err
@@ -354,7 +356,7 @@ func listRedPacketsForDisplay(now int64, userID int, includeClaimed, includeHist
 	if now <= 0 {
 		now = common.GetTimestamp()
 	}
-	if err := activateDueRedPackets(now); err != nil {
+	if err := ActivateDueRedPackets(now); err != nil {
 		return nil, err
 	}
 	if includeHistory {
@@ -457,9 +459,13 @@ func ListRedPackets(page, pageSize int) ([]RedPacket, int64, error) {
 	return packets, total, err
 }
 
-func activateDueRedPackets(now int64) error {
-	return DB.Model(&RedPacket{}).Where("status = ? AND start_at <= ? AND expire_at > ?", RedPacketStatusPending, now, now).
-		Updates(map[string]any{"status": RedPacketStatusActive, "updated_at": now}).Error
+func ActivateDueRedPackets(now int64) error {
+	result := DB.Model(&RedPacket{}).Where("status = ? AND start_at <= ? AND expire_at > ?", RedPacketStatusPending, now, now).
+		Updates(map[string]any{"status": RedPacketStatusActive, "updated_at": now})
+	if result.Error == nil && result.RowsAffected > 0 {
+		common.NotifyRedPackets()
+	}
+	return result.Error
 }
 
 func ClaimRedPacket(packetID, userID int, claimIP, deviceFingerprint string) (*RedPacketClaim, error) {
@@ -469,6 +475,8 @@ func ClaimRedPacket(packetID, userID int, claimIP, deviceFingerprint string) (*R
 	now := common.GetTimestamp()
 	claim := &RedPacketClaim{}
 	expired := false
+	completed := false
+	var creatorID int
 	var expiredRefund int
 	var expiredCreatorID int
 	err := DB.Transaction(func(tx *gorm.DB) error {
@@ -532,8 +540,10 @@ func ClaimRedPacket(packetID, userID int, claimIP, deviceFingerprint string) (*R
 		}
 		packet.RemainingQuota -= amount
 		packet.RemainingCount--
+		creatorID = packet.CreatedBy
 		packet.Status = RedPacketStatusActive
 		if packet.RemainingCount == 0 {
+			completed = true
 			packet.Status = RedPacketStatusCompleted
 		}
 		return tx.Model(&RedPacket{}).Where("id = ?", packet.Id).Updates(map[string]any{
@@ -542,16 +552,27 @@ func ClaimRedPacket(packetID, userID int, claimIP, deviceFingerprint string) (*R
 		}).Error
 	})
 	if err == nil && expired {
+		common.NotifyRedPackets()
 		if expiredRefund > 0 {
 			if cacheErr := cacheIncrUserQuota(expiredCreatorID, int64(expiredRefund)); cacheErr != nil {
 				common.SysError("failed to sync expired red packet refund: " + cacheErr.Error())
 			}
+			common.NotifyConsoleUser(expiredCreatorID, common.ConsoleBalance)
 		}
 		return nil, ErrRedPacketUnavailable
 	}
 	if err == nil {
 		if cacheErr := cacheIncrUserQuota(userID, int64(claim.Quota)); cacheErr != nil {
 			common.SysError("failed to sync red packet claim quota: " + cacheErr.Error())
+		}
+		common.NotifyConsoleUser(userID, common.ConsoleBalance)
+		if completed {
+			common.NotifyRedPackets()
+		} else {
+			common.NotifyConsoleUser(userID, common.ConsolePackets)
+			if creatorID != userID {
+				common.NotifyConsoleUser(creatorID, common.ConsolePackets)
+			}
 		}
 		RecordLog(userID, LogTypeSystem, fmt.Sprintf("红包领取：红包 ID %d，获得 %s", packetID, logger.LogQuota(claim.Quota)))
 	}
@@ -605,11 +626,15 @@ func ExpireDueRedPackets(now int64) (int, error) {
 			if cacheErr := cacheIncrUserQuota(packet.CreatedBy, int64(refund)); cacheErr != nil {
 				common.SysError("failed to sync expired red packet refund: " + cacheErr.Error())
 			}
+			common.NotifyConsoleUser(packet.CreatedBy, common.ConsoleBalance)
 		}
 		if refund > 0 {
 			RecordLog(packet.CreatedBy, LogTypeSystem, fmt.Sprintf("红包到期自动退款：红包 ID %d，退回 %s", packet.Id, logger.LogQuota(refund)))
 		}
 		count++
+	}
+	if count > 0 {
+		common.NotifyRedPackets()
 	}
 	return count, nil
 }

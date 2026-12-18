@@ -86,7 +86,6 @@ import {
   RequestPluginAdminSteps,
   RequestPluginRecord,
 } from '../request-plugin-record'
-import { useLogValuesVisible } from '../usage-logs-provider'
 import { DetailRow, DetailSection } from './log-detail-layout'
 import { LogOverview } from './log-overview'
 import { LogUsage } from './log-usage'
@@ -136,7 +135,6 @@ export function DetailsDialog(props: DetailsDialogProps) {
   const interrupted =
     stream?.response_status && stream.response_status !== 'completed'
   const responseTone = interrupted ? 'warning' : 'neutral'
-  const sensitiveVisible = useLogValuesVisible()
 
   const isViolation = isViolationFeeLog(other)
   const isRefund = props.log.type === 6
@@ -286,12 +284,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
       bodyClassName='p-0'
     >
       <div className='w-full min-w-0'>
-        <LogOverview
-          log={props.log}
-          other={other}
-          isAdmin={props.isAdmin}
-          sensitiveVisible={sensitiveVisible}
-        />
+        <LogOverview log={props.log} other={other} isAdmin={props.isAdmin} />
         {events.length > 0 && (
           <section className='grid min-w-0 gap-3 border-t px-4 py-4 sm:px-6'>
             <h3 className='flex items-center gap-2 font-semibold'>

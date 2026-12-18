@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"math"
+	"runtime"
 	"slices"
 	"sync/atomic"
 
@@ -38,9 +39,9 @@ const MaxPluginKeyLength = 30
 var newAPIReservedKeys = []string{
 	"401", "403", "404", "500", "503", "about", "admin", "affiliate", "ali", "api", "assets", "channels", "chat", "chat2link",
 	"console", "dashboard", "drawing", "errors", "forbidden", "forgot-password", "group-monitor", "keys", "login", "member-upgrade", "mj", "models",
-	"oauth", "otp", "pg", "playground", "pricing", "privacy-policy", "topup-refund-policy", "profile", "rankings", "red-packets",
+	"oauth", "otp", "pg", "playground", "pricing", "privacy-policy", "profile", "rankings", "red-packets",
 	"redemption-codes", "register", "request-processing", "reset", "security", "setup", "sign-in",
-	"sign-up", "subscriptions", "suno", "system-info", "system-settings", "task-plugins", "ticket", "usage-logs",
+	"sign-up", "subscriptions", "suno", "system-info", "system-settings", "task-plugins", "ticket", "topup-refund-policy", "usage-logs",
 	"user", "user-agreement", "users", "v1", "v1beta", "wallet",
 }
 
@@ -67,6 +68,19 @@ type Host struct {
 	// may keep; 0 or less means no limit. Nil keeps 512 MiB. It is read when
 	// a runtime is created.
 	MemoryLimit func() int64
+	// Concurrency is how many JavaScript hook calls one plugin may run at
+	// once when Options.Concurrency is not set; 0 or less picks
+	// GOMAXPROCS clamped to [DefaultConcurrency, 32]. It is read dynamically,
+	// so values loaded after startup plugins compile still apply.
+	Concurrency func() int
+	// MaxParked is how many hook calls of one plugin may lend their execution
+	// slot while waiting in utils.fetch or utils.mediaText when
+	// Options.MaxParked is not set; 0 or less picks max(64, concurrency*4).
+	MaxParked func() int
+	// IdlePoolSize is how many idle runtimes one plugin keeps between calls
+	// when Options.IdlePoolSize is not set; 0 or less matches its effective
+	// concurrency.
+	IdlePoolSize func() int
 	// MaxRequestBodyBytes bounds a request a converter builds; 0 or less
 	// keeps 128 MiB. It is read on every conversion.
 	MaxRequestBodyBytes func() int
@@ -126,6 +140,42 @@ func callMemoryLimit() int64 {
 		return 512 << 20
 	}
 	return max(limit(), 0)
+}
+
+const (
+	defaultMaxAutoConcurrency = 32
+	defaultMinParked          = 64
+	defaultParkedMultiplier   = 4
+)
+
+func hostConcurrency() int {
+	if limit := hostConfig().Concurrency; limit != nil {
+		if n := limit(); n > 0 {
+			return n
+		}
+	}
+	return min(max(runtime.GOMAXPROCS(0), DefaultConcurrency), defaultMaxAutoConcurrency)
+}
+
+func hostMaxParked(concurrency int) int {
+	if limit := hostConfig().MaxParked; limit != nil {
+		if n := limit(); n > 0 {
+			return n
+		}
+	}
+	if concurrency > math.MaxInt/defaultParkedMultiplier {
+		return math.MaxInt
+	}
+	return max(defaultMinParked, concurrency*defaultParkedMultiplier)
+}
+
+func hostIdlePoolSize(concurrency int) int {
+	if limit := hostConfig().IdlePoolSize; limit != nil {
+		if n := limit(); n > 0 {
+			return n
+		}
+	}
+	return concurrency
 }
 
 func maxConvertedBodyBytes() int {

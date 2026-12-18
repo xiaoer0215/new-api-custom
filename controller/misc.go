@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html"
@@ -11,7 +12,6 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/i18n"
-	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/oauth"
@@ -22,6 +22,7 @@ import (
 	"github.com/QuantumNous/new-api/setting/system_setting"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/sync/semaphore"
 )
 
 func buildEmailBrandLogo(systemName, logoURL string) string {
@@ -129,7 +130,7 @@ func buildEmailVerificationContent(systemName, logoURL, code string, validMinute
           <tr><td style="padding:32px 36px 16px;">
             <p style="margin:0 0 14px;font-size:16px;line-height:26px;color:#334155;">Hello,</p>
             <p style="margin:0;font-size:16px;line-height:26px;color:#334155;">A request was made to verify this email address for <strong style="color:#0f172a;">%s</strong>.</p>
-            <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="margin:28px 0 24px;width:100%%;background:#f8fbff;border:1px solid #bfdbfe;border-radius:18px;border-collapse:separate;"><tr><td align="center" style="padding:28px 18px;"><div style="font-size:12px;line-height:18px;color:#64748b;letter-spacing:2px;text-transform:uppercase;font-weight:800;margin-bottom:14px;">Verification Code</div><table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="border-collapse:separate;background:#ffffff;border:2px solid #93c5fd;border-radius:16px;"><tr><td align="center" style="padding:16px 26px;font-size:38px;line-height:44px;font-weight:800;letter-spacing:9px;color:#2563eb;font-family:'Courier New',Courier,monospace;">%s</td></tr></table><div style="margin-top:14px;font-size:12px;line-height:18px;color:#64748b;">Copy this code into the verification window.</div></td></tr></table>
+            <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="margin:28px 0 24px;width:100%%;background:#f8fbff;border:1px solid #bfdbfe;border-radius:18px;border-collapse:separate;"><tr><td align="center" style="padding:28px 18px;"><div style="font-size:12px;line-height:18px;color:#64748b;letter-spacing:2px;text-transform:uppercase;font-weight:800;margin-bottom:14px;">Verification Code</div><table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="border-collapse:separate;background:#ffffff;border:2px solid #93c5fd;border-radius:16px;"><tr><td align="center" style="padding:16px 26px;font-size:38px;line-height:44px;font-weight:800;letter-spacing:9px;color:#2563eb;font-family:'Courier New',Courier,monospace;"><strong>%s</strong></td></tr></table><div style="margin-top:14px;font-size:12px;line-height:18px;color:#64748b;">Copy this code into the verification window.</div></td></tr></table>
             <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;border-collapse:separate;border-spacing:0 10px;"><tr><td width="38" valign="top" style="width:38px;"><span style="display:inline-block;width:28px;height:28px;border-radius:14px;background:#eff6ff;color:#2563eb;text-align:center;line-height:28px;font-weight:800;font-size:14px;">1</span></td><td valign="top" style="font-size:14px;line-height:24px;color:#475569;">This code expires in <strong style="color:#0f172a;">%d minutes</strong>.</td></tr><tr><td width="38" valign="top" style="width:38px;"><span style="display:inline-block;width:28px;height:28px;border-radius:14px;background:#fff7ed;color:#ea580c;text-align:center;line-height:28px;font-weight:800;font-size:14px;">2</span></td><td valign="top" style="font-size:14px;line-height:24px;color:#475569;">Never share this code with anyone, including support staff.</td></tr></table>
             <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="width:100%%;background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #2563eb;border-radius:14px;border-collapse:separate;"><tr><td style="padding:14px 16px;color:#64748b;font-size:13px;line-height:22px;">If you did not request this verification, no action is required. You can safely ignore this email.</td></tr></table>
           </td></tr>
@@ -199,6 +200,10 @@ func GetStatus(c *gin.Context) {
 	botProtection, _ := system_setting.ParseBotProtectionConfig(common.OptionMap[system_setting.BotProtectionOptionKey])
 
 	legalSetting := system_setting.GetLegalSettings()
+	var siteTheme *system_setting.SiteTheme
+	if raw := common.OptionMap[system_setting.SiteThemeOptionKey]; raw != "" {
+		siteTheme, _ = system_setting.ParseSiteTheme(raw)
+	}
 
 	data := gin.H{
 		"version":                          common.Version,
@@ -250,6 +255,8 @@ func GetStatus(c *gin.Context) {
 		"turnstile_site_key":               common.TurnstileSiteKey,
 		"turnstile_scopes":                 gin.H{"login_register": botProtection.LoginRegister, "account_security": botProtection.AccountSecurity, "checkin": botProtection.Checkin},
 		"docs_link":                        operation_setting.GetGeneralSetting().DocsLink,
+		"console_events_enabled":           true,
+		"pricing_revision":                 model.PricingRevision(),
 		"quota_per_unit":                   common.QuotaPerUnit,
 		// 鍏煎鏃у墠绔細淇濈暀 display_in_currency锛屽悓鏃舵彁渚涙柊鐨?quota_display_type
 		"display_in_currency":                     operation_setting.IsCurrencyDisplay(),
@@ -290,6 +297,7 @@ func GetStatus(c *gin.Context) {
 
 		// 妯″潡绠＄悊閰嶇疆
 		"site_corner_radius":                 common.OptionMap["SiteCornerRadius"],
+		"site_theme":                         siteTheme,
 		"HeaderNavModules":                   common.OptionMap["HeaderNavModules"],
 		"SidebarModulesAdmin":                common.OptionMap["SidebarModulesAdmin"],
 		"MemberUpgradeEnabled":               common.OptionMap["MemberUpgradeEnabled"],
@@ -445,36 +453,100 @@ func GetHomePageContent(c *gin.Context) {
 	serveRevalidatedJSON(c, homePageContent)
 }
 
+// Limit anonymous email work independently of the per-IP request limits.
+const maxAccountEmails = 32
+
+var accountEmailSlots = semaphore.NewWeighted(maxAccountEmails)
+
+// WaitForAccountEmails drains accepted work after HTTP shutdown, before the DB closes.
+func WaitForAccountEmails(ctx context.Context) error {
+	if err := accountEmailSlots.Acquire(ctx, maxAccountEmails); err != nil {
+		return err
+	}
+	accountEmailSlots.Release(maxAccountEmails)
+	return nil
+}
+
+// Keep both the account lookup and provider latency out of the HTTP response.
+// Never pass a pooled Gin context or the original request to the worker.
+func dispatchAccountEmail(c *gin.Context, email string, deliver func(email, lang, requestID string)) {
+	lang, requestID := i18n.StatedLang(c), c.GetString(common.RequestIdKey)
+	if !accountEmailSlots.TryAcquire(1) {
+		common.ApiErrorStatus(c, http.StatusServiceUnavailable, common.NewMessage("Please try again later."))
+		return
+	}
+	go func() {
+		defer accountEmailSlots.Release(1)
+		defer func() {
+			if recover() != nil {
+				common.SysError(common.LogText("Account email worker panicked (request %s)", requestID))
+			}
+		}()
+		deliver(email, lang, requestID)
+	}()
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": ""})
+}
+
 func SendEmailVerification(c *gin.Context) {
+	affCode := strings.TrimSpace(c.Query("aff"))
+	inviterId := 0
+	if affCode != "" {
+		inviterId, _ = model.GetUserIdByAffCode(affCode)
+	}
+	requireEmail, err := passwordRegistrationPolicy(affCode, inviterId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if !requireEmail {
+		common.ApiErrorT(c, "Email verification for registration is disabled")
+		return
+	}
 	email, err := service.ValidateAccountEmail(c.Query("email"))
 	if err != nil {
 		writeSecurityOperationError(c, err)
 		return
 	}
-	if model.IsEmailAlreadyTaken(email) {
-		common.ApiErrorI18n(c, i18n.MsgUserEmailAlreadyTaken)
-		return
-	}
 	if !middleware.AllowBotProtection(c, email, "send", false) {
 		return
 	}
-	code := common.GenerateVerificationCode(6)
-	common.RegisterVerificationCodeWithKey(email, code, common.EmailVerificationPurpose)
-	subject := fmt.Sprintf("[%s] Email Verification Code", common.SystemName)
-	content := buildEmailVerificationContent(common.SystemName, common.Logo, code, common.VerificationValidMinutes, requestEmailOrigin(c))
-	err = common.SendEmail(subject, email, content)
+	origin := requestEmailOrigin(c)
+	dispatchAccountEmail(c, email, func(email, lang, requestID string) {
+		deliverRegistrationEmail(email, lang, requestID, origin, affCode, inviterId)
+	})
+}
+
+func deliverRegistrationEmail(email, lang, requestID, origin, affCode string, inviterId int) {
+	count, err := model.CountUsersByEmail(email)
 	if err != nil {
-		common.ApiError(c, err)
+		common.SysError(common.LogText("Registration email lookup failed (request %s)", requestID))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"message": "",
-	})
-	return
+	if count > 0 {
+		return
+	}
+	// Registration may have closed while the lookup was in flight.
+	if requireEmail, err := passwordRegistrationPolicy(affCode, inviterId); err != nil || !requireEmail {
+		return
+	}
+	common.OptionMapRWMutex.RLock()
+	name, logo := common.SystemName, common.Logo
+	common.OptionMapRWMutex.RUnlock()
+	code := common.GenerateVerificationCode(6)
+	subject := i18n.Translate(lang, i18n.MsgEmailVerificationSubject, map[string]any{"SystemName": name})
+	content := buildEmailVerificationContent(name, logo, code, common.VerificationValidMinutes, origin)
+	common.RegisterVerificationCodeWithKey(email, code, common.EmailVerificationPurpose)
+	if err := common.SendEmail(subject, email, content); err != nil {
+		// A later delivery may already have replaced this code.
+		common.ConsumeCodeWithKey(email, code, common.EmailVerificationPurpose)
+		common.SysError(common.LogText("Registration email delivery failed (request %s, error %T)", requestID, err))
+	}
 }
 
 func SendPasswordResetEmail(c *gin.Context) {
+	if !requirePasswordLogin(c) {
+		return
+	}
 	email := model.NormalizeEmail(c.Query("email"))
 	if err := common.Validate.Var(email, "required,email"); err != nil {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
@@ -483,29 +555,41 @@ func SendPasswordResetEmail(c *gin.Context) {
 	if !middleware.AllowBotProtection(c, email, "send", true) {
 		return
 	}
-	if user, err := model.GetUniqueUserByEmail(email); err == nil {
-		storedEmail := model.NormalizeEmail(user.Email)
-		if storedEmail != "" && storedEmail == email {
-			code := common.GenerateVerificationCode(0)
-			common.RegisterVerificationCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
-			link := fmt.Sprintf("%s/user/reset?email=%s&token=%s", strings.TrimRight(system_setting.ServerAddress, "/"), url.QueryEscape(storedEmail), url.QueryEscape(code))
-			subject := fmt.Sprintf("[%s] Password Reset", common.SystemName)
-			content := buildPasswordResetContent(common.SystemName, common.Logo, link, common.VerificationValidMinutes, strings.TrimRight(system_setting.ServerAddress, "/"))
-			// Keep the mailbox spelling on file for delivery, including legacy mixed-case local parts.
-			err := common.SendEmail(subject, strings.TrimSpace(user.Email), content)
-			if err != nil {
-				// A newer delivery may already have replaced this code.
-				common.ConsumeCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
-				logger.LogError(c.Request.Context(), common.LogText("failed to send password reset email to %s: %s", storedEmail, err.Error()))
-			}
+	dispatchAccountEmail(c, email, deliverPasswordResetEmail)
+}
+
+func deliverPasswordResetEmail(email, lang, requestID string) {
+	user, err := model.GetUniqueUserByEmail(email)
+	if err != nil {
+		if !errors.Is(err, model.ErrEmailNotFound) {
+			common.SysError(common.LogText("Password reset email lookup failed (request %s)", requestID))
 		}
-	} else if err != nil && !errors.Is(err, model.ErrEmailNotFound) {
-		logger.LogWarn(c.Request.Context(), fmt.Sprintf("skip password reset email for %s: %s", email, err.Error()))
+		return
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"message": "",
-	})
+	storedEmail := model.NormalizeEmail(user.Email)
+	if storedEmail == "" || storedEmail != email {
+		return
+	}
+	common.OptionMapRWMutex.RLock()
+	enabled, serverAddress := common.PasswordLoginEnabled, strings.TrimRight(system_setting.ServerAddress, "/")
+	name, logo := common.SystemName, common.Logo
+	common.OptionMapRWMutex.RUnlock()
+	if !enabled {
+		return
+	}
+	if preferred := user.GetSetting().Language; preferred != "" {
+		lang = preferred
+	}
+	code := common.GenerateVerificationCode(0)
+	link := fmt.Sprintf("%s/user/reset?email=%s&token=%s", serverAddress, url.QueryEscape(storedEmail), url.QueryEscape(code))
+	subject := i18n.Translate(lang, i18n.MsgEmailPasswordResetSubject, map[string]any{"SystemName": name})
+	content := buildPasswordResetContent(name, logo, link, common.VerificationValidMinutes, serverAddress)
+	// Keep the mailbox spelling on file for delivery, including legacy mixed-case local parts.
+	common.RegisterVerificationCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
+	if err := common.SendEmail(subject, strings.TrimSpace(user.Email), content); err != nil {
+		common.ConsumeCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
+		common.SysError(common.LogText("Password reset email delivery failed (request %s, error %T)", requestID, err))
+	}
 }
 
 type PasswordResetRequest struct {
@@ -514,6 +598,9 @@ type PasswordResetRequest struct {
 }
 
 func ResetPassword(c *gin.Context) {
+	if !requirePasswordLogin(c) {
+		return
+	}
 	var req PasswordResetRequest
 	err := common.DecodeJson(c.Request.Body, &req)
 	if err != nil {

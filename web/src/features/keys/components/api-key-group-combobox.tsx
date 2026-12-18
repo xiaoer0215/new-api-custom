@@ -256,7 +256,7 @@ export function ApiKeyGroupCombobox({
     <>
       <span
         className={cn(
-          'flex min-w-0 flex-1 items-center justify-between',
+          'flex min-w-0 flex-1 flex-wrap items-center justify-between',
           compactTrigger ? 'gap-2' : 'gap-3 sm:gap-4'
         )}
       >

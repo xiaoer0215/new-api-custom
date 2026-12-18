@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render as renderUI, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 
@@ -9,6 +10,14 @@ import type {
 } from '@/features/subscriptions/types'
 
 import { SubscriptionPlansCard } from '../subscription-plans-card'
+
+function render(element: React.ReactElement) {
+  return renderUI(
+    <QueryClientProvider client={new QueryClient()}>
+      {element}
+    </QueryClientProvider>
+  )
+}
 
 vi.mock(
   '@/features/subscriptions/components/dialogs/subscription-purchase-dialog',

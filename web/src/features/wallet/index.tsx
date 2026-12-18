@@ -23,6 +23,7 @@ import { toast } from 'sonner'
 
 import '@/styles/wallet.css'
 import '@/styles/wallet-theme.css'
+import { useBalanceProfile } from '@/components/balance-notice/use-balance-profile'
 import { Main } from '@/components/layout/components/main'
 import {
   AlertDialog,
@@ -35,7 +36,6 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
-import { getSelf } from '@/lib/api'
 
 import { BillingHistoryDialog } from './components/dialogs/billing-history-dialog'
 import { CreemConfirmDialog } from './components/dialogs/creem-confirm-dialog'
@@ -64,7 +64,6 @@ import {
 } from './lib'
 import { loadWalletTailwind } from './lib/wallet-tailwind'
 import type {
-  UserWalletData,
   PaymentMethod,
   PresetAmount,
   CreemProduct,
@@ -80,8 +79,11 @@ interface WalletProps {
 export function Wallet(props: WalletProps) {
   const { t, i18n } = useTranslation()
   useEffect(loadWalletTailwind, [])
-  const [user, setUser] = useState<UserWalletData | null>(null)
-  const [userLoading, setUserLoading] = useState(true)
+  const {
+    data: user = null,
+    isLoading: userLoading,
+    refetch: refreshProfile,
+  } = useBalanceProfile(true)
   const [topupAmount, setTopupAmount] = useState(0)
   const [selectedPreset, setSelectedPreset] = useState<number | null>(null)
   const [selectedPaymentMethod, setSelectedPaymentMethod] =
@@ -146,25 +148,9 @@ export function Wallet(props: WalletProps) {
   const { processing: pancakeProcessing, processWaffoPancakePayment } =
     useWaffoPancakePayment()
 
-  // Fetch and refresh user data
   const fetchUser = useCallback(async () => {
-    try {
-      setUserLoading(true)
-      const response = await getSelf()
-      if (response.success && response.data) {
-        setUser(response.data as UserWalletData)
-      }
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error('Failed to fetch user data:', error)
-    } finally {
-      setUserLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    fetchUser()
-  }, [fetchUser])
+    await refreshProfile({ cancelRefetch: false })
+  }, [refreshProfile])
 
   useEffect(() => {
     if (props.initialShowHistory) {
@@ -345,7 +331,6 @@ export function Wallet(props: WalletProps) {
 
     if (success) {
       setConfirmDialogOpen(false)
-      await fetchUser()
     }
   }
 
@@ -384,7 +369,6 @@ export function Wallet(props: WalletProps) {
     if (success) {
       setCreemDialogOpen(false)
       setSelectedCreemProduct(null)
-      await fetchUser()
     }
   }
 

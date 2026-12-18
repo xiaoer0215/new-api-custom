@@ -233,7 +233,10 @@ export function EditTagDialog({ open, onOpenChange }: EditTagDialogProps) {
           <Button variant='outline' onClick={handleClose}>
             {t('Cancel')}
           </Button>
-          <Button onClick={handleSubmit} disabled={isSubmitting}>
+          <Button
+            onClick={handleSubmit}
+            disabled={isSubmitting}
+          >
             {isSubmitting && <Loader2 className='mr-2 h-4 w-4 animate-spin' />}
             {t('Save Changes')}
           </Button>
@@ -374,6 +377,7 @@ export function EditTagDialog({ open, onOpenChange }: EditTagDialogProps) {
                 {t('Example')}
               </Button>
               <Button
+                tone='warning'
                 type='button'
                 variant='outline'
                 size='sm'

@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useMutation } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -39,14 +39,13 @@ type PrivacyCardProps = {
 
 export function PrivacyCard(props: PrivacyCardProps) {
   const { t } = useTranslation()
-  const [recordIpLog, setRecordIpLog] = useState(() =>
-    Boolean(parseUserSettings(props.profile.setting).record_ip_log)
-  )
-  useEffect(() => {
-    setRecordIpLog(
-      Boolean(parseUserSettings(props.profile.setting).record_ip_log)
-    )
-  }, [props.profile.setting])
+  const [recordIpLogOverride, setRecordIpLogOverride] = useState<
+    boolean | null
+  >(null)
+  const recordIpLog =
+    recordIpLogOverride ??
+    parseUserSettings(props.profile.setting).record_ip_log ??
+    true
 
   const save = useMutation({
     mutationFn: async () => {
@@ -57,6 +56,7 @@ export function PrivacyCard(props: PrivacyCardProps) {
     },
     onSuccess: () => {
       toast.success(t('Settings updated successfully'))
+      setRecordIpLogOverride(null)
       props.onUpdate()
     },
     onError: (error) =>
@@ -74,7 +74,7 @@ export function PrivacyCard(props: PrivacyCardProps) {
         <Switch
           id='security-record-ip'
           checked={recordIpLog}
-          onCheckedChange={setRecordIpLog}
+          onCheckedChange={setRecordIpLogOverride}
           disabled={save.isPending}
         />
       </div>

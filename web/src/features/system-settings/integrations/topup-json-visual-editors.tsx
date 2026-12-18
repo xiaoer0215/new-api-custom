@@ -98,6 +98,7 @@ function ActionButton({
 }) {
   return (
     <Button
+      tone='danger'
       type='button'
       variant='ghost'
       size='icon-sm'

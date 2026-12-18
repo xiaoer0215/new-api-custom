@@ -146,7 +146,7 @@ export function ChannelRequestPluginsField(
                   </Badge>
                 )}
                 {instance && !instance.enabled && (
-                  <Badge variant='secondary'>{t('Disabled')}</Badge>
+                  <Badge variant='warning'>{t('Disabled')}</Badge>
                 )}
               </AutoGroupOrderItem>
             )

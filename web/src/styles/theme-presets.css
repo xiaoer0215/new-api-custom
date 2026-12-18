@@ -55,20 +55,6 @@ For commercial licensing, please contact support@quantumnous.com
   --primary: var(--accent-on-dark, #8eb8ff);
   --primary-foreground: #000;
 }
-body:is([data-theme-preset='desk-blue'], [data-theme-preset='custom'])
-  [data-slot='button'][data-variant='default'] {
-  background-color: var(--selected-accent, var(--primary));
-  color: var(--selected-accent-foreground, var(--primary-foreground));
-  border-color: color-mix(in srgb, var(--primary) 36%, transparent);
-}
-body:is([data-theme-preset='desk-blue'], [data-theme-preset='custom'])
-  [data-slot='button'][data-variant='default']:hover {
-  background-color: color-mix(
-    in srgb,
-    var(--selected-accent, var(--primary)) 92%,
-    var(--selected-accent-foreground, var(--primary-foreground))
-  );
-}
 
 /* ── Underground ──────────────────────────────────────────────────────── */
 [data-theme-preset='underground'] {

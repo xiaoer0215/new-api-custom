@@ -27,10 +27,8 @@ import {
   DataTableRow,
   useDataTable,
 } from '@/components/data-table'
-import {
-  getAdminPlans,
-  getSelfSubscriptionFull,
-} from '@/features/subscriptions/api'
+import { getAdminPlans } from '@/features/subscriptions/api'
+import { useSelfSubscriptions } from '@/features/subscriptions/hooks/use-self-subscriptions'
 import { useMediaQuery } from '@/hooks'
 import { useTableUrlState } from '@/hooks/use-table-url-state'
 import { createServerError } from '@/lib/server-error-message'
@@ -45,6 +43,7 @@ import {
 import { shouldShowBillingSource } from '../lib/billing-source'
 import { useColumnsByCategory } from '../lib/columns'
 import { parseLogOther } from '../lib/format'
+import { commonLogRefresh } from '../lib/refresh'
 import { fetchLogsByCategory } from '../lib/utils'
 import type { LogCategory } from '../types'
 import { CommonLogsFilterBar } from './common-logs-filter-bar'
@@ -58,6 +57,9 @@ const logTypeRowTint: Record<number, string> = {
   [LOG_TYPE_ENUM.ERROR]: 'bg-(--status-error)/5',
   [LOG_TYPE_ENUM.REFUND]: 'bg-blue-50/30 dark:bg-blue-950/15',
 }
+
+// A no-output upstream failure is tinted apart from ordinary errors.
+const emptyFailureRowTint = 'bg-amber-50 dark:bg-amber-950/30'
 
 // Warning tint for logs where a quota conversion saturated (admin-only marker).
 // Takes precedence over the per-type tint since it flags a billing anomaly.
@@ -98,29 +100,24 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
   const isMobile = useMediaQuery('(max-width: 640px)')
   const searchParams = route.useSearch()
   const userId = useAuthStore((state) => state.auth.user?.id)
-  const { data: showBillingSource = false } = useQuery({
+  const commonLogs = logCategory === 'common' && userId != null
+  const { data: account } = useSelfSubscriptions(commonLogs && !isAdmin)
+  const { data: plans } = useQuery({
     queryKey: ['usage-log-billing-source', isAdmin, userId],
-    enabled: logCategory === 'common' && userId != null,
+    refetchOnWindowFocus: false,
+    enabled: commonLogs && isAdmin,
     queryFn: async () => {
-      if (isAdmin) {
-        const plansResult = await getAdminPlans()
-        return shouldShowBillingSource({
-          isAdmin,
-          plans: plansResult.success ? plansResult.data : undefined,
-          subscriptions: undefined,
-        })
-      }
-
-      const selfResult = await getSelfSubscriptionFull()
-      return shouldShowBillingSource({
-        isAdmin,
-        plans: undefined,
-        subscriptions: selfResult.success
-          ? selfResult.data?.subscriptions
-          : undefined,
-      })
+      const result = await getAdminPlans()
+      return result.success ? (result.data ?? []) : []
     },
   })
+  const showBillingSource =
+    commonLogs &&
+    shouldShowBillingSource({
+      isAdmin,
+      plans,
+      subscriptions: account?.subscriptions,
+    })
 
   const {
     columnFilters,
@@ -161,6 +158,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
   })
 
   const { data, isLoading, isFetching } = useQuery({
+    ...(logCategory === 'common' && commonLogRefresh(searchParams)),
     queryKey: [
       'logs',
       logCategory,
@@ -274,11 +272,14 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
           | undefined
         let tintClass =
           isCommon && logType != null ? (logTypeRowTint[logType] ?? '') : ''
-        if (isCommon && isAdmin) {
+        if (isCommon) {
           const other = parseLogOther(
             ((row.original as Record<string, unknown>).other as string) ?? ''
           )
-          if (other?.admin_info?.quota_saturation) {
+          if (other?.empty_failure) {
+            tintClass = emptyFailureRowTint
+          }
+          if (isAdmin && other?.admin_info?.quota_saturation) {
             tintClass = quotaSaturationRowTint
           }
         }

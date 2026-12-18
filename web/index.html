@@ -35,14 +35,192 @@
     />
 
     <meta name="theme-color" content="#fff" />
+    <style>
+      #app-boot-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        display: grid;
+        width: 100vw;
+        min-height: 100vh;
+        min-height: 100dvh;
+        place-items: center;
+        box-sizing: border-box;
+        padding: 24px;
+        background:
+          radial-gradient(
+            ellipse at 50% 42%,
+            color-mix(in srgb, var(--primary, #315fd4) 6%, transparent),
+            transparent 48%
+          ),
+          var(--boot-background, #f7f9fc);
+        color: var(--boot-foreground, #172033);
+        font-family:
+          Inter,
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
+        opacity: 1;
+        transition: opacity 180ms ease;
+      }
+
+      #app-boot-screen.is-leaving {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .app-boot-content {
+        display: flex;
+        width: min(100%, 340px);
+        flex-direction: column;
+        align-items: center;
+        gap: 20px;
+        box-sizing: border-box;
+        padding: 30px 28px 26px;
+        border: 1px solid color-mix(in srgb, currentColor 9%, transparent);
+        border-radius: 14px;
+        background: color-mix(in srgb, var(--boot-background, #ffffff) 92%, transparent);
+        box-shadow:
+          0 18px 48px rgb(20 34 66 / 7%),
+          0 2px 8px rgb(20 34 66 / 4%);
+        text-align: center;
+      }
+
+      .app-boot-brand {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .app-boot-logo {
+        width: 46px;
+        height: 46px;
+        border: 1px solid color-mix(in srgb, var(--primary, #315fd4) 14%, transparent);
+        border-radius: 11px;
+        background: color-mix(in srgb, var(--primary, #315fd4) 5%, white);
+        object-fit: contain;
+      }
+
+      .app-boot-name {
+        overflow: hidden;
+        color: inherit;
+        font-size: 21px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .app-boot-status {
+        color: var(--boot-muted-foreground, #63718a);
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .app-boot-indicator {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .app-boot-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--primary, #315fd4);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary, #315fd4) 12%, transparent);
+      }
+
+      .app-boot-progress {
+        width: 144px;
+        height: 3px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--primary, #215add) 12%, transparent);
+      }
+
+      .app-boot-progress::before {
+        display: block;
+        width: 36%;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--primary, #215add);
+        content: '';
+        animation: app-boot-progress 1.35s ease-in-out infinite;
+      }
+
+      @keyframes app-boot-progress {
+        from {
+          transform: translateX(-110%);
+        }
+        to {
+          transform: translateX(390%);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #app-boot-screen {
+          transition: none;
+        }
+        .app-boot-progress::before {
+          width: 40%;
+          animation: none;
+          transform: translateX(75%);
+        }
+      }
+
+      html.dark #app-boot-screen {
+        background:
+          radial-gradient(
+            ellipse at 50% 42%,
+            color-mix(in srgb, var(--primary, #8cbaff) 8%, transparent),
+            transparent 48%
+          ),
+          var(--boot-background, #10141d);
+        color: var(--boot-foreground, #f4f7fb);
+      }
+
+      html.dark .app-boot-content {
+        background: color-mix(in srgb, var(--boot-background, #10141d) 92%, transparent);
+        box-shadow: 0 18px 48px rgb(0 0 0 / 22%);
+      }
+
+      html.dark .app-boot-logo {
+        background: color-mix(in srgb, var(--primary, #8cbaff) 10%, #10141d);
+      }
+
+      html.dark .app-boot-status {
+        color: var(--boot-muted-foreground, #a9b4c7);
+      }
+
+      html.dark .app-boot-progress {
+        background: color-mix(in srgb, var(--primary, #8cbaff) 18%, transparent);
+      }
+    </style>
     <!-- Resolve the theme before first paint so the page never flashes light
          and one-shot detectors (e.g. Dark Reader) see the real theme.
          Keep in sync with ThemeProvider and THEME_STORAGE_KEYS.mode. -->
     <script>
       ;(function () {
         var theme = 'system'
+        var siteTheme
         try {
-          theme = localStorage.getItem('newapi:theme:v1:mode') || 'system'
+          siteTheme = JSON.parse(
+            localStorage.getItem('status') || '{}'
+          )?.site_theme
+        } catch (e) {}
+        try {
+          var mode = siteTheme && siteTheme.mode
+          var modeKey = 'newapi:theme:v1:mode'
+          if (['system', 'dark', 'light'].includes(mode)) {
+            theme = localStorage.getItem(modeKey + ':site:' + mode) || mode
+          } else {
+            theme = localStorage.getItem(modeKey) || 'system'
+          }
         } catch (e) {}
         if (theme !== 'dark' && theme !== 'light') {
           theme = window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -54,9 +232,12 @@
         // Apply the saved accent when the parser creates <body>, before
         // stylesheets can delay a script in the body until the next frame.
         try {
-          var preset = localStorage.getItem('newapi:theme:v1:preset')
-          if (!preset || preset === 'default' || !/^[a-z-]+$/.test(preset)) return
-          var accent = localStorage.getItem('newapi:theme:v1:accent')
+          var preset =
+            siteTheme?.preset || localStorage.getItem('newapi:theme:v1:preset')
+          if (!preset || preset === 'default' || !/^[a-z-]+$/.test(preset))
+            return
+          var accent =
+            siteTheme?.accent || localStorage.getItem('newapi:theme:v1:accent')
           var observer = new MutationObserver(function () {
             if (!document.body) return
             observer.disconnect()
@@ -75,6 +256,50 @@
   </head>
 
   <body>
+    <div id="app-boot-screen" role="status" aria-live="polite">
+      <div class="app-boot-content">
+        <div class="app-boot-brand">
+          <img class="app-boot-logo" src="/logo.png" alt="" decoding="async" />
+          <span class="app-boot-name">New API</span>
+        </div>
+        <div class="app-boot-indicator">
+          <span class="app-boot-dot" aria-hidden="true"></span>
+          <div class="app-boot-status">Loading...</div>
+        </div>
+        <div class="app-boot-progress" aria-hidden="true"></div>
+      </div>
+    </div>
     <div id="root"></div>
+    <script>
+      ;(() => {
+        try {
+          const status = JSON.parse(localStorage.getItem('status') || '{}')
+          const logo = status.logo || status.favicon
+          const name = String(status.system_name || '').trim()
+          const bootLogo = document.querySelector('.app-boot-logo')
+          const bootName = document.querySelector('.app-boot-name')
+          const theme = status.site_theme || {}
+          const isDark = document.documentElement.classList.contains('dark')
+
+          if (bootLogo) {
+            bootLogo.addEventListener('error', () => {
+              if (bootLogo.getAttribute('src') !== '/logo.png') {
+                bootLogo.src = '/logo.png'
+              } else {
+                bootLogo.hidden = true
+              }
+            })
+            const modeLogo = isDark ? status.logo_dark : ''
+            if (modeLogo || logo) bootLogo.src = modeLogo || logo
+          }
+          if (name && bootName) bootName.textContent = name
+          if (isDark) {
+            document.documentElement.style.setProperty('--boot-background', '#10141d')
+            document.documentElement.style.setProperty('--boot-foreground', '#f4f7fb')
+            document.documentElement.style.setProperty('--boot-muted-foreground', '#a9b4c7')
+          }
+        } catch (_) {}
+      })()
+    </script>
   </body>
 </html>

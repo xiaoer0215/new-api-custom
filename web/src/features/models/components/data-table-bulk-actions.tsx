@@ -138,6 +138,7 @@ export function DataTableBulkActions<TData>({
           <Building2 />
         </Button>
         <Button
+          tone='warning'
           variant='outline'
           size='icon'
           className='size-8'

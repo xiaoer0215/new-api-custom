@@ -121,6 +121,7 @@ export function DataTableBulkActions<TData>({
           {label}
         </strong>
         <Button
+          tone='success'
           size='sm'
           variant='ghost'
           disabled={updating || isCopying}
@@ -129,6 +130,7 @@ export function DataTableBulkActions<TData>({
           {t('Enable')}
         </Button>
         <Button
+          tone='warning'
           size='sm'
           variant='ghost'
           disabled={updating || isCopying}

@@ -15,7 +15,7 @@ import (
 
 // A nested transaction keeps the notice atomic with its business event. On a
 // notice write error, roll back to a savepoint so a paid order can still settle.
-func notifyAccountEvent(db *gorm.DB, userID int, category, source, titleZh, titleEn, zh, en string) {
+func notifyAccountEvent(db *gorm.DB, userID int, category, source, titleZh, titleEn, zh, en string) bool {
 	message := SiteMessage{
 		UserId: userID, Category: category, Source: source, CreatedAt: common.GetTimestamp(),
 		TitleZh: titleZh, TitleEn: titleEn,
@@ -28,9 +28,10 @@ func notifyAccountEvent(db *gorm.DB, userID int, category, source, titleZh, titl
 	if err != nil {
 		common.SysError(fmt.Sprintf("inbox delivery failed for %s (%T)", source, err))
 	}
+	return err == nil
 }
 
-func notifyLoginIPChange(tx *gorm.DB, userID int, method, ip string) {
+func notifyLoginIPChange(tx *gorm.DB, userID int, method, ip string) bool {
 	zh, en := "您的账号从新的 IP 地址登录。", "Your account was accessed from a new IP address."
 	methodKind, _, _ := strings.Cut(method, ":")
 	switch methodKind {
@@ -43,7 +44,7 @@ func notifyLoginIPChange(tx *gorm.DB, userID int, method, ip string) {
 	case "oauth", "github", "oidc", "discord", "google", "wechat", "telegram":
 		zh, en = "您的账号通过第三方授权从新的 IP 地址登录。", "Your account was accessed from a new IP address using a linked account."
 	}
-	notifyAccountEvent(tx, userID, "security", "account.login", "新 IP 登录提醒", "Sign-in from a new IP address",
+	return notifyAccountEvent(tx, userID, "security", "account.login", "新 IP 登录提醒", "Sign-in from a new IP address",
 		zh+"\n登录 IP："+ip+"\n如非本人操作，请在安全设置中退出其他设备并修改密码。",
 		en+"\nSign-in IP: "+ip+"\nIf this wasn't you, sign out of other devices and change your password in Security settings.")
 }

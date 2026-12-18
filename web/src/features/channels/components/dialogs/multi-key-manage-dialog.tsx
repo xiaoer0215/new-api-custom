@@ -370,7 +370,7 @@ export function MultiKeyManageDialog({
 
               {manualDisabledCount + autoDisabledCount > 0 && (
                 <Button
-                  variant='default'
+                  variant='success'
                   size='sm'
                   onClick={() => openConfirm({ type: 'enable-all' })}
                 >

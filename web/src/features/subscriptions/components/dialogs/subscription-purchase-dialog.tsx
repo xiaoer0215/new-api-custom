@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useQueryClient } from '@tanstack/react-query'
 import { Crown, CalendarClock, Package } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -68,6 +69,7 @@ interface Props {
 export function SubscriptionPurchaseDialog(props: Props) {
   const { t } = useTranslation()
   const { currency } = useSystemConfig()
+  const queryClient = useQueryClient()
   const [paying, setPaying] = useState(false)
   const [selectedEpayMethod, setSelectedEpayMethod] = useState('')
 
@@ -216,6 +218,9 @@ export function SubscriptionPurchaseDialog(props: Props) {
       const res = await paySubscriptionBalance({ plan_id: plan.id })
       if (res.success) {
         toast.success(t('Subscription purchased successfully'))
+        // The balance purchase and its inbox message commit together. Update the
+        // current tab even when the event stream is offline or still connecting.
+        void queryClient.invalidateQueries({ queryKey: ['site-message'] })
         void props.onPurchaseSuccess?.()
         props.onOpenChange(false)
       } else {
@@ -331,6 +336,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
               </Alert>
             )}
             <Button
+              tone='violet'
               variant='outline'
               onClick={handlePayBalance}
               disabled={paying || limitReached || insufficientBalance}
@@ -392,6 +398,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
                   className='flex-1'
                 />
                 <Button
+                  variant='violet'
                   onClick={handlePayEpay}
                   disabled={paying || !selectedEpayMethod || limitReached}
                 >

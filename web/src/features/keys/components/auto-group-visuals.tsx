@@ -48,7 +48,7 @@ type GroupRatioBadgeProps = {
 
 function getRatioBadgeClassName(ratio: GroupRatio, isAuto: boolean): string {
   if (isAuto || typeof ratio !== 'number') {
-    return 'bg-primary/8 text-primary'
+    return 'bg-info/8 text-info'
   }
   if (ratio > 5) {
     return 'bg-destructive/10 text-destructive'
@@ -74,7 +74,7 @@ export function GroupRatioBadge(props: GroupRatioBadgeProps) {
       <GroupMultiplierBadge
         ratio={typeof props.ratio === 'number' ? props.ratio : undefined}
         label={typeof props.ratio === 'number' ? undefined : t('Auto')}
-        className={cn(props.isAuto && 'bg-primary/8 text-primary')}
+        className={cn(props.isAuto && 'bg-info/8 text-info')}
       />
     )
   }

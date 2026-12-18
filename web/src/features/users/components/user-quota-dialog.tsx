@@ -123,7 +123,11 @@ export function UserQuotaDialog(props: UserQuotaDialogProps) {
           <Button variant='outline' onClick={handleCancel}>
             {t('Cancel')}
           </Button>
-          <Button onClick={handleConfirm} disabled={loading}>
+          <Button
+            variant={mode === 'add' ? 'default' : 'warning'}
+            onClick={handleConfirm}
+            disabled={loading}
+          >
             {loading ? t('Processing...') : t('Confirm')}
           </Button>
         </>

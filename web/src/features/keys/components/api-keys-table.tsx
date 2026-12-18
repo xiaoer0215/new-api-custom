@@ -81,7 +81,7 @@ function ApiKeysMobileSkeleton() {
       {API_KEYS_MOBILE_SKELETON_IDS.map((id) => (
         <div
           key={id}
-          className='border-border/60 bg-card space-y-2 rounded-xl border p-3.5'
+          className='border-border/60 bg-card space-y-2 rounded-md border p-3.5'
         >
           <div className='flex items-center justify-between'>
             <Skeleton className='h-4 w-32' />
@@ -145,16 +145,16 @@ function ApiKeysMobileList({
           <div
             key={row.id}
             className={cn(
-              'border-border/60 bg-card min-w-0 space-y-2 rounded-xl border p-3.5 text-xs leading-4',
+              'border-border/80 bg-card min-w-0 space-y-3 rounded-md border p-3 text-xs leading-4',
               isDisabledApiKeyRow(apiKey) && DISABLED_ROW_MOBILE
             )}
           >
-            <div className='flex items-start justify-between gap-3'>
+            <div className='flex min-w-0 items-center gap-2.5'>
               <Checkbox
                 checked={row.getIsSelected()}
                 onCheckedChange={(value) => row.toggleSelected(!!value)}
                 aria-label={t('Select row')}
-                className='mt-0.5'
+                className='shrink-0'
               />
               <div className='min-w-0 flex-1 text-sm leading-5 font-semibold [overflow-wrap:anywhere]'>
                 {apiKey.name}
@@ -162,30 +162,31 @@ function ApiKeysMobileList({
               <ApiKeyStatusAction apiKey={apiKey} />
             </div>
 
-            <div className='flex min-w-0 items-center justify-between gap-2'>
-              <div className='min-w-0 flex-1 [&_button:first-child]:max-w-full [&_button:first-child]:truncate [&_button:first-child]:px-0'>
-                <ApiKeyCell apiKey={apiKey} />
+            <div className='bg-muted/50 flex min-w-0 flex-wrap items-center justify-between gap-x-1 gap-y-1 rounded-md py-1 ps-2.5 pe-1 [&_button]:min-h-8 [&_button]:min-w-8'>
+              <ApiKeyCell apiKey={apiKey} />
+              <div className='ms-auto'>
+                <DataTableRowActions row={row} mobile />
               </div>
-              <DataTableRowActions row={row} />
             </div>
 
-            <div className='min-w-0 space-y-3 py-1'>
-              <div className='min-w-0'>
-                {groupCell &&
-                  flexRender(
+            <div className='min-w-0 space-y-3'>
+              {groupCell && (
+                <div className='[&_button.api-key-group-palette]:bg-card min-w-0 [&_button.api-key-group-palette]:max-w-none'>
+                  {flexRender(
                     groupCell.column.columnDef.cell,
                     groupCell.getContext()
                   )}
-              </div>
+                </div>
+              )}
               <ApiKeyQuotaCell apiKey={apiKey} now={now} variant='card' />
             </div>
 
-            <div className='flex flex-wrap items-center gap-x-5 gap-y-1'>
+            <div className='grid min-w-0 grid-cols-2 items-center gap-2'>
               <ModelLimitsCell apiKey={apiKey} detailsTrigger='click' />
               <IpRestrictionsCell apiKey={apiKey} detailsTrigger='click' />
             </div>
 
-            <div className='grid grid-cols-3 items-start gap-3 border-t pt-2'>
+            <div className='grid grid-cols-3 items-start gap-2 border-t pt-2.5 [overflow-wrap:anywhere]'>
               <div className='col-span-2 min-w-0'>
                 <ApiKeyActivityCell
                   apiKey={apiKey}
@@ -193,7 +194,7 @@ function ApiKeysMobileList({
                   layout='columns'
                 />
               </div>
-              <div className='min-w-0 space-y-1 [&_[data-slot=status-badge]]:text-xs [&_[data-slot=status-badge]]:font-normal'>
+              <div className='min-w-0 space-y-1 [&_[data-slot=status-badge]]:max-w-full [&_[data-slot=status-badge]]:text-xs [&_[data-slot=status-badge]]:font-normal'>
                 <div className='text-muted-foreground'>{t('Expires')}</div>
                 {expiryCell &&
                   flexRender(
@@ -242,6 +243,8 @@ export function ApiKeysTable() {
   const group = search.keyGroup || ''
   const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: ['keys', userId, refreshTrigger, lookupId],
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     gcTime: token ? 0 : undefined,
     queryFn: ({ signal }) =>
       collectInboxItems(async (p, size) => {
@@ -352,6 +355,8 @@ export function ApiKeysTable() {
         <>
           <KeyListToolbar
             table={table}
+            refreshing={isFetching}
+            onRefresh={() => void refetch()}
             rows={data || []}
             groupLabels={groupLabels}
             status={status}

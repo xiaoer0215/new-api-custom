@@ -31,38 +31,43 @@ export function useTurnstile(
   const { status } = useStatus()
   const [turnstileToken, setTurnstileToken] = useState('')
   const [turnstileWidgetKey, setTurnstileWidgetKey] = useState(0)
+  const clearToken = useCallback(() => setTurnstileToken(''), [])
   const resetTurnstile = useCallback(() => {
-    setTurnstileToken('')
+    clearToken()
     setTurnstileWidgetKey((current) => current + 1)
-  }, [])
+  }, [clearToken])
 
-  const isTurnstileEnabled = !!(
-    status?.turnstile_check &&
-    status?.turnstile_site_key &&
+  const isTurnstileEnabled =
+    (status?.turnstile_check ?? status?.data?.turnstile_check ?? false) &&
     status?.turnstile_scopes?.[scope] !== false
-  )
-  const turnstileSiteKey = status?.turnstile_site_key || ''
+  const siteKey =
+    status?.turnstile_site_key ?? status?.data?.turnstile_site_key ?? ''
+  const turnstileReady =
+    !isTurnstileEnabled || Boolean(siteKey && turnstileToken)
 
-  /**
-   * Validate if turnstile is ready when required
-   */
-  const validateTurnstile = (): boolean => {
-    if (isTurnstileEnabled && !turnstileToken) {
+  // Siteverify can consume the token even when the operation that follows fails.
+  const consumeTurnstileToken = (): string | null => {
+    if (!isTurnstileEnabled) return ''
+    if (!turnstileReady) {
       toast.info(
         i18next.t('Please wait a moment, human check is initializing...')
       )
-      return false
+      return null
     }
-    return true
+    resetTurnstile()
+    return turnstileToken
   }
 
   return {
     isTurnstileEnabled,
-    turnstileSiteKey,
-    turnstileToken,
-    setTurnstileToken,
-    validateTurnstile,
+    turnstileReady,
     turnstileWidgetKey,
+    turnstileProps: {
+      siteKey,
+      onVerify: setTurnstileToken,
+      onExpire: clearToken,
+    },
+    consumeTurnstileToken,
     resetTurnstile,
   }
 }

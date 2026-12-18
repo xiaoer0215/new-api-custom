@@ -136,10 +136,6 @@ export function SidebarModulesSection({
         title: t('Task logs'),
         description: t('Background job tracker for queued work.'),
       },
-      group_monitor: {
-        title: t('Group Monitor'),
-        description: t('Monitor request health by API group.'),
-      },
       status_board: {
         title: t('Status Board'),
         description: t('Public read-only service status page.'),

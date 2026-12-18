@@ -360,7 +360,7 @@ export function RequestSimulation(props: RequestSimulationProps) {
               {success.billingUnit === 'request' && `/${t('request')}`}
             </p>
             {success.matchedTier && (
-              <Badge variant='outline'>
+              <Badge variant='success'>
                 {t('Hit tier')}: {success.matchedTier}
               </Badge>
             )}

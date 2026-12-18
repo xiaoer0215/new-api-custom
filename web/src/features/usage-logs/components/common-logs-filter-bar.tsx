@@ -19,14 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { useQueryClient, useIsFetching, useQuery } from '@tanstack/react-query'
 import { useNavigate, getRouteApi } from '@tanstack/react-router'
 import type { Table } from '@tanstack/react-table'
-import {
-  ChevronDown,
-  ChevronUp,
-  Eye,
-  EyeOff,
-  ListFilter,
-  Search,
-} from 'lucide-react'
+import { ChevronDown, ChevronUp, ListFilter, Search } from 'lucide-react'
 import { useState, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -64,7 +57,7 @@ import { CompactDateTimeRangePicker } from './compact-date-time-range-picker'
 import { ExportLogsDialog } from './dialogs/export-logs-dialog'
 import { LogSectionTabs } from './log-page-navigation'
 import { LogsFilterField, LogsFilterInput } from './logs-filter-toolbar'
-import { useLogsViewScope, useUsageLogsContext } from './usage-logs-provider'
+import { useLogsViewScope } from './usage-logs-provider'
 
 const route = getRouteApi('/_authenticated/usage-logs/$section')
 
@@ -148,7 +141,6 @@ export function CommonLogsFilterBar<TData>(
     viewScope,
     setViewScope,
   } = useLogsViewScope()
-  const { sensitiveVisible, setSensitiveVisible } = useUsageLogsContext()
   const [quickField, setQuickField] = useState<QuickField>('model')
   const quickOptions: { value: QuickField; label: string }[] = [
     { value: 'model', label: t('Model Name') },
@@ -322,9 +314,6 @@ export function CommonLogsFilterBar<TData>(
     filters.requestId,
     filters.upstreamRequestId,
   ].filter(Boolean).length
-  const sensitiveInputClass = sensitiveVisible
-    ? undefined
-    : '[-webkit-text-security:disc]'
   const logTypeItems = useMemo(
     () =>
       LOG_TYPE_FILTERS.map((type) => ({
@@ -363,7 +352,7 @@ export function CommonLogsFilterBar<TData>(
     </LogsFilterField>
   )
   const groupFilter = (
-    <LogsFilterField className={sensitiveInputClass}>
+    <LogsFilterField>
       <Combobox
         options={groupOptions}
         allowCustomValue
@@ -371,7 +360,6 @@ export function CommonLogsFilterBar<TData>(
         emptyText={t('No group found.')}
         placeholder={t('Group')}
         className='h-8 min-w-0 text-sm leading-5'
-        popupClassName={sensitiveInputClass}
         value={filters.group || ''}
         onValueChange={(value) => handleChange('group', value ?? '')}
         onKeyDown={handleKeyDown}
@@ -412,7 +400,7 @@ export function CommonLogsFilterBar<TData>(
             </span>
             {selectedLogType?.deprecated && (
               <Badge
-                variant='secondary'
+                variant='warning'
                 className='h-4 px-1.5 text-[10px] font-normal'
                 title={deprecatedTypeDescription}
               >
@@ -438,7 +426,7 @@ export function CommonLogsFilterBar<TData>(
                 {t(type.label)}
                 {type.deprecated && (
                   <Badge
-                    variant='secondary'
+                    variant='warning'
                     className='h-4 px-1.5 text-[10px] font-normal'
                     title={deprecatedTypeDescription}
                   >
@@ -457,7 +445,6 @@ export function CommonLogsFilterBar<TData>(
       <LogsFilterField>
         <LogsFilterInput
           placeholder={t('Token Name')}
-          className={sensitiveInputClass}
           value={filters.token || ''}
           onChange={(e) => handleChange('token', e.target.value)}
           onKeyDown={handleKeyDown}
@@ -467,7 +454,6 @@ export function CommonLogsFilterBar<TData>(
         <LogsFilterField>
           <LogsFilterInput
             placeholder={t('Username')}
-            className={sensitiveInputClass}
             value={filters.username || ''}
             onChange={(e) => handleChange('username', e.target.value)}
             onKeyDown={handleKeyDown}
@@ -521,17 +507,6 @@ export function CommonLogsFilterBar<TData>(
           >
             {expanded ? <ChevronUp /> : <ChevronDown />}
           </Button>
-          {!expanded && (
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              className='text-muted-foreground'
-              aria-label={sensitiveVisible ? t('Hide') : t('Show')}
-              onClick={() => setSensitiveVisible(!sensitiveVisible)}
-            >
-              {sensitiveVisible ? <Eye /> : <EyeOff />}
-            </Button>
-          )}
         </div>
         <div className='flex flex-wrap items-center gap-2'>
           {dateRangeFilter}
@@ -583,13 +558,7 @@ export function CommonLogsFilterBar<TData>(
               </button>
               <LogsFilterInput
                 aria-label={selectedField.label}
-                className={
-                  ['token', 'username', 'group'].includes(
-                    selectedField.value
-                  ) && !sensitiveVisible
-                    ? 'pe-8 [-webkit-text-security:disc]'
-                    : 'pe-8'
-                }
+                className='pe-8'
                 placeholder={
                   selectedField.value === 'model'
                     ? t('Model Name')

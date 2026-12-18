@@ -168,5 +168,8 @@ func RecordTopUpRefund(tradeNo string, actorID, actorRole int, requestID, amount
 		}
 		return nil, false, err
 	}
+	if !replay {
+		common.NotifyConsoleUser(refund.UserId, common.ConsoleBalance, common.ConsoleMessages)
+	}
 	return &refund, replay, nil
 }

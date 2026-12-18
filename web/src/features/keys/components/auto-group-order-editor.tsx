@@ -111,6 +111,7 @@ export function AutoGroupOrderEditor(props: AutoGroupOrderEditorProps) {
               })}
         </p>
         <Button
+          tone='warning'
           type='button'
           variant='outline'
           size='sm'

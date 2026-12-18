@@ -258,6 +258,7 @@ export function UptimeKumaSection({ enabled, data }: UptimeKumaSectionProps) {
               {selectedIds.length})
             </Button>
             <Button
+              tone='info'
               onClick={handleSaveAll}
               size='sm'
               variant='secondary'

@@ -1,4 +1,3 @@
-import { Orbit } from 'lucide-react'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -22,6 +21,7 @@ import { useTranslation } from 'react-i18next'
 
 import { cn } from '@/lib/utils'
 
+import { ChatWelcomeMark } from './components/chat/chat-welcome-mark'
 import { ConversationToolbar } from './components/chat/conversation-toolbar'
 import { PlaygroundChat } from './components/chat/playground-chat'
 import { PlaygroundInput } from './components/input/playground-input'
@@ -132,11 +132,7 @@ export function Playground() {
         >
           {empty && (
             <div className='mb-7 text-center'>
-              <Orbit
-                aria-hidden='true'
-                className='text-primary mx-auto mb-5 size-11 sm:size-12'
-                strokeWidth={1.55}
-              />
+              <ChatWelcomeMark />
               <h2 className='text-xl font-semibold tracking-tight sm:text-[26px]'>
                 {t('What would you like to talk about?')}
               </h2>

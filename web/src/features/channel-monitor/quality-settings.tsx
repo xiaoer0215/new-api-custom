@@ -264,6 +264,7 @@ function QualityForm({
       )}
       <div className='bg-background sticky bottom-0 flex justify-between gap-2 border-t py-2'>
         <Button
+          tone='warning'
           type='button'
           variant='outline'
           onClick={() => set({ ...cfg, prompt: settings.default_prompt })}

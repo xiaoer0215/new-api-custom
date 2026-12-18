@@ -64,8 +64,7 @@ async function renderFilter(
   groups: Record<string, { desc: string; ratio: number }> | null = {
     default: { desc: '', ratio: 1 },
     premium: { desc: '', ratio: 2 },
-  },
-  hideSensitive = false
+  }
 ) {
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url === '/api/user/self/groups' || url === '/api/group/') {
@@ -99,9 +98,6 @@ async function renderFilter(
       <RouterProvider router={router} />
     </QueryClientProvider>
   )
-  if (hideSensitive) {
-    await userEvent.click(await screen.findByRole('button', { name: 'Hide' }))
-  }
   await userEvent.click(await screen.findByRole('button', { name: 'Filter' }))
   await screen.findByRole('combobox', { name: 'Group' })
   return router
@@ -225,15 +221,13 @@ it('keeps a selected group visible on focus and can clear it without choosing an
   )
 })
 
-it('keeps the compact input and masks the dropdown together with other sensitive filters', async () => {
-  await renderFilter(undefined, undefined, true)
+it('keeps the compact group dropdown operable with the keyboard', async () => {
+  await renderFilter()
   const input = screen.getByRole('combobox', { name: 'Group' })
   expect(input).toHaveClass('h-8', 'text-sm', 'leading-5')
   await userEvent.click(input)
   const option = await screen.findByRole('option', { name: 'premium' })
-  const maskedField = input.closest('.\\[-webkit-text-security\\:disc\\]')
-  expect(maskedField).not.toBeNull()
-  expect(option.closest('.\\[-webkit-text-security\\:disc\\]')).not.toBeNull()
+  expect(option).toBeVisible()
   await userEvent.keyboard('{Escape}')
   expect(input).toHaveAttribute('aria-expanded', 'false')
   await userEvent.tab()

@@ -2,8 +2,8 @@
 
 .affiliate-scroll,
 .affiliate-page {
-  --aff-accent: var(--primary);
-  --aff-soft: var(--primary-soft);
+  --aff-accent: var(--creative);
+  --aff-soft: color-mix(in srgb, var(--creative) 9%, var(--card));
   color: var(--foreground);
 }
 .affiliate-page {
@@ -53,12 +53,12 @@
   color: var(--aff-accent);
 }
 .aff-primary[data-slot='button'] {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border-color: var(--primary);
+  background: var(--creative-solid);
+  color: #fff;
+  border-color: var(--creative-solid);
 }
 .aff-primary[data-slot='button']:hover {
-  background: color-mix(in srgb, var(--primary) 90%, var(--foreground));
+  background: color-mix(in srgb, var(--creative-solid) 90%, #000);
 }
 .aff-summary {
   @apply grid grid-cols-3 divide-x border-t py-4;
@@ -107,7 +107,7 @@
   height: 2px;
   inset: auto 0 0;
   opacity: 1;
-  background: var(--primary);
+  background: var(--creative);
 }
 .aff-records [data-slot='tabs-list'] {
   height: auto !important;
@@ -190,7 +190,7 @@
   bottom: 0;
   min-height: 2px;
   border-radius: 2px 2px 0 0;
-  background: var(--primary);
+  background: var(--creative);
 }
 @media (min-width: 1100px) {
   .aff-layout {

@@ -16,7 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -300,7 +304,8 @@ function KeysPage() {
 async function renderKeysPage(
   status = 1,
   overrides: Partial<ApiKey> = {},
-  extraKeys: ApiKey[] = []
+  extraKeys: ApiKey[] = [],
+  systemStatus: Record<string, unknown> = {}
 ) {
   let currentKey = { ...key, status, ...overrides }
   vi.mocked(api.get).mockImplementation(async (url) => {
@@ -331,7 +336,7 @@ async function renderKeysPage(
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
-  client.setQueryData(['status'], {})
+  client.setQueryData(['status'], systemStatus)
   clients.push(client)
   const root = createRootRoute()
   const auth = createRoute({ getParentRoute: () => root, id: '_authenticated' })
@@ -355,6 +360,23 @@ async function renderKeysPage(
   await screen.findByText(currentKey.name)
   return { post, put, router, client }
 }
+
+it('keeps the list on tab return and fetches once on manual refresh', async () => {
+  await renderKeysPage()
+  const requests = () =>
+    vi
+      .mocked(api.get)
+      .mock.calls.filter(([url]) => url.startsWith('/api/token/'))
+  const initial = requests().length
+  await act(async () => {
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    focusManager.setFocused(undefined)
+  })
+  expect(requests()).toHaveLength(initial)
+  await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  await waitFor(() => expect(requests()).toHaveLength(initial + 1))
+})
 
 it('submits key searches once and does not filter out the masked results or expose a key in navigation', async () => {
   const { router, client } = await renderKeysPage()
@@ -623,7 +645,7 @@ it.each(['', 'once', 'password'] as const)(
       allow_ips: '10.0.0.0/8',
     })
     const badge = screen.getByRole('img', { name: 'Protected' })
-    expect(badge).toHaveClass('text-success')
+    expect(badge).toHaveClass('bg-emerald-50', 'text-emerald-700')
     expect(badge.querySelector('svg.lucide-shield-check')).toBeInTheDocument()
   }
 )
@@ -857,6 +879,196 @@ it('reports clipboard failure for a rotated API key', async () => {
   }
 })
 
+it('opens an AstrLink link with fetched group models for an unlimited key', async () => {
+  const user = userEvent.setup()
+  const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+  const { post } = await renderKeysPage(
+    1,
+    {
+      name: '测试gpt',
+      group: 'gpt-ultrafast',
+      model_limits_enabled: false,
+      model_limits: '',
+    },
+    [],
+    {
+      system_name: 'New API',
+      server_address: 'https://relay.example.com/',
+    }
+  )
+  const getSpy = vi.mocked(api.get)
+  const previousImpl = getSpy.getMockImplementation()
+  getSpy.mockImplementation(async (url, config) => {
+    if (url === '/api/user/models') {
+      return {
+        data: { success: true, data: ['gpt-5.4', 'gpt-5.4-mini'] },
+      }
+    }
+    return previousImpl
+      ? previousImpl(url, config)
+      : { data: { success: true, data: {} } }
+  })
+
+  try {
+    await user.click(screen.getByRole('button', { name: 'Open menu' }))
+    expect(post).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('menuitem', { name: 'AstrLink' }))
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/token/7/key'))
+    await waitFor(() => expect(openSpy).toHaveBeenCalledTimes(1))
+    expect(getSpy).toHaveBeenCalledWith('/api/user/models', {
+      params: { group: 'gpt-ultrafast' },
+    })
+
+    const [openedUrl, target, features] = openSpy.mock.calls[0]
+    expect(target).toBe('_blank')
+    expect(features).toBe('noopener')
+    expect(String(openedUrl)).toMatch(/^astrlink:\/\/v1\/providers\/import\?/)
+    const params = new URLSearchParams(
+      String(openedUrl).slice('astrlink://v1/providers/import?'.length)
+    )
+    expect(params.get('kind')).toBe('newapi')
+    expect(params.get('name')).toBe('New API - 测试gpt')
+    expect(params.get('base_url')).toBe('https://relay.example.com')
+    expect(params.get('api_key')).toBe('sk-fake-key-for-test-only')
+    expect(params.get('models')).toBe('gpt-5.4,gpt-5.4-mini')
+  } finally {
+    openSpy.mockRestore()
+  }
+})
+
+it('uses explicit model limits for AstrLink without fetching user models', async () => {
+  const user = userEvent.setup()
+  const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+  const { post } = await renderKeysPage(
+    1,
+    {
+      name: '限定模型',
+      group: 'default',
+      model_limits_enabled: true,
+      model_limits: 'gpt-5.4,claude-sonnet-4-6',
+    },
+    [],
+    {
+      system_name: 'New API',
+      server_address: 'https://relay.example.com/',
+    }
+  )
+  const getSpy = vi.mocked(api.get)
+  getSpy.mockClear()
+
+  try {
+    await user.click(screen.getByRole('button', { name: 'Open menu' }))
+    await user.click(screen.getByRole('menuitem', { name: 'AstrLink' }))
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/token/7/key'))
+    await waitFor(() => expect(openSpy).toHaveBeenCalledTimes(1))
+    expect(getSpy).not.toHaveBeenCalledWith(
+      '/api/user/models',
+      expect.anything()
+    )
+    expect(getSpy).not.toHaveBeenCalledWith('/api/user/models')
+
+    const params = new URLSearchParams(
+      String(openSpy.mock.calls[0][0]).slice(
+        'astrlink://v1/providers/import?'.length
+      )
+    )
+    expect(params.get('models')).toBe('gpt-5.4,claude-sonnet-4-6')
+  } finally {
+    openSpy.mockRestore()
+  }
+})
+
+it('merges models across custom auto_groups and still opens AstrLink if model lookup fails', async () => {
+  const user = userEvent.setup()
+  const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+  await renderKeysPage(
+    1,
+    {
+      name: '自动分组',
+      group: 'auto',
+      auto_groups: ['vip', 'default'],
+      model_limits_enabled: false,
+    },
+    [],
+    {
+      server_address: 'https://relay.example.com',
+    }
+  )
+  const getSpy = vi.mocked(api.get)
+  const previousImpl = getSpy.getMockImplementation()
+  getSpy.mockImplementation(async (url, config) => {
+    if (url === '/api/user/models') {
+      const group = (config as { params?: { group?: string } } | undefined)
+        ?.params?.group
+      if (group === 'vip') {
+        return { data: { success: true, data: ['claude-opus-4-6', 'gpt-5.4'] } }
+      }
+      if (group === 'default') {
+        return { data: { success: true, data: ['gpt-5.4', 'deepseek-chat'] } }
+      }
+    }
+    return previousImpl
+      ? previousImpl(url, config)
+      : { data: { success: true, data: {} } }
+  })
+
+  try {
+    await user.click(screen.getByRole('button', { name: 'Open menu' }))
+    await user.click(screen.getByRole('menuitem', { name: 'AstrLink' }))
+
+    await waitFor(() => expect(openSpy).toHaveBeenCalledTimes(1))
+    const params = new URLSearchParams(
+      String(openSpy.mock.calls[0][0]).slice(
+        'astrlink://v1/providers/import?'.length
+      )
+    )
+    expect(params.get('models')).toBe('claude-opus-4-6,gpt-5.4,deepseek-chat')
+
+    // Degrade cleanly if model lookup rejects on a later click.
+    openSpy.mockClear()
+    getSpy.mockImplementation(async (url, config) => {
+      if (url === '/api/user/models') {
+        throw new Error('network error')
+      }
+      return previousImpl
+        ? previousImpl(url, config)
+        : { data: { success: true, data: {} } }
+    })
+    await user.click(screen.getByRole('button', { name: 'Open menu' }))
+    await user.click(screen.getByRole('menuitem', { name: 'AstrLink' }))
+    await waitFor(() => expect(openSpy).toHaveBeenCalledTimes(1))
+    const degradedParams = new URLSearchParams(
+      String(openSpy.mock.calls[0][0]).slice(
+        'astrlink://v1/providers/import?'.length
+      )
+    )
+    expect(degradedParams.has('models')).toBe(false)
+  } finally {
+    openSpy.mockRestore()
+  }
+})
+
+it('does not open AstrLink when resolving the API key fails', async () => {
+  const user = userEvent.setup()
+  const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+  const { post } = await renderKeysPage()
+  post.mockResolvedValue({
+    data: { success: false, message: 'Verification required' },
+  })
+
+  try {
+    await user.click(screen.getByRole('button', { name: 'Open menu' }))
+    await user.click(screen.getByRole('menuitem', { name: 'AstrLink' }))
+
+    await screen.findByText('Verification required')
+    expect(openSpy).not.toHaveBeenCalled()
+  } finally {
+    openSpy.mockRestore()
+  }
+})
+
 it('keeps full mobile information without group or quota section headings', async () => {
   const matchMedia = window.matchMedia
   vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
@@ -868,6 +1080,15 @@ it('keeps full mobile information without group or quota section headings', asyn
   try {
     await renderKeysPage()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: zh.translation['Quick start'] })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: zh.translation.Copy })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: zh.translation.Edit })
+    ).toBeVisible()
     expect(screen.queryByText('额度 ($)')).not.toBeInTheDocument()
     expect(screen.getByText('($)')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /剩余 80;/ })).toBeInTheDocument()

@@ -210,7 +210,10 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
           ariaLabel={t('Open menu')}
           contentClassName='w-48'
         >
-          <DropdownMenuItem onSelect={() => setReleaseOpen(true)}>
+          <DropdownMenuItem
+            variant='success'
+            onSelect={() => setReleaseOpen(true)}
+          >
             {t('Release account')}
             <DropdownMenuShortcut>
               <UnlockKeyhole size={16} />
@@ -272,7 +275,10 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         contentClassName='w-48'
       >
         {isDisabled ? (
-          <DropdownMenuItem onClick={() => handleManage('enable')}>
+          <DropdownMenuItem
+            variant='success'
+            onClick={() => handleManage('enable')}
+          >
             {t('Enable')}
             <DropdownMenuShortcut>
               <Power size={16} />
@@ -280,6 +286,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
           </DropdownMenuItem>
         ) : (
           <DropdownMenuItem
+            variant='warning'
             onClick={() => handleManage('disable')}
             disabled={isRoot}
           >
@@ -291,7 +298,10 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         )}
 
         {isAdmin && !isRoot && (
-          <DropdownMenuItem onClick={() => handleManage('demote')}>
+          <DropdownMenuItem
+            variant='warning'
+            onClick={() => handleManage('demote')}
+          >
             {t('Demote')}
             <DropdownMenuShortcut>
               <ArrowDown size={16} />
@@ -300,7 +310,10 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         )}
 
         {!isAdmin && (
-          <DropdownMenuItem onClick={() => handleManage('promote')}>
+          <DropdownMenuItem
+            variant='violet'
+            onClick={() => handleManage('promote')}
+          >
             {t('Promote')}
             <DropdownMenuShortcut>
               <ArrowUp size={16} />
@@ -309,6 +322,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         )}
 
         <DropdownMenuItem
+          variant='info'
           onSelect={(event) => {
             event.preventDefault()
             setBindingDialogOpen(true)
@@ -321,6 +335,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         </DropdownMenuItem>
 
         <DropdownMenuItem
+          variant='violet'
           onSelect={(event) => {
             event.preventDefault()
             setSubscriptionsDialogOpen(true)
@@ -333,6 +348,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         </DropdownMenuItem>
 
         <DropdownMenuItem
+          variant='warning'
           onSelect={(event) => {
             event.preventDefault()
             setRestrictionDialogOpen(true)
@@ -347,6 +363,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         <DropdownMenuSeparator />
 
         <DropdownMenuItem
+          variant='warning'
           onSelect={(event) => {
             event.preventDefault()
             setResetPasskeyOpen(true)
@@ -360,6 +377,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         </DropdownMenuItem>
 
         <DropdownMenuItem
+          variant='warning'
           onSelect={(event) => {
             event.preventDefault()
             setResetTwoFAOpen(true)
@@ -375,8 +393,8 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         <DropdownMenuSeparator />
 
         <DropdownMenuItem
+          variant='destructive'
           onClick={handleDelete}
-          className='text-destructive focus:text-destructive'
           disabled={isRoot}
         >
           {t('Delete')}

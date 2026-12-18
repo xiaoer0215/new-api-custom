@@ -322,6 +322,7 @@ export function UnifiedModelSyncDialog({ open, onOpenChange }: Props) {
               </div>
               <div className='flex flex-wrap gap-2'>
                 <Button
+                  tone='success'
                   size='sm'
                   variant='outline'
                   onClick={() => updateSelectedRules({ enabled: true })}
@@ -329,6 +330,7 @@ export function UnifiedModelSyncDialog({ open, onOpenChange }: Props) {
                   {t('Enable')}
                 </Button>
                 <Button
+                  tone='warning'
                   size='sm'
                   variant='outline'
                   onClick={() => updateSelectedRules({ enabled: false })}
@@ -456,6 +458,7 @@ export function UnifiedModelSyncDialog({ open, onOpenChange }: Props) {
           </SelectContent>
         </Select>
         <Button
+          tone='info'
           variant='outline'
           onClick={() =>
             runMutation.mutate({
@@ -469,6 +472,7 @@ export function UnifiedModelSyncDialog({ open, onOpenChange }: Props) {
           {t('Sync current rule')}
         </Button>
         <Button
+          variant='info'
           onClick={() => runMutation.mutate({ all: true })}
           disabled={!config.enabled || runMutation.isPending}
         >
@@ -489,6 +493,7 @@ export function UnifiedModelSyncDialog({ open, onOpenChange }: Props) {
               {t('Refresh')}
             </Button>
             <Button
+              tone='danger'
               size='sm'
               variant='ghost'
               onClick={() => clearLogsMutation.mutate()}

@@ -114,6 +114,7 @@ export function DataTableBulkActions(props: DataTableBulkActionsProps) {
     <>
       <BulkActionsToolbar table={props.table} entityName={t('redemption code')}>
         <Button
+          tone='warning'
           variant='outline'
           size='icon'
           className='size-8'
@@ -125,6 +126,7 @@ export function DataTableBulkActions(props: DataTableBulkActionsProps) {
           <Pause />
         </Button>
         <Button
+          tone='success'
           variant='outline'
           size='icon'
           className='size-8'

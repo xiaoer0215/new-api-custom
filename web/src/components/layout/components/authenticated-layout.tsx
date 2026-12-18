@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useState } from 'react'
+
 import { BalanceNotice } from '@/components/balance-notice'
 import { CommandMenu } from '@/components/command-menu'
 import { CompensationNotice } from '@/components/compensation-notice'
@@ -26,7 +28,9 @@ import { TopNoticeBanner } from '@/components/top-notice-banner'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { LayoutProvider } from '@/context/layout-provider'
 import { SearchProvider } from '@/context/search-provider'
+import { useSiteTheme } from '@/context/site-theme-provider'
 import { RedPacketPopup } from '@/features/red-packets'
+import { useConsoleEvents } from '@/hooks/use-console-events'
 import { getCookie } from '@/lib/cookies'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
@@ -39,7 +43,14 @@ type AuthenticatedLayoutProps = {
 }
 
 export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
-  const defaultOpen = getCookie('sidebar_state') !== 'false'
+  useConsoleEvents()
+  const { draft, saved } = useSiteTheme()
+  const [toggle, setToggle] = useState<{ layout?: string; open: boolean }>()
+  const defaultOpen = saved
+    ? saved.layout === 'default'
+    : getCookie('sidebar_state') !== 'false'
+  const open =
+    toggle && toggle.layout === saved?.layout ? toggle.open : defaultOpen
   const signedIn = useAuthStore((s) => !!s.auth.user)
   // Unmount pages on sign-out, otherwise their queries refetch and toast "Session expired!" / "invalid access token"
   if (!signedIn) return null
@@ -50,7 +61,10 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
         <div className='navigation-frame flex h-svh flex-col overflow-hidden'>
           <TopNoticeBanner />
           <SidebarProvider
-            defaultOpen={defaultOpen}
+            open={draft ? draft.layout === 'default' : open}
+            onOpenChange={(next) =>
+              setToggle({ layout: saved?.layout, open: next })
+            }
             className='navigation-shell min-h-0 flex-1 flex-row overflow-hidden'
             style={
               {
@@ -68,6 +82,7 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
               <BalanceNotice />
               <CompensationNotice />
               <SidebarInset
+                id='content'
                 className={cn(
                   '@container/content',
                   'flex-1',

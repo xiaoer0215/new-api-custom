@@ -302,7 +302,7 @@ export function PricingSidebar(props: PricingSidebarProps) {
       )}
 
       {!props.seriesOnly && props.hasActiveFilters && (
-        <Badge variant='secondary' className='mb-3'>
+        <Badge variant='info' className='mb-3'>
           {t('Filters active')}
         </Badge>
       )}

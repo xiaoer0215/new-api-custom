@@ -123,7 +123,7 @@ export function useSubscriptionsColumns(): ColumnDef<PlanRecord>[] {
           ) : (
             <StatusBadge
               label={t('Disabled')}
-              variant='neutral'
+              variant='warning'
               copyable={false}
               className='-ml-1.5'
             />

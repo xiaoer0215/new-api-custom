@@ -131,6 +131,7 @@ export function AccessTokenCard() {
               {status.exists ? (
                 <>
                   <Button
+                    tone='warning'
                     size='sm'
                     variant='outline'
                     disabled={pending}

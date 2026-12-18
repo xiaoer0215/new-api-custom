@@ -167,6 +167,7 @@ function SiteConnection({
         )}
       </div>
       <Button
+        tone='violet'
         size='sm'
         variant='outline'
         disabled={
@@ -703,8 +704,8 @@ export function UpstreamManagement({
                               </Button>
                               {s.id < 0 && (
                                 <Button
+                                  tone='danger'
                                   variant='ghost'
-                                  className='text-destructive'
                                   size='sm'
                                   disabled={!enabled}
                                   onClick={() => setRemoving(s)}
@@ -1113,6 +1114,7 @@ function SitePanel({
               {t('Refresh')}
             </Button>
             <Button
+              variant='info'
               size='sm'
               disabled={mutation.isPending}
               onClick={() =>
@@ -1410,6 +1412,7 @@ function SitePanel({
                         {t('Edit')}
                       </Button>
                       <Button
+                        tone={k.status === 'active' ? 'warning' : 'success'}
                         size='sm'
                         variant='outline'
                         onClick={() =>
@@ -1428,6 +1431,7 @@ function SitePanel({
                         {t(k.status === 'active' ? 'Disable' : 'Enable')}
                       </Button>
                       <Button
+                        tone='danger'
                         size='sm'
                         variant='ghost'
                         onClick={() =>
@@ -1647,7 +1651,10 @@ function SitePanel({
                   />
                 </label>
               )}
-              <Button type='submit' disabled={mutation.isPending}>
+              <Button
+                type='submit'
+                disabled={mutation.isPending}
+              >
                 {t('Save')}
               </Button>
             </form>
@@ -1678,6 +1685,13 @@ function SitePanel({
             </p>
           )}
           <Button
+            variant={
+              pending?.name === 'delete-key'
+                ? 'destructive'
+                : pending?.body.status === 'disabled'
+                  ? 'warning'
+                  : 'success'
+            }
             disabled={mutation.isPending}
             onClick={() => pending && mutation.mutate(pending)}
           >

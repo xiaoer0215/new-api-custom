@@ -122,6 +122,8 @@ func TestOpenAIResponsesRequestPreserveExplicitZeroValues(t *testing.T) {
 		"model":"gpt-4.1",
 		"max_output_tokens":0,
 		"max_tool_calls":0,
+		"frequency_penalty":0,
+		"presence_penalty":0,
 		"stream":false,
 		"top_p":0
 	}`)
@@ -139,6 +141,13 @@ func TestOpenAIResponsesRequestPreserveExplicitZeroValues(t *testing.T) {
 	require.True(t, ojson.GetBytes(encoded, "top_p").Exists())
 	require.True(t, ojson.GetBytes(encoded, "frequency_penalty").Exists())
 	require.True(t, ojson.GetBytes(encoded, "presence_penalty").Exists())
+	assert.Equal(t, "0", ojson.GetBytes(encoded, "frequency_penalty").Raw)
+	assert.Equal(t, "0", ojson.GetBytes(encoded, "presence_penalty").Raw)
+
+	omitted, err := kitutil.Marshal(OpenAIResponsesRequest{Model: req.Model})
+	require.NoError(t, err)
+	assert.False(t, ojson.GetBytes(omitted, "frequency_penalty").Exists())
+	assert.False(t, ojson.GetBytes(omitted, "presence_penalty").Exists())
 }
 
 func TestOpenAIResponsesRequestPreserveQwenThinkingBudget(t *testing.T) {

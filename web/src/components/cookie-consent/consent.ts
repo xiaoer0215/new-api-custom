@@ -1,36 +1,20 @@
-export type CookieChoice = 'necessary' | 'analytics'
-export const COOKIE_CHOICE_KEY = 'site-cookie-choice-v1'
-export const COOKIE_SETTINGS_EVENT = 'site-cookie-settings-open'
-const CHOICE_MAX_AGE = 180 * 24 * 60 * 60 * 1000
+import { useSyncExternalStore } from 'react'
 
-export function readCookieChoice(): CookieChoice | null {
-  try {
-    const saved = JSON.parse(localStorage.getItem(COOKIE_CHOICE_KEY) ?? 'null')
-    if (
-      !saved ||
-      !Number.isFinite(saved.savedAt) ||
-      saved.savedAt > Date.now() ||
-      Date.now() - saved.savedAt > CHOICE_MAX_AGE
-    ) {
-      return null
-    }
-    return saved.choice === 'necessary' || saved.choice === 'analytics'
-      ? saved.choice
-      : null
-  } catch {
-    return null
-  }
-}
+import { readCookieChoice, subscribeCookieChoice } from '@/lib/cookie-choice'
 
-export function saveCookieChoice(choice: CookieChoice): void {
-  try {
-    localStorage.setItem(
-      COOKIE_CHOICE_KEY,
-      JSON.stringify({ choice, savedAt: Date.now() })
-    )
-  } catch {
-    // The current visit still honors the choice when persistent storage is blocked.
-  }
+export {
+  COOKIE_CHOICE_KEY,
+  readCookieChoice,
+  saveCookieChoice,
+  type CookieChoice,
+} from '@/lib/cookie-choice'
+
+export function useCookieChoice() {
+  return useSyncExternalStore(
+    subscribeCookieChoice,
+    readCookieChoice,
+    () => null
+  )
 }
 
 export function enableConsentedAnalytics(): void {

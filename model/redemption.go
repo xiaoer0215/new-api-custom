@@ -396,6 +396,8 @@ func RedeemWithIdentity(key string, userId int, identity RedemptionIdentity) (qu
 		return 0, ErrRedeemFailed
 	}
 	content := fmt.Sprintf("通过兑换码充值 %s，兑换码ID %d", logger.LogQuota(creditedQuota), redemption.Id)
+	syncCreditUserQuotaCache(userId, creditedQuota, "redemption")
+	common.NotifyConsoleUser(userId, common.ConsoleBalance, common.ConsoleMessages)
 	RecordTopupOperationLog(userId, content, "", "redemption", "redemption", "topup.redemption", map[string]interface{}{
 		"quota":  logger.LogQuota(creditedQuota),
 		"codeId": redemption.Id,

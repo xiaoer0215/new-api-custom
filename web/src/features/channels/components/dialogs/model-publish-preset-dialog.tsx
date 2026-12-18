@@ -364,6 +364,7 @@ export function ModelPublishPresetDialog(props: {
             <DialogTitle>{t('Model publishing preset')}</DialogTitle>
             {props.onOpenReview && (
               <Button
+                tone='violet'
                 type='button'
                 variant='ghost'
                 size='sm'

@@ -119,7 +119,7 @@ function PluginCardComponent({
         {renderCell('source')}
         {renderCell('runtime')}
         <Badge
-          variant='secondary'
+          variant='success'
           className='font-mono font-normal'
           aria-label={`${t('Active version')} ${row.original.meta.version}`}
         >

@@ -147,6 +147,7 @@ export function BillingHistoryDialog({
                 </div>
               ))}
               <Button
+                tone='danger'
                 variant='outline'
                 className='h-full min-h-14 px-3 text-xs whitespace-normal sm:text-sm'
                 disabled={clearing}
@@ -248,7 +249,7 @@ export function BillingHistoryDialog({
               </div>
             )}
             {!loading && records.length > 0 && (
-              <div className='space-y-3'>
+              <div className='grid min-w-0 gap-2.5'>
                 {records.map((record) => (
                   <BillingRecordRow
                     key={`${record.record_type ?? 'topup'}-${record.id}`}
@@ -321,6 +322,7 @@ export function BillingHistoryDialog({
               {t('Cancel')}
             </AlertDialogCancel>
             <AlertDialogAction
+              variant='success'
               onClick={handleConfirmComplete}
               disabled={completing}
             >
@@ -347,6 +349,7 @@ export function BillingHistoryDialog({
               {t('Cancel')}
             </AlertDialogCancel>
             <AlertDialogAction
+              variant='destructive'
               onClick={handleConfirmClearOld}
               disabled={clearing}
             >

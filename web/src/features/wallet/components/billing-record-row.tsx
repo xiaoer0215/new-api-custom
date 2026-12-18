@@ -1,5 +1,12 @@
 import { Link } from '@tanstack/react-router'
-import { CreditCard, Copy, Check, MoreHorizontal, Ticket } from 'lucide-react'
+import {
+  BadgeCheck,
+  CreditCard,
+  Copy,
+  Check,
+  MoreHorizontal,
+  Ticket,
+} from 'lucide-react'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -88,6 +95,7 @@ export function BillingRecordRow({
   const isSubscription = record.record_type === 'subscription'
   const isRefunded = Boolean(record.refunded_cents)
   const statusLabel = isRedemption ? t('Redeemed') : t(status.label)
+  const receiptVariant = isRefunded ? 'warning' : status.variant
   let amount = isRedemption
     ? `${formatCredits(record.credited_quota || record.redemption_quota || 0)} ${t('Credits')}`
     : formatCurrencyFromUSD(
@@ -102,6 +110,11 @@ export function BillingRecordRow({
     amount = formatLocalCurrencyAmount(record.money, { abbreviate: false })
   }
   const method = getPaymentMethodName(record.payment_method, t)
+  let orderSummary = method
+  if (isSubscription && record.subscription_plan_title) {
+    orderSummary = `${record.subscription_plan_title} · ${method}`
+  }
+  if (isRedemption) orderSummary = record.redemption_name || ''
   const user = record.display_name || record.username || t('Unknown user')
   let transactionOutcome = t(
     'Payment is pending. Credits have not been added yet.'
@@ -127,11 +140,6 @@ export function BillingRecordRow({
       : t('Code value')
     if (!record.credited_quota) quotaLabel = t('Code value')
   }
-  if (isRefunded) {
-    transactionOutcome = t('A refund has been recorded for this order.')
-    progressLabel = t('Refund recorded')
-    quotaLabel = t('Original order amount')
-  }
   if (isSubscription) {
     transactionOutcome =
       record.status === 'success'
@@ -140,6 +148,11 @@ export function BillingRecordRow({
             'This order is for a subscription. It does not add Credits to your wallet.'
           )
     progressLabel = statusLabel
+  }
+  if (isRefunded) {
+    transactionOutcome = t('A refund has been recorded for this order.')
+    progressLabel = t('Refund recorded')
+    quotaLabel = t('Original order amount')
   }
   const creditedQuota =
     record.credited_quota ||
@@ -151,60 +164,89 @@ export function BillingRecordRow({
     ? amount
     : formatLocalCurrencyAmount(record.money, { abbreviate: false })
   let orderType = isRedemption ? t('Redemption Code') : t('Topup')
-  if (isSubscription) orderType = t('Subscription')
+  let OrderIcon = isRedemption ? Ticket : CreditCard
+  if (isSubscription) {
+    orderType = t('Subscription')
+    OrderIcon = BadgeCheck
+  }
   return (
     <>
-      <article className='wallet-order-row' data-admin={isAdmin}>
-        <span className='wallet-order-icon'>
-          {isRedemption ? (
-            <Ticket className='size-4' aria-hidden='true' />
-          ) : (
-            <CreditCard className='size-4' aria-hidden='true' />
-          )}
-        </span>
-        <div className='wallet-order-main'>
-          <div className='wallet-order-title'>
-            <strong>{orderType}</strong>
-            <StatusBadge
-              label={statusLabel}
-              variant={status.variant}
-              copyable={false}
-              className={`wallet-payment-status wallet-payment-status-${status.variant}`}
-            />
-          </div>
-          {isAdmin && (
-            <span className='wallet-order-user'>
-              <Button
-                variant='link'
-                size='sm'
-                render={
-                  <Link
-                    to='/users'
-                    search={{ filter: record.username || user }}
-                  />
-                }
-                className='h-auto p-0 text-xs'
-              >
-                {t('User')}: {user}
-              </Button>
+      <article
+        className='wallet-bill bg-card min-w-0 rounded-md border p-3 text-xs tabular-nums'
+        data-admin={isAdmin}
+      >
+        <div className='flex min-w-0 items-center gap-2.5 [grid-area:order]'>
+          <span className='bg-muted text-muted-foreground grid size-9 shrink-0 place-items-center rounded-md'>
+            <OrderIcon className='size-[18px]' aria-hidden />
+          </span>
+          <div className='grid min-w-0 gap-1'>
+            <div className='flex flex-wrap items-center gap-x-2 gap-y-1'>
+              <strong className='text-sm font-semibold'>{orderType}</strong>
               <StatusBadge
-                label={`${t('User ID')}: ${record.user_id}`}
-                variant='neutral'
-                size='sm'
-                copyText={String(record.user_id)}
-                className='rounded-sm'
+                label={isRefunded ? t('Refunded') : statusLabel}
+                variant={receiptVariant}
+                type='badge'
+                copyable={false}
+                className='px-2 text-xs'
               />
-            </span>
-          )}
-          <div className='wallet-order-meta'>
-            <span>
-              {formatTimestamp(record.create_time)} · {method}
-            </span>
-            <span className='wallet-order-number'>{record.trade_no}</span>
+            </div>
+            {orderSummary && (
+              <span
+                className='text-muted-foreground truncate'
+                title={orderSummary}
+              >
+                {orderSummary}
+              </span>
+            )}
           </div>
         </div>
-        <div className='wallet-order-money'>
-          <strong>{amount}</strong>
+        <div className='wallet-bill-reference text-muted-foreground grid min-w-0 gap-1.5 [grid-area:reference]'>
+          <time>{formatTimestamp(record.create_time)}</time>
+          <button
+            type='button'
+            className='group/copy hover:text-foreground inline-flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-sm text-start'
+            title={record.trade_no}
+            aria-label={t('Copy order number')}
+            onClick={() => void copyToClipboard(record.trade_no)}
+          >
+            <code className='truncate text-xs' dir='ltr'>
+              {record.trade_no}
+            </code>
+            {copiedText === record.trade_no ? (
+              <Check className='text-success size-3.5 shrink-0' />
+            ) : (
+              <Copy className='size-3.5 shrink-0 opacity-70 group-hover/copy:opacity-100' />
+            )}
+          </button>
+        </div>
+        {isAdmin && (
+          <span className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 [grid-area:user]'>
+            <Button
+              variant='link'
+              size='sm'
+              render={
+                <Link
+                  to='/users'
+                  search={{ filter: record.username || user }}
+                />
+              }
+              className='text-foreground block h-auto max-w-full min-w-0 truncate p-0 text-start text-xs font-medium'
+            >
+              {t('User')}: {user}
+            </Button>
+            <StatusBadge
+              label={`${t('User ID')}: ${record.user_id}`}
+              variant='neutral'
+              size='sm'
+              copyText={String(record.user_id)}
+              className='text-muted-foreground rounded-sm text-xs'
+            />
+          </span>
+        )}
+        <div className='[&_small]:text-muted-foreground grid min-w-0 gap-1 text-end [overflow-wrap:anywhere] [grid-area:amount] [&_small]:text-xs'>
+          <strong className='text-base leading-5 font-semibold'>
+            {amount}
+          </strong>
           {!isRedemption && !isSubscription && (
             <small>
               {t('Payment')}: {formatNumber(record.money)}
@@ -216,7 +258,7 @@ export function BillingRecordRow({
             </small>
           )}
           {Boolean(record.refunded_cents) && (
-            <small className='wallet-refunded-label'>
+            <small className='text-warning!'>
               {t('Refunded')}:{' '}
               {formatLocalCurrencyAmount((record.refunded_cents ?? 0) / 100, {
                 abbreviate: false,
@@ -224,10 +266,12 @@ export function BillingRecordRow({
             </small>
           )}
         </div>
-        <div className='wallet-order-actions'>
+        <div className='flex items-center gap-1 justify-self-end [grid-area:actions]'>
           <Button
-            variant='ghost'
+            tone='info'
+            variant='outline'
             size='sm'
+            className='min-h-8 shadow-none'
             onClick={() => setDetailsOpen(true)}
           >
             {t('Details')}
@@ -246,6 +290,7 @@ export function BillingRecordRow({
             </DropdownMenuTrigger>
             <DropdownMenuContent align='end'>
               <DropdownMenuItem
+                variant='info'
                 onClick={() => copyToClipboard(record.trade_no)}
               >
                 <Copy className='size-4' />
@@ -255,13 +300,18 @@ export function BillingRecordRow({
                 !isRedemption &&
                 !isSubscription &&
                 record.status === 'pending' && (
-                  <DropdownMenuItem disabled={completing} onClick={onComplete}>
+                  <DropdownMenuItem
+                    variant='success'
+                    disabled={completing}
+                    onClick={onComplete}
+                  >
                     <Check className='size-4' />
                     {t('Complete Order')}
                   </DropdownMenuItem>
                 )}
               {isAdmin && !isRedemption && !isSubscription && (
                 <DropdownMenuItem
+                  variant='warning'
                   disabled={record.status !== 'success'}
                   onClick={() => setRefundOpen(true)}
                 >
@@ -281,7 +331,10 @@ export function BillingRecordRow({
         bodyClassName='wallet-billing-details-body'
         contentHeight='auto'
       >
-        <div className='wallet-receipt wallet-receipt-sketch'>
+        <div
+          className='wallet-receipt wallet-receipt-sketch'
+          data-status={receiptVariant}
+        >
           <section className='wallet-receipt-top'>
             <div className='wallet-receipt-topline'>
               <span>
@@ -289,9 +342,10 @@ export function BillingRecordRow({
               </span>
               <StatusBadge
                 label={isRefunded ? t('Refunded') : statusLabel}
-                variant={isRefunded ? 'warning' : status.variant}
+                variant={receiptVariant}
+                type='badge'
                 copyable={false}
-                className={`wallet-payment-status wallet-payment-status-${isRefunded ? 'warning' : status.variant}`}
+                className='h-6 px-2 text-xs'
               />
             </div>
             <div className='wallet-receipt-summary'>
@@ -301,10 +355,7 @@ export function BillingRecordRow({
                 </div>
                 <div className='wallet-receipt-total'>{detailAmount}</div>
                 <div className='wallet-receipt-outcome'>
-                  <span
-                    className='wallet-receipt-state-dot'
-                    data-state={isRefunded ? 'refunded' : record.status}
-                  />
+                  <span className='wallet-receipt-state-dot' aria-hidden />
                   {transactionOutcome}
                 </div>
               </div>
@@ -331,6 +382,7 @@ export function BillingRecordRow({
                   <dd className='wallet-receipt-order-number'>
                     <code>{record.trade_no}</code>
                     <Button
+                      tone='info'
                       variant='ghost'
                       size='icon'
                       aria-label={t('Copy order number')}

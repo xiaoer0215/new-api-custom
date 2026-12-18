@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { initializeFrontendCache } from '@/lib/frontend-cache'
+
 import {
   COOKIE_CHOICE_KEY,
   clearAnalyticsCookies,
@@ -34,12 +36,12 @@ afterEach(() => {
   document
     .querySelectorAll('[data-cookie-consent="analytics"]')
     .forEach((node) => node.remove())
-  localStorage.removeItem(COOKIE_CHOICE_KEY)
   vi.restoreAllMocks()
+  localStorage.removeItem(COOKIE_CHOICE_KEY)
 })
 
 describe('cookie choices', () => {
-  it('lets the account settings entry reopen and change an existing cookie choice', () => {
+  it('lets users change analytics inline without reopening or floating the consent prompt', () => {
     saveCookieChoice('necessary')
     render(
       <>
@@ -47,13 +49,12 @@ describe('cookie choices', () => {
         <CookieConsent />
       </>
     )
-    fireEvent.click(
-      screen.getAllByRole('button', { name: 'Cookie settings' })[0]
-    )
-    expect(
-      screen.getByRole('region', { name: 'Cookie settings' })
-    ).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: 'Allow analytics' }))
+    expect(screen.queryByRole('button', { name: 'Cookie settings' })).toBeNull()
+    const toggle = screen.getByRole('switch', { name: 'Allow analytics' })
+    expect(toggle).not.toBeChecked()
+    fireEvent.click(toggle)
+    expect(toggle).toBeChecked()
+    expect(screen.queryByRole('region', { name: 'Cookie settings' })).toBeNull()
     expect(readCookieChoice()).toBe('analytics')
     expect(document.querySelectorAll('script[src]')).toHaveLength(1)
   })
@@ -71,10 +72,18 @@ describe('cookie choices', () => {
     expect(document.querySelector('script[src]')).toBeNull()
   })
 
-  it('reopens preferences and loads analytics only once after opting in', () => {
+  it('keeps a valid privacy choice through a frontend cache migration', () => {
+    localStorage.removeItem('newapi:default:cache-version')
     saveCookieChoice('necessary')
+    initializeFrontendCache()
+    expect(readCookieChoice()).toBe('necessary')
     render(<CookieConsent />)
-    fireEvent.click(screen.getByRole('button', { name: 'Cookie settings' }))
+    expect(screen.queryByRole('region')).toBeNull()
+    expect(document.querySelector('script[src]')).toBeNull()
+  })
+
+  it('loads analytics only once after opting in', () => {
+    render(<CookieConsent />)
     fireEvent.click(screen.getByRole('button', { name: 'Allow analytics' }))
     expect(readCookieChoice()).toBe('analytics')
     enableConsentedAnalytics()
@@ -83,6 +92,23 @@ describe('cookie choices', () => {
       'data-website-id',
       'fixture'
     )
+  })
+
+  it('reflects the banner decision in the inline switch and allows revoking it', () => {
+    document.querySelector('[data-cookie-consent="analytics"]')?.remove()
+    render(
+      <>
+        <CookieConsent />
+        <CookieSettingsCard />
+      </>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Allow analytics' }))
+    const toggle = screen.getByRole('switch', { name: 'Allow analytics' })
+    expect(toggle).toBeChecked()
+    fireEvent.click(toggle)
+    expect(readCookieChoice()).toBe('necessary')
+    expect(toggle).not.toBeChecked()
+    expect(screen.queryByRole('region')).toBeNull()
   })
 
   it('prompts again for malformed or expired choices', () => {
@@ -96,15 +122,21 @@ describe('cookie choices', () => {
   })
 
   it('still honors a necessary-only choice when storage is unavailable', () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('blocked')
-    })
-    render(<CookieConsent />)
+    const blocked = vi
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new Error('blocked')
+      })
+    const view = render(<CookieConsent />)
     fireEvent.click(screen.getByRole('button', { name: 'Only necessary' }))
+    view.unmount()
+    render(<CookieConsent />)
     expect(
       screen.queryByRole('region', { name: 'Cookie settings' })
     ).not.toBeInTheDocument()
     expect(document.querySelector('script[src]')).toBeNull()
+    blocked.mockRestore()
+    saveCookieChoice('necessary')
   })
 
   it('clears analytics cookies while retaining the login hint', () => {

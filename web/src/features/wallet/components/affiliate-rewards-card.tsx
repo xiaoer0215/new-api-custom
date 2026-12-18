@@ -92,6 +92,7 @@ export function AffiliateRewardsCard({
             aria-label={t('Copy referral link')}
           />
           <Button
+            variant='violet'
             className='h-9 shrink-0 px-3'
             size='sm'
             render={<Link to='/affiliate' />}

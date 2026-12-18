@@ -418,6 +418,7 @@ export function RuleEditorDialog(props: Props) {
                   }}
                 />
                 <Button
+                  tone='danger'
                   type='button'
                   variant='ghost'
                   size='icon'

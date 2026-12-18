@@ -317,6 +317,7 @@ func SetTokenRevealPolicy(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	common.NotifyConsoleUser(c.GetInt("id"), common.ConsoleKeys)
 	common.SetContextKey(c, constant.ContextKeyTokenAuditSucceeded, true)
 	common.ApiSuccess(c, buildMaskedTokenResponse(token))
 }
@@ -360,6 +361,7 @@ func RotateTokenKey(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	common.NotifyConsoleUser(c.GetInt("id"), common.ConsoleKeys)
 	common.SetContextKey(c, constant.ContextKeyTokenAuditSucceeded, true)
 	common.ApiSuccess(c, gin.H{"id": token.Id, "key": token.GetFullKey()})
 }
@@ -580,6 +582,7 @@ func AddToken(c *gin.Context) {
 		return
 	}
 	params["id"] = cleanToken.Id
+	common.NotifyConsoleUser(c.GetInt("id"), common.ConsoleKeys)
 	common.SetContextKey(c, constant.ContextKeyTokenAuditSucceeded, true)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -606,6 +609,7 @@ func DeleteToken(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	common.NotifyConsoleUser(c.GetInt("id"), common.ConsoleKeys)
 	common.SetContextKey(c, constant.ContextKeyTokenAuditSucceeded, true)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -717,6 +721,7 @@ func UpdateToken(c *gin.Context) {
 		}
 		params["changed_fields"] = changedFields
 	}
+	common.NotifyConsoleUser(c.GetInt("id"), common.ConsoleKeys)
 	common.SetContextKey(c, constant.ContextKeyTokenAuditSucceeded, true)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -747,6 +752,7 @@ func DeleteTokenBatch(c *gin.Context) {
 		return
 	}
 	params["count"] = count
+	common.NotifyConsoleUser(c.GetInt("id"), common.ConsoleKeys)
 	common.SetContextKey(c, constant.ContextKeyTokenAuditSucceeded, true)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,

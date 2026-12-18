@@ -40,6 +40,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import zhTW from '@/i18n/locales/zh-TW.json'
 import zh from '@/i18n/locales/zh.json'
 import { api } from '@/lib/api'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { CommonLogsFilterBar } from '../common-logs-filter-bar'
 import { CompactDateTimeRangePicker } from '../compact-date-time-range-picker'
@@ -59,6 +61,7 @@ beforeEach(() => {
 })
 
 function Fixture() {
+  // oxlint-disable-next-line react/incompatible-library -- Test fixture requires the real TanStack table instance.
   const table = useReactTable({
     data: [],
     columns: [],
@@ -121,7 +124,22 @@ afterEach(async () => {
   cleanup()
   vi.restoreAllMocks()
   vi.useRealTimers()
+  useAuthStore.getState().auth.reset()
   await i18next.changeLanguage('en')
+})
+
+it('aligns the date, user-scope, and export controls to one height', async () => {
+  useAuthStore
+    .getState()
+    .auth.setUser({ id: 1, username: 'admin', role: ROLE.ADMIN })
+  await renderMobileFilter()
+
+  const controls = [
+    screen.getByRole('button', { name: /^\d{4}-\d{2}/ }),
+    screen.getByRole('combobox', { name: 'User' }),
+    screen.getByRole('button', { name: 'Export' }),
+  ]
+  for (const control of controls) expect(control).toHaveClass('h-9')
 })
 
 it('applies the selected mobile date range directly and resets pagination while retaining filters', async () => {
@@ -199,12 +217,11 @@ it('switches the quick search target without submitting the previous draft or ex
 it('keeps all quick actions visible without opening a menu', async () => {
   await renderMobileFilter()
   const user = userEvent.setup()
-  for (const name of ['Hide', 'Filter', 'Search', 'Export', 'View']) {
+  for (const name of ['Filter', 'Search', 'Export', 'View']) {
     expect(screen.getByRole('button', { name })).toBeVisible()
   }
   expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Hide' }))
-  expect(screen.getByRole('button', { name: 'Show' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Hide' })).toBeNull()
   screen.getByRole('button', { name: 'Search' }).focus()
   await user.tab()
   expect(screen.getByPlaceholderText('Model Name')).toHaveFocus()
@@ -214,6 +231,7 @@ it('keeps all quick actions visible without opening a menu', async () => {
 })
 
 function LoadingFixture(props: { loading: boolean; onSearch: () => void }) {
+  // oxlint-disable-next-line react/incompatible-library -- Test fixture requires the real TanStack table instance.
   const table = useReactTable({
     data: [],
     columns: [],
@@ -256,6 +274,7 @@ it('keeps Search visible while loading and prevents repeated searches', async ()
 
 it('places the end action between Search and View on desktop', () => {
   function DesktopFixture() {
+    // oxlint-disable-next-line react/incompatible-library -- Test fixture requires the real TanStack table instance.
     const table = useReactTable({
       data: [],
       columns: [],
@@ -279,7 +298,7 @@ it('places the end action between Search and View on desktop', () => {
   expect(names.slice(-4)).toEqual(['Reset', 'Search', 'Export', 'View'])
 })
 
-it('opens the account breakdown and disables access to the balance when hidden', async () => {
+it('keeps the account breakdown available after closing it', async () => {
   await renderMobileFilter()
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: 'Account left' }))
@@ -288,10 +307,6 @@ it('opens the account breakdown and disables access to the balance when hidden',
   expect(within(dialog).getByText('Cumulative usage')).toBeVisible()
   await user.keyboard('{Escape}')
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  await user.click(screen.getByRole('button', { name: 'Hide' }))
-  expect(screen.getByRole('button', { name: 'Account left' })).toBeDisabled()
-  expect(screen.queryByRole('img', { name: 'Cost trend' })).toBeNull()
-  await user.click(screen.getByRole('button', { name: 'Show' }))
   expect(screen.getByRole('button', { name: 'Account left' })).toBeEnabled()
 })
 
@@ -310,7 +325,7 @@ it('collapses statistics while keeping the date range and quick actions visible'
   )
   expect(screen.getByRole('button', { name: date })).toBeVisible()
   expect(screen.queryByText("Today's usage")).not.toBeInTheDocument()
-  for (const name of ['Hide', 'Filter', 'Search', 'Export', 'View']) {
+  for (const name of ['Filter', 'Search', 'Export', 'View']) {
     expect(screen.getByRole('button', { name })).toBeVisible()
   }
   await user.click(screen.getByRole('button', { name: 'Expand' }))

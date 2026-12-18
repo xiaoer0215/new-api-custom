@@ -11,7 +11,6 @@ import { useTranslation } from 'react-i18next'
 
 import { PublicLayout } from '@/components/layout/components/public-layout'
 import { PageTransition } from '@/components/page-transition'
-import { api } from '@/lib/api'
 
 import {
   LoadingSkeleton,
@@ -45,6 +44,7 @@ import { EXCLUDED_GROUPS, VIEW_MODES } from './constants'
 import { useFilters } from './hooks/use-filters'
 import { usePriceActivity } from './hooks/use-price-activity'
 import { usePricingData } from './hooks/use-pricing-data'
+import { usePricingHistory } from './hooks/use-pricing-history'
 
 export function Pricing() {
   const { t } = useTranslation()
@@ -54,16 +54,21 @@ export function Pricing() {
   )
   const [historyOpen, setHistoryOpen] = useState(false)
 
-  const [priceHistory, setPriceHistory] = useState<
-    Array<{
-      at: string
-      kind: string
-      name: string
-      field: string
-      previous: unknown
-      current: unknown
-    }>
-  >([])
+  const {
+    models,
+    vendors,
+    groupRatio,
+    groupDisplayNames,
+    usableGroup,
+    endpointMap,
+    autoGroups,
+    modelOrder,
+    isLoading,
+    priceRate,
+    usdExchangeRate,
+    revision,
+  } = usePricingData()
+  const priceHistory = usePricingHistory(revision)
   const activity = usePriceActivity(priceHistory)
   const { historyRows } = activity
 
@@ -304,35 +309,8 @@ export function Pricing() {
     '--price-activity-duration': `${announcementMarqueeDuration}s`,
   } as CSSProperties
 
-  useEffect(() => {
-    const loadHistory = () => {
-      void api
-        .get('/api/pricing/history', { params: { _ts: Date.now() } })
-        .then((response) => {
-          if (response.data?.success) setPriceHistory(response.data.data || [])
-        })
-    }
-    loadHistory()
-    const timer = window.setInterval(loadHistory, 60000)
-    return () => window.clearInterval(timer)
-  }, [])
-
   const openHistory = () => setHistoryOpen(true)
   const closeHistory = () => setHistoryOpen(false)
-
-  const {
-    models,
-    vendors,
-    groupRatio,
-    groupDisplayNames,
-    usableGroup,
-    endpointMap,
-    autoGroups,
-    modelOrder,
-    isLoading,
-    priceRate,
-    usdExchangeRate,
-  } = usePricingData()
 
   const modelsByAvailability = useMemo(
     () =>

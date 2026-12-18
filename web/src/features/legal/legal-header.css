@@ -2,7 +2,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  color: var(--primary);
+  color: var(--action);
   mask-image: radial-gradient(
     ellipse at center,
     transparent 7%,

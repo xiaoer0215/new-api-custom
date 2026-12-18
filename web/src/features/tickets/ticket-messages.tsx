@@ -66,11 +66,11 @@ export function TicketMessages({
               <div
                 role='note'
                 aria-label={t('System message')}
-                className='bg-primary/6 text-foreground mx-auto flex w-fit max-w-xl items-start justify-center gap-2 rounded-lg px-3 py-2 text-xs leading-5'
+                className='mx-auto flex w-fit max-w-xl items-start justify-center gap-2 rounded-lg bg-creative/7 text-creative px-3 py-2 text-xs leading-5'
               >
                 <Info
                   aria-hidden
-                  className='text-primary mt-0.5 size-4 shrink-0'
+                  className='mt-0.5 size-4 shrink-0'
                 />
                 <span className='min-w-0 [overflow-wrap:anywhere]'>{text}</span>
                 <time
@@ -91,8 +91,8 @@ export function TicketMessages({
                   className={cn(
                     'inline-grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold',
                     staff
-                      ? 'bg-primary/10 text-primary ring-primary/15 ring-1'
-                      : 'bg-primary/10 text-primary'
+                      ? 'bg-primary/10 text-primary'
+                      : 'bg-slate-100 text-slate-700 dark:bg-slate-400/15 dark:text-slate-200'
                   )}
                 >
                   {staff ? (
@@ -113,12 +113,19 @@ export function TicketMessages({
                       mine && 'flex-row-reverse'
                     )}
                   >
-                    <span className='text-foreground inline-flex min-w-0 items-center gap-1 font-semibold'>
+                    <span
+                      className={cn(
+                        'inline-flex min-w-0 items-center gap-1 font-semibold',
+                        staff
+                          ? 'text-primary'
+                          : 'text-slate-700 dark:text-slate-200'
+                      )}
+                    >
                       <span className='truncate'>{name}</span>
                       {staff && (
                         <BadgeCheck
                           aria-hidden
-                          className='fill-primary text-primary-foreground size-4 shrink-0'
+                          className='size-4 shrink-0 fill-current stroke-white dark:stroke-slate-950'
                         />
                       )}
                     </span>
@@ -132,9 +139,10 @@ export function TicketMessages({
                   <div
                     className={cn(
                       'w-fit min-w-9 max-w-full rounded-lg border px-3 py-2 text-sm leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]',
-                      mine
-                        ? 'border-primary/10 bg-primary/[0.085] rounded-se-sm'
-                        : 'bg-muted/70 border-border/60 rounded-ss-sm'
+                      mine ? 'rounded-se-sm' : 'rounded-ss-sm',
+                      staff
+                        ? 'border-transparent bg-[#edf2ff] text-[#1b305b] dark:bg-[#233454] dark:text-[#e1edff]'
+                        : 'bg-muted border-transparent'
                     )}
                   >
                     {text}

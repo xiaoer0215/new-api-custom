@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
 import { Copy, Layers, Search } from 'lucide-react'
@@ -17,7 +16,6 @@ import {
 } from '@/components/ui/select'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { toIntlLocale } from '@/i18n/languages'
-import { api } from '@/lib/api'
 import { getGroupDisplayName } from '@/lib/group-display'
 import { getLobeIcon } from '@/lib/lobe-icon'
 
@@ -34,8 +32,9 @@ import {
   VIEW_MODES,
   type ViewMode,
 } from './constants'
-import { usePriceActivity, type PriceChange } from './hooks/use-price-activity'
+import { usePriceActivity } from './hooks/use-price-activity'
 import { usePricingData } from './hooks/use-pricing-data'
+import { usePricingHistory } from './hooks/use-pricing-history'
 import { useSketchMetrics } from './hooks/use-sketch-metrics'
 import { catalogActivityRank } from './lib/availability-bars'
 import { catalogModelName, getPricingModelIcon } from './lib/catalog-model'
@@ -117,18 +116,9 @@ export function PricingSketchPage({
     isLoading,
     error,
     refetch,
+    revision,
   } = usePricingData()
-  const { data: history } = useQuery({
-    queryKey: ['pricing-sketch-model-history'],
-    queryFn: async () => {
-      const response = await api.get<{
-        success?: boolean
-        data?: PriceChange[]
-      }>('/api/pricing/history')
-      return response.data?.success ? (response.data.data ?? []) : []
-    },
-    staleTime: 60_000,
-  })
+  const history = usePricingHistory(revision)
 
   const modelLabel = useCallback(
     (model: PricingModel) => model.vendor_name || t('Other'),
@@ -970,7 +960,7 @@ export function PricingSketchPage({
                                     {catalogModelName(model.model_name)}
                                   </strong>
                                   {recentModelDates.has(model.model_name) && (
-                                    <span className='border-primary/20 bg-primary/8 text-primary relative z-20 shrink-0 rounded border px-1.5 py-0.5 text-[11px] leading-4 font-semibold'>
+                                    <span className='border-info/15 bg-info/8 text-info relative z-20 shrink-0 rounded border px-1.5 py-0.5 text-[11px] leading-4 font-semibold'>
                                       {t('New')}
                                     </span>
                                   )}
@@ -1127,7 +1117,7 @@ export function PricingSketchPage({
                                         {m.model_name}
                                       </button>
                                       {recentModelDates.has(m.model_name) && (
-                                        <span className='border-primary/20 bg-primary/8 text-primary shrink-0 rounded border px-1.5 py-0.5 text-[11px] leading-4 font-semibold'>
+                                        <span className='border-info/15 bg-info/8 text-info shrink-0 rounded border px-1.5 py-0.5 text-[11px] leading-4 font-semibold'>
                                           {t('New')}
                                         </span>
                                       )}

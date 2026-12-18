@@ -326,6 +326,7 @@ export function GroupIconSettingsSection({
                     />
 
                     <Button
+                      tone='danger'
                       type='button'
                       variant='outline'
                       size='sm'

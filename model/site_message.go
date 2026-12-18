@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"gorm.io/gorm"
 )
 
@@ -78,7 +79,11 @@ func ValidSiteMessageCategory(category string) bool {
 }
 
 func CreateCategorizedSiteMessage(message SiteMessage) error {
-	return insertSiteMessage(DB, &message)
+	if err := insertSiteMessage(DB, &message); err != nil {
+		return err
+	}
+	common.NotifyConsoleUser(message.UserId, common.ConsoleMessages)
+	return nil
 }
 
 func insertSiteMessage(db *gorm.DB, message *SiteMessage) error {

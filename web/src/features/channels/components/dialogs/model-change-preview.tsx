@@ -57,7 +57,7 @@ export function ModelChangePreview(props: {
                     'Unknown'
                 )}
               </Badge>
-              <Badge variant={change.status === 1 ? 'secondary' : 'outline'}>
+              <Badge variant={change.status === 1 ? 'success' : 'warning'}>
                 {change.status === 1 ? t('Enabled') : t('Disabled')}
               </Badge>
             </div>
@@ -155,16 +155,16 @@ export function ModelOfflineImpact(props: { preview: ModelOfflinePreview }) {
   return (
     <div className='space-y-3'>
       <div className='flex flex-wrap gap-2'>
-        <Badge variant='outline'>
+        <Badge variant='success'>
           {t('Enabled channels')}: {data.enabled_channels}
         </Badge>
-        <Badge variant='outline'>
+        <Badge variant='warning'>
           {t('Disabled channels')}: {data.disabled_channels}
         </Badge>
-        <Badge variant='outline'>
+        <Badge variant='warning'>
           {t('Cleared test models')}: {data.cleared_test_models}
         </Badge>
-        <Badge variant='outline'>
+        <Badge variant='warning'>
           {t('Stale routing entries removed')}: {data.stale_routing_rows}
         </Badge>
       </div>

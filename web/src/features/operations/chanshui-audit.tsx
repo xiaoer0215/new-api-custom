@@ -377,6 +377,7 @@ function AuditEditor({
               </span>
             )}
             <Button
+              tone='info'
               variant='outline'
               disabled={mutation.isPending || invalid}
               onClick={() => mutation.mutate(false)}
@@ -384,6 +385,7 @@ function AuditEditor({
               {t('Save configuration')}
             </Button>
             <Button
+              variant='violet'
               disabled={
                 failed || loading || active || invalid || mutation.isPending
               }

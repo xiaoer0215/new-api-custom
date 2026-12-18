@@ -446,6 +446,7 @@ export function UpstreamCredentialsDialog({
               {t('Cancel')}
             </Button>
             <Button
+              tone='info'
               type='button'
               variant='outline'
               disabled={!!busy || !enabled || (creating && !address.trim())}

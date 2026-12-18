@@ -496,6 +496,7 @@ export function ModelMappingEditor(props: ModelMappingEditorProps) {
                     aria-label={t('Upstream Model Name')}
                   />
                   <Button
+                    tone='danger'
                     type='button'
                     variant='ghost'
                     size='icon'

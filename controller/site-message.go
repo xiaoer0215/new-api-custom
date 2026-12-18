@@ -120,22 +120,29 @@ func MarkSiteMessageRead(c *gin.Context) {
 	if numericID, parseErr := strconv.Atoi(publicId); parseErr == nil {
 		query = query.Or("id = ? AND user_id = ?", numericID, userId)
 	}
-	err := query.Updates(map[string]interface{}{"is_read": true, "read_at": time.Now().Unix()}).Error
-	if err != nil {
-		common.ApiErrorMsg(c, err.Error())
+	result := model.DB.Model(&model.SiteMessage{}).Where(query).Where("is_read = ?", false).
+		Updates(map[string]interface{}{"is_read": true, "read_at": time.Now().Unix()})
+	if result.Error != nil {
+		common.ApiErrorMsg(c, result.Error.Error())
 		return
+	}
+	if result.RowsAffected > 0 {
+		common.NotifyConsoleUser(userId, common.ConsoleMessages)
 	}
 	common.ApiSuccess(c, nil)
 }
 
 func MarkAllSiteMessagesRead(c *gin.Context) {
 	userId := c.GetInt("id")
-	err := model.DB.Model(&model.SiteMessage{}).
+	result := model.DB.Model(&model.SiteMessage{}).
 		Where("user_id = ? AND is_read = ?", userId, false).
-		Updates(map[string]interface{}{"is_read": true, "read_at": time.Now().Unix()}).Error
-	if err != nil {
-		common.ApiErrorMsg(c, err.Error())
+		Updates(map[string]interface{}{"is_read": true, "read_at": time.Now().Unix()})
+	if result.Error != nil {
+		common.ApiErrorMsg(c, result.Error.Error())
 		return
+	}
+	if result.RowsAffected > 0 {
+		common.NotifyConsoleUser(userId, common.ConsoleMessages)
 	}
 	common.ApiSuccess(c, nil)
 }
@@ -235,6 +242,17 @@ func AdminUpdateSiteMessage(c *gin.Context) {
 		return
 	}
 
+	if message.BatchId == "" {
+		common.NotifyConsoleUser(message.UserId, common.ConsoleMessages)
+	} else {
+		var recipients []int
+		if err := model.DB.Model(&model.SiteMessage{}).Where("batch_id = ?", message.BatchId).Distinct("user_id").Pluck("user_id", &recipients).Error; err != nil {
+			common.SysError("site message change recipients: " + err.Error())
+		}
+		for _, userID := range recipients {
+			common.NotifyConsoleUser(userID, common.ConsoleMessages)
+		}
+	}
 	message.TitleZh = newTitleZh
 	message.ContentZh = newContentZh
 	message.TitleEn = newTitleEn

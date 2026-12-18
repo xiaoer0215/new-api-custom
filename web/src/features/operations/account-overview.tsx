@@ -214,7 +214,9 @@ export function AccountOperations() {
                 defaultValue={settings.recipient}
               />
             </label>
-            <Button disabled={save.isPending}>{t('Save')}</Button>
+            <Button disabled={save.isPending}>
+              {t('Save')}
+            </Button>
           </form>
         </Card>
       )}
@@ -267,7 +269,9 @@ export function AccountOperations() {
                 <Switch name='enabled' defaultChecked={existing?.enabled} />
                 {t('Enabled')}
               </label>
-              <Button disabled={rule.isPending}>{t('Save')}</Button>
+              <Button disabled={rule.isPending}>
+                {t('Save')}
+              </Button>
             </form>
           )}
         </Card>

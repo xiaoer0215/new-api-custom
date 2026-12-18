@@ -333,10 +333,15 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
                       {version.remark || '—'}
                     </TableCell>
                     <TableCell>
-                      {version.active ? <Badge>{t('Active')}</Badge> : '—'}
+                      {version.active ? (
+                        <Badge variant='success'>{t('Active')}</Badge>
+                      ) : (
+                        '—'
+                      )}
                     </TableCell>
                     <TableCell className='text-right'>
                       <Button
+                        tone='warning'
                         size='sm'
                         variant='outline'
                         disabled={version.active || activateMutation.isPending}

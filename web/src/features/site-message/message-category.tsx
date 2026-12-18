@@ -19,11 +19,11 @@ import { cn } from '@/lib/utils'
 import type { MessageCategory } from './message-content'
 
 const categories = {
-  feature: [Zap, 'text-primary'],
-  announcement: [Megaphone, 'text-primary'],
+  feature: [Zap, 'text-violet-600 dark:text-violet-300'],
+  announcement: [Megaphone, 'text-info'],
   billing: [ReceiptText, 'text-success'],
   security: [ShieldCheck, 'text-warning'],
-  service: [Headset, 'text-primary'],
+  service: [Headset, 'text-blue-600 dark:text-blue-300'],
 } as const
 
 const eventIcons: Partial<Record<string, LucideIcon>> = {
@@ -45,14 +45,10 @@ export function MessageCategoryIcon({
 }) {
   const [DefaultIcon, color] = categories[category]
   const Icon = eventIcons[source ?? ''] ?? DefaultIcon
-  return (
-    <Icon
-      aria-hidden
-      className={cn(
-        'size-4 shrink-0',
-        source === 'membership.purchase' ? 'text-primary' : color,
-        className
-      )}
-    />
-  )
+  let tone: string = color
+  if (source === 'membership.purchase') {
+    tone = 'text-violet-600 dark:text-violet-300'
+  }
+  if (source === 'wallet.refund') tone = 'text-warning'
+  return <Icon aria-hidden className={cn('size-4 shrink-0', tone, className)} />
 }

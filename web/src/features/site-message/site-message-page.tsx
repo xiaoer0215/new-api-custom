@@ -66,6 +66,7 @@ function Mailbox({ id }: { id?: string }) {
       to: '/console/site_message/$id',
       params: { id: ref },
       search: { ...search, page: target },
+      replace: !!id,
     })
   const list = useQuery({
     queryKey: ['site-message', 'list', userId, filtered ? 'all' : page],
@@ -90,6 +91,7 @@ function Mailbox({ id }: { id?: string }) {
       return { items, total: items.length, unread }
     },
     staleTime: 15000,
+    refetchOnWindowFocus: false,
   })
   const readAll = useMutation({
     mutationFn: async () => {
@@ -105,9 +107,17 @@ function Mailbox({ id }: { id?: string }) {
     },
   })
   const data = list.data
-  const matches = (data?.items || []).filter((item) =>
-    matchesMessage(item, !!search.unread, search.category || '', search.q || '')
-  )
+  // Opening an unread message marks it read. Keep its place until the
+  // reader closes so that previous/next still have a current row.
+  const matches = (data?.items || []).filter((item) => {
+    const viewing = !!id && (messageRef(item) === id || String(item.id) === id)
+    return matchesMessage(
+      item,
+      !!search.unread && !viewing,
+      search.category || '',
+      search.q || ''
+    )
+  })
   const count = filtered ? matches.length : data?.total || 0
   const currentPage = Math.min(page, Math.max(1, Math.ceil(count / PAGE_SIZE)))
   const offset = filtered ? (currentPage - 1) * PAGE_SIZE : 0
@@ -119,18 +129,30 @@ function Mailbox({ id }: { id?: string }) {
   const move = (delta: number) => {
     const item = items[index + delta]
     if (index < 0) return
-    if (item) return () => open(messageRef(item))
+    if (item) return () => open(messageRef(item), currentPage)
     const target = currentPage + delta
     if (target < 1 || target > Math.ceil(count / PAGE_SIZE)) return
     return async () => {
       const start = (target - 1) * PAGE_SIZE
       let rows = matches.slice(start, start + PAGE_SIZE)
       if (!filtered) {
-        const result = await getSiteMessages(target, PAGE_SIZE)
-        if (!result.success) {
-          return toast.error(result.message || t('Request failed'))
+        try {
+          const result = await client.fetchQuery({
+            queryKey: ['site-message', 'list', userId, target],
+            queryFn: async ({ signal }) => {
+              const res = await getSiteMessages(target, PAGE_SIZE, signal)
+              if (!res.success || !res.data) {
+                throw new Error(res.message || t('Request failed'))
+              }
+              return res.data
+            },
+            staleTime: 15000,
+          })
+          rows = result.items || []
+        } catch {
+          toast.error(t('Request failed'))
+          return
         }
-        rows = result.data?.items || []
       }
       const next = delta > 0 ? rows[0] : rows.at(-1)
       if (next) open(messageRef(next), target)
@@ -284,7 +306,7 @@ function Mailbox({ id }: { id?: string }) {
             key={`${userId}:${selected}`}
             id={selected}
             explicit={!!id}
-            onBack={() => update({ page: currentPage })}
+            onBack={() => update({ page: currentPage }, true)}
             previous={move(-1)}
             next={move(1)}
           />

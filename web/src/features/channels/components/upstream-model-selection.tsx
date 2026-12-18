@@ -188,7 +188,7 @@ function ModelCategory(props: ModelCategoryProps) {
                 })()}
               {props.aliases?.[model] && (
                 <Badge
-                  variant='outline'
+                  variant='success'
                   aria-label={t('Published as {{model}}', {
                     model: props.aliases[model],
                   })}
@@ -401,6 +401,7 @@ export function UpstreamModelSelection(props: UpstreamModelSelectionProps) {
       )}
       {props.onProbeModels && (
         <Button
+          tone='violet'
           type='button'
           variant='outline'
           disabled={props.isProbing || !categorized.filtered.length}

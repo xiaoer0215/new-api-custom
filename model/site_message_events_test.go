@@ -31,15 +31,24 @@ func prepareInboxWallet(t *testing.T) {
 
 func TestInboxWalletCreditRefundAndReplay(t *testing.T) {
 	prepareInboxWallet(t)
+	events := common.SubscribeConsoleEvents(804, false)
+	require.NotNil(t, events)
+	defer events.Close()
 	order := TopUp{UserId: 804, TradeNo: "inbox-credit", Amount: 8, CreditAmount: 10, Money: 8,
 		PaymentProvider: PaymentProviderWaffoPancake, PaymentMethod: PaymentMethodWaffoPancake, GroupSnapshot: "default",
 		Status: common.TopUpStatusPending}
 	require.NoError(t, DB.Create(&order).Error)
 	require.Error(t, RechargeWaffo(order.TradeNo, ""))
+	assert.Empty(t, events.Take())
 	assert.Equal(t, common.TopUpStatusPending, getTopUpStatusForPaymentGuardTest(t, order.TradeNo))
 	assertInboxCount(t, 804, 0)
-	for range 2 {
+	for attempt := range 2 {
 		require.NoError(t, RechargeWaffoPancake(order.TradeNo, TopUpPaidReceipt{Currency: "CNY", Amount: "8.00"}))
+		if attempt == 0 {
+			assert.ElementsMatch(t, []common.ConsoleTopic{common.ConsoleBalance, common.ConsoleMessages}, events.Take())
+		} else {
+			assert.Empty(t, events.Take())
+		}
 	}
 	messages, count, err := GetUserSiteMessages(804, 1, 10)
 	require.NoError(t, err)

@@ -214,11 +214,13 @@ function ConditionActions(props: ConditionProps & { group: boolean }) {
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem
+              variant='destructive'
               onClick={() => props.onChange({ ...node, children: [range[1]] })}
             >
               {t('Remove start condition')}
             </DropdownMenuItem>
             <DropdownMenuItem
+              variant='destructive'
               onClick={() => props.onChange({ ...node, children: [range[0]] })}
             >
               {t('Remove end condition')}

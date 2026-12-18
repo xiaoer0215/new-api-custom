@@ -359,6 +359,7 @@ export function UserSubscriptionsDialog(props: Props) {
                     return (
                       <DataTableRowActionMenu ariaLabel={t('Actions')}>
                         <DropdownMenuItem
+                          variant='warning'
                           disabled={!isActive}
                           onClick={() => {
                             setAdvanceResetTime(true)
@@ -376,6 +377,7 @@ export function UserSubscriptionsDialog(props: Props) {
                           </DropdownMenuShortcut>
                         </DropdownMenuItem>
                         <DropdownMenuItem
+                          variant='warning'
                           disabled={!isActive}
                           onClick={() =>
                             setConfirmAction({

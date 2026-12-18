@@ -1,6 +1,5 @@
 import {
   Activity,
-  ChartNoAxesColumnIncreasing,
   ClipboardList,
   Crown,
   FileText,
@@ -32,7 +31,6 @@ const order = {
   monitor: [
     '/usage-logs/common',
     '/usage-logs/audit',
-    '/group-monitor',
     '/status-board',
     '/usage-logs/task',
     '/ticket',
@@ -47,7 +45,6 @@ const icons = new Map<string, React.ElementType>([
   ['/keys', KeyRound],
   ['/usage-logs/common', FileText],
   ['/usage-logs/audit', ClipboardList],
-  ['/group-monitor', ChartNoAxesColumnIncreasing],
   ['/status-board', Activity],
   ['/usage-logs/task', ListChecks],
   ['/ticket', TicketCheck],

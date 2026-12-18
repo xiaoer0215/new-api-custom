@@ -32,7 +32,9 @@ describe('top notice route and date presets', () => {
     expect(normalizeTopNoticeRouteSelection(allRoutes, next)).not.toContain(
       '/keys'
     )
-    expect(normalizeTopNoticeRouteSelection(allRoutes, next)).toHaveLength(11)
+    expect(normalizeTopNoticeRouteSelection(allRoutes, next)).toEqual(
+      DEFAULT_TOP_NOTICE_ROUTES.filter((route) => route !== '/keys')
+    )
   })
 
   it('adds calendar days to the notice start time and preserves its time of day', () => {

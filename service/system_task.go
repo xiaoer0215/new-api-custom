@@ -200,6 +200,15 @@ func StartLogCleanupTask(targetTimestamp int64) (*model.SystemTask, error) {
 // bool is true only when a new pending row was created; false means an active
 // task of the same type already exists and was returned.
 func EnqueueSystemTask(taskType string, payload any) (*model.SystemTask, bool, error) {
+	taskID, err := model.GenerateSystemTaskID()
+	if err != nil {
+		return nil, false, err
+	}
+	return EnqueueSystemTaskWithID(taskID, taskType, payload)
+}
+
+// EnqueueSystemTaskWithID reserves a specific task id for a retriable submission.
+func EnqueueSystemTaskWithID(taskID, taskType string, payload any) (*model.SystemTask, bool, error) {
 	activeTask, err := model.GetActiveSystemTask(taskType)
 	if err != nil {
 		return nil, false, err
@@ -208,7 +217,7 @@ func EnqueueSystemTask(taskType string, payload any) (*model.SystemTask, bool, e
 		return activeTask, false, nil
 	}
 
-	task, err := model.CreateSystemTask(taskType, payload, nil)
+	task, err := model.CreateSystemTaskWithID(taskID, taskType, payload, nil)
 	if err != nil {
 		activeTask, activeErr := model.GetActiveSystemTask(taskType)
 		if activeErr == nil && activeTask != nil {
@@ -511,7 +520,7 @@ func NewSystemTaskProgressReporter(task *model.SystemTask, runnerID string) func
 
 func failSystemTask(task *model.SystemTask, runnerID string, err error) {
 	logger.LogWarn(context.Background(), common.LogText("system task %s failed: %v", task.TaskID, err))
-	if finishErr := model.FinishSystemTask(task.TaskID, runnerID, model.SystemTaskStatusFailed, nil, err.Error()); finishErr != nil {
+	if finishErr := model.FinishSystemTask(task.TaskID, runnerID, model.SystemTaskStatusFailed, nil, common.PublicError(err).Error()); finishErr != nil {
 		logger.LogWarn(context.Background(), common.LogText("system task %s failed to save failure state: %v", task.TaskID, finishErr))
 	}
 }
