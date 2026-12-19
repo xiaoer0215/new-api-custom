@@ -73,4 +73,16 @@ it('shows a standard-account identity ring and retains the configured group', ()
   expect(container.querySelector('img[src="/favicon.png"]')).toBeNull()
   expect(container.querySelector('svg.lucide-badge')).toBeNull()
   expect(container.querySelector('.bg-sky-400')).toBeInTheDocument()
+  expect(container.querySelector('svg.lucide-crown')).toBeNull()
+})
+
+it('uses a circular PRO crown marker on the profile avatar', () => {
+  membershipState.active = true
+  const { container } = render(
+    <ProfileHeader profile={profile} loading={false} />
+  )
+
+  const crown = container.querySelector('svg.lucide-crown')
+  expect(crown?.parentElement).toHaveClass('rounded-full')
+  expect(crown?.parentElement?.parentElement).toHaveClass('rounded-full')
 })

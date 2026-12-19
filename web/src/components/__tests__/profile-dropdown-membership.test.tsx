@@ -78,7 +78,8 @@ it('keeps the PRO crown legible in both header and sidebar account controls', ()
     expect(crown).toHaveClass('size-3')
     expect(crown).toHaveAttribute('stroke-width', '2.5')
     expect(crown).toHaveAttribute('aria-hidden', 'true')
-    expect(crown.parentElement).toHaveClass('size-4')
+    expect(crown.parentElement).toHaveClass('size-4', 'rounded-full')
+    expect(crown.parentElement?.parentElement).toHaveClass('rounded-full')
   }
 })
 

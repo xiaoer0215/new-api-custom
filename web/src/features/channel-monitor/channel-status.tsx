@@ -101,6 +101,15 @@ export function HealthBadge({
       ? Number(item.recent_success_rate ?? item.success_rate ?? 0)
       : Number(item.success_rate ?? 100)
   const backendFailure = item.status === 'red' && item.channel_status === 1
+  const blocked =
+    item.channel_status === 2 ||
+    item.channel_status === 3 ||
+    ['manual_block', 'automatic_block', 'excluded'].includes(
+      item.dispatch_mode ?? ''
+    )
+  if (blocked) {
+    return <ChannelTag label={t('Excluded')} tone='danger' />
+  }
   if (item.dispatch_mode === 'rate_limit_429') {
     return <ChannelTag label={t('Warning')} tone='warning' />
   }

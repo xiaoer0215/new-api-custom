@@ -147,7 +147,7 @@ export function ProfileHeader({ profile, loading }: ProfileHeaderProps) {
               </AvatarFallback>
             </Avatar>
             {isProMember && (
-              <span className='border-background absolute -right-1 -bottom-1 rounded-md border-2'>
+              <span className='border-background absolute -right-1 -bottom-1 rounded-full border-2'>
                 <MembershipMarker size='profile' />
               </span>
             )}

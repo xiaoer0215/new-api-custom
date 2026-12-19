@@ -370,7 +370,7 @@ const ZH: Record<string, string> = {
   Standby: '待命',
   'Standby blocked': '待命阻断',
   'No healthy standby': '无健康备用渠道',
-  Excluded: '已排除',
+  Excluded: '已禁流',
   'Custom upstream error': '自定义上游错误',
   'The service is temporarily unavailable. Please try again later.':
     '当前服务暂时不可用，请稍后重试',

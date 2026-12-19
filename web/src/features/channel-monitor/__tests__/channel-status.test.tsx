@@ -4,8 +4,33 @@ import { describe, expect, it } from 'vitest'
 import { DispatchBadge, HealthBadge, SuccessRate } from '../channel-status'
 
 const t = (key: string) => key
+const tChinese = (key: string) => (key === 'Excluded' ? '已禁流' : key)
 
 describe('channel health and dispatch', () => {
+  it.each([
+    [2, 'manual_block'],
+    [3, 'automatic_block'],
+    [1, 'excluded'],
+  ])(
+    'shows the excluded state for channel status %s / %s without request samples',
+    (channelStatus, dispatchMode) => {
+      const { container } = render(
+        <HealthBadge
+          t={tChinese}
+          item={{
+            dispatch_mode: dispatchMode,
+            status: 'idle',
+            channel_status: channelStatus,
+            total_count: 0,
+            success_rate: 0,
+          }}
+        />
+      )
+
+      expect(container.textContent).toBe('已禁流')
+    }
+  )
+
   it.each([
     ['normal', 'green', 100, 'Excellent'],
     ['cold_start', 'idle', 0, 'No data'],

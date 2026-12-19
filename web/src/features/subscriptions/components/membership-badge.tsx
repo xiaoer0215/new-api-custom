@@ -21,7 +21,7 @@ export function MembershipMarker(props: { size?: MembershipMarkerSize }) {
     <span
       aria-hidden='true'
       className={cn(
-        'grid shrink-0 place-items-center rounded-md',
+        'grid shrink-0 place-items-center rounded-full',
         dimensions.box,
         'bg-creative-solid text-white'
       )}
