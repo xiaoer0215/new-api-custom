@@ -35,22 +35,35 @@
     />
 
     <meta name="theme-color" content="#fff" />
+    <script>
+      ;(() => {
+        let navigationType = 'navigate'
+        try {
+          const navigation = performance.getEntriesByType('navigation')[0]
+          if (navigation) {
+            navigationType = navigation.type
+          } else if (performance.navigation) {
+            navigationType =
+              ['navigate', 'reload', 'back_forward'][
+                performance.navigation.type
+              ] || 'navigate'
+          }
+        } catch (_) {}
+        if (navigationType === 'navigate') {
+          document.documentElement.setAttribute('data-boot-screen', 'show')
+        }
+      })()
+    </script>
     <style>
       #app-boot-screen {
         position: fixed;
         inset: 0;
         z-index: 2147483647;
-        display: grid;
+        display: none;
         place-items: center;
         box-sizing: border-box;
         padding: 24px;
-        background:
-          radial-gradient(
-            ellipse at 50% 42%,
-            color-mix(in srgb, var(--primary, #315fd4) 6%, transparent),
-            transparent 48%
-          ),
-          var(--boot-background, #f7f9fc);
+        background: var(--boot-background, #fff);
         color: var(--boot-foreground, #172033);
         font-family:
           Inter,
@@ -64,6 +77,10 @@
         transition: opacity 180ms ease;
       }
 
+      html[data-boot-screen='show'] #app-boot-screen {
+        display: grid;
+      }
+
       #app-boot-screen.is-leaving {
         opacity: 0;
         pointer-events: none;
@@ -71,72 +88,45 @@
 
       .app-boot-content {
         display: flex;
-        width: min(100%, 340px);
+        width: min(100%, 240px);
         flex-direction: column;
         align-items: center;
-        gap: 20px;
         box-sizing: border-box;
         text-align: center;
       }
 
-      .app-boot-brand {
-        display: flex;
-        min-width: 0;
-        align-items: center;
-        gap: 12px;
-      }
-
       .app-boot-logo {
-        width: 46px;
-        height: 46px;
-        border: 1px solid
-          color-mix(in srgb, var(--primary, #315fd4) 14%, transparent);
-        border-radius: 11px;
-        background: color-mix(in srgb, var(--primary, #315fd4) 5%, white);
+        width: clamp(96px, 16vw, 128px);
+        height: clamp(96px, 16vw, 128px);
+        margin-bottom: 40px;
         object-fit: contain;
       }
 
       .app-boot-name {
-        overflow: hidden;
+        max-width: 100%;
         color: inherit;
-        font-size: 21px;
-        font-weight: 650;
+        font-size: 22px;
+        font-weight: 550;
+        line-height: 1.35;
         letter-spacing: -0.02em;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        overflow-wrap: anywhere;
       }
 
       .app-boot-status {
-        color: var(--boot-muted-foreground, #63718a);
-        font-size: 13px;
-        line-height: 1.5;
-      }
-
-      .app-boot-indicator {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .app-boot-dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: var(--primary, #315fd4);
-        box-shadow: 0 0 0 3px
-          color-mix(in srgb, var(--primary, #315fd4) 12%, transparent);
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
 
       .app-boot-progress {
-        width: 144px;
+        width: 100%;
         height: 3px;
+        margin-bottom: 18px;
         overflow: hidden;
-        border-radius: 999px;
-        background: color-mix(
-          in srgb,
-          var(--primary, #215add) 12%,
-          transparent
-        );
+        background: #edf0f4;
       }
 
       .app-boot-progress::before {
@@ -170,30 +160,16 @@
       }
 
       html.dark #app-boot-screen {
-        background:
-          radial-gradient(
-            ellipse at 50% 42%,
-            color-mix(in srgb, var(--primary, #8cbaff) 8%, transparent),
-            transparent 48%
-          ),
-          var(--boot-background, #10141d);
+        background: var(--boot-background, #10141d);
         color: var(--boot-foreground, #f4f7fb);
       }
 
-      html.dark .app-boot-logo {
-        background: color-mix(in srgb, var(--primary, #8cbaff) 10%, #10141d);
-      }
-
-      html.dark .app-boot-status {
-        color: var(--boot-muted-foreground, #a9b4c7);
-      }
-
       html.dark .app-boot-progress {
-        background: color-mix(
-          in srgb,
-          var(--primary, #8cbaff) 18%,
-          transparent
-        );
+        background: #283242;
+      }
+
+      html.dark .app-boot-progress::before {
+        background: var(--primary, #8cbaff);
       }
     </style>
     <!-- Resolve the theme before first paint so the page never flashes light
@@ -253,28 +229,25 @@
   <body>
     <div id="app-boot-screen" role="status" aria-live="polite">
       <div class="app-boot-content">
-        <div class="app-boot-brand">
-          <img class="app-boot-logo" src="/favicon.ico" alt="" decoding="async" />
-          <span class="app-boot-name">New API</span>
-        </div>
-        <div class="app-boot-indicator">
-          <span class="app-boot-dot" aria-hidden="true"></span>
-          <div class="app-boot-status">Loading...</div>
-        </div>
+        <img class="app-boot-logo" src="/favicon.ico" alt="" decoding="async" />
         <div class="app-boot-progress" aria-hidden="true"></div>
+        <span class="app-boot-name">New API</span>
+        <div class="app-boot-status">Loading...</div>
       </div>
     </div>
     <div id="root"></div>
     <script>
       ;(() => {
+        if (!document.documentElement.hasAttribute('data-boot-screen')) {
+          document.getElementById('app-boot-screen')?.remove()
+          return
+        }
         try {
           const status = JSON.parse(localStorage.getItem('status') || '{}')
           const favicon = status.favicon || status.logo
           const name = String(status.system_name || '').trim()
           const bootLogo = document.querySelector('.app-boot-logo')
           const bootName = document.querySelector('.app-boot-name')
-          const theme = status.site_theme || {}
-          const isDark = document.documentElement.classList.contains('dark')
 
           if (bootLogo) {
             bootLogo.addEventListener('error', () => {
@@ -287,20 +260,6 @@
             if (favicon) bootLogo.src = favicon
           }
           if (name && bootName) bootName.textContent = name
-          if (isDark) {
-            document.documentElement.style.setProperty(
-              '--boot-background',
-              '#10141d'
-            )
-            document.documentElement.style.setProperty(
-              '--boot-foreground',
-              '#f4f7fb'
-            )
-            document.documentElement.style.setProperty(
-              '--boot-muted-foreground',
-              '#a9b4c7'
-            )
-          }
         } catch (_) {}
       })()
     </script>

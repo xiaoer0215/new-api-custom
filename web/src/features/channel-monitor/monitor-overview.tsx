@@ -2,6 +2,7 @@ import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import {
@@ -41,6 +42,7 @@ export function ChannelBalance({
   const requestTime = new Date((lastRequestAt || 0) * 1000)
   const hours = Math.max(
     0,
+    // eslint-disable-next-line react/purity -- Refresh request age with monitor updates without adding another timer.
     Math.floor((Date.now() / 1000 - (lastRequestAt || 0)) / 3600)
   )
   const recency =
@@ -116,27 +118,49 @@ function BalanceAmount({ account }: { account: UpstreamAccount }) {
     )
   }
   const amount = account.amount ?? 0
+  let variant: 'success' | 'warning' | 'destructive'
+  let color: string
+  if (amount >= 20) {
+    variant = 'success'
+    color =
+      'bg-green-100 text-green-800 dark:bg-green-950/50 dark:text-green-300'
+  } else if (amount >= 10) {
+    variant = 'warning'
+    color =
+      'bg-orange-100 text-orange-800 dark:bg-orange-950/50 dark:text-orange-300'
+  } else {
+    variant = 'destructive'
+    color = 'bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-300'
+  }
   return (
-    <span
-      title={[
-        formatMonitorBalance(
-          amount,
-          account.unit,
-          toIntlLocale(i18n.language),
-          false
-        ),
-        t('Balance updated'),
-        new Date(account.read_at * 1000).toLocaleString(
-          toIntlLocale(i18n.language)
-        ),
-      ].join(' · ')}
-      className={amount <= 0 ? 'text-destructive truncate' : 'truncate'}
-    >
-      {formatMonitorBalance(amount, account.unit, toIntlLocale(i18n.language))}
-      {account.status === 'stale' && (
-        <span className='ms-1 inline-block'>
-          <ChannelTag label={t('Stale')} tone='warning' />
+    <span className='inline-flex min-w-0 items-center gap-1'>
+      <Badge
+        data-balance-amount
+        variant={variant}
+        title={[
+          formatMonitorBalance(
+            amount,
+            account.unit,
+            toIntlLocale(i18n.language),
+            false
+          ),
+          t('Balance updated'),
+          new Date(account.read_at * 1000).toLocaleString(
+            toIntlLocale(i18n.language)
+          ),
+        ].join(' · ')}
+        className={`max-w-full min-w-0 rounded-[4px] px-1.5 align-middle text-xs font-medium tabular-nums ${color}`}
+      >
+        <span className='truncate'>
+          {formatMonitorBalance(
+            amount,
+            account.unit,
+            toIntlLocale(i18n.language)
+          )}
         </span>
+      </Badge>
+      {account.status === 'stale' && (
+        <ChannelTag label={t('Stale')} tone='warning' />
       )}
     </span>
   )

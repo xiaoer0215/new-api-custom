@@ -67,6 +67,26 @@ export function hasMonitorBalance(account: UpstreamAccount) {
   )
 }
 
+export type MonitorBalanceSort = 'default' | 'asc' | 'desc'
+
+export function sortMonitorChannelsByBalance<T extends { channel_id: number }>(
+  rows: T[],
+  accounts: ReadonlyMap<number, UpstreamAccount>,
+  direction: MonitorBalanceSort
+): T[] {
+  if (direction === 'default') return [...rows]
+  return [...rows].sort((a, b) => {
+    const left = accounts.get(a.channel_id)
+    const right = accounts.get(b.channel_id)
+    const hasLeft = left != null && hasMonitorBalance(left)
+    const hasRight = right != null && hasMonitorBalance(right)
+    if (!hasLeft) return hasRight ? 1 : 0
+    if (!hasRight) return -1
+    const difference = Number(left.amount) - Number(right.amount)
+    return direction === 'asc' ? difference : -difference
+  })
+}
+
 export function formatMonitorBalance(
   value: number,
   unit: string,

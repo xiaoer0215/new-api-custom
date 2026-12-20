@@ -77,6 +77,7 @@ import {
   updateChannelPriority,
   updateChannelName,
 } from './api'
+import { BalanceSort } from './balance-sort'
 import { ChannelGroups } from './channel-groups'
 import {
   ChannelTag,
@@ -90,7 +91,11 @@ import {
   EditableChannelName,
   RenameChannelDialog,
 } from './editable-channel-name'
-import { useMonitorBalances } from './monitor-balance'
+import {
+  type MonitorBalanceSort,
+  sortMonitorChannelsByBalance,
+  useMonitorBalances,
+} from './monitor-balance'
 import {
   ChannelBalance,
   MonitorOverview,
@@ -712,6 +717,10 @@ export function ChannelMonitorPage({
   const tab = initialTab
   const [hiddenColumns, setHiddenColumns] = useState(loadHiddenColumns)
   const balances = useMonitorBalances()
+  const [balanceSort, setBalanceSort] = useState<MonitorBalanceSort>('default')
+  let balanceAriaSort: 'none' | 'ascending' | 'descending' = 'none'
+  if (balanceSort === 'asc') balanceAriaSort = 'ascending'
+  if (balanceSort === 'desc') balanceAriaSort = 'descending'
   const admin = useAuthStore(
     (s) => (s.auth.user?.role ?? ROLE.GUEST) >= ROLE.ADMIN
   )
@@ -832,7 +841,7 @@ export function ChannelMonitorPage({
             .includes(group)
       )
     : channels
-  const orderedChannels = [...visibleChannels].sort((a, b) => {
+  const defaultOrderedChannels = [...visibleChannels].sort((a, b) => {
     const requests = Number(b.total_count || 0) - Number(a.total_count || 0)
     if (requests !== 0) return requests
     const order = channelDispatchOrder(a) - channelDispatchOrder(b)
@@ -844,6 +853,11 @@ export function ChannelMonitorPage({
     if (priority !== 0) return priority
     return a.channel_id - b.channel_id
   })
+  const orderedChannels = sortMonitorChannelsByBalance(
+    defaultOrderedChannels,
+    balances.accounts,
+    balances.allowed ? balanceSort : 'default'
+  )
   // The group selector filters channel rows, not the group overview. Keep
   // every configured, selectable group visible so selecting one group does
   // not make the remaining groups disappear from the monitor.
@@ -987,6 +1001,10 @@ export function ChannelMonitorPage({
   const tablePage = (key: string) => tablePages[key] || 1
   const setTablePage = (key: string, page: number) => {
     setTablePages((current) => ({ ...current, [key]: page }))
+  }
+  const updateBalanceSort = (value: MonitorBalanceSort) => {
+    setBalanceSort(value)
+    setTablePage('stability', 1)
   }
   const updateMonitorPageSize = (pageSize: number) => {
     setMonitorPageSize(pageSize)
@@ -1541,6 +1559,14 @@ export function ChannelMonitorPage({
                     failed={failedModels.length}
                     diagnostics={errorReasons.length}
                   />
+                  {tab === 'stability' && isVisible('Balance') && (
+                    <div className='shrink-0 md:hidden'>
+                      <BalanceSort
+                        value={balanceSort}
+                        onChange={updateBalanceSort}
+                      />
+                    </div>
+                  )}
                   {tab === 'stability' && (
                     <DropdownMenu modal={false}>
                       <DropdownMenuTrigger
@@ -2023,6 +2049,11 @@ export function ChannelMonitorPage({
                             <TableHead
                               key={label}
                               scope='col'
+                              aria-sort={
+                                label === 'Balance'
+                                  ? balanceAriaSort
+                                  : undefined
+                              }
                               style={{ width }}
                               className={cn(
                                 'text-center',
@@ -2031,9 +2062,17 @@ export function ChannelMonitorPage({
                                 label === 'Actions' && pinnedActionsClass
                               )}
                             >
-                              {label === 'Window success rate'
-                                ? `${window} · ${t('Success Rate')}`
-                                : t(label)}
+                              {label === 'Balance' && (
+                                <BalanceSort
+                                  value={balanceSort}
+                                  onChange={updateBalanceSort}
+                                />
+                              )}
+                              {label === 'Window success rate' &&
+                                `${window} · ${t('Success Rate')}`}
+                              {label !== 'Balance' &&
+                                label !== 'Window success rate' &&
+                                t(label)}
                               {label === 'Channel name' &&
                                 isVisible('Group') &&
                                 ` / ${t('Group')}`}
