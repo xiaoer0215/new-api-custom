@@ -92,6 +92,7 @@ import {
   RenameChannelDialog,
 } from './editable-channel-name'
 import {
+  isMonitorBalanceEligible,
   type MonitorBalanceSort,
   sortMonitorChannelsByBalance,
   useMonitorBalances,
@@ -1814,9 +1815,13 @@ export function ChannelMonitorPage({
                                         item.last_seen_at
                                       }
                                       onRefresh={balances.refreshChannel}
-                                      account={balances.accounts.get(
-                                        item.channel_id
-                                      )}
+                                      account={
+                                        isMonitorBalanceEligible(item)
+                                          ? balances.accounts.get(
+                                              item.channel_id
+                                            )
+                                          : undefined
+                                      }
                                     />
                                   )}
                                   {isVisible('Cache hit rate') && (
@@ -2146,9 +2151,11 @@ export function ChannelMonitorPage({
                                       item.last_request_at ?? item.last_seen_at
                                     }
                                     onRefresh={balances.refreshChannel}
-                                    account={balances.accounts.get(
-                                      item.channel_id
-                                    )}
+                                    account={
+                                      isMonitorBalanceEligible(item)
+                                        ? balances.accounts.get(item.channel_id)
+                                        : undefined
+                                    }
                                   />
                                 </TableCell>
                               )}

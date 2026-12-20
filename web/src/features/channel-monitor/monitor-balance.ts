@@ -69,13 +69,52 @@ export function hasMonitorBalance(account: UpstreamAccount) {
 
 export type MonitorBalanceSort = 'default' | 'asc' | 'desc'
 
-export function sortMonitorChannelsByBalance<T extends { channel_id: number }>(
+type BalanceChannelRow = {
+  channel_id: number
+  channel_status?: number
+  dispatch_mode?: string
+  config_priority?: number
+  effective_priority?: number
+  manual_fused?: boolean
+}
+
+const balanceExcludedDispatchModes = new Set([
+  'manual_block',
+  'automatic_block',
+  'excluded',
+  'matched_block',
+  'balance_insufficient',
+  'rate_limit_429',
+  'manual_fuse',
+  'slow_block',
+  'standby_blocked',
+  'empty_circuit',
+])
+
+/** Balance snapshots are only meaningful for channels that can receive traffic. */
+export function isMonitorBalanceEligible(row: BalanceChannelRow) {
+  if (row.channel_status != null && Number(row.channel_status) !== 1) {
+    return false
+  }
+  if (row.manual_fused) return false
+  if (balanceExcludedDispatchModes.has(row.dispatch_mode ?? '')) return false
+  if (Number(row.config_priority) < 0 || Number(row.effective_priority) < 0) {
+    return false
+  }
+  return true
+}
+
+export function sortMonitorChannelsByBalance<T extends BalanceChannelRow>(
   rows: T[],
   accounts: ReadonlyMap<number, UpstreamAccount>,
   direction: MonitorBalanceSort
 ): T[] {
   if (direction === 'default') return [...rows]
   return [...rows].sort((a, b) => {
+    const eligibleLeft = isMonitorBalanceEligible(a)
+    const eligibleRight = isMonitorBalanceEligible(b)
+    if (!eligibleLeft) return eligibleRight ? 1 : 0
+    if (!eligibleRight) return -1
     const left = accounts.get(a.channel_id)
     const right = accounts.get(b.channel_id)
     const hasLeft = left != null && hasMonitorBalance(left)

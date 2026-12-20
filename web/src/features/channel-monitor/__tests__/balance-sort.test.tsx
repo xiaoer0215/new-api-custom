@@ -8,7 +8,10 @@ import {
 } from '@/features/operations/upstream-data'
 
 import { BalanceSort } from '../balance-sort'
-import { sortMonitorChannelsByBalance } from '../monitor-balance'
+import {
+  isMonitorBalanceEligible,
+  sortMonitorChannelsByBalance,
+} from '../monitor-balance'
 import { getPageRows } from '../pagination'
 
 const rows = [{ channel_id: 3 }, { channel_id: 2 }, { channel_id: 1 }]
@@ -29,6 +32,32 @@ const accounts = new Map<number, UpstreamAccount>(
 )
 
 describe('channel balance sorting', () => {
+  it.each([
+    { channel_status: 2 },
+    { channel_status: 3 },
+    { dispatch_mode: 'manual_block' },
+    { dispatch_mode: 'automatic_block' },
+    { dispatch_mode: 'excluded' },
+    { dispatch_mode: 'matched_block' },
+    { dispatch_mode: 'balance_insufficient' },
+    { dispatch_mode: 'rate_limit_429' },
+    { manual_fused: true },
+  ])('excludes disabled or blocked channels from balances', (row) => {
+    expect(isMonitorBalanceEligible({ channel_id: 1, ...row })).toBe(false)
+  })
+
+  it('keeps an enabled, normally dispatched channel eligible for balances', () => {
+    expect(
+      isMonitorBalanceEligible({
+        channel_id: 1,
+        channel_status: 1,
+        dispatch_mode: 'normal',
+        config_priority: 100,
+        effective_priority: 100,
+      })
+    ).toBe(true)
+  })
+
   it.each([
     ['asc', [1, 2, 3]],
     ['desc', [3, 2, 1]],
@@ -78,6 +107,26 @@ describe('channel balance sorting', () => {
       ])
     }
   )
+
+  it('keeps disabled and blocked rows after eligible balances in both directions', () => {
+    const mixed = [
+      { channel_id: 4, channel_status: 2 },
+      { channel_id: 3 },
+      { channel_id: 5, dispatch_mode: 'excluded' },
+      { channel_id: 1 },
+    ]
+
+    expect(
+      sortMonitorChannelsByBalance(mixed, accounts, 'desc').map(
+        (row) => row.channel_id
+      )
+    ).toEqual([3, 1, 4, 5])
+    expect(
+      sortMonitorChannelsByBalance(mixed, accounts, 'asc').map(
+        (row) => row.channel_id
+      )
+    ).toEqual([1, 3, 4, 5])
+  })
 
   it('keeps tied balances in default order and compares precise amounts', () => {
     const precise = new Map(accounts)

@@ -21,6 +21,7 @@ import {
   type useMonitorBalances,
   formatMonitorBalance,
   hasMonitorBalance,
+  isMonitorBalanceEligible,
 } from './monitor-balance'
 import { successRateColors } from './status-colors'
 import type { ChannelMonitorChannelStats } from './types'
@@ -259,13 +260,14 @@ export function MonitorOverview({
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.language)
   const totals = new Map<string, number>()
-  const accounts = rows
+  const balanceRows = rows.filter(isMonitorBalanceEligible)
+  const accounts = balanceRows
     .map((r) => balances.accounts.get(r.channel_id))
     .filter((a): a is UpstreamAccount => !!a && hasMonitorBalance(a))
   for (const a of accounts) {
     totals.set(a.unit, (totals.get(a.unit) ?? 0) + (a.amount ?? 0))
   }
-  const sorted = [...rows].sort((a, b) => {
+  const sorted = [...balanceRows].sort((a, b) => {
     const x = balances.accounts.get(a.channel_id),
       y = balances.accounts.get(b.channel_id)
     const hasX = !!x && hasMonitorBalance(x),
@@ -356,14 +358,14 @@ export function MonitorOverview({
               <DialogTrigger
                 render={<Button size='sm' variant='link' className='h-6 p-0' />}
               >
-                {t('Details')} · {accounts.length} / {rows.length}
+                {t('Details')} · {accounts.length} / {balanceRows.length}
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
                   <DialogTitle>{t('Total upstream balance')}</DialogTitle>
                   <DialogDescription>
                     {t('Accounts with a balance')} · {accounts.length} /{' '}
-                    {rows.length}
+                    {balanceRows.length}
                   </DialogDescription>
                 </DialogHeader>
                 <ul className='max-h-[55vh] divide-y overflow-auto text-sm'>
