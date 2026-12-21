@@ -168,7 +168,7 @@ export function UsageMetrics(props: MetricsProps) {
         const color = `var(--usage-${key})`
         const value = props.total[key]
         const number =
-          key === 'requests'
+          key === 'requests' && value < 100_000
             ? formatNumber(value, locale)
             : formatCredits(value)
         return (

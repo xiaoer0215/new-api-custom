@@ -35,7 +35,8 @@ function showSummary(
   search = '',
   quota: number | null = 99470000,
   currency: Record<string, string | number> = {},
-  recentUsage = 0
+  recentUsage = 0,
+  breakdownAvailable = true
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -45,6 +46,18 @@ function showSummary(
   vi.spyOn(api, 'get').mockImplementation(async (path) => {
     let data: unknown = []
     if (path === '/api/status') data = { log_max_range_days: 30, ...currency }
+    if (path === '/api/data/self/token-breakdown') {
+      if (!breakdownAvailable) throw new Error('Usage logs unavailable')
+      const now = Math.floor(Date.now() / 1000)
+      data = [
+        {
+          created_at: now - 2 * 86400,
+          prompt_tokens: 1000,
+          completion_tokens: 200,
+        },
+        { created_at: now - 60, prompt_tokens: 400, completion_tokens: 80 },
+      ]
+    }
     if (path === '/api/data/self' && recentUsage) {
       const now = Math.floor(Date.now() / 1000)
       data = [
@@ -115,6 +128,63 @@ test('an old color link restores the selected metric and keeps the period when s
       unit: 'hour',
     })
   )
+})
+
+test('hourly input and output share daily activity data and switch back to the full history', async () => {
+  showSummary('?metric=input&unit=hour&range=7', 100, {}, 50)
+  const options = within(
+    await screen.findByRole('group', { name: 'Trend metric' })
+  )
+  const activity = () => screen.getByRole('region', { name: 'API activity' })
+  const days = () =>
+    within(
+      within(activity()).getByRole('group', { name: 'Usage logs' })
+    ).getAllByRole('button')
+  await waitFor(() =>
+    expect(activity()).toHaveAttribute('data-metric', 'input')
+  )
+  expect(days()).toHaveLength(7)
+  expect(activity()).toHaveTextContent('Input tokens')
+  expect(
+    within(activity())
+      .getAllByRole('definition')
+      .slice(-2)
+      .map((el) => el.textContent)
+  ).toEqual(['200', '1.4K'])
+  expect(
+    within(activity()).getByRole('button', { name: /1,000 Input tokens/ })
+  ).toBeVisible()
+  await userEvent.click(options.getByRole('button', { name: 'Output' }))
+  await waitFor(() =>
+    expect(activity()).toHaveAttribute('data-metric', 'output')
+  )
+  expect(days()).toHaveLength(7)
+  expect(
+    within(activity())
+      .getAllByRole('definition')
+      .slice(-2)
+      .map((el) => el.textContent)
+  ).toEqual(['40', '280'])
+  await userEvent.hover(
+    within(activity()).getByRole('button', { name: /200 Output tokens/ })
+  )
+  expect(screen.getByRole('tooltip')).toHaveTextContent('200 Output tokens')
+  await userEvent.click(options.getByRole('button', { name: 'All' }))
+  await waitFor(() => expect(days()).toHaveLength(30))
+  expect(activity()).toHaveAttribute('data-metric', 'tokens')
+  expect(
+    vi
+      .mocked(api.get)
+      .mock.calls.filter(([path]) => path === '/api/data/self/token-breakdown')
+  ).toHaveLength(1)
+})
+
+test('missing breakdowns show a retry instead of a misleading total-token heatmap', async () => {
+  showSummary('?metric=output&range=7', 100, {}, 50, false)
+  expect(
+    await screen.findByRole('button', { name: 'Failed to load usage. Retry' })
+  ).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'API activity' })).toBeNull()
 })
 
 test('only the Go to wallet link is interactive inside the balance card', async () => {

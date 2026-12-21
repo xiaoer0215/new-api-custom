@@ -8,23 +8,22 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { localDay } from '@/features/dashboard/lib/overview-usage'
+import {
+  localDay,
+  type UsageMetric,
+  type UsagePoint,
+} from '@/features/dashboard/lib/overview-usage'
 import { toIntlLocale } from '@/i18n/languages'
 import { formatBillingCurrencyFromQuota } from '@/lib/currency'
-import { formatCredits } from '@/lib/format'
+import { formatCredits, formatNumber } from '@/lib/format'
 
 import './usage-activity.css'
 
-export type ActivityDay = {
-  timestamp: number
-  tokens: number
-  requests: number
-  credits: number
-}
+export type ActivityDay = UsagePoint
 
 type ActivityProps = {
   days: ActivityDay[]
-  metric: 'tokens' | 'requests' | 'credits'
+  metric: UsageMetric
   onSelect: (timestamp: number) => void
   logRangeDays?: number
 }
@@ -37,14 +36,19 @@ function firstLogDay(days: number) {
 
 function navigateDate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
   const current = event.currentTarget
-  const buttons = current.parentElement?.querySelectorAll('button')
-  if (!buttons?.length) return
-  const step = buttons.length <= 7 ? 1 : 7
+  const calendar = current.parentElement
+  if (!calendar) return
+  const buttons = calendar.querySelectorAll('button')
+  const short = current.hasAttribute('data-date')
+  const step = short ? 1 : 7
+  const row = short
+    ? getComputedStyle(calendar).gridTemplateColumns.split(' ').length
+    : 1
   const nextIndex: Record<string, number> = {
     ArrowLeft: index - step,
     ArrowRight: index + step,
-    ArrowUp: index - 1,
-    ArrowDown: index + 1,
+    ArrowUp: index - row,
+    ArrowDown: index + row,
     Home: 0,
     End: buttons.length - 1,
   }
@@ -69,6 +73,9 @@ function ActivityGrid({
   } | null>(null)
   const [focus, setFocus] = useState<number>()
   const oldest = firstLogDay(retainedDays)
+  const split = metric === 'input' || metric === 'output'
+  const splitLabel = metric === 'input' ? t('Input tokens') : t('Output tokens')
+  const short = days.length <= 7 || days.length === 30 || split
   const offset = (new Date(days[0].timestamp * 1000).getDay() + 6) % 7
   const weeks = Math.ceil((offset + days.length) / 7)
   const half = Math.ceil(weeks / 2)
@@ -119,10 +126,11 @@ function ActivityGrid({
         '--part': column >= half ? 1 : 0,
       } as CSSProperties
       const expired = day.timestamp < oldest
-      const aria = `${date.format(d)} · ${fmt.format(day.tokens)} ${t('Tokens')} · ${fmt.format(day.requests)} ${t('Requests')} · ${fmt.format(day.credits)} ${t('Credits')} · ${expired ? logNotice : t('Usage logs')}`
+      const detail = split ? `${fmt.format(value)} ${splitLabel} · ` : ''
+      const aria = `${date.format(d)} · ${detail}${fmt.format(day.tokens)} ${t('Tokens')} · ${fmt.format(day.requests)} ${t('Requests')} · ${fmt.format(day.credits)} ${t('Credits')} · ${expired ? logNotice : t('Usage logs')}`
       return (
         <Fragment key={day.timestamp}>
-          {d.getDate() === 1 && (
+          {!short && d.getDate() === 1 && (
             <span
               aria-hidden='true'
               className='usage-month'
@@ -141,9 +149,7 @@ function ActivityGrid({
             className='usage-day'
             aria-label={aria}
             aria-disabled={expired || undefined}
-            data-date={
-              days.length <= 7 ? monthIndex.format(d.getDate()) : undefined
-            }
+            data-date={short ? monthIndex.format(d.getDate()) : undefined}
             data-level={level}
             style={style}
             tabIndex={day.timestamp === focused ? 0 : -1}
@@ -171,6 +177,9 @@ function ActivityGrid({
   }, [
     days,
     metric,
+    split,
+    splitLabel,
+    short,
     i18n.language,
     t,
     offset,
@@ -188,9 +197,15 @@ function ActivityGrid({
       role='group'
       aria-label={t('Usage logs')}
       className='usage-calendar text-muted-foreground relative min-w-0 text-[11px]'
-      data-short={days.length <= 7}
+      data-short={short}
       data-split={weeks > 27}
-      style={{ '--weeks': weeks, '--half': half } as CSSProperties}
+      style={
+        {
+          '--weeks': weeks,
+          '--half': half,
+          '--days': days.length,
+        } as CSSProperties
+      }
     >
       {[0, 1].map((part) =>
         [0, 2, 4, 6].map((day) => (
@@ -215,6 +230,11 @@ function ActivityGrid({
           }
         >
           <strong>{dateLabel.format(selected.timestamp * 1000)}</strong>
+          {split && (
+            <span>
+              {number.format(selected[metric])} {splitLabel}
+            </span>
+          )}
           <span>
             {number.format(selected.tokens)} {t('Tokens')} ·{' '}
             {number.format(selected.requests)} {t('Requests')}
@@ -269,14 +289,20 @@ export function UsageActivity(props: ActivityProps) {
   while (days[days.length - 1 - streak]?.requests > 0) streak++
   const labels = {
     tokens: t('Tokens'),
+    input: t('Input tokens'),
+    output: t('Output tokens'),
     requests: t('Requests'),
     credits: t('Credits'),
   }
   const stats = [
     [t('Active days'), dayCount.format(active)],
     [t('Current streak'), dayCount.format(streak)],
-    [t('Daily average usage'), formatCredits(total / days.length)],
-    [t('Total'), formatCredits(total)],
+    [
+      t('Daily average usage'),
+      formatCredits(total / days.length),
+      formatNumber(total / days.length, locale),
+    ],
+    [t('Total'), formatCredits(total), formatNumber(total, locale)],
   ]
 
   return (
@@ -284,6 +310,7 @@ export function UsageActivity(props: ActivityProps) {
       className='usage-activity bg-card min-w-0 rounded-md border p-3.5 tabular-nums sm:px-5 sm:py-4'
       aria-label={t('API activity')}
       data-metric={props.metric}
+      style={{ '--heat-5': `var(--usage-${props.metric})` } as CSSProperties}
     >
       <header className='flex flex-wrap items-center justify-between gap-2'>
         <div className='flex flex-wrap items-center gap-x-2 gap-y-1'>
@@ -327,13 +354,16 @@ export function UsageActivity(props: ActivityProps) {
       )}
       <div className='usage-activity-body mt-3 grid items-center gap-4'>
         <dl className='usage-activity-stats grid min-w-0 grid-cols-2 gap-x-2 gap-y-3'>
-          {stats.map(([title, value]) => (
+          {stats.map(([title, value, fullValue]) => (
             <div
               key={title}
               className='row-span-2 grid min-w-0 grid-rows-subgrid gap-y-0'
             >
               <dt className='text-muted-foreground text-xs'>{title}</dt>
-              <dd className='mt-1 text-base font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-lg'>
+              <dd
+                title={fullValue}
+                className='mt-1 text-base font-semibold tracking-tight sm:text-lg [&[title]]:whitespace-nowrap'
+              >
                 {value}
               </dd>
             </div>

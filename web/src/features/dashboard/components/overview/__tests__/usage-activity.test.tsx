@@ -16,6 +16,8 @@ function day(date: number, requests: number): ActivityDay {
   return {
     timestamp: new Date(2026, 0, date).getTime() / 1000,
     requests,
+    input: requests * 80,
+    output: requests * 20,
     tokens: requests * 100,
     credits: requests * 3,
   }

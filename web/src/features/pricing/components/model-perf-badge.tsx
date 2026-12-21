@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next'
 
 import { getSuccessRateDotClass } from '@/features/performance-metrics/lib/format'
 import type { SuccessRatePoint } from '@/features/performance-metrics/types'
+import { formatCompactCount } from '@/lib/compact-count'
 import { cn } from '@/lib/utils'
 
 export type ModelPerfBadgeData = {
@@ -47,8 +48,12 @@ function formatCompactLatency(ms: number): string {
 
 function formatCompactThroughput(tps: number): string {
   if (!Number.isFinite(tps) || tps <= 0) return '--'
-  if (tps >= 1_000) return `${formatCompactNumber(tps / 1_000)}Kt`
-  return `${formatCompactNumber(tps)}t`
+  const digits = tps <= 1 || tps === 1_000 ? 1 : 0
+  const count = formatCompactCount(tps, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })
+  return `${count}t`
 }
 
 export const ModelPerfBadge = memo(function ModelPerfBadge(

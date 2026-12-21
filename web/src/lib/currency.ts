@@ -78,6 +78,7 @@ For commercial licensing, please contact support@quantumnous.com
  * 4. **Billing displays**: Use formatBillingCurrencyFromUSD() to avoid token display
  * 5. **Effective exchange rate**: When quotaDisplayType is 'USD', use rate of 1 regardless of config
  */
+import { formatCompactCount } from '@/lib/compact-count'
 import {
   useSystemConfigStore,
   DEFAULT_CURRENCY_CONFIG,
@@ -90,7 +91,7 @@ export interface CurrencyFormatOptions {
   digitsLarge?: number
   /** Fraction digits to use when |value| < 1 */
   digitsSmall?: number
-  /** Whether to abbreviate thousands with k suffix */
+  /** Whether to abbreviate large token counts. */
   abbreviate?: boolean
   /** Minimal absolute value to display when rounding would produce zero */
   minimumNonZero?: number
@@ -274,8 +275,7 @@ function formatNumberWithSuffix(
 ): string {
   const abs = Math.abs(value)
   if (abbreviate && abs >= 1000) {
-    const result = value / 1000
-    return `${removeTrailingZeros(result.toFixed(1))}k`
+    return formatCompactCount(value, { maximumFractionDigits: 1 })
   }
 
   const digits = getFractionDigits(value, digitsLarge, digitsSmall)

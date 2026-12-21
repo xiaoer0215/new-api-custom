@@ -16,22 +16,29 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { formatCompactCount } from '@/lib/compact-count'
+
 // ----------------------------------------------------------------------------
 // Rankings formatting helpers
 // ----------------------------------------------------------------------------
 
-/** Format a token count as `1.2B`, `42M`, `980K`, or `512`. */
+/** Keep more precision for small totals within each unit. */
 export function formatTokens(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return '0'
-  if (value >= 1_000_000_000_000)
-    return `${(value / 1_000_000_000_000).toFixed(2)}T`
-  if (value >= 1_000_000_000)
-    return `${(value / 1_000_000_000).toFixed(value >= 10_000_000_000 ? 1 : 2)}B`
-  if (value >= 1_000_000)
-    return `${(value / 1_000_000).toFixed(value >= 10_000_000 ? 1 : 2)}M`
-  if (value >= 1_000)
-    return `${(value / 1_000).toFixed(value >= 10_000 ? 0 : 1)}K`
-  return value.toLocaleString()
+  if (value < 1_000) return value.toLocaleString()
+  let digits = 2
+  if (value < 1_000_000) {
+    digits = value < 10_000 ? 1 : 0
+  } else if (
+    (value >= 10_000_000 && value < 1_000_000_000) ||
+    (value >= 10_000_000_000 && value < 1_000_000_000_000)
+  ) {
+    digits = 1
+  }
+  return formatCompactCount(value, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })
 }
 
 /** Format a 0..1 share as a percentage with two decimals. */

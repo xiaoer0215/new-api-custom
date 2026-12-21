@@ -102,20 +102,18 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
     if (end && maxDays > period) void history.query.refetch()
     if (start && split) void breakdown.refetch()
   }
+  const splitRows = split ? breakdown.data : undefined
   const daily = useMemo(
-    () => aggregateUsage(start, end, usage.data?.rows ?? []),
-    [start, end, usage.data]
+    () => aggregateUsage(start, end, usage.data?.rows ?? [], splitRows),
+    [start, end, usage.data, splitRows]
   )
-  const live = useMemo(() => {
-    if (!hourly && !split) return daily
-    return aggregateUsage(
-      start,
-      end,
-      usage.data?.rows ?? [],
-      split ? breakdown.data : undefined,
+  const live = useMemo(
+    () =>
       hourly
-    )
-  }, [hourly, split, daily, start, end, usage.data, breakdown.data])
+        ? aggregateUsage(start, end, usage.data?.rows ?? [], splitRows, true)
+        : daily,
+    [hourly, daily, start, end, usage.data, splitRows]
+  )
   const ranking = useMemo(() => rankUsage(live, key), [live, key])
   const past = history.query.data
   const historyStart = history.start
@@ -123,6 +121,9 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
     if (!past || maxDays <= period) return daily.points
     return activityDays(historyStart, end, past, daily.points)
   }, [historyStart, end, past, daily, maxDays, period])
+  // Only the selected period has separate input and output counts.
+  const activityLoading = split ? breakdown.isLoading : history.query.isLoading
+  const activityReady = split ? !failed && !!splitRows : !activityLoading
   const selectDay = useCallback(
     (day: number) => {
       openLog(
@@ -156,6 +157,7 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
     name: labels[line],
     color: `var(--usage-${line})`,
   }))
+  const totalRequests = Number(user?.request_count) || 0
   const summary = [
     [
       t('Daily average'),
@@ -165,7 +167,10 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
     [t('Total consumed'), formatCredits(Number(user?.used_quota) || 0)],
     [
       t('Total requests'),
-      formatNumber(Number(user?.request_count) || 0, locale),
+      totalRequests >= 100_000
+        ? formatCredits(totalRequests)
+        : formatNumber(totalRequests, locale),
+      formatNumber(totalRequests, locale),
     ],
   ]
   return (
@@ -317,13 +322,16 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
           />
         </div>
         <dl className='overview-totals bg-muted/20 grid grid-cols-2 gap-y-3 border-t py-3 sm:grid-cols-4'>
-          {summary.map(([label, value], i) => (
+          {summary.map(([label, value, fullValue], i) => (
             <div
               key={label}
               className='flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 px-3 even:border-s sm:not-first:border-s xl:px-5'
             >
               <dt className='text-muted-foreground text-xs'>{label}</dt>
-              <dd className='text-sm font-semibold [overflow-wrap:anywhere]'>
+              <dd
+                title={fullValue}
+                className='text-sm font-semibold [overflow-wrap:anywhere]'
+              >
                 {value}{' '}
                 {i < 3 && (
                   <span className='text-muted-foreground text-[11px] font-normal'>
@@ -335,7 +343,7 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
           ))}
         </dl>
       </section>
-      {ready && history.query.isError && !history.query.data && (
+      {ready && !split && history.query.isError && !history.query.data && (
         <p role='status' className='text-muted-foreground text-xs'>
           {t('Usage history is unavailable. Showing the selected period.')}{' '}
           <button
@@ -347,15 +355,15 @@ export function SummaryCards({ user }: { user: AuthUser | null }) {
           </button>
         </p>
       )}
-      {ready && !history.query.isLoading && (
+      {ready && activityReady && (
         <UsageActivity
-          days={calendar}
+          days={split ? daily.points : calendar}
           logRangeDays={maxDays}
-          metric={key === 'requests' || key === 'credits' ? key : 'tokens'}
+          metric={key}
           onSelect={selectDay}
         />
       )}
-      {ready && history.query.isLoading && (
+      {ready && activityLoading && (
         <div className='text-muted-foreground bg-card grid h-48 place-items-center rounded-md border text-xs'>
           {t('Loading')}
         </div>

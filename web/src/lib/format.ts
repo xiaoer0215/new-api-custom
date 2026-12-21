@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { formatCompactCount } from '@/lib/compact-count'
 import dayjs from '@/lib/dayjs'
 
 import {
@@ -67,16 +68,7 @@ export function formatCompactNumber(
 }
 
 export function formatCredits(value: number): string {
-  if (!Number.isFinite(value)) return '-'
-  if (Math.abs(value) < 1_000_000) {
-    if (Math.abs(value) >= 1_000) {
-      return `${Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value / 1_000)}K`
-    }
-    return Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(
-      value
-    )
-  }
-  return `${Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value / 1_000_000)}M`
+  return formatCompactCount(value)
 }
 
 export function formatPercent(value: number | null | undefined): string {
@@ -281,13 +273,16 @@ export function formatLogQuota(quota: number): string {
 }
 
 /**
- * Format tokens count with K/M suffixes
+ * Format token counts in usage logs with fixed precision.
  */
 export function formatTokens(tokens: number): string {
   if (tokens === 0) return '-'
-  if (tokens < 1000) return tokens.toString()
-  if (tokens < 1000000) return `${(tokens / 1000).toFixed(1)}K`
-  return `${(tokens / 1000000).toFixed(2)}M`
+  if (Math.abs(tokens) < 1000) return tokens.toString()
+  const digits = Math.abs(tokens) < 1_000_000 ? 1 : 2
+  return formatCompactCount(tokens, {
+    maximumFractionDigits: digits,
+    minimumFractionDigits: digits,
+  })
 }
 
 /**

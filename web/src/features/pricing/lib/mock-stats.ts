@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { formatCompactCount } from '@/lib/compact-count'
+
 import type { PricingModel } from '../types'
 import {
   hashStringToSeed,
@@ -316,7 +318,6 @@ export function buildGroupPerformance(model: PricingModel): GroupPerformance[] {
   const baseSeed = hashStringToSeed(model.model_name)
 
   return targets
-    .slice()
     .sort((a, b) => a.localeCompare(b))
     .map<GroupPerformance>((group) => {
       const rand = seededRandom(baseSeed ^ hashStringToSeed(group))
@@ -485,10 +486,11 @@ export function aggregateUptime(points: UptimeDayPoint[]): {
 /** Compact integer formatter for token counts in apps tab. */
 export function formatTokenVolume(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return '0'
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`
-  return n.toString()
+  if (n < 1_000) return n.toString()
+  return formatCompactCount(n, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -811,32 +813,34 @@ export function buildRateLimits(model: PricingModel): RateLimit[] {
   const targets = groups.length > 0 ? groups : ['default']
   const cat = apiCategoryOf(model)
   const baseSeed = hashStringToSeed(`${model.model_name}:rl`)
-  const isHeavy = cat === 'image' || cat === 'video'
-  const isLight = cat === 'embedding'
-  const baseRpm = isHeavy ? 60 : isLight ? 5_000 : 500
-  const baseTpm = isHeavy ? 0 : isLight ? 1_000_000 : 200_000
-  const baseRpd = isHeavy ? 1_000 : isLight ? 100_000 : 10_000
+  let base = { rpm: 500, tpm: 200_000, rpd: 10_000 }
+  if (cat === 'image' || cat === 'video') {
+    base = { rpm: 60, tpm: 0, rpd: 1_000 }
+  } else if (cat === 'embedding') {
+    base = { rpm: 5_000, tpm: 1_000_000, rpd: 100_000 }
+  }
 
   return targets
-    .slice()
     .sort((a, b) => a.localeCompare(b))
     .map((group) => {
       const rand = seededRandom(baseSeed ^ hashStringToSeed(group))
       const tier = 0.6 + rand() * 1.4
       return {
         group,
-        rpm: Math.round((baseRpm * tier) / 10) * 10,
-        tpm: baseTpm === 0 ? 0 : Math.round((baseTpm * tier) / 1_000) * 1_000,
-        rpd: Math.round((baseRpd * tier) / 100) * 100,
+        rpm: Math.round((base.rpm * tier) / 10) * 10,
+        tpm: base.tpm === 0 ? 0 : Math.round((base.tpm * tier) / 1_000) * 1_000,
+        rpd: Math.round((base.rpd * tier) / 100) * 100,
       }
     })
 }
 
 /** Format an integer rate-limit value compactly. */
 export function formatRateLimit(value: number): string {
-  if (value <= 0) return '—'
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
-  if (value >= 1_000)
-    return `${(value / 1_000).toFixed(value >= 10_000 ? 0 : 1)}K`
-  return value.toLocaleString()
+  if (!Number.isFinite(value) || value <= 0) return '—'
+  if (value < 1_000) return value.toLocaleString()
+  const digits = value >= 10_000 && value < 1_000_000 ? 0 : 1
+  return formatCompactCount(value, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })
 }

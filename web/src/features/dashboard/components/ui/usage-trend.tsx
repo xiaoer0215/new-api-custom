@@ -26,10 +26,16 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from '@/components/ui/chart'
+import { formatCompactCount } from '@/lib/compact-count'
 import { formatNumber } from '@/lib/format'
 
 export type TrendSeries = { key: string; name: string; color: string }
 export type TrendPoint = { date: string; [key: string]: number | string }
+
+function formatAxisCount(value: number) {
+  if (Math.abs(value) < 1000) return formatNumber(value)
+  return formatCompactCount(value, { maximumFractionDigits: 1 })
+}
 
 export function UsageTrend({
   data,
@@ -128,17 +134,11 @@ export function UsageTrend({
             />
             <YAxis
               allowDecimals={allowDecimals}
-              width={48}
+              width='auto'
               axisLine={false}
               tickLine={false}
               tick={{ fontSize: 11 }}
-              tickFormatter={(v) => {
-                if (Math.abs(v) >= 1000000) {
-                  return `${(v / 1000000).toFixed(1)}M`
-                }
-                if (Math.abs(v) >= 1000) return `${(v / 1000).toFixed(1)}K`
-                return formatNumber(v)
-              }}
+              tickFormatter={formatAxisCount}
             />
             {rightSeries && (
               <YAxis
@@ -146,11 +146,11 @@ export function UsageTrend({
                 orientation='right'
                 allowDecimals={false}
                 domain={[0, (max: number) => Math.max(2, max + 1)]}
-                width={38}
+                width='auto'
                 axisLine={false}
                 tickLine={false}
                 tick={{ fontSize: 11, fill: rightSeries.color }}
-                tickFormatter={(v) => formatNumber(v)}
+                tickFormatter={formatAxisCount}
               />
             )}
             <ChartTooltip

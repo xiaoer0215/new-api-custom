@@ -644,6 +644,16 @@ function renderModelDetails(target: PricingModel) {
   )
 }
 
+it('compacts large context and output limits in model details', () => {
+  renderModelDetails({
+    ...model,
+    context_length: 2_000_000_000,
+    max_output_tokens: 999_999_999,
+  })
+  expect(screen.getByText('2B')).toBeInTheDocument()
+  expect(screen.getByText('1B')).toBeInTheDocument()
+})
+
 it('shows the chat token price beside a plugin that cannot use it when ordinary requests still pay it', async () => {
   renderModelDetails({
     ...model,

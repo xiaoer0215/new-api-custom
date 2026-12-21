@@ -18,6 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { TFunction } from 'i18next'
 
+import { formatCompactCount } from '@/lib/compact-count'
+
 import { DEFAULT_DISCOUNT_RATE } from '../constants'
 
 // ============================================================================
@@ -36,16 +38,14 @@ export function formatCreemPrice(
 }
 
 /**
- * Format large quota numbers with K/M suffix
+ * Format large product quotas with a fixed decimal place.
  */
 export function formatQuotaShort(quota: number): string {
-  if (quota >= 1000000) {
-    return `${(quota / 1000000).toFixed(1)}M`
-  }
-  if (quota >= 1000) {
-    return `${(quota / 1000).toFixed(1)}K`
-  }
-  return quota.toString()
+  if (quota < 1_000) return quota.toString()
+  return formatCompactCount(quota, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
 }
 
 /**

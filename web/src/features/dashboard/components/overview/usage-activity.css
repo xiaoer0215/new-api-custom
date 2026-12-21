@@ -5,13 +5,6 @@
   --heat-2: color-mix(in srgb, var(--heat-5) 36%, var(--card));
   --heat-3: color-mix(in srgb, var(--heat-5) 58%, var(--card));
   --heat-4: color-mix(in srgb, var(--heat-5) 80%, var(--card));
-  --heat-5: var(--usage-tokens);
-}
-.usage-activity[data-metric='requests'] {
-  --heat-5: var(--usage-requests);
-}
-.usage-activity[data-metric='credits'] {
-  --heat-5: var(--usage-credits);
 }
 .dark .usage-activity {
   --heat-0: #293547;
@@ -82,9 +75,11 @@
   cursor: help;
 }
 .usage-calendar[data-short='true'] {
-  display: flex;
+  --columns: var(--days);
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-template-rows: none;
   max-width: none;
-  gap: 6px;
+  gap: 30px clamp(3px, 0.5cqw, 6px);
   padding-top: 22px;
 }
 .usage-calendar[data-short='true'] :is(.usage-weekday, .usage-month) {
@@ -92,8 +87,19 @@
 }
 .usage-calendar[data-short='true'] .usage-day {
   position: relative;
-  flex: 1;
-  height: 26px;
+  grid-area: auto;
+  height: clamp(26px, 3cqw, 36px);
+  border-radius: 4px;
+}
+@container usage-activity (width < 60rem) {
+  .usage-calendar[data-short='true'] {
+    --columns: min(15, var(--days));
+  }
+}
+@container usage-activity (width < 26rem) {
+  .usage-calendar[data-short='true'] {
+    --columns: min(10, var(--days));
+  }
 }
 .usage-day[data-date]::before {
   position: absolute;
