@@ -25,7 +25,62 @@ func ChannelQualitySettings(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	common.ApiSuccess(c, gin.H{"config": cfg, "default_prompt": qualityPrompt, "abilities": abilities})
+	visible, consoleEnabled := model.GroupQualityVisibility()
+	common.ApiSuccess(c, gin.H{"config": cfg, "default_prompt": qualityPrompt, "abilities": abilities, "user_visible": visible, "console_enabled": consoleEnabled})
+}
+
+func SetGroupQualityVisibility(c *gin.Context) {
+	var request struct {
+		Visible *bool `json:"visible"`
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1024)
+	if c.ShouldBindJSON(&request) != nil || request.Visible == nil {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid request"))
+		return
+	}
+	if err := model.SetGroupQualityVisibility(*request.Visible); err != nil {
+		qualityUnavailable(c, err)
+		return
+	}
+	recordManageAudit(c, "channel.quality.visibility", map[string]any{"visible": *request.Visible})
+	common.ApiSuccess(c, true)
+}
+
+func GetQualityDisplayGroups(c *gin.Context) {
+	cfg, err := model.QualityConfig()
+	if err != nil {
+		qualityUnavailable(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	common.ApiSuccess(c, gin.H{
+		"groups":           qualityNames(c, cfg.Groups),
+		"published_groups": cfg.PublishedGroups,
+	})
+}
+
+func SetQualityDisplayGroups(c *gin.Context) {
+	var request struct {
+		PublishedGroups common.RawMessage `json:"published_groups"`
+	}
+	var groups []string
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 48<<10)
+	// An omitted field must never switch a restricted list back to automatic.
+	if common.DecodeJsonBody(c.Request.Body, &request) != nil || len(request.PublishedGroups) == 0 ||
+		common.Unmarshal(request.PublishedGroups, &groups) != nil || len(groups) > 100 {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid request"))
+		return
+	}
+	if err := model.SetPublishedQualityGroups(groups); err != nil {
+		if errors.Is(err, model.ErrInvalidQualityGroup) {
+			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid request"))
+			return
+		}
+		qualityUnavailable(c, err)
+		return
+	}
+	recordManageAudit(c, "channel.quality.display_groups", map[string]any{"published_groups": groups})
+	common.ApiSuccess(c, true)
 }
 
 func SaveChannelQualitySettings(c *gin.Context) {

@@ -88,6 +88,9 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.POST("/site/logo/upload", middleware.AdminAuth(), controller.UploadLogoImage)
 		apiRouter.POST("/site/favicon/upload", middleware.AdminAuth(), controller.UploadFaviconImage)
 		apiRouter.POST("/site/contact/upload", middleware.AdminAuth(), controller.UploadContactImage)
+		groupQuality := apiRouter.Group("/group_quality", middleware.DisableCache(), middleware.UserAuth(), middleware.GroupQualityAccess())
+		groupQuality.GET("", controller.GetGroupQuality)
+		groupQuality.GET("/svg/:id", controller.GetGroupQualitySVG)
 		// Retired clients must not trigger expensive on-demand group aggregation.
 		apiRouter.GET("/group_monitor/status", func(c *gin.Context) {
 			c.Status(http.StatusGone)

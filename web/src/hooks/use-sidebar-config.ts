@@ -56,6 +56,7 @@ const DEFAULT_SIDEBAR_MODULES: SidebarModulesAdminConfig = {
     midjourney: true,
     task: true,
     status_board: true,
+    group_quality: false,
   },
   personal: {
     enabled: true,
@@ -119,6 +120,7 @@ const URL_TO_CONFIG_MAP: Record<string, { section: string; module: string }> = {
   '/usage-logs/drawing': { section: 'console', module: 'midjourney' },
   '/usage-logs/task': { section: 'console', module: 'task' },
   '/status-board': { section: 'console', module: 'status_board' },
+  '/group-quality': { section: 'console', module: 'group_quality' },
   '/wallet': { section: 'personal', module: 'topup' },
   '/red-packets': { section: 'personal', module: 'red_packets' },
   '/affiliate': { section: 'personal', module: 'affiliate' },
@@ -195,6 +197,7 @@ function isModuleEnabled(
   }
 
   const { section, module } = mapping
+  if (url === '/group-quality' && isAdmin) return true
   const adminSection = adminConfig[section]
   const adminAllowed = Boolean(
     adminSection && adminSection.enabled && adminSection[module] === true

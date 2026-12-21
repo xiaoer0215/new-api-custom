@@ -518,6 +518,9 @@ func validateOptionValue(key string, value string) error {
 }
 
 func UpdateOption(key string, value string) error {
+	if key == "SidebarModulesAdmin" {
+		return UpdateOptionsBulk(map[string]string{key: value})
+	}
 	if key == "AffiliateHoldDays" {
 		return UpdateOptionsBulk(map[string]string{key: value})
 	}
@@ -711,7 +714,7 @@ func updateOptionMap(key string, value string) (err error) {
 	if old, ok := common.OptionMap[key]; !ok || old != value {
 		defer func() {
 			if err == nil {
-				if key == system_setting.SiteThemeOptionKey || key == "SiteCornerRadius" {
+				if key == system_setting.SiteThemeOptionKey || key == "SiteCornerRadius" || key == "SidebarModulesAdmin" {
 					common.NotifyConsoleAppearance()
 				}
 				RecordPricingOption(key, value)

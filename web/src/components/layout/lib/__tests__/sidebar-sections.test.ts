@@ -43,6 +43,7 @@ describe('sidebar workspace arrangement', () => {
           { title: 'Dashboard', url: '/dashboard/models' },
           { title: 'Overview', url: '/dashboard/overview' },
           { title: 'Tickets', url: '/ticket', badge: '3' },
+          { title: 'Group quality', url: '/group-quality' },
           {
             title: 'Tasks',
             url: '/usage-logs/task',
@@ -75,12 +76,13 @@ describe('sidebar workspace arrangement', () => {
     ])
     expect(sections.monitor.map((item) => item.url)).toEqual([
       '/status-board',
+      '/group-quality',
       '/usage-logs/task',
       '/ticket',
     ])
     expect(sections.monitor[0].external).toBe(true)
-    expect(sections.monitor[1].activeUrls).toEqual(['/usage-logs/drawing'])
-    expect(sections.monitor[2].badge).toBe('3')
+    expect(sections.monitor[2].activeUrls).toEqual(['/usage-logs/drawing'])
+    expect(sections.monitor[3].badge).toBe('3')
     expect(sections.admin).toEqual(groups[3].items)
     expect(groups[1].items[0].title).toBe('Keys')
   })

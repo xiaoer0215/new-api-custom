@@ -20,6 +20,7 @@ For commercial licensing, please contact support@quantumnous.com
 import {
   Activity,
   Box,
+  ClipboardCheck,
   CreditCard,
   Crown,
   FileText,
@@ -160,6 +161,11 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             url: '/status-board',
             icon: Activity,
             external: true,
+          },
+          {
+            title: t('Group quality'),
+            url: '/group-quality',
+            icon: ClipboardCheck,
           },
           {
             title: t('Ticket center'),

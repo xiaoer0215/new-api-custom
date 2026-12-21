@@ -15,7 +15,8 @@ const affected = {
   tickets: ['ticket'],
   'ticket-unread': ['ticket-unread'],
   packets: ['red-packets'],
-  compensation: ['compensation-benefits', 'user-groups'],
+  compensation: ['compensation-benefits', 'user-groups', 'group-quality'],
+  'group-quality': ['group-quality'],
   keys: ['keys'],
 } as const
 

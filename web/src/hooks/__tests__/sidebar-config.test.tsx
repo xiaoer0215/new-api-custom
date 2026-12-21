@@ -102,11 +102,52 @@ function sidebarFor(
       membershipVisible: useIsSidebarModuleVisible('/console/member_upgrade'),
       securityVisible: useIsSidebarModuleVisible('/security'),
       auditVisible: useIsSidebarModuleVisible('/usage-logs/audit'),
+      qualityVisible: useIsSidebarModuleVisible('/group-quality'),
     }),
     { wrapper: Wrapper }
   )
   return result
 }
+
+describe('group quality visibility', () => {
+  it.each([
+    { enabled: true },
+    { enabled: true, group_quality: false },
+    { enabled: false, group_quality: true },
+  ])('hides the link and page only for users when disabled (%j)', (config) => {
+    const { result } = sidebarFor(
+      { console: config },
+      { console: { group_quality: true } }
+    )
+    const linked = () =>
+      result.current.groups
+        .flatMap((group) => group.items)
+        .some((item) => item.url === '/group-quality')
+    expect(result.current.qualityVisible).toBe(false)
+    expect(linked()).toBe(false)
+    act(() => {
+      useAuthStore
+        .getState()
+        .auth.setUser({ id: 1, username: 'admin', role: ROLE.ADMIN })
+    })
+    expect(result.current.qualityVisible).toBe(true)
+    expect(linked()).toBe(true)
+  })
+  it('requires an explicit opt-in and preserves it across settings saves', () => {
+    expect(sidebarFor().result.current.qualityVisible).toBe(false)
+    const config = parseSidebarModulesAdmin('{"console":{"enabled":true}}')
+    expect(config.console.group_quality).toBe(false)
+    config.console.group_quality = true
+    const saved = parseSidebarModulesAdmin(serializeSidebarModulesAdmin(config))
+    const { result } = sidebarFor(saved)
+    expect(result.current.qualityVisible).toBe(true)
+    expect(
+      result.current.groups
+        .flatMap((group) => group.items)
+        .some((item) => item.url === '/group-quality')
+    ).toBe(true)
+  })
+})
 
 describe('membership notification links', () => {
   it.each([

@@ -1,5 +1,5 @@
 import { useRouterState } from '@tanstack/react-router'
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { DEFAULT_SYSTEM_NAME } from '@/lib/constants'
@@ -31,6 +31,7 @@ const EXACT_ROUTE_TITLES: Record<string, string> = {
   '/group-monitor': 'Group Monitor',
   '/status-board': 'Status Board',
   '/status-board/history': 'Incidents',
+  '/group-quality': 'Group quality',
   '/ticket': 'Support Tickets',
   '/wallet': 'Wallet',
   '/dashboard': 'Dashboard',
@@ -162,16 +163,14 @@ export function useLocalizedDocumentTitle() {
   })
   const config = useSystemConfigStore((state) => state.config)
   const systemName = config.systemName
-  const pathnameRef = useRef(pathname)
-  pathnameRef.current = pathname
 
   useEffect(() => {
     const apply = () => {
       // Use the committed router pathname. Reading window.location first can
       // observe the previous URL during a client-side navigation transition.
-      const pageTitleKey = resolvePageTitleKey(pathnameRef.current)
+      const pageTitleKey = resolvePageTitleKey(pathname)
       const isBrandedHome =
-        normalizePath(pathnameRef.current) === '/' &&
+        normalizePath(pathname) === '/' &&
         Boolean(config.systemSubtitle?.trim())
       const title = getResolvedDocumentTitle(
         pageTitleKey && !isBrandedHome ? t(pageTitleKey) : '',

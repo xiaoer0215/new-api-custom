@@ -105,6 +105,7 @@ import {
 import { MonitorTabs } from './monitor-tabs'
 import { getPageCount, getPageRows } from './pagination'
 import { QualityResult, useQualityResults } from './quality-result'
+import { QualitySettings } from './quality-settings'
 import { monitorRefresh } from './refresh'
 import type { ChannelMonitorTabKey } from './section-registry'
 import type {
@@ -1718,41 +1719,48 @@ export function ChannelMonitorPage({
                     </Label>
                   </div>
                   {tab === 'stability' && (
-                    <Select
-                      value={statusFilter}
-                      onValueChange={(v) => {
-                        setStatusFilter(v || 'All')
-                        setTablePage('stability', 1)
-                      }}
-                    >
-                      <SelectTrigger
-                        className='h-7 w-auto rounded-lg text-xs'
-                        aria-label={t('Quality tests')}
+                    <div className='col-span-2 flex min-w-0 flex-wrap items-center gap-2 @4xl:col-span-1'>
+                      <Select
+                        value={statusFilter}
+                        onValueChange={(v) => {
+                          setStatusFilter(v || 'All')
+                          setTablePage('stability', 1)
+                        }}
                       >
-                        <SelectValue>
-                          {t('Quality tests')} ·{' '}
-                          {t(
-                            statusFilter === 'Degraded'
-                              ? 'Quality degraded'
-                              : statusFilter
-                          )}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {statusFilters.map((filter) => (
-                            <SelectItem key={filter.label} value={filter.label}>
-                              {t(
-                                filter.label === 'Degraded'
-                                  ? 'Quality degraded'
-                                  : filter.label
-                              )}{' '}
-                              ({orderedChannels.filter(filter.matches).length})
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
+                        <SelectTrigger
+                          className='h-7 w-auto rounded-lg text-xs'
+                          aria-label={t('Quality tests')}
+                        >
+                          <SelectValue>
+                            {t('Quality tests')} ·{' '}
+                            {t(
+                              statusFilter === 'Degraded'
+                                ? 'Quality degraded'
+                                : statusFilter
+                            )}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            {statusFilters.map((filter) => (
+                              <SelectItem
+                                key={filter.label}
+                                value={filter.label}
+                              >
+                                {t(
+                                  filter.label === 'Degraded'
+                                    ? 'Quality degraded'
+                                    : filter.label
+                                )}{' '}
+                                ({orderedChannels.filter(filter.matches).length}
+                                )
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                      <QualitySettings />
+                    </div>
                   )}
                 </div>
                 <TabsContent value='stability' className='min-w-0'>

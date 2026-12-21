@@ -99,6 +99,18 @@ it('coalesces split events, ignores unknown topics and updates only affected cac
   )
 })
 
+it('coalesces quality updates and leaves unrelated data and immutable samples alone', async () => {
+  const snapshot = ['group-quality', 17, 'zh']
+  const sample = ['group-quality-svg', 17, 'default', 5]
+  client.setQueryData(snapshot, 1)
+  client.setQueryData(sample, 1)
+  stream.enqueue(encoder.encode('data:group-quality\n\ndata:group-quality\n\n'))
+  await vi.advanceTimersByTimeAsync(300)
+  expect(client.invalidateQueries).toHaveBeenCalledTimes(1)
+  expect(client.getQueryState(snapshot)?.isInvalidated).toBe(true)
+  expect(client.getQueryState(sample)?.isInvalidated).toBe(false)
+})
+
 it('refreshes the shared site status once when the theme and radius change together', async () => {
   stream.enqueue(encoder.encode('data:appearance\n\ndata:appearance\n\n'))
   await vi.advanceTimersByTimeAsync(300)

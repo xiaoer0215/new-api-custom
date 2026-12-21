@@ -1,5 +1,6 @@
 import {
   Activity,
+  ClipboardCheck,
   ClipboardList,
   Crown,
   FileText,
@@ -32,6 +33,7 @@ const order = {
     '/usage-logs/common',
     '/usage-logs/audit',
     '/status-board',
+    '/group-quality',
     '/usage-logs/task',
     '/ticket',
     '/console/site_message',
@@ -46,6 +48,7 @@ const icons = new Map<string, React.ElementType>([
   ['/usage-logs/common', FileText],
   ['/usage-logs/audit', ClipboardList],
   ['/status-board', Activity],
+  ['/group-quality', ClipboardCheck],
   ['/usage-logs/task', ListChecks],
   ['/ticket', TicketCheck],
   ['/console/site_message', Mail],

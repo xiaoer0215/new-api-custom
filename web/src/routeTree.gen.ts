@@ -32,6 +32,7 @@ import { Route as errors500RouteImport } from './routes/(errors)/500'
 import { Route as errors503RouteImport } from './routes/(errors)/503'
 import { Route as AuthenticatedChat2linkRouteImport } from './routes/_authenticated/chat2link'
 import { Route as AuthenticatedGroupMonitorRouteImport } from './routes/_authenticated/group-monitor'
+import { Route as AuthenticatedGroupQualityRouteImport } from './routes/_authenticated/group-quality'
 import { Route as AuthenticatedSystemSettingsRouteRouteImport } from './routes/_authenticated/system-settings/route'
 import { Route as AuthenticatedTicketRouteImport } from './routes/_authenticated/ticket'
 import { Route as AboutIndexRouteImport } from './routes/about/index'
@@ -225,6 +226,12 @@ const AuthenticatedGroupMonitorRoute =
   AuthenticatedGroupMonitorRouteImport.update({
     id: '/group-monitor',
     path: '/group-monitor',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedGroupQualityRoute =
+  AuthenticatedGroupQualityRouteImport.update({
+    id: '/group-quality',
+    path: '/group-quality',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedSystemSettingsRouteRoute =
@@ -717,6 +724,7 @@ export interface FileRoutesByFullPath {
   '/503': typeof errors503Route
   '/chat2link': typeof AuthenticatedChat2linkRoute
   '/group-monitor': typeof AuthenticatedGroupMonitorRouteWithChildren
+  '/group-quality': typeof AuthenticatedGroupQualityRoute
   '/ticket': typeof AuthenticatedTicketRouteWithChildren
   '/oauth/$provider': typeof OauthProviderRoute
   '/status-board/history': typeof StatusBoardHistoryRoute
@@ -817,6 +825,7 @@ export interface FileRoutesByTo {
   '/500': typeof errors500Route
   '/503': typeof errors503Route
   '/chat2link': typeof AuthenticatedChat2linkRoute
+  '/group-quality': typeof AuthenticatedGroupQualityRoute
   '/oauth/$provider': typeof OauthProviderRoute
   '/status-board/history': typeof StatusBoardHistoryRoute
   '/about': typeof AboutIndexRoute
@@ -922,6 +931,7 @@ export interface FileRoutesById {
   '/(errors)/503': typeof errors503Route
   '/_authenticated/chat2link': typeof AuthenticatedChat2linkRoute
   '/_authenticated/group-monitor': typeof AuthenticatedGroupMonitorRouteWithChildren
+  '/_authenticated/group-quality': typeof AuthenticatedGroupQualityRoute
   '/_authenticated/ticket': typeof AuthenticatedTicketRouteWithChildren
   '/oauth/$provider': typeof OauthProviderRoute
   '/status-board/history': typeof StatusBoardHistoryRoute
@@ -1027,6 +1037,7 @@ export interface FileRouteTypes {
     | '/503'
     | '/chat2link'
     | '/group-monitor'
+    | '/group-quality'
     | '/ticket'
     | '/oauth/$provider'
     | '/status-board/history'
@@ -1127,6 +1138,7 @@ export interface FileRouteTypes {
     | '/500'
     | '/503'
     | '/chat2link'
+    | '/group-quality'
     | '/oauth/$provider'
     | '/status-board/history'
     | '/about'
@@ -1231,6 +1243,7 @@ export interface FileRouteTypes {
     | '/(errors)/503'
     | '/_authenticated/chat2link'
     | '/_authenticated/group-monitor'
+    | '/_authenticated/group-quality'
     | '/_authenticated/ticket'
     | '/oauth/$provider'
     | '/status-board/history'
@@ -1497,6 +1510,13 @@ declare module '@tanstack/react-router' {
       path: '/group-monitor'
       fullPath: '/group-monitor'
       preLoaderRoute: typeof AuthenticatedGroupMonitorRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/group-quality': {
+      id: '/_authenticated/group-quality'
+      path: '/group-quality'
+      fullPath: '/group-quality'
+      preLoaderRoute: typeof AuthenticatedGroupQualityRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/system-settings': {
@@ -2182,6 +2202,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSystemSettingsRouteRoute: typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   AuthenticatedChat2linkRoute: typeof AuthenticatedChat2linkRoute
   AuthenticatedGroupMonitorRoute: typeof AuthenticatedGroupMonitorRouteWithChildren
+  AuthenticatedGroupQualityRoute: typeof AuthenticatedGroupQualityRoute
   AuthenticatedTicketRoute: typeof AuthenticatedTicketRouteWithChildren
   AuthenticatedAdminAccountOpsRoute: typeof AuthenticatedAdminAccountOpsRoute
   AuthenticatedAdminChannelOperationsRoute: typeof AuthenticatedAdminChannelOperationsRoute
@@ -2238,6 +2259,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedSystemSettingsRouteRouteWithChildren,
   AuthenticatedChat2linkRoute: AuthenticatedChat2linkRoute,
   AuthenticatedGroupMonitorRoute: AuthenticatedGroupMonitorRouteWithChildren,
+  AuthenticatedGroupQualityRoute: AuthenticatedGroupQualityRoute,
   AuthenticatedTicketRoute: AuthenticatedTicketRouteWithChildren,
   AuthenticatedAdminAccountOpsRoute: AuthenticatedAdminAccountOpsRoute,
   AuthenticatedAdminChannelOperationsRoute:

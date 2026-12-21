@@ -23,6 +23,7 @@ const (
 	ConsoleCompensation  ConsoleTopic = "compensation"
 	ConsoleKeys          ConsoleTopic = "keys"
 	ConsoleAppearance    ConsoleTopic = "appearance"
+	ConsoleGroupQuality  ConsoleTopic = "group-quality"
 	ConsoleResync        ConsoleTopic = "resync"
 )
 
@@ -96,7 +97,7 @@ func (s *ConsoleSubscription) Close() {
 
 func (hub *consoleHub) deliver(change consoleChange) {
 	switch change.Topic {
-	case ConsoleBalance, ConsoleSubscriptions, ConsoleMessages, ConsoleTickets, ConsoleTicketUnread, ConsolePackets, ConsoleCompensation, ConsoleKeys, ConsoleAppearance, ConsoleResync:
+	case ConsoleBalance, ConsoleSubscriptions, ConsoleMessages, ConsoleTickets, ConsoleTicketUnread, ConsolePackets, ConsoleCompensation, ConsoleKeys, ConsoleAppearance, ConsoleGroupQuality, ConsoleResync:
 	default:
 		return
 	}
@@ -121,7 +122,7 @@ func (hub *consoleHub) deliver(change consoleChange) {
 	for _, connections := range hub.users {
 		for s := range connections {
 			switch change.Topic {
-			case ConsolePackets, ConsoleAppearance, ConsoleResync:
+			case ConsolePackets, ConsoleAppearance, ConsoleGroupQuality, ConsoleResync:
 				notify(s)
 			case ConsoleTickets, ConsoleTicketUnread:
 				if s.admin {
@@ -158,6 +159,10 @@ func NotifyConsoleAppearance() {
 
 func NotifyRedPackets() {
 	publishConsoleChange(consoleChange{Topic: ConsolePackets})
+}
+
+func NotifyGroupQuality() {
+	publishConsoleChange(consoleChange{Topic: ConsoleGroupQuality})
 }
 
 const consoleChannel = "new-api:console:changes:v1"

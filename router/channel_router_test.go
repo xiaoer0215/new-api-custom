@@ -25,6 +25,9 @@ func TestChannelDefaultBaseURLsRequireReadPermission(t *testing.T) {
 }
 
 func TestChannelStatusRoutesUseExpectedPermissions(t *testing.T) {
+	assertChannelRoutePermission(t, http.MethodPut, "/quality/visibility", authz.ChannelSensitiveWrite, controller.SetGroupQualityVisibility)
+	assertChannelRoutePermission(t, http.MethodGet, "/quality/display-groups", authz.ChannelSensitiveWrite, controller.GetQualityDisplayGroups)
+	assertChannelRoutePermission(t, http.MethodPut, "/quality/display-groups", authz.ChannelSensitiveWrite, controller.SetQualityDisplayGroups)
 	assertChannelRoutePermission(t, http.MethodGet, "/priority/order", authz.ChannelRead, controller.GetChannelPriorityOrder)
 	assertChannelRoutePermission(t, http.MethodPost, "/priority/reorder", authz.ChannelWrite, controller.ReorderChannelPriority)
 	assertChannelRoutePermission(t, http.MethodGet, "/:id/vllm/status", authz.ChannelRead, controller.GetVLLMChannelStatus)

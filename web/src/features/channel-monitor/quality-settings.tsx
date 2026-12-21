@@ -1,4 +1,5 @@
-import { useQuery, useMutation } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { SlidersHorizontal } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -17,7 +18,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { QualityVisibilitySwitch } from '@/features/group-quality/visibility-switch'
+import {
+  ADMIN_PERMISSION_ACTIONS,
+  ADMIN_PERMISSION_RESOURCES,
+  hasPermission,
+} from '@/lib/admin-permissions'
 import { api } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { qualityData } from './api'
 
@@ -31,27 +39,51 @@ type Config = {
   prompt: string
 }
 type Settings = {
+  user_visible?: boolean
+  console_enabled?: boolean
   config: Config
   default_prompt: string
   abilities: { channel_id: number; group: string; model: string }[]
 }
 export function QualitySettings() {
+  const user = useAuthStore((s) => s.auth.user)
+  if (
+    !user ||
+    !hasPermission(
+      user,
+      ADMIN_PERMISSION_RESOURCES.CHANNEL,
+      ADMIN_PERMISSION_ACTIONS.SENSITIVE_WRITE
+    )
+  ) {
+    return null
+  }
+  return <QualitySettingsDialog key={user.id} userId={user.id} />
+}
+
+function QualitySettingsDialog({ userId }: { userId: number }) {
   const { t } = useTranslation()
+  const client = useQueryClient()
   const [open, setOpen] = useState(false)
   const settings = useQuery({
-    queryKey: ['quality-settings'],
+    queryKey: ['quality-settings', userId],
     queryFn: () => qualityData<Settings>('settings'),
     enabled: open,
+    subscribed: open,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
     staleTime: 0,
   })
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button variant='outline' size='sm' />}>
-        {t('Configure test prompt')}
+      <DialogTrigger
+        render={<Button variant='outline' size='sm' className='h-8 text-xs' />}
+      >
+        <SlidersHorizontal aria-hidden className='size-3.5' />
+        {t('Quality test settings')}
       </DialogTrigger>
       <DialogContent className='max-h-[90dvh] overflow-y-auto sm:max-w-xl'>
         <DialogHeader>
-          <DialogTitle>{t('Configure test prompt')}</DialogTitle>
+          <DialogTitle>{t('Quality test settings')}</DialogTitle>
           <DialogDescription>
             {t(
               'The tested model returns the SVG and its four source-based scores in one response.'
@@ -63,9 +95,13 @@ export function QualitySettings() {
         )}
         {open && !settings.isError && settings.data && (
           <QualityForm
+            userId={userId}
             settings={settings.data}
             close={() => {
-              void settings.refetch()
+              void client.invalidateQueries({ queryKey: ['group-quality'] })
+              void client.invalidateQueries({
+                queryKey: ['quality-results', userId],
+              })
               setOpen(false)
             }}
           />
@@ -79,13 +115,16 @@ export function QualitySettings() {
 }
 
 function QualityForm({
+  userId,
   settings,
   close,
 }: {
+  userId: number
   settings: Settings
   close: () => void
 }) {
   const { t } = useTranslation()
+  const client = useQueryClient()
   const [cfg, set] = useState<Config>(() => ({
     ...settings.config,
     block_groups: settings.config.block_groups || [],
@@ -140,6 +179,18 @@ function QualityForm({
         save.mutate()
       }}
     >
+      {settings.user_visible !== undefined && (
+        <QualityVisibilitySwitch
+          userVisible={settings.user_visible}
+          consoleEnabled={settings.console_enabled !== false}
+          onSaved={(visible) => {
+            client.setQueryData<Settings>(
+              ['quality-settings', userId],
+              (prev) => (prev ? { ...prev, user_visible: visible } : prev)
+            )
+          }}
+        />
+      )}
       <Label>
         <Switch
           checked={cfg.enabled}
@@ -149,6 +200,11 @@ function QualityForm({
       </Label>
       <fieldset className='min-w-0'>
         <legend className='mb-2 text-sm'>{t('Groups')}</legend>
+        <p className='text-muted-foreground mb-2 text-xs leading-5'>
+          {t(
+            'Completed tests appear in Group quality for groups selected in Display settings. Users only see groups they can use.'
+          )}
+        </p>
         <div className='flex max-h-32 flex-wrap gap-x-4 gap-y-2 overflow-auto rounded-md border p-2'>
           {groups.map((g) => (
             <Label key={g}>

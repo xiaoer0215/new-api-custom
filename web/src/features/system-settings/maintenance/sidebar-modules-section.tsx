@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useEffect, useMemo } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -140,6 +140,12 @@ export function SidebarModulesSection({
         title: t('Status Board'),
         description: t('Public read-only service status page.'),
       },
+      group_quality: {
+        title: t('Group quality'),
+        description: t(
+          'Turning this off hides the page and sidebar link for users. Administrators keep access.'
+        ),
+      },
       ticket: {
         title: t('Support Tickets'),
         description: t('View and manage support requests.'),
@@ -237,6 +243,7 @@ export function SidebarModulesSection({
   }
 
   const sections = Object.entries(config)
+  const values = useWatch({ control: form.control })
 
   return (
     <SettingsSection title={t('Sidebar modules')}>
@@ -306,10 +313,7 @@ export function SidebarModulesSection({
                               <Switch
                                 checked={Boolean(field.value)}
                                 onCheckedChange={field.onChange}
-                                disabled={
-                                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                                  !form.watch(`${sectionKey}.enabled` as any)
-                                }
+                                disabled={!values[sectionKey]?.enabled}
                               />
                             </FormControl>
                           </SettingsSwitchItem>

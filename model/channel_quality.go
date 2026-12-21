@@ -14,12 +14,13 @@ import (
 )
 
 type ChannelQualityConfig struct {
-	ID          int      `json:"-" gorm:"primaryKey"`
-	Enabled     bool     `json:"enabled"`
-	GroupName   string   `json:"group" gorm:"size:64"`
-	Groups      []string `json:"groups" gorm:"serializer:json;type:text"`
-	BlockGroups []string `json:"block_groups" gorm:"serializer:json;type:text"`
-	Models      []string `json:"models" gorm:"serializer:json;type:text"`
+	ID              int      `json:"-" gorm:"primaryKey"`
+	Enabled         bool     `json:"enabled"`
+	GroupName       string   `json:"group" gorm:"size:64"`
+	Groups          []string `json:"groups" gorm:"serializer:json;type:text"`
+	BlockGroups     []string `json:"block_groups" gorm:"serializer:json;type:text"`
+	Models          []string `json:"models" gorm:"serializer:json;type:text"`
+	PublishedGroups []string `json:"-" gorm:"serializer:json;type:text"`
 
 	Hours    float64 `json:"hours"`
 	Prompt   string  `json:"prompt" gorm:"type:text"`
@@ -107,12 +108,25 @@ func SaveQualityConfig(c ChannelQualityConfig) error {
 	if err != nil {
 		return err
 	}
-	return DB.Transaction(func(tx *gorm.DB) error {
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		// The display settings are managed independently. Keep an explicit
+		// empty selection distinct from automatic publication (nil).
+		var previous ChannelQualityConfig
+		if err := lockForUpdate(tx).Select("published_groups").Where("id = ?", c.ID).Find(&previous).Error; err != nil {
+			return err
+		}
+		c.PublishedGroups = slices.DeleteFunc(previous.PublishedGroups, func(group string) bool {
+			return !slices.Contains(c.Groups, group)
+		})
 		if err := tx.Save(&c).Error; err != nil {
 			return err
 		}
 		return syncQualityTasks(tx, c, true, eligible)
 	})
+	if err == nil {
+		common.NotifyGroupQuality()
+	}
+	return err
 }
 
 // Enabled abilities are the authoritative list of published channel/model pairs.
@@ -308,7 +322,8 @@ func QualityAbilities(name string) ([]Ability, error) {
 }
 
 func FinishQualityTask(task ChannelQualityTask, run *ChannelQualityRun, next int64) error {
-	return DB.Transaction(func(tx *gorm.DB) error {
+	inserted := false
+	err := DB.Transaction(func(tx *gorm.DB) error {
 		changes := map[string]any{"lease": 0, "next_due": next}
 		if run != nil {
 			changes["last_status"] = run.Status
@@ -329,8 +344,13 @@ func FinishQualityTask(task ChannelQualityTask, run *ChannelQualityRun, next int
 		run.ChannelID = task.ChannelID
 		run.Model = task.Model
 		run.Recorded = time.Now().Unix()
+		inserted = true
 		return tx.Create(run).Error
 	})
+	if err == nil && inserted {
+		notifyPublishedQualityRun(run)
+	}
+	return err
 }
 
 var (
