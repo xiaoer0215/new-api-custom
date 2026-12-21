@@ -414,6 +414,7 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 	}
 	originUsage := usage
 	billingUsage := effectiveBillingUsage(usage)
+	captureDispatchUsage(ctx, billingUsage)
 	if usage == nil {
 		extraContent = append(extraContent, common.NewMessage("Upstream returned no usage"))
 	}

@@ -16,7 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import {
+  createFileRoute,
+  redirect,
+  retainSearchParams,
+} from '@tanstack/react-router'
 import z from 'zod'
 
 import { lazyFeatureComponent } from '@/lib/lazy-route'
@@ -40,6 +44,7 @@ const logTypeSearchSchema = z
   .catch([])
 
 const usageLogsSearchSchema = z.object({
+  scope: z.enum(['self', 'all']).optional().catch(undefined),
   page: z.number().optional().catch(1),
   pageSize: z.number().optional().catch(undefined),
   type: logTypeSearchSchema.optional(),
@@ -81,5 +86,6 @@ export const Route = createFileRoute('/_authenticated/usage-logs/$section')({
     }
   },
   validateSearch: usageLogsSearchSchema,
+  search: { middlewares: [retainSearchParams(['scope'])] },
   component: UsageLogs,
 })

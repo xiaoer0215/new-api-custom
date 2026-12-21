@@ -294,6 +294,7 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 	if FinalizeCyberPolicy(ctx, relayInfo) {
 		return
 	}
+	captureDispatchUsage(ctx, usage)
 	if usage == nil {
 		usage = &dto.Usage{PromptTokens: relayInfo.GetEstimatePromptTokens(), TotalTokens: relayInfo.GetEstimatePromptTokens()}
 	}

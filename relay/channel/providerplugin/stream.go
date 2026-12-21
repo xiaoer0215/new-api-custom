@@ -18,6 +18,7 @@ import (
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
+	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/gin-gonic/gin"
@@ -448,10 +449,16 @@ func (s *webSocketSource) next() (jsplugin.StreamEvent, bool, error) {
 }
 
 func writeWebSocketMessage(session *websocket.Conn, message jsplugin.WebSocketMessage) error {
+	kind, data := websocket.TextMessage, []byte(message.Text)
 	if message.IsBinary {
-		return session.WriteMessage(websocket.BinaryMessage, message.Binary)
+		kind, data = websocket.BinaryMessage, message.Binary
 	}
-	return session.WriteMessage(websocket.TextMessage, []byte(message.Text))
+	// Both initial and follow-up frames may have reached the vendor, even
+	// if the write failed before any reply was visible to the client.
+	if err := session.WriteMessage(kind, data); err != nil {
+		return types.NewError(fmt.Errorf("upstream WebSocket write failed: %w", err), types.ErrorCodeDoRequestFailed, types.ErrOptionWithSkipRetry())
+	}
+	return nil
 }
 
 // closeWebSocket sends a normal close and closes the connection; the next

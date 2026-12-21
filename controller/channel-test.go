@@ -426,8 +426,20 @@ func testChannelInGroup(ctx context.Context, channel *model.Channel, testUserID 
 	}
 
 	request := buildTestRequest(testModel, endpointType, channel, isStream)
+	probeModel := testModel
+	recoverDispatch := !probeOnly && len(custom) == 0 && model.ChannelMonitorModelDispatchEndpoint(channel.Id, probeModel) == requestPath
 	if len(custom) > 0 {
 		request = custom[0]
+	} else if recoverDispatch {
+		// A plain greeting cannot verify support for tool outputs. Exercise
+		// the protocol with a synthetic pair, never the caller's own data.
+		input := json.RawMessage(`[{"role":"user","content":"Reply with the check result."},{"type":"function_call","name":"check","arguments":"{}","call_id":"call_probe"},{"type":"function_call_output","call_id":"call_probe","output":"ok"}]`)
+		switch req := request.(type) {
+		case *dto.OpenAIResponsesRequest:
+			req.Input = input
+		case *dto.OpenAIResponsesCompactionRequest:
+			req.Input = input
+		}
 	}
 
 	info, err := relaycommon.GenRelayInfo(c, relayFormat, request, nil)
@@ -751,6 +763,9 @@ func testChannelInGroup(ctx context.Context, channel *model.Channel, testUserID 
 			return testResult{context: c, qualityResponse: w.Body.Bytes()}
 		}
 		return testResult{context: c, qualityResponse: respBody}
+	}
+	if recoverDispatch && ctx.Err() == nil {
+		model.ResolveChannelMonitorModelDispatchBlock(channel.Id, probeModel, tik, requestPath)
 	}
 	common.SysLog(fmt.Sprintf("testing channel #%d, response: \n%s", channel.Id, string(respBody)))
 	return testResult{
@@ -1386,8 +1401,15 @@ func testOneChannelForHealthCheck(ctx context.Context, channel *model.Channel, t
 	isChannelEnabled := channel.Status == common.ChannelStatusEnabled
 	started := time.Now()
 	isStream := shouldUseStreamForAutomaticChannelTest(channel)
-	probeModel := model.GetChannelMonitorProbeModel(channel.Id)
-	execution := testChannelWithFallback(ctx, channel, testUserID, probeModel, "", isStream)
+	probeModel, probePath := model.GetChannelMonitorProbe(channel.Id)
+	endpoint := ""
+	switch probePath {
+	case "/v1/responses":
+		endpoint = string(constant.EndpointTypeOpenAIResponse)
+	case "/v1/responses/compact":
+		endpoint = string(constant.EndpointTypeOpenAIResponseCompact)
+	}
+	execution := testChannelWithFallback(ctx, channel, testUserID, probeModel, endpoint, isStream)
 	result := execution.result
 	milliseconds := time.Since(started).Milliseconds()
 	if ctx.Err() != nil {
@@ -1573,7 +1595,10 @@ func runChannelTestTask(ctx context.Context, mode string, notify bool, report fu
 func selectChannelsForAutomaticTest(channels []*model.Channel, mode string) []*model.Channel {
 	selected := make([]*model.Channel, 0, len(channels))
 	for _, channel := range channels {
-		if channel.Status == common.ChannelStatusManuallyDisabled {
+		if channel == nil || channel.IsMonitorManuallyBlocked() {
+			continue
+		}
+		if _, manuallyFused := model.GetChannelManualFuseState(channel.Id); manuallyFused {
 			continue
 		}
 		if mode == operation_setting.ChannelTestModeAutoBanOnly && !channel.GetAutoBan() {
@@ -1581,7 +1606,7 @@ func selectChannelsForAutomaticTest(channels []*model.Channel, mode string) []*m
 		}
 		if mode == operation_setting.ChannelTestModePassiveRecovery {
 			_, monitorBlocked := model.GetChannelMonitorBalanceBlockInfo(channel.Id)
-			if channel.Status != common.ChannelStatusAutoDisabled && !monitorBlocked {
+			if channel.Status != common.ChannelStatusAutoDisabled && !monitorBlocked && model.GetChannelMonitorProbeModel(channel.Id) == "" {
 				continue
 			}
 		}

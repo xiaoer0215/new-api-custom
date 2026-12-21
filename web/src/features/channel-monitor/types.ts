@@ -73,6 +73,8 @@ export interface ChannelMonitorChannelStats {
   flow_role: string
   dispatch_mode: string
   dispatch_mode_label: string
+  /** Models currently blocked by the upstream error circuit. */
+  paused_models?: string[]
   traffic_share: number
   dispatch_reason: string
   dispatch_score: number

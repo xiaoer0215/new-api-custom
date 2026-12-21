@@ -293,10 +293,16 @@ func (a *Adaptor) openWebSocket(c *gin.Context, info *relaycommon.RelayInfo, con
 	for _, message := range request.Messages {
 		if err = writeWebSocketMessage(session, message); err != nil {
 			_ = session.Close()
-			return nil, types.NewError(fmt.Errorf("upstream WebSocket write failed: %w", err), types.ErrorCodeDoRequestFailed)
+			return nil, err
 		}
 	}
-	return converter.respond(c, http.Header{})
+	response, err := converter.respond(c, http.Header{})
+	if err != nil {
+		// A failed read after sending the request is ambiguous. An explicit
+		// upstream rejection is returned as a response and retains its status.
+		return nil, types.NewError(err, types.ErrorCodeReadResponseBodyFailed, types.ErrOptionWithSkipRetry())
+	}
+	return response, nil
 }
 
 // dialWebSocket opens the upstream session of request.

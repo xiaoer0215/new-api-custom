@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -443,14 +444,15 @@ func ChannelMonitorResetPriorityCache(c *gin.Context) {
 }
 
 func markChannelMonitorPriorityReset(channelId int) (int64, error) {
-	setting := operation_setting.GetChannelMonitorSetting()
+	setting := *operation_setting.GetChannelMonitorSetting()
+	setting.DynamicPriorityChannelResetAt = maps.Clone(setting.DynamicPriorityChannelResetAt)
 	if setting.DynamicPriorityChannelResetAt == nil {
 		setting.DynamicPriorityChannelResetAt = map[string]int64{}
 	}
 	setting.DynamicPriorityResetAt = 0
 	resetAt := time.Now().Unix()
 	setting.DynamicPriorityChannelResetAt[strconv.Itoa(channelId)] = resetAt
-	if err := saveChannelMonitorSettingOptions(setting); err != nil {
+	if err := saveChannelMonitorSettingOptions(&setting); err != nil {
 		return 0, err
 	}
 	return resetAt, nil
@@ -499,7 +501,8 @@ func ChannelMonitorFuseChannel(c *gin.Context) {
 		common.ApiError(c, fmt.Errorf("invalid channel_id"))
 		return
 	}
-	setting := operation_setting.GetChannelMonitorSetting()
+	setting := *operation_setting.GetChannelMonitorSetting()
+	setting.ManualFuseChannelUntil = maps.Clone(setting.ManualFuseChannelUntil)
 	if setting.ManualFuseChannelUntil == nil {
 		setting.ManualFuseChannelUntil = map[string]int64{}
 	}
@@ -511,7 +514,7 @@ func ChannelMonitorFuseChannel(c *gin.Context) {
 	} else {
 		delete(setting.ManualFuseChannelUntil, channelKey)
 	}
-	if err := saveChannelMonitorSettingOptions(setting); err != nil {
+	if err := saveChannelMonitorSettingOptions(&setting); err != nil {
 		common.ApiError(c, err)
 		return
 	}

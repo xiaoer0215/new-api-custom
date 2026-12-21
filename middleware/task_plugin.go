@@ -582,6 +582,8 @@ func RouteTaskPluginEndpoint() gin.HandlerFunc {
 			Ctx: c, ModelName: request.Model, TokenGroup: group,
 			RequestPath: c.Request.URL.Path, Retry: common.GetPointer(0),
 		})
+		// Endpoint discovery is a preliminary lookup, not an in-flight relay.
+		service.ReleaseChannelAffinitySelection(c)
 		c.Set(contextKeyTaskPluginEndpointSelection, taskPluginEndpointSelection{
 			Generation: generation, Channel: channel, Model: request.Model,
 		})

@@ -52,6 +52,9 @@ func ClaudeResponsesStreamHandler(c *gin.Context, resp *http.Response, info *rel
 		if claudeResponse.Type == "message_stop" {
 			info.StreamStatus.MarkCompleted()
 		}
+		if info.DispatchFirstOutput.IsZero() && claudeResponseHasMeaningfulContent(&claudeResponse) {
+			info.MarkDispatchOutput()
+		}
 		if claudeResponse.Type == "message_start" && claudeResponse.Message != nil {
 			info.ObserveResponseModel(claudeResponse.Message.Model)
 			info.UpstreamModelName = claudeResponse.Message.Model

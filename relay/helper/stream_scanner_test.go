@@ -17,11 +17,53 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestRelayRetryAllowsOnlyHeartbeatOutput(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+	stop := StartStreamKeepAlive(c, time.Hour)
+	defer stop()
+	writer := keepAliveWriter(c)
+	require.NotNil(t, writer)
+	require.NoError(t, writer.ping())
+	upstream := types.NewError(io.EOF, types.ErrorCodeChannelNoAvailableKey)
+	assert.True(t, service.ShouldRetryRelayError(c, upstream, 1))
+	stop()
+	require.NoError(t, PingData(c))
+	assert.True(t, service.ShouldRetryRelayError(c, upstream, 1))
+	require.NoError(t, StringData(c, "first token"))
+	assert.False(t, service.ShouldRetryRelayError(c, upstream, 1))
+}
+
+type failedKeepAliveWriter struct {
+	*httptest.ResponseRecorder
+}
+
+func (w *failedKeepAliveWriter) Write(data []byte) (int, error) {
+	if w.Body.Len() > 0 {
+		return 0, io.ErrClosedPipe
+	}
+	return w.ResponseRecorder.Write(data)
+}
+
+func TestRelayRetryStopsAfterFailedKeepAlive(t *testing.T) {
+	c, _ := gin.CreateTestContext(&failedKeepAliveWriter{httptest.NewRecorder()})
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+	stop := StartStreamKeepAlive(c, time.Hour)
+	defer stop()
+	writer := keepAliveWriter(c)
+	require.NotNil(t, writer)
+	require.NoError(t, writer.ping())
+	require.ErrorIs(t, writer.ping(), io.ErrClosedPipe)
+	upstream := types.NewError(io.EOF, types.ErrorCodeChannelNoAvailableKey)
+	assert.False(t, service.ShouldRetryRelayError(c, upstream, 1))
+}
 
 type headerCommitWriter struct {
 	*httptest.ResponseRecorder

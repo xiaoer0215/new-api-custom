@@ -14,7 +14,10 @@ export function policyLabel(t: TFunction, value: string): string {
     case 'model_not_found':
       return t('Model not found')
     case 'unsupported_protocol':
+    case 'upstream_tool_output_mismatch':
       return t('Unsupported upstream protocol')
+    case 'request_error_circuit':
+      return t('Paused due to an upstream error')
     case 'upstream_failure':
       return t('Upstream request failed')
     case 'request_failed':

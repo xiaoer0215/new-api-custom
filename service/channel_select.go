@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -15,6 +17,7 @@ import (
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/gin-gonic/gin"
+	"github.com/samber/hot"
 )
 
 func GetChannelConstraints(c *gin.Context) *dto.ChannelConstraints {
@@ -55,6 +58,52 @@ type RetryParam struct {
 	RetryableMultiKeyChannel int
 	Retry                    *int
 	resetNextTry             bool
+	avoidChannelID           int
+}
+
+const dispatchRequestKey = "channel_dispatch_request"
+
+// BeginChannelDispatch owns the reservation across distribution, validation,
+// upstream attempts and settlement. Callers defer the returned cleanup.
+func BeginChannelDispatch(c *gin.Context) func() {
+	req := &model.DispatchRequest{UserID: c.GetInt("id")}
+	c.Set(dispatchRequestKey, req)
+	return func() {
+		req.Release()
+		ReleaseChannelAffinitySelection(c)
+	}
+}
+
+func CurrentChannelDispatch(c *gin.Context) *model.DispatchRequest {
+	if c == nil {
+		return nil
+	}
+	req, _ := common.GetContextKeyType[*model.DispatchRequest](c, dispatchRequestKey)
+	return req
+}
+
+// A persistent WebSocket already owns its upstream connection. Refresh only
+// that binding, without overwriting another connection's successful migration.
+func TrackLockedChannelDispatch(c *gin.Context, channelID int, modelName, group string) {
+	dispatch := CurrentChannelDispatch(c)
+	if _, pinned, _ := GetChannelConstraints(c).ResolvedPin(); !pinned && prepareChannelAffinity(c, modelName, group) != "" {
+		c.Set(ginKeyObservedAffinity, channelID)
+		dispatch.Session = ChannelDispatchSession(c)
+	}
+	dispatch.Reserve(channelID)
+}
+
+// A broken stream has already delivered output. Leave the binding intact,
+// but prefer a different peer for the next independent request.
+var recentDispatchFailures = hot.NewHotCache[string, int](hot.LRU, 8192).WithTTL(time.Minute).Build()
+
+func NoteDispatchFailure(c *gin.Context, channelID int) {
+	if c == nil || channelID <= 0 || RequestPolicy(c).SessionMode != "prefer" || c.GetInt(ginKeyObservedAffinity) != channelID {
+		return
+	}
+	if session := ChannelDispatchSession(c); session != "" {
+		recentDispatchFailures.Set(session, channelID)
+	}
 }
 
 func (p *RetryParam) GetRetry() int {
@@ -84,7 +133,7 @@ func (p *RetryParam) ResetRetryNextTry() {
 }
 
 func (p *RetryParam) ExcludedChannelIDs() map[int]struct{} {
-	if p == nil || p.Ctx == nil || p.GetRetry() <= 0 {
+	if p == nil || p.Ctx == nil || p.Retry == nil {
 		return nil
 	}
 	excluded := make(map[int]struct{})
@@ -134,6 +183,36 @@ func (p *RetryParam) ExcludedChannelIDs() map[int]struct{} {
 //	         分组B, 优先级1
 func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, error) {
 	excludedChannelIDs := param.ExcludedChannelIDs()
+	constraints := GetChannelConstraints(param.Ctx)
+	if _, pinned, _ := constraints.ResolvedPin(); pinned {
+		channel, group, failure := SelectChannelForRequest(param.Ctx, param.ModelName, param)
+		if failure != nil {
+			return nil, group, errors.New("pinned channel unavailable")
+		}
+		return channel, group, nil
+	}
+	dispatch := CurrentChannelDispatch(param.Ctx)
+	dispatch.Release()
+	if param.avoidChannelID > 0 && len(param.Ctx.GetStringSlice("use_channel")) == 0 {
+		if excludedChannelIDs == nil {
+			excludedChannelIDs = make(map[int]struct{})
+		}
+		// Try every allowed group before relaxing the soft exclusion. A
+		// retry within the current request never relaxes its tried-channel set.
+		excludedChannelIDs[param.avoidChannelID] = struct{}{}
+		start := common.GetContextKeyInt(param.Ctx, constant.ContextKeyAutoGroupIndex)
+		channel, group, err := param.selectEligibleChannel(excludedChannelIDs, dispatch)
+		if channel != nil || err != nil {
+			return channel, group, err
+		}
+		common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroupIndex, start)
+		delete(excludedChannelIDs, param.avoidChannelID)
+		param.avoidChannelID = 0
+	}
+	return param.selectEligibleChannel(excludedChannelIDs, dispatch)
+}
+
+func (param *RetryParam) selectEligibleChannel(excludedChannelIDs map[int]struct{}, dispatch *model.DispatchRequest) (*model.Channel, string, error) {
 	filters := GetChannelConstraints(param.Ctx).Filters
 	affinityRetryOffset := param.Ctx.GetInt(ginKeyChannelAffinityRetryOffset)
 	// The selector ranks the remaining candidates after removing tried channels.
@@ -174,17 +253,12 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			priorityRetry := max(groupRetry-affinityRetryOffset, 0)
 			logger.LogDebug(param.Ctx, "Auto selecting group: %s, priorityRetry: %d", autoGroup, priorityRetry)
 
-			candidate, groupErr := model.GetRandomSatisfiedChannel(
-				autoGroup,
-				param.ModelName,
-				priorityRetry,
-				filters, excludedChannelIDs,
-			)
+			candidate, groupErr := model.SelectDispatchChannel(autoGroup, param.ModelName, priorityRetry, filters, excludedChannelIDs, dispatch)
 			if groupErr != nil {
 				lookupErr = groupErr
 			}
 			if groupErr != nil || candidate == nil {
-				if param.GetRetry() > 0 && !crossGroupRetry {
+				if !crossGroupRetry && (param.GetRetry() > 0 || param.avoidChannelID > 0 && model.IsChannelEnabledForGroupModel(autoGroup, param.ModelName, param.avoidChannelID)) {
 					common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroupIndex, i)
 					return nil, autoGroup, groupErr
 				}
@@ -223,20 +297,18 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 				// 保持在当前分组，保存当前状态
 				common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroupIndex, i)
 			}
+			dispatch.Reserve(candidate.Id)
 			return candidate, autoGroup, nil
 		}
 		return nil, param.TokenGroup, lookupErr
 	}
 
-	channel, err := model.GetRandomSatisfiedChannel(
-		param.TokenGroup,
-		param.ModelName,
-		max(param.GetRetry()-affinityRetryOffset, 0),
-		filters,
-		excludedChannelIDs,
-	)
+	channel, err := model.SelectDispatchChannel(param.TokenGroup, param.ModelName, max(param.GetRetry()-affinityRetryOffset, 0), filters, excludedChannelIDs, dispatch)
 	if err != nil {
 		return nil, param.TokenGroup, err
+	}
+	if channel != nil {
+		dispatch.Reserve(channel.Id)
 	}
 	return channel, param.TokenGroup, nil
 }
@@ -351,31 +423,64 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 				FilterKind: kind, Channel: channel,
 			}
 		}
+		// An existing task must stay with its owner, even when a token
+		// pin on the same channel won the pin resolution.
+		originTask := slices.ContainsFunc(constraints.Pins, func(p dto.ChannelPin) bool {
+			return p.Source == dto.PinSourceOriginTask && p.ChannelId == channel.Id
+		})
+		if !originTask && !ReusableDispatchChannel(channel, modelName) {
+			return nil, "", &ChannelSelectError{
+				StatusCode: http.StatusServiceUnavailable, Code: types.ErrorCodeGetChannelFailed,
+				MessageID: i18n.MsgDistributorNoAvailableChannel,
+				Params:    map[string]any{"Group": retry.TokenGroup, "Model": modelName},
+			}
+		}
 		if retry.TokenGroup == "auto" && len(model.QualityBlockedGroups(channel.Id)) > 0 {
 			userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
 			for _, g := range GetRequestAutoGroups(c, userGroup) {
 				if !model.IsQualityBlocked(channel.Id, g) && model.IsChannelEnabledForGroupModel(g, modelName, channel.Id) {
 					common.SetContextKey(c, constant.ContextKeyAutoGroup, g)
+					CurrentChannelDispatch(c).Reserve(channel.Id)
 					return channel, g, nil
 				}
 			}
 			return nil, "", pinnedChannelUnavailable(pin, http.StatusForbidden, i18n.MsgDistributorChannelDisabled)
 		}
+		CurrentChannelDispatch(c).Reserve(channel.Id)
 		return channel, "", nil
 	}
 
 	usingGroup := retry.TokenGroup
 	var channel *model.Channel
 	var selectGroup string
-	if retry.GetRetry() == 0 {
-		if preferredChannelID, found := GetPreferredChannelByAffinity(c, modelName, usingGroup); found {
+	if retry.GetRetry() == 0 && len(c.GetStringSlice("use_channel")) == 0 {
+		preferredChannelID, found, finish := beginChannelAffinitySelection(c, modelName, usingGroup)
+		defer func() {
+			if channel != nil {
+				finish(channel.Id)
+			} else {
+				finish(0)
+			}
+		}()
+		session := ChannelDispatchSession(c)
+		if dispatch := CurrentChannelDispatch(c); dispatch != nil {
+			dispatch.Session = session
+		}
+		if session != "" && RequestPolicy(c).SessionMode == "prefer" {
+			if failed, ok, _ := recentDispatchFailures.Get(session); ok && (!found || failed == preferredChannelID) && !HasResponsesContinuation(c) {
+				retry.avoidChannelID = failed
+				found = false
+			}
+		}
+		if found {
 			affinityUsable := false
 			preferred, err := model.CacheGetChannel(preferredChannelID)
 			affinitySatisfied := false
 			if err == nil && preferred != nil && preferred.Status == common.ChannelStatusEnabled {
 				affinitySatisfied, _ = model.ChannelSatisfiesFilters(preferred, modelName, constraints.Filters)
 			}
-			if affinitySatisfied {
+			circuitOpen := affinitySatisfied && !ReusableDispatchChannel(preferred, modelName)
+			if affinitySatisfied && !circuitOpen {
 				if usingGroup == "auto" {
 					userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
 					for index, g := range GetRequestAutoGroups(c, userGroup) {
@@ -396,7 +501,11 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 					MarkChannelAffinityUsed(c, usingGroup, preferred.Id)
 				}
 			}
-			if !affinityUsable && !ShouldKeepChannelAffinityOnChannelDisabled() {
+			if !affinityUsable && HasResponsesContinuation(c) {
+				return nil, "", &ChannelSelectError{StatusCode: http.StatusServiceUnavailable, Message: "stateful_session_binding_unavailable"}
+			}
+			// A temporary circuit must not drop a strict binding for the next request.
+			if !affinityUsable && !circuitOpen && !ShouldKeepChannelAffinityOnChannelDisabled() {
 				ClearCurrentChannelAffinityCache(c)
 			}
 			if !affinityUsable && RequestPolicy(c).SessionMode == "strict" {
@@ -444,7 +553,19 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 			FilterKind: kind, Channel: channel, NoAvailableChannel: true,
 		}
 	}
+	CurrentChannelDispatch(c).Reserve(channel.Id)
 	return channel, selectGroup, nil
+}
+
+// ReusableDispatchChannel checks live restrictions even for an existing binding.
+func ReusableDispatchChannel(channel *model.Channel, modelName string) bool {
+	if channel == nil || channel.Status != common.ChannelStatusEnabled {
+		return false
+	}
+	_, fused := model.GetChannelManualFuseState(channel.Id)
+	return !fused &&
+		model.GetChannelEffectivePriorityWithPriceBoost(channel.Id, channel.GetPriority(), 0) >= 0 &&
+		!model.IsChannelMonitorModelCircuitOpen(channel.Id, modelName)
 }
 
 // Origin-task pins report a fixed code so task polling can tell a retired

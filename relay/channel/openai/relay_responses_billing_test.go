@@ -250,6 +250,43 @@ func runResponsesImageBillingStream(t *testing.T, events ...string) *relaycommon
 	return info
 }
 
+func TestOaiResponsesDispatchClockSkipsCreatedEvent(t *testing.T) {
+	previousTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = previousTimeout })
+	for _, tc := range []struct {
+		name, output string
+	}{
+		{"metadata only", ""},
+		{"output delta", `{"type":"response.output_text.delta","delta":"hello"}`},
+		{"terminal output", `{"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}],"usage":{"input_tokens":40,"output_tokens":1}}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+			info := &relaycommon.RelayInfo{
+				RelayFormat: types.RelayFormatOpenAIResponses, IsStream: true,
+				ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "gpt-5.1"},
+			}
+			body := `data: {"type":"response.created","response":{"status":"in_progress"}}` + "\n\n"
+			if tc.output != "" {
+				body += "data: " + tc.output + "\n\n"
+			}
+			_, apiErr := OaiResponsesStreamHandler(c, info, &http.Response{
+				StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)),
+			})
+			if tc.output == "" {
+				require.NotNil(t, apiErr)
+				assert.Equal(t, types.ErrorCodeEmptyResponse, apiErr.GetErrorCode())
+				assert.True(t, info.DispatchFirstOutput.IsZero())
+				return
+			}
+			require.Nil(t, apiErr)
+			assert.False(t, info.DispatchFirstOutput.IsZero())
+		})
+	}
+}
+
 func TestOaiResponsesStreamHandlerDeduplicatesCompletedImageOutput(t *testing.T) {
 	item := `{"type":"image_generation_call","id":"img_1","call_id":"call_1","status":"completed","result":"base64-a"}`
 	info := runResponsesImageBillingStream(
@@ -571,10 +608,19 @@ func TestOaiResponsesStreamHandlerCompletionLifecycle(t *testing.T) {
 			}
 			info.SetEstimatePromptTokens(7)
 			resp := &http.Response{StatusCode: http.StatusOK, Body: upstream, Header: http.Header{"Content-Type": {"text/event-stream"}}}
+			service.BeginDispatchAttempt(c, info)
 			usage, apiErr := OaiResponsesStreamHandler(c, info, resp)
 			require.Nil(t, apiErr)
 			require.NotNil(t, usage)
 			require.NotNil(t, info.StreamStatus)
+			service.FinishDispatchAttempt(c, info, apiErr)
+			if tc.failWrite != 0 || tc.failFlush || tc.wantEnd == relaycommon.StreamEndReasonClientGone {
+				assert.False(t, service.DispatchBindingAllowed(c))
+				assert.False(t, service.DispatchStreamFailed(c))
+			}
+			if tc.scannerError || tc.responseStatus == "failed" {
+				assert.True(t, service.DispatchStreamFailed(c))
+			}
 			assert.Equal(t, tc.wantEnd, info.StreamStatus.EndReason)
 			assert.Equal(t, tc.responseStatus, info.StreamStatus.ResponseOutcome())
 			log := service.GenerateTextOtherInfo(c, info, 1, 1, 1, 0, 1, 0, 1).Snapshot()["stream_status"].(map[string]any)

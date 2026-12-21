@@ -211,7 +211,11 @@ func TestExtractChannelAffinityValue_JSONFile(t *testing.T) {
 		{`items.#(id=="chosen").id`, "chosen"},
 		{"absent", ""},
 	} {
-		assert.Equal(t, tc.want, extractChannelAffinityValue(c, operation_setting.ChannelAffinityKeySource{Type: "gjson", Path: tc.path}), tc.path)
+		rule := operation_setting.ChannelAffinityRule{
+			KeySources: []operation_setting.ChannelAffinityKeySource{{Type: "gjson", Path: tc.path}},
+		}
+		value, _ := channelAffinityIdentity(c, rule, &affinityJSONFields{})
+		assert.Equal(t, tc.want, value, tc.path)
 	}
 }
 
@@ -230,13 +234,6 @@ func TestGetPreferredChannelByAffinity_RequestHeaderKeySource(t *testing.T) {
 	}
 
 	affinityValue := fmt.Sprintf("header-hit-%d", time.Now().UnixNano())
-	cacheKeySuffix := buildChannelAffinityCacheKeySuffix(rule, "gpt-5", "default", affinityValue)
-
-	cache := getChannelAffinityCache()
-	require.NoError(t, cache.SetWithTTL(cacheKeySuffix, 9528, time.Minute))
-	t.Cleanup(func() {
-		_, _ = cache.DeleteMany([]string{cacheKeySuffix})
-	})
 
 	setting := operation_setting.GetChannelAffinitySetting()
 	originalRules := setting.Rules
@@ -249,6 +246,10 @@ func TestGetPreferredChannelByAffinity_RequestHeaderKeySource(t *testing.T) {
 	ctx, _ := gin.CreateTestContext(rec)
 	ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
 	ctx.Request.Header.Set("X-Affinity-Key", affinityValue)
+	_, found := GetPreferredChannelByAffinity(ctx, "gpt-5", "default")
+	require.False(t, found)
+	RecordChannelAffinity(ctx, 9528)
+	t.Cleanup(func() { ClearCurrentChannelAffinityCache(ctx) })
 
 	channelID, found := GetPreferredChannelByAffinity(ctx, "gpt-5", "default")
 	require.True(t, found)
@@ -278,6 +279,7 @@ func TestClearCurrentChannelAffinityCache(t *testing.T) {
 		RuleName:   "codex cli trace",
 		SkipRetry:  true,
 	})
+	ctx.Set(ginKeyObservedAffinity, 9527)
 	require.True(t, ShouldSkipRetryAfterChannelAffinityFailure(ctx))
 
 	deleted := ClearCurrentChannelAffinityCache(ctx)
@@ -304,19 +306,16 @@ func TestChannelAffinityHitCodexTemplatePassHeadersEffective(t *testing.T) {
 	}
 	require.NotNil(t, codexRule)
 
-	affinityValue := fmt.Sprintf("pc-hit-%d", time.Now().UnixNano())
-	cacheKeySuffix := buildChannelAffinityCacheKeySuffix(*codexRule, "gpt-5", "default", affinityValue)
-
-	cache := getChannelAffinityCache()
-	require.NoError(t, cache.SetWithTTL(cacheKeySuffix, 9527, time.Minute))
-	t.Cleanup(func() {
-		_, _ = cache.DeleteMany([]string{cacheKeySuffix})
-	})
+	affinityValue := fmt.Sprintf("thread-%d", time.Now().UnixNano())
 
 	rec := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(rec)
 	ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(fmt.Sprintf(`{"prompt_cache_key":"%s"}`, affinityValue)))
 	ctx.Request.Header.Set("Content-Type", "application/json")
+	_, found := GetPreferredChannelByAffinity(ctx, "gpt-5", "default")
+	require.False(t, found)
+	RecordChannelAffinity(ctx, 9527)
+	t.Cleanup(func() { ClearCurrentChannelAffinityCache(ctx) })
 
 	channelID, found := GetPreferredChannelByAffinity(ctx, "gpt-5", "default")
 	require.True(t, found)
@@ -437,13 +436,13 @@ func TestSessionRulesInheritOrOverrideGlobalDefault(t *testing.T) {
 				require.NoError(t, err)
 				*setting = snapshot.Affinity
 				key := t.Name()
-				cacheKey := buildChannelAffinityCacheKeySuffix(rule, "test-model", "default", key)
-				cache := getChannelAffinityCache()
-				require.NoError(t, cache.SetWithTTL(cacheKey, 1, time.Minute))
-				t.Cleanup(func() { _, err := cache.DeleteMany([]string{cacheKey}); assert.NoError(t, err) })
 				ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
 				ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
 				ctx.Request.Header.Set("X-Session", key)
+				cacheKey := buildChannelAffinityCacheKeySuffix(rule, "test-model", "default", scopedAffinityDigest(ctx, "test-model", "default", key))
+				cache := getChannelAffinityCache()
+				require.NoError(t, cache.SetWithTTL(cacheKey, 1, time.Minute))
+				t.Cleanup(func() { _, err := cache.DeleteMany([]string{cacheKey}); assert.NoError(t, err) })
 				state := RequestPolicy(ctx)
 				channelID, found := GetPreferredChannelByAffinity(ctx, "test-model", "default")
 				assert.Equal(t, expected != "off", found)

@@ -286,21 +286,18 @@ export function CommonLogsStats() {
       label: t('Requests'),
       value: trend.isLoading || trend.isError ? undefined : summary.requests,
       Icon: Activity,
-      iconClassName: 'text-blue-700 dark:text-blue-300',
       labelClassName: 'text-blue-700 dark:text-blue-300',
     },
     {
       label: t('RPM'),
       value: stats?.rpm,
       Icon: Gauge,
-      iconClassName: 'text-cyan-800 dark:text-cyan-300',
       labelClassName: 'text-cyan-800 dark:text-cyan-300',
     },
     {
       label: t('TPM'),
       value: stats?.tpm,
       Icon: Cpu,
-      iconClassName: 'text-violet-700 dark:text-violet-300',
       labelClassName: 'text-violet-700 dark:text-violet-300',
     },
   ] as const
@@ -311,7 +308,7 @@ export function CommonLogsStats() {
   })
   return (
     <div className='bg-card rounded-lg border p-4 @min-[610px]/usage:p-6'>
-      <div className='grid min-w-0 gap-y-5 @min-[708px]/usage:grid-cols-[273px_minmax(0,1fr)] @min-[880px]/usage:grid-cols-[248px_minmax(0,1fr)_222px] @min-[938px]/usage:grid-cols-[270px_minmax(0,1fr)_242px] @min-[1200px]/usage:grid-cols-[307px_minmax(0,1fr)_275px]'>
+      <div className='grid min-w-0 gap-y-5 @min-[708px]/usage:grid-cols-[273px_minmax(0,1fr)] @min-[880px]/usage:grid-cols-[248px_minmax(0,1fr)_222px] @min-[938px]/usage:grid-cols-[270px_minmax(0,1fr)_242px] @min-[1024px]/usage:grid-cols-[375px_minmax(0,1fr)_242px] @min-[1200px]/usage:grid-cols-[395px_minmax(0,1fr)_275px]'>
         <div className='flex min-w-0 flex-col justify-between gap-4 @min-[708px]/usage:border-e @min-[708px]/usage:pe-5 @min-[1200px]/usage:pe-7'>
           <div className='flex items-center justify-between gap-2'>
             <div className='min-w-0 flex-1'>
@@ -415,40 +412,31 @@ export function CommonLogsStats() {
               </DialogContent>
             </Dialog>
           </div>
-          <dl className='grid min-w-0 grid-cols-3 gap-1.5 border-t pt-3'>
-            {visibleStats.map(
-              ({ label, value, Icon, iconClassName, labelClassName }) => (
-                <div
-                  key={label}
-                  className='border-border/70 bg-muted/20 flex min-w-0 items-center justify-center gap-1 rounded-md border px-1.5 py-2 @min-[1200px]/usage:px-2'
+          <dl className='@container/stats flex min-w-0 divide-x border-t pt-3'>
+            {visibleStats.map(({ label, value, Icon, labelClassName }) => (
+              <div
+                key={label}
+                className='flex min-w-0 flex-auto flex-col items-center justify-center gap-1 px-1 @min-[350px]/stats:flex-row @min-[350px]/stats:flex-wrap @min-[350px]/stats:gap-x-1.5'
+              >
+                <dt
+                  className={cn(
+                    'flex items-center gap-1 text-xs font-medium',
+                    labelClassName
+                  )}
                 >
-                  <dt
-                    className={cn(
-                      'flex min-w-0 items-center gap-1 truncate whitespace-nowrap text-[10px] leading-4 font-medium @min-[1200px]/usage:text-[11px]',
-                      labelClassName
-                    )}
-                  >
-                    <Icon
-                      aria-hidden='true'
-                      className={cn('size-3 shrink-0', iconClassName)}
-                    />
-                    <span className='min-w-0 truncate whitespace-nowrap'>
-                      {label}
-                    </span>
-                  </dt>
-                  <dd
-                    className='shrink-0 text-xs leading-4 font-semibold tabular-nums @min-[1200px]/usage:text-sm'
-                    title={value == null ? undefined : numbers.format(value)}
-                  >
-                    {value == null
-                      ? '—'
-                      : (value >= 100000 ? shortNumbers : numbers).format(
-                          value
-                        )}
-                  </dd>
-                </div>
-              )
-            )}
+                  <Icon aria-hidden='true' className='size-3.5 shrink-0' />
+                  <span className='whitespace-nowrap'>{label}</span>
+                </dt>
+                <dd
+                  className='shrink-0 text-sm font-semibold tabular-nums'
+                  title={value == null ? undefined : numbers.format(value)}
+                >
+                  {value == null
+                    ? '—'
+                    : (value >= 100000 ? shortNumbers : numbers).format(value)}
+                </dd>
+              </div>
+            ))}
           </dl>
         </div>
         <div className='min-w-0 @min-[708px]/usage:ps-6 @min-[880px]/usage:pe-6 @min-[1200px]/usage:pe-7'>

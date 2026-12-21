@@ -352,7 +352,10 @@ func geminiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 		grounding.observe(&geminiResponse)
 		grounding.commit(info)
 		countGeminiBillableFunctionCalls(info, &geminiResponse)
-		meaningfulResponse = meaningfulResponse || geminiResponseHasMeaningfulContent(&geminiResponse)
+		if !meaningfulResponse && geminiResponseHasMeaningfulContent(&geminiResponse) {
+			meaningfulResponse = true
+			info.MarkDispatchOutput()
+		}
 
 		// 统计图片和音频输出
 		inlineOutput.observe(&geminiResponse)

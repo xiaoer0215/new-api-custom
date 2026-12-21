@@ -1,0 +1,256 @@
+.overview-colors {
+  --usage-tokens: #2168ed;
+  --usage-requests: #009481;
+  --usage-credits: #8051dc;
+  --usage-input: #db790b;
+  --usage-output: #de4567;
+  --usage-all: conic-gradient(
+    var(--usage-tokens) 0 33%,
+    var(--usage-requests) 33% 66%,
+    var(--usage-credits) 66%
+  );
+}
+.dark .overview-colors {
+  --usage-tokens: #74abff;
+  --usage-requests: #3ed5ba;
+  --usage-credits: #bc9aff;
+  --usage-input: #ffb351;
+  --usage-output: #ff8098;
+}
+.usage-overview {
+  container: overview / inline-size;
+}
+.usage-overview button:focus-visible {
+  outline: 2px solid var(--usage-tokens);
+  outline-offset: 1px;
+}
+.overview-metrics button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.overview-metric-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+.overview-seg {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  background: var(--muted);
+  border-radius: 6px;
+  padding: 3px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.overview-seg button {
+  flex: auto;
+  min-height: 26px;
+  border-radius: 4px;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+.overview-seg button:hover {
+  color: var(--foreground);
+}
+.overview-seg button[aria-pressed='true'] {
+  background: var(--card);
+  color: var(--usage-tokens);
+  font-weight: 600;
+  box-shadow:
+    0 1px 3px #18345317,
+    0 0 0 1px #1c335808;
+}
+.overview-metrics button[aria-pressed='true'] {
+  color: var(--foreground);
+}
+.usage-counters {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.14fr);
+}
+.usage-counter,
+.usage-balance-card {
+  display: flex;
+  flex-direction: column;
+  text-align: start;
+  gap: 9px;
+  min-width: 0;
+  padding: 18px clamp(14px, 1.5cqw, 24px);
+  font-size: 14px;
+  box-shadow: 0 1px 2px #10274805;
+}
+.usage-counter {
+  cursor: pointer;
+}
+.usage-counter > :first-child {
+  min-height: 32px;
+}
+.usage-counter > span {
+  width: 100%;
+}
+.usage-counter:hover,
+.usage-counter[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--metric-color) 48%, var(--border));
+  background-color: color-mix(in srgb, var(--metric-color) 4%, var(--card));
+}
+.usage-balance-card {
+  --metric-color: var(--usage-tokens);
+  border-color: color-mix(in srgb, var(--metric-color) 19%, var(--border));
+  background-image: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--metric-color) 3%, transparent),
+    color-mix(in srgb, var(--metric-color) 8%, transparent)
+  );
+}
+.usage-balance-card .usage-footnote {
+  gap: 4px 12px;
+}
+.usage-symbol {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--metric-color);
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+.usage-counters strong {
+  flex: none;
+  max-width: calc(100% - 12px);
+  font-size: clamp(23px, 2.35cqw, 32px);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.usage-footnote {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: auto;
+  gap: 4px 8px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  line-height: 1.4;
+}
+.usage-counter-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: clamp(46px, 4.4cqw, 64px);
+}
+.usage-spark {
+  pointer-events: none;
+  min-width: 0;
+  width: 52%;
+  height: clamp(46px, 4.4cqw, 64px);
+  max-width: 190px;
+}
+.usage-wallet-art {
+  width: 32%;
+  min-width: 0;
+  max-width: 92px;
+  height: clamp(46px, 4.4cqw, 64px);
+}
+.overview-trend {
+  container: usage-chart / inline-size;
+}
+@container usage-chart (width < 30rem) {
+  .overview-axis-hint {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+.overview-charts {
+  grid-template-columns: minmax(0, 1.86fr) minmax(320px, 1fr);
+}
+.overview-rank {
+  border-inline-start: 1px solid var(--border);
+}
+@container overview (width < 63rem) {
+  .usage-counters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .overview-metrics button {
+    padding-inline: 6px;
+  }
+  .overview-totals > div {
+    flex-direction: column;
+  }
+}
+@container overview (width < 47rem) {
+  .overview-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .overview-rank {
+    border-inline-start: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+@container overview (width < 37rem) {
+  .usage-counter,
+  .usage-balance-card {
+    gap: 8px;
+    padding: 14px;
+    font-size: 13px;
+  }
+  .usage-symbol {
+    width: 25px;
+    height: 25px;
+  }
+  .usage-counter-value {
+    min-height: 34px;
+  }
+  .usage-counters strong {
+    max-width: 100%;
+  }
+  .overview-wallet-link {
+    padding-inline: 7px;
+  }
+  .usage-footnote {
+    font-size: 12px;
+  }
+  .usage-spark,
+  .usage-wallet-art {
+    display: none;
+  }
+  .overview-metrics {
+    width: 100%;
+  }
+  .overview-metrics button {
+    gap: 3px;
+    font-size: 11px;
+    padding-inline: 4px;
+  }
+  .overview-seg:not(.overview-metrics) button {
+    padding-inline: 7px;
+  }
+}
+@container overview (width < 24rem) {
+  .overview-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .usage-counter,
+  .usage-balance-card {
+    padding: 12px;
+  }
+  .usage-counters strong {
+    font-size: 21px;
+  }
+  .usage-balance-header .usage-symbol {
+    display: none;
+  }
+  .usage-balance-header {
+    gap: 4px;
+  }
+  .overview-wallet-link {
+    padding-inline: 5px;
+  }
+}

@@ -1,6 +1,13 @@
 package operation_setting
 
-import "github.com/QuantumNous/new-api/setting/config"
+import (
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/setting/config"
+)
 
 type ChannelAffinityKeySource struct {
 	Type string `json:"type"` // context_int, context_string, request_header, gjson
@@ -114,13 +121,9 @@ func buildCodexPassHeaderTemplate() map[string]any {
 	}
 }
 
-var channelAffinitySetting = ChannelAffinitySetting{
-	Enabled:               true,
-	SwitchOnSuccess:       true,
-	KeepOnChannelDisabled: false,
-	MaxEntries:            100_000,
-	DefaultTTLSeconds:     3600,
-	Rules: []ChannelAffinityRule{
+// Keep the original templates for exact comparisons when reading saved settings.
+func legacyAffinityRules() []ChannelAffinityRule {
+	return []ChannelAffinityRule{
 		{
 			Name:       "codex cli trace",
 			ModelRegex: []string{"^gpt-.*$"},
@@ -151,7 +154,84 @@ var channelAffinitySetting = ChannelAffinitySetting{
 			IncludeRuleName:       true,
 			UserAgentInclude:      nil,
 		},
-	},
+	}
+}
+
+var conversationSources = []ChannelAffinityKeySource{
+	{Type: "request_header", Key: "Thread-Id"},
+	{Type: "request_header", Key: "Thread_id"},
+	{Type: "request_header", Key: "X-Thread-Id"},
+	{Type: "request_header", Key: "X-Conversation-Id"},
+	{Type: "request_header", Key: "Conversation-Id"},
+	{Type: "request_header", Key: "Session-Id"},
+	{Type: "request_header", Key: "Session_id"},
+	{Type: "request_header", Key: "X-Session-Id"},
+	{Type: "request_header", Key: "X-Claude-Code-Session-Id"},
+	{Type: "gjson", Path: "thread_id"},
+	{Type: "gjson", Path: "conversation_id"},
+	{Type: "gjson", Path: "session_id"},
+	{Type: "gjson", Path: "metadata.thread_id"},
+	{Type: "gjson", Path: "metadata.conversation_id"},
+	{Type: "gjson", Path: "metadata.session_id"},
+}
+
+// A copied or renamed CLI template must still reject account-wide identifiers.
+// Custom source lists retain the administrator's original extraction behavior.
+func (rule ChannelAffinityRule) UsesCLIConversationFallback() bool {
+	return len(rule.KeySources) == len(conversationSources)+1 &&
+		slices.Equal(rule.KeySources[:len(conversationSources)], conversationSources)
+}
+
+func defaultAffinityRules() []ChannelAffinityRule {
+	rules := append(legacyAffinityRules(), ChannelAffinityRule{
+		Name:              "conversation trace",
+		ModelRegex:        []string{"^.+$"},
+		PathRegex:         []string{"^/(v1/(chat/completions|responses|messages)|pg/chat/completions|v1beta/models/[^/]+:(streamGenerateContent|generateContent))$"},
+		IncludeUsingGroup: true,
+		IncludeRuleName:   true,
+	})
+	for i := range rules {
+		rule := &rules[i]
+		rule.SessionMode, rule.SkipRetryOnFailure, rule.IncludeModelName = "inherit", false, true
+		rule.KeySources = slices.Concat(conversationSources, rule.KeySources)
+	}
+	return rules
+}
+
+// Resolve only the unmodified original pair in memory. Keep extension fields,
+// explicitly saved modes (including strict), and custom templates untouched.
+func ResolveBuiltinAffinityRules(raw string) (string, error) {
+	if !strings.Contains(raw, "codex cli trace") || !strings.Contains(raw, "claude cli trace") {
+		return raw, nil
+	}
+	var saved, original []map[string]any
+	if err := common.UnmarshalJsonStr(raw, &saved); err != nil {
+		return raw, err
+	}
+	if len(saved) != 2 {
+		return raw, nil
+	}
+	legacy, err := common.Marshal(legacyAffinityRules())
+	if err != nil {
+		return raw, err
+	}
+	if err := common.Unmarshal(legacy, &original); err != nil {
+		return raw, err
+	}
+	if !reflect.DeepEqual(saved, original) {
+		return raw, nil
+	}
+	updated, err := common.Marshal(defaultAffinityRules())
+	return string(updated), err
+}
+
+var channelAffinitySetting = ChannelAffinitySetting{
+	Enabled:               true,
+	SwitchOnSuccess:       true,
+	KeepOnChannelDisabled: false,
+	MaxEntries:            100_000,
+	DefaultTTLSeconds:     3600,
+	Rules:                 defaultAffinityRules(),
 }
 
 func init() {

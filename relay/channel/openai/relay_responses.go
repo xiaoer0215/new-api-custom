@@ -99,9 +99,11 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 		}
 		if streamResponse.Response != nil {
 			data = string(rewriteSGLangResponsesCreatedAt(info, []byte(data), "response.created_at", streamResponse.Response.CreatedAt))
-			meaningful = meaningful || responsesOutputHasMeaningfulContent(streamResponse.Response.Output)
 		}
-		meaningful = meaningful || responsesStreamHasMeaningfulContent(&streamResponse)
+		if !meaningful && ResponsesStreamHasMeaningfulContent(&streamResponse) {
+			meaningful = true
+			info.MarkDispatchOutput()
+		}
 		accumulator.Observe(&streamResponse, []byte(data))
 		if err := helper.ResponseChunkData(c, streamResponse, data); err != nil {
 			sr.Stop(err)
@@ -157,7 +159,8 @@ func rawJSONHasValue(value []byte) bool {
 	return trimmed != "" && trimmed != "null" && trimmed != "[]" && trimmed != "{}" && trimmed != `""`
 }
 
-func responsesStreamHasMeaningfulContent(response *dto.ResponsesStreamResponse) bool {
+// ResponsesStreamHasMeaningfulContent excludes protocol preambles from timing.
+func ResponsesStreamHasMeaningfulContent(response *dto.ResponsesStreamResponse) bool {
 	if response == nil {
 		return false
 	}
@@ -166,7 +169,8 @@ func responsesStreamHasMeaningfulContent(response *dto.ResponsesStreamResponse) 
 		(response.Arguments != nil && strings.TrimSpace(*response.Arguments) != "") {
 		return true
 	}
-	return response.Item != nil && responsesOutputHasMeaningfulContent([]dto.ResponsesOutput{*response.Item})
+	return response.Item != nil && responsesOutputHasMeaningfulContent([]dto.ResponsesOutput{*response.Item}) ||
+		response.Response != nil && responsesOutputHasMeaningfulContent(response.Response.Output)
 }
 
 func rewriteSGLangResponsesCreatedAt(info *relaycommon.RelayInfo, payload []byte, path string, createdAt dto.IntValue) []byte {

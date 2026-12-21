@@ -32,7 +32,7 @@ import { api } from '@/lib/api'
 import { CommonLogsStats } from '../common-logs-stats'
 import { UsageLogsProvider } from '../usage-logs-provider'
 
-async function renderStats() {
+async function renderStats({ count = 23, rpm = 37, tpm = 18452 } = {}) {
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url === '/api/data/self') {
       return {
@@ -43,7 +43,7 @@ async function renderStats() {
               created_at: 1,
               model_name: 'test-model',
               quota: 0,
-              count: 23,
+              count,
               token_used: 0,
             },
           ],
@@ -54,7 +54,7 @@ async function renderStats() {
       return {
         data: {
           success: true,
-          data: { quota: 0, rpm: 37, tpm: 18452 },
+          data: { quota: 0, rpm, tpm },
         },
       }
     }
@@ -84,7 +84,7 @@ async function renderStats() {
       </UsageLogsProvider>
     </QueryClientProvider>
   )
-  await screen.findByText('23')
+  await screen.findByText(String(count))
 }
 
 afterEach(() => {
@@ -115,4 +115,27 @@ it('keeps request, RPM, and TPM values together under their metric labels', asyn
     ).toHaveClass('flex', 'items-center')
   }
   expect(metrics?.querySelectorAll('svg')).toHaveLength(3)
+})
+
+it('keeps all three labels readable beside a compact TPM value and stacks each pair in a narrow column', async () => {
+  await renderStats({ count: 366, rpm: 4, tpm: 456500 })
+  const tpm = await screen.findByTitle('456,500')
+  expect(tpm).toHaveTextContent('456.5K')
+  const metrics = tpm.closest('dl')
+  if (!metrics) throw new Error('Missing usage metrics')
+  expect(
+    within(metrics)
+      .getAllByRole('definition')
+      .map((el) => el.textContent)
+  ).toEqual(['366', '4', '456.5K'])
+  const labels = within(metrics).getAllByRole('term')
+  expect(labels.map((el) => el.textContent)).toEqual(['Requests', 'RPM', 'TPM'])
+  for (const label of labels) {
+    expect(label).not.toHaveClass('truncate')
+    expect(label.querySelector('.truncate')).toBeNull()
+    expect(label.parentElement).toHaveClass(
+      'flex-col',
+      '@min-[350px]/stats:flex-row'
+    )
+  }
 })

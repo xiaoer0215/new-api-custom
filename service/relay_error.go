@@ -1,6 +1,8 @@
 package service
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -17,6 +19,27 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// Set only after the Responses relay has validated the final outbound body.
+// The marker is tied to this error instance so a client-side 400 cannot
+// change channel selection or health state.
+const responsesToolOutputMismatchKey = "responses_tool_output_mismatch"
+
+func MarkResponsesToolOutputMismatch(c *gin.Context, err *types.NewAPIError) {
+	if c != nil && err != nil && err.StatusCode == 400 && RelayErrorSource(err) == "upstream" &&
+		model.ChannelRequestRejection(string(err.GetErrorCode()), err.Error()) == "missing_call_id" {
+		c.Set(responsesToolOutputMismatchKey, err)
+	}
+}
+
+func isResponsesToolOutputMismatch(c *gin.Context, err *types.NewAPIError) bool {
+	if c == nil || err == nil {
+		return false
+	}
+	value, _ := c.Get(responsesToolOutputMismatchKey)
+	marked, ok := value.(*types.NewAPIError)
+	return ok && marked == err
+}
+
 // DecideRelayRetry is the single retry decision for relay attempts. The reason
 // is recorded in the request policy decision events of the log details.
 func DecideRelayRetry(c *gin.Context, err *types.NewAPIError, retryTimes int) PolicyDecision {
@@ -27,7 +50,8 @@ func DecideRelayRetry(c *gin.Context, err *types.NewAPIError, retryTimes int) Po
 		return PolicyDecision{Action: "stop", Reason: "cyber_policy", Source: "cyber_policy"}
 	}
 	codeName := strings.ToLower(string(err.GetErrorCode()))
-	if reason := model.ChannelRequestRejection(codeName, err.Error()); reason != "" {
+	mismatch := isResponsesToolOutputMismatch(c, err)
+	if reason := model.ChannelRequestRejection(codeName, err.Error()); reason != "" && !mismatch {
 		return PolicyDecision{Action: "stop", Reason: reason, Source: RelayErrorSource(err)}
 	}
 	if ShouldSkipRetryAfterChannelAffinityFailure(c) {
@@ -37,8 +61,17 @@ func DecideRelayRetry(c *gin.Context, err *types.NewAPIError, retryTimes int) Po
 		}
 		return PolicyDecision{Action: "stop", Reason: "strict_session", Source: source}
 	}
-	if GetChannelConstraints(c).SuppressesRetry() {
+	constraints := GetChannelConstraints(c)
+	if constraints.SuppressesRetry() || mismatch && len(constraints.Pins) > 0 {
 		return PolicyDecision{Action: "stop", Reason: "pinned_channel", Source: "channel_constraint"}
+	}
+	if RelayOutputStarted(c) || (c != nil && c.Request != nil && c.Request.Context().Err() != nil) ||
+		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		err.GetErrorCode() == types.ErrorCodeReadResponseBodyFailed || HasResponsesContinuation(c) {
+		return PolicyDecision{Action: "stop", Reason: "non_retryable_error", Source: "system"}
+	}
+	if operation_setting.IsAlwaysSkipRetryCode(err.GetErrorCode()) || operation_setting.IsAlwaysSkipRetryStatusCode(err.StatusCode) {
+		return PolicyDecision{Action: "stop", Reason: "system_retry_exclusion", Source: "system"}
 	}
 	if types.IsChannelError(err) {
 		return PolicyDecision{Action: "retry", Reason: "channel_error", Source: "system"}
@@ -46,7 +79,7 @@ func DecideRelayRetry(c *gin.Context, err *types.NewAPIError, retryTimes int) Po
 	if types.IsSkipRetryError(err) {
 		return PolicyDecision{Action: "stop", Reason: "non_retryable_error", Source: "system"}
 	}
-	if err.StatusCode == 400 && (codeName == "invalid_request_error" || codeName == "invalid_parameter" || codeName == "invalid_request") {
+	if !mismatch && err.StatusCode == 400 && (codeName == "invalid_request_error" || codeName == "invalid_parameter" || codeName == "invalid_request") {
 		return PolicyDecision{Action: "stop", Reason: "invalid_parameters", Source: RelayErrorSource(err)}
 	}
 	if retryTimes <= 0 {
@@ -62,8 +95,8 @@ func DecideRelayRetry(c *gin.Context, err *types.NewAPIError, retryTimes int) Po
 	if code < 100 || code > 599 {
 		return PolicyDecision{Action: "retry", Reason: "unrecognized_status", Source: "system"}
 	}
-	if operation_setting.IsAlwaysSkipRetryCode(err.GetErrorCode()) || operation_setting.IsAlwaysSkipRetryStatusCode(code) {
-		return PolicyDecision{Action: "stop", Reason: "system_retry_exclusion", Source: "system"}
+	if mismatch {
+		return PolicyDecision{Action: "retry", Reason: "upstream_tool_output_mismatch", Source: "upstream"}
 	}
 	if code == 400 && RelayErrorSource(err) == "upstream" {
 		switch codeName {
@@ -86,6 +119,17 @@ func ShouldRetryRelayError(c *gin.Context, openaiErr *types.NewAPIError, retryTi
 func ProcessChannelError(c *gin.Context, channelError types.ChannelError, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) {
 	if err == nil {
 		return
+	}
+	if isResponsesToolOutputMismatch(c, err) {
+		modelName := common.GetContextKeyString(c, constant.ContextKeyOriginalModel)
+		if modelName == "" && relayInfo != nil {
+			modelName = relayInfo.OriginModelName
+		}
+		endpointPath := "/v1/responses"
+		if c.Request != nil && c.Request.URL != nil {
+			endpointPath = common.NormalizeRelayPath(c.Request.URL.Path)
+		}
+		model.BlockChannelMonitorModelDispatch(channelError.ChannelId, modelName, endpointPath)
 	}
 	upstreamURLs := common.UpstreamAddresses(c)
 	logger.LogError(c, fmt.Sprintf("channel error (channel #%d, status code: %d): %s", channelError.ChannelId, err.StatusCode, common.LocalLogPreview(err.MaskSensitiveErrorWithStatusCode(upstreamURLs...))))

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
@@ -51,6 +52,11 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 		return apiErr
 	}
 	defer closer.Close()
+	defer func() {
+		if newAPIError != nil && requestBody != nil && !service.RelayOutputStarted(c) && !types.IsSkipRetryError(newAPIError) {
+			service.GuardResponsesReplay(c, requestBody)
+		}
+	}()
 
 	var httpResp *http.Response
 	resp, err := adaptor.DoRequest(c, info, requestBody)
@@ -65,6 +71,9 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 
 		if httpResp.StatusCode != http.StatusOK {
 			newAPIError = service.RelayErrorHandler(c.Request.Context(), httpResp, false)
+			if httpResp.StatusCode == http.StatusBadRequest && responsesReq.PreviousResponseID == "" && len(responsesReq.Conversation) == 0 {
+				markResponsesToolOutputMismatchIfFinalBody(c, newAPIError, requestBody)
+			}
 			// reset status code 重置状态码
 			service.ResetStatusCode(newAPIError, statusCodeMappingStr)
 			return newAPIError
@@ -101,6 +110,63 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 
 	ConsumeResponsesQuota(c, info, usageDto)
 	return nil
+}
+
+// markResponsesToolOutputMismatchIfFinalBody distinguishes an upstream
+// Responses validation failure from a client request that already omitted a
+// tool call id. The body supplied here is the finalized replayable body, so it
+// covers passthrough requests, channel conversion, parameter overrides, and
+// request-plugin mutations.
+func markResponsesToolOutputMismatchIfFinalBody(c *gin.Context, err *types.NewAPIError, body common.ReplayableBody) {
+	if c == nil || service.RelayOutputStarted(c) || err == nil || body == nil || err.StatusCode != http.StatusBadRequest ||
+		!strings.Contains(strings.ToLower(err.Error()), "function_call_output requires call_id") {
+		return
+	}
+	reader, readErr := body.NewReader()
+	if readErr != nil {
+		return
+	}
+	defer reader.Close()
+
+	var request map[string]common.RawMessage
+	if decodeErr := common.DecodeJsonBody(reader, &request); decodeErr != nil {
+		return
+	}
+	if previous, ok := request["previous_response_id"]; ok && string(previous) != `""` && string(previous) != "null" {
+		return
+	}
+	if _, ok := request["conversation"]; ok {
+		return
+	}
+	var input []map[string]common.RawMessage
+	if decodeErr := common.Unmarshal(request["input"], &input); decodeErr != nil {
+		return
+	}
+
+	foundOutput := false
+	for _, item := range input {
+		var outputType string
+		if decodeErr := common.Unmarshal(item["type"], &outputType); decodeErr != nil {
+			continue
+		}
+		switch outputType {
+		case "function_call_output":
+			foundOutput = true
+		case "custom_tool_call_output", "local_shell_call_output":
+			// Mixed outputs also require valid IDs but do not establish a function call.
+		case "item_reference":
+			return
+		default:
+			continue
+		}
+		var callID string
+		if decodeErr := common.Unmarshal(item["call_id"], &callID); decodeErr != nil || strings.TrimSpace(callID) == "" {
+			return
+		}
+	}
+	if foundOutput {
+		service.MarkResponsesToolOutputMismatch(c, err)
+	}
 }
 
 // ConsumeResponsesQuota applies the same settlement dispatch to HTTP and

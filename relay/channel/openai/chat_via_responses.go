@@ -268,6 +268,7 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 		}
 	}
 
+	upstream := service.DispatchConvertedStream(c)
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
 		if streamErr != nil {
 			stopStream(sr, streamErr)
@@ -284,6 +285,10 @@ func OaiResponsesToChatStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 		if streamResp.Response != nil {
 			info.ObserveResponseModel(streamResp.Response.Model)
 		}
+		if info.DispatchFirstOutput.IsZero() && ResponsesStreamHasMeaningfulContent(&streamResp) {
+			info.MarkDispatchOutput()
+		}
+		service.ObserveResponsesStreamOutcome(upstream, &streamResp)
 		if streamResp.Type == "response.error" || streamResp.Type == "response.failed" {
 			upstreamFailed = true
 			if streamResp.Response != nil {

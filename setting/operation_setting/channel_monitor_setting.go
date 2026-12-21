@@ -1,8 +1,10 @@
 package operation_setting
 
 import (
+	"maps"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/QuantumNous/new-api/setting/config"
@@ -139,13 +141,24 @@ func DefaultChannelMonitorSetting() ChannelMonitorSetting {
 	}
 }
 
-var channelMonitorSetting = DefaultChannelMonitorSetting()
+// Reflection updates the registered options one field at a time. Publish a
+// separate normalized snapshot so concurrent routing reads never rewrite the
+// shared rule slices or the manual-fuse maps on the hot path.
+var registeredChannelMonitor = DefaultChannelMonitorSetting()
+var activeChannelMonitor atomic.Pointer[ChannelMonitorSetting]
 
 func init() {
-	config.GlobalConfig.Register("channel_monitor_setting", &channelMonitorSetting)
+	config.GlobalConfig.Register("channel_monitor_setting", &registeredChannelMonitor)
+	UpdateChannelMonitorSetting(registeredChannelMonitor)
 }
 
 func GetChannelMonitorSetting() *ChannelMonitorSetting {
+	return activeChannelMonitor.Load()
+}
+
+func UpdateChannelMonitorSetting(channelMonitorSetting ChannelMonitorSetting) {
+	channelMonitorSetting.DynamicPriorityChannelResetAt = maps.Clone(channelMonitorSetting.DynamicPriorityChannelResetAt)
+	channelMonitorSetting.ManualFuseChannelUntil = maps.Clone(channelMonitorSetting.ManualFuseChannelUntil)
 	if channelMonitorSetting.Balance403FailureThreshold < 1 {
 		channelMonitorSetting.Balance403FailureThreshold = 3
 	}
@@ -254,7 +267,7 @@ func GetChannelMonitorSetting() *ChannelMonitorSetting {
 	if channelMonitorSetting.ManualFuseChannelUntil == nil {
 		channelMonitorSetting.ManualFuseChannelUntil = map[string]int64{}
 	}
-	return &channelMonitorSetting
+	activeChannelMonitor.Store(&channelMonitorSetting)
 }
 
 func normalizeUpstreamErrorMatchRules(rules []UpstreamErrorMatchRule) []UpstreamErrorMatchRule {
@@ -462,13 +475,8 @@ func normalizeMainFlowSlowThresholds(setting *ChannelMonitorSetting) {
 	}
 }
 
-func UpdateChannelMonitorSetting(newSetting ChannelMonitorSetting) {
-	channelMonitorSetting = newSetting
-	GetChannelMonitorSetting()
-}
-
 func ResetChannelMonitorSetting() *ChannelMonitorSetting {
-	channelMonitorSetting = DefaultChannelMonitorSetting()
+	UpdateChannelMonitorSetting(DefaultChannelMonitorSetting())
 	return GetChannelMonitorSetting()
 }
 

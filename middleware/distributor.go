@@ -27,8 +27,9 @@ import (
 )
 
 type ModelRequest struct {
-	Model string `json:"model"`
-	Group string `json:"group,omitempty"`
+	Model       string `json:"model"`
+	Group       string `json:"group,omitempty"`
+	outputLimit int
 }
 
 func recordDistributorSelectionErrorLog(c *gin.Context, modelRequest *ModelRequest, group string, channelId int, channelName string, content string, errorCode string) {
@@ -53,6 +54,7 @@ func recordDistributorSelectionErrorLog(c *gin.Context, modelRequest *ModelReque
 
 func Distribute() func(c *gin.Context) {
 	return func(c *gin.Context) {
+		defer service.BeginChannelDispatch(c)()
 		var channel *model.Channel
 		if userID := c.GetInt("id"); userID > 0 {
 			grants, err := model.ActiveGroupCompensations(userID)
@@ -83,6 +85,7 @@ func Distribute() func(c *gin.Context) {
 			abortWithOpenAiMessage(c, invalidRequestStatus(err), i18n.T(c, i18n.MsgDistributorInvalidRequest, map[string]any{"Error": err.Error()}))
 			return
 		}
+		service.CurrentChannelDispatch(c).OutputLimit = modelRequest.outputLimit
 		_, pinned, _ := constraints.ResolvedPin()
 		if !pinned {
 			// Select a channel for the user
@@ -176,7 +179,8 @@ func Distribute() func(c *gin.Context) {
 			return
 		}
 		c.Next()
-		if channel != nil && c.Writer != nil && c.Writer.Status() < http.StatusBadRequest {
+		if channel != nil && c.Writer != nil && c.Writer.Status() >= http.StatusOK && c.Writer.Status() < http.StatusMultipleChoices &&
+			c.Request.Context().Err() == nil && service.DispatchBindingAllowed(c) {
 			service.RecordChannelAffinity(c, channel.Id)
 		}
 	}
@@ -360,9 +364,18 @@ func getModelFromJSONBody(c *gin.Context) (*ModelRequest, error) {
 	if keys.count > 1 {
 		return nil, errors.New("model must be provided once")
 	}
-	values, err := common.ReadBodyJSONFields(storage, "model", "group")
+	values, err := common.ReadBodyJSONFields(storage, "model", "group", "max_output_tokens", "max_completion_tokens", "max_tokens")
 	if err != nil {
 		return nil, err
+	}
+	// Read a bounded scheduling hint alongside the existing routing fields.
+	// Request validation and billing still consume the original body.
+	outputLimit := 0
+	for _, value := range values[2:] {
+		if value.Type == ojson.Number && value.Num > 0 {
+			outputLimit = int(min(value.Num, 1024))
+			break
+		}
 	}
 	model, err := getJSONStringValue(values[0], "model")
 	if err != nil {
@@ -379,8 +392,9 @@ func getModelFromJSONBody(c *gin.Context) (*ModelRequest, error) {
 	c.Request.Body = io.NopCloser(storage)
 
 	return &ModelRequest{
-		Model: model,
-		Group: group,
+		Model:       model,
+		Group:       group,
+		outputLimit: outputLimit,
 	}, nil
 }
 
@@ -548,13 +562,26 @@ func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 		if modelName != "" {
 			modelRequest.Model = modelName
 		}
+		if c.Request.Body != nil && c.Request.Method == http.MethodPost {
+			if storage, err := common.GetBodyStorage(c); err == nil {
+				fields, err := common.ReadBodyJSONFields(storage, "generationConfig.maxOutputTokens", "generation_config.max_output_tokens")
+				if err == nil {
+					for _, field := range fields {
+						if field.Type == ojson.Number && field.Num > 0 {
+							modelRequest.outputLimit = int(min(field.Num, 1024))
+							break
+						}
+					}
+				}
+			}
+		}
 		c.Set("relay_mode", relayMode)
 	} else if !strings.HasPrefix(c.Request.URL.Path, "/v1/audio/transcriptions") && !strings.Contains(c.Request.Header.Get("Content-Type"), "multipart/form-data") {
 		req, err := getModelFromRequest(c)
 		if err != nil {
 			return nil, false, err
 		}
-		modelRequest.Model = req.Model
+		modelRequest.Model, modelRequest.outputLimit = req.Model, req.outputLimit
 	}
 	if strings.HasPrefix(c.Request.URL.Path, "/v1/realtime") {
 		//wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-10-01

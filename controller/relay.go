@@ -230,7 +230,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	relayInfo.LastError = nil
 	retryLimit := common.RetryTimes
 
-	for ; retryParam.GetRetry() <= retryLimit; retryParam.IncreaseRetry() {
+	// Auto-group routing can reset its priority index. Keep the actual
+	// number of upstream attempts bounded independently of that cursor.
+	attempt := 0
+	for ; retryParam.GetRetry() <= retryLimit && attempt <= retryLimit; retryParam.IncreaseRetry() {
 		relayInfo.RetryIndex = retryParam.GetRetry()
 		channel, channelErr := getChannel(c, relayInfo, retryParam)
 		if channelErr != nil {
@@ -260,6 +263,8 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 		// The request plugins' reply checks read the answer this attempt
 		// writes; without a reply instance nothing changes.
+		attempt++
+		service.BeginDispatchAttempt(c, relayInfo)
 		finishReply := requestplugin.Reply(c, relayFormat, relayInfo)
 		switch relayFormat {
 		case types.RelayFormatOpenAIRealtime:
@@ -274,6 +279,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		finishReply()
 
 		newAPIError = service.NormalizeCyberPolicyError(c, relayInfo, newAPIError)
+		service.FinishDispatchAttempt(c, relayInfo, newAPIError)
 		if newAPIError == nil {
 			service.MarkRequestPolicySuccess(c, relayInfo.StreamStatus)
 			relayInfo.LastError = nil
@@ -293,7 +299,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		if channel.ChannelInfo.IsMultiKey && errors.Is(newAPIError.Err, service.ErrPluginCredentialNeedsLogin) {
 			retryParam.RetryableMultiKeyChannel = channel.Id
 		}
-		decision := service.DecideRelayRetry(c, newAPIError, retryLimit-retryParam.GetRetry())
+		decision := service.DecideRelayRetry(c, newAPIError, retryLimit+1-attempt)
+		if decision.Action == "retry" && relayInfo.ChannelMeta == nil {
+			service.NoteDispatchFailure(c, channel.Id)
+		}
 		service.RecordPolicyFailure(c, channel.Id, newAPIError, decision)
 		// Persist the decision on this attempt, including the final failed attempt.
 		processChannelError(c, channelError, newAPIError, relayInfo)
@@ -349,7 +358,7 @@ var upgrader = websocket.Upgrader{
 }
 
 func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service.RetryParam) (*model.Channel, *types.NewAPIError) {
-	if info.ChannelMeta == nil {
+	if info.ChannelMeta == nil && len(c.GetStringSlice("use_channel")) == 0 {
 		autoBan := c.GetBool("auto_ban")
 		autoBanInt := 1
 		if !autoBan {
@@ -953,13 +962,13 @@ func executeTaskSubmissionWith(
 	}
 	retryLimit := common.RetryTimes
 
-	for ; retryParam.GetRetry() <= retryLimit; retryParam.IncreaseRetry() {
-		relayInfo.RetryIndex = retryParam.GetRetry()
+	for attempt := 0; attempt <= retryLimit; attempt++ {
+		relayInfo.RetryIndex = attempt
 		relayInfo.RuntimeHeadersOverride = nil
 		relayInfo.UseRuntimeHeadersOverride = false
 		stage = "select_channel"
 		if requestErr := c.Request.Context().Err(); requestErr != nil {
-			diagnostics.cancelled("before_attempt", retryParam.GetRetry()+1)
+			diagnostics.cancelled("before_attempt", attempt+1)
 			taskErr = service.TaskErrorWrapperLocal(requestErr, "request_cancelled", http.StatusRequestTimeout)
 			break
 		}
@@ -968,7 +977,8 @@ func executeTaskSubmissionWith(
 		if lockedCh, ok := relayInfo.LockedChannel.(*model.Channel); ok && lockedCh != nil {
 			channel = lockedCh
 			policy.BeginAttempt(channel, relayInfo.UsingGroup)
-			if retryParam.GetRetry() > 0 {
+			service.CurrentChannelDispatch(c).Reserve(channel.Id)
+			if attempt > 0 {
 				if setupErr := middleware.SetupContextForSelectedChannel(c, channel, relayInfo.OriginModelName); setupErr != nil {
 					taskErr = service.TaskErrorWrapperLocal(setupErr.Err, "setup_locked_channel_failed", http.StatusInternalServerError)
 					break
@@ -983,7 +993,7 @@ func executeTaskSubmissionWith(
 				break
 			}
 		}
-		diagnostics.attempt(retryParam.GetRetry()+1, channel, relayInfo.LockedChannel != nil)
+		diagnostics.attempt(attempt+1, channel, relayInfo.LockedChannel != nil)
 
 		service.AppendUsedChannel(c, channel.Id)
 		bodyStorage, bodyErr := common.GetBodyStorage(c)
@@ -1001,12 +1011,12 @@ func executeTaskSubmissionWith(
 		stage = "submit"
 		result, taskErr = submit(c, relayInfo)
 		if requestErr := c.Request.Context().Err(); requestErr != nil {
-			diagnostics.cancelled("after_submit", retryParam.GetRetry()+1)
+			diagnostics.cancelled("after_submit", attempt+1)
 			taskErr = service.TaskErrorWrapperLocal(requestErr, "request_cancelled", http.StatusRequestTimeout)
 			break
 		}
 		if taskErr == nil {
-			diagnostics.attemptSucceeded(retryParam.GetRetry()+1, result)
+			diagnostics.attemptSucceeded(attempt+1, result)
 			break
 		}
 
@@ -1028,13 +1038,14 @@ func executeTaskSubmissionWith(
 			service.RecordRelayErrorLog(c, channel.Id, taskReportError(taskErr), relayInfo)
 		}
 
-		decision := decideTaskRetry(c, taskErr, retryLimit-retryParam.GetRetry())
+		decision := decideTaskRetry(c, taskErr, retryLimit-attempt)
 		service.RecordPolicyFailure(c, channel.Id, taskAPIError, decision)
 		willRetry := decision.Action == "retry"
-		diagnostics.attemptFailed(retryParam.GetRetry()+1, channel, taskErr, willRetry)
+		diagnostics.attemptFailed(attempt+1, channel, taskErr, willRetry)
 		if !willRetry {
 			break
 		}
+		retryParam.IncreaseRetry()
 	}
 
 	useChannel := c.GetStringSlice("use_channel")
@@ -1281,6 +1292,7 @@ func taskSubmissionAPIError(taskErr *taskdto.TaskError) *types.NewAPIError {
 func decideTaskRetry(c *gin.Context, taskErr *taskdto.TaskError, retryTimes int) service.PolicyDecision {
 	stop := service.PolicyDecision{Action: "stop", Source: "system"}
 	retry := service.PolicyDecision{Action: "retry", Reason: "retry_status_matched", Source: "system"}
+	var transport *types.NewAPIError
 	switch {
 	case taskErr == nil:
 		stop.Reason = "request_completed"
@@ -1303,6 +1315,17 @@ func decideTaskRetry(c *gin.Context, taskErr *taskdto.TaskError, retryTimes int)
 	case service.GetChannelConstraints(c).SuppressesRetry():
 		stop.Reason, stop.Source = "pinned_channel", "channel_constraint"
 		return stop
+	case taskErr.LocalError:
+		stop.Reason = "local_rejection"
+		return stop
+	case service.RelayOutputStarted(c) || service.HasResponsesContinuation(c) ||
+		(errors.As(taskErr.Error, &transport) && types.IsSkipRetryError(transport)):
+		stop.Reason = "non_retryable_error"
+		return stop
+	case taskErr.StatusCode == http.StatusUnauthorized || taskErr.StatusCode == http.StatusForbidden:
+		if operation_setting.ShouldRetryByStatusCode(taskErr.StatusCode) {
+			return retry
+		}
 	case taskErr.StatusCode == http.StatusTooManyRequests, taskErr.StatusCode == 307:
 		return retry
 	case taskErr.StatusCode/100 == 5:
@@ -1313,21 +1336,10 @@ func decideTaskRetry(c *gin.Context, taskErr *taskdto.TaskError, retryTimes int)
 		}
 		return retry
 	}
-	if taskErr.StatusCode == http.StatusBadRequest {
-		stop.Reason = "status_not_retryable"
-		return stop
-	}
-	if taskErr.StatusCode == 408 {
-		stop.Reason = "status_not_retryable"
-		return stop
-	}
-	if taskErr.LocalError {
-		stop.Reason = "local_rejection"
-		return stop
-	}
 	if taskErr.StatusCode/100 == 2 {
 		stop.Reason = "system_retry_exclusion"
 		return stop
 	}
+	stop.Reason = "status_not_retryable"
 	return stop
 }

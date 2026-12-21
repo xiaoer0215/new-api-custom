@@ -38,6 +38,7 @@ describe('channel balance sorting', () => {
     { dispatch_mode: 'manual_block' },
     { dispatch_mode: 'automatic_block' },
     { dispatch_mode: 'excluded' },
+    { dispatch_mode: 'request_error_circuit' },
     { dispatch_mode: 'matched_block' },
     { dispatch_mode: 'balance_insufficient' },
     { dispatch_mode: 'rate_limit_429' },
@@ -45,6 +46,29 @@ describe('channel balance sorting', () => {
   ])('excludes disabled or blocked channels from balances', (row) => {
     expect(isMonitorBalanceEligible({ channel_id: 1, ...row })).toBe(false)
   })
+
+  it.each([
+    ['asc', [1, 2, 3]],
+    ['desc', [2, 1, 3]],
+  ] as const)(
+    'keeps partially paused channels in %s balance order and fully paused ones last',
+    (direction, expected) => {
+      const channels = [
+        {
+          channel_id: 3,
+          dispatch_mode: 'request_error_circuit',
+          paused_models: ['model-a'],
+        },
+        { channel_id: 2, dispatch_mode: 'normal', paused_models: ['model-a'] },
+        { channel_id: 1, dispatch_mode: 'normal' },
+      ]
+      expect(
+        sortMonitorChannelsByBalance(channels, accounts, direction).map(
+          (row) => row.channel_id
+        )
+      ).toEqual(expected)
+    }
+  )
 
   it('keeps an enabled, normally dispatched channel eligible for balances', () => {
     expect(

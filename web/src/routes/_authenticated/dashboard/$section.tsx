@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import z from 'zod'
 
 import { lazyFeatureComponent } from '@/lib/lazy-route'
 
@@ -28,6 +29,17 @@ const DASHBOARD_DEFAULT_SECTION = 'overview'
 const DASHBOARD_SECTION_IDS = ['overview', 'models', 'flow', 'users'] as const
 
 export const Route = createFileRoute('/_authenticated/dashboard/$section')({
+  validateSearch: z.object({
+    range: z
+      .union([z.literal(7), z.literal(30)])
+      .optional()
+      .catch(undefined),
+    metric: z
+      .enum(['tokens', 'requests', 'credits', 'input', 'output', 'all'])
+      .optional()
+      .catch(undefined),
+    unit: z.enum(['day', 'hour']).optional().catch(undefined),
+  }),
   beforeLoad: ({ params }) => {
     if (
       !DASHBOARD_SECTION_IDS.includes(

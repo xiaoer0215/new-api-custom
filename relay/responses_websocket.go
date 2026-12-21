@@ -24,6 +24,7 @@ import (
 	perfmetrics "github.com/QuantumNous/new-api/pkg/perf_metrics"
 	"github.com/QuantumNous/new-api/pkg/wsmanager"
 	relaychannel "github.com/QuantumNous/new-api/relay/channel"
+	"github.com/QuantumNous/new-api/relay/channel/openai"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relay/requestplugin"
@@ -245,6 +246,7 @@ func (s *responsesWSSession) runRequest(state *responsesWSCallState, message []b
 }
 
 func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState, create responsesWSCreateRequest) (apiErr *types.NewAPIError) {
+	defer service.BeginChannelDispatch(c)()
 	policy := service.RequestPolicy(c)
 	modelName := create.Request.Model
 	started := time.Now()
@@ -299,6 +301,9 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 	if apiErr = checkResponsesWSModelAccess(c, modelName); apiErr != nil {
 		return apiErr
 	}
+	if limit := create.Request.MaxOutputTokens; limit != nil {
+		service.CurrentChannelDispatch(c).OutputLimit = int(min(*limit, 1024))
+	}
 	common.SetContextKey(c, appconstant.ContextKeyOriginalModel, modelName)
 	common.SetContextKey(c, appconstant.ContextKeyRequestStartTime, time.Now())
 	if apiErr = service.CheckCyberSession(c); apiErr != nil {
@@ -320,9 +325,11 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 	}
 
 	if s.lockedChannelID != 0 {
+		group := common.GetContextKeyString(c, appconstant.ContextKeyUsingGroup)
 		if apiErr = s.restoreConnectionContext(c, modelName); apiErr != nil {
 			return apiErr
 		}
+		service.TrackLockedChannelDispatch(c, s.lockedChannelID, modelName, group)
 		info = relaycommon.GenRelayInfoResponses(c, &create.Request)
 		info.IsStream = true
 		info.SetRequestPluginIngress(ingressSteps, ingressRecord)
@@ -337,13 +344,16 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			recordResponsesWSPluginError(c, info, apiErr)
 			return apiErr
 		}
+		service.BeginDispatchAttempt(c, info)
 		if err := s.writeTarget(websocket.TextMessage, payload); err != nil {
+			service.NoteDispatchFailure(c, s.lockedChannelID)
 			state.closeCode = websocket.CloseInternalServerErr
 			return types.NewError(err, types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
 		}
 	} else {
 		retry := &service.RetryParam{Ctx: c, TokenGroup: common.GetContextKeyString(c, appconstant.ContextKeyUsingGroup), ModelName: modelName, RequestPath: c.Request.URL.Path, Retry: common.GetPointer(0)}
-		for ; retry.GetRetry() <= common.RetryTimes; retry.IncreaseRetry() {
+		attempt := 0
+		for ; retry.GetRetry() <= common.RetryTimes && attempt <= common.RetryTimes; retry.IncreaseRetry() {
 			var channel *appmodel.Channel
 			channel, apiErr = selectResponsesWSChannel(c, modelName, retry)
 			if apiErr != nil {
@@ -375,6 +385,8 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			}
 			adaptor := GetAdaptor(info.ApiType)
 			adaptor.Init(info)
+			attempt++
+			service.BeginDispatchAttempt(c, info)
 			target, dialErr := relaychannel.DoWssRequest(adaptor, c, info, nil)
 			if dialErr != nil {
 				apiErr = service.NormalizeCyberPolicyError(c, info, types.NewError(dialErr, types.ErrorCodeDoRequestFailed))
@@ -385,7 +397,10 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 				apiErr = service.NormalizeViolationFeeError(apiErr)
 				service.ResetStatusCode(apiErr, c.GetString("status_code_mapping"))
 				info.LastError = apiErr
-				decision := service.DecideRelayRetry(c, apiErr, common.RetryTimes-retry.GetRetry())
+				decision := service.DecideRelayRetry(c, apiErr, common.RetryTimes+1-attempt)
+				if decision.Action == "retry" || decision.Reason == "attempt_budget_exhausted" {
+					service.NoteDispatchFailure(c, channel.Id)
+				}
 				service.RecordPolicyFailure(c, channel.Id, apiErr, decision)
 				service.ProcessChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, info.ApiKey, channel.GetAutoBan()), apiErr, info)
 				if decision.Action == "retry" {
@@ -397,6 +412,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 				return types.NewError(context.Canceled, types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
 			}
 			if err := s.writeTarget(websocket.TextMessage, payload); err != nil {
+				service.NoteDispatchFailure(c, channel.Id)
 				state.closeCode = websocket.CloseInternalServerErr
 				return types.NewError(err, types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
 			}
@@ -476,6 +492,11 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 	var sentControl []byte
 	// cancelled is set once the response.cancel of a stop went upstream.
 	cancelled := false
+	defer func() {
+		if stopErr == nil && !cancelled {
+			service.FinishDispatchAttempt(c, info, apiErr)
+		}
+	}()
 	for {
 		select {
 		case incoming := <-state.inbox:
@@ -567,9 +588,8 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 					return rejected
 				}
 				if strings.HasPrefix(event.Type, "response.") {
-					if !accepted {
-						// Like HTTP, bind the session only once upstream accepted the request.
-						service.RecordChannelAffinity(c, s.lockedChannelID)
+					if info.DispatchFirstOutput.IsZero() && openai.ResponsesStreamHasMeaningfulContent(&event.ResponsesStreamResponse) {
+						info.MarkDispatchOutput()
 					}
 					accepted = true
 					if event.Response != nil && event.Response.ID != "" {
@@ -595,6 +615,14 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 				info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonDone, nil)
 				state.terminal = terminalOf(incoming)
 				ConsumeResponsesQuota(c, info, accumulator.Finish())
+				if (event.Type == "response.completed" || event.Type == "response.done") &&
+					stopErr == nil && !cancelled && c.Request.Context().Err() == nil &&
+					info.StreamStatus.OutcomeSnapshot().Response == relaycommon.ResponseOutcomeCompleted {
+					service.FinishDispatchAttempt(c, info, nil)
+					if service.DispatchBindingAllowed(c) {
+						service.RecordChannelAffinity(c, s.lockedChannelID)
+					}
+				}
 				return nil
 			}
 			if stopErr == nil {
@@ -729,7 +757,7 @@ func (s *responsesWSSession) restoreConnectionContext(c *gin.Context, model stri
 		!reflect.DeepEqual(route.Auth, s.lockedRoute.Auth) {
 		return types.NewErrorWithStatusCode(errors.New("upstream route changed; reconnect required"), types.ErrorCodeAccessDenied, http.StatusForbidden, types.ErrOptionWithSkipRetry())
 	}
-	if appmodel.IsQualityBlocked(s.lockedChannelID, s.lockedGroup) ||
+	if !service.ReusableDispatchChannel(channel, model) || appmodel.IsQualityBlocked(s.lockedChannelID, s.lockedGroup) ||
 		(s.lockedGroup == "auto" && len(appmodel.QualityBlockedGroups(s.lockedChannelID)) > 0) {
 		return types.NewErrorWithStatusCode(errors.New("channel temporarily blocked for this connection group; reconnect required"), types.ErrorCodeAccessDenied, http.StatusForbidden, types.ErrOptionWithSkipRetry())
 	}

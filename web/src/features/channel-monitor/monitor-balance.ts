@@ -13,6 +13,7 @@ import {
 import { statusQueryOptions } from '@/lib/status-query'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { isDispatchBlocked } from './dispatch-status'
 import { monitorRefresh } from './refresh'
 
 export function useMonitorBalances() {
@@ -78,26 +79,13 @@ type BalanceChannelRow = {
   manual_fused?: boolean
 }
 
-const balanceExcludedDispatchModes = new Set([
-  'manual_block',
-  'automatic_block',
-  'excluded',
-  'matched_block',
-  'balance_insufficient',
-  'rate_limit_429',
-  'manual_fuse',
-  'slow_block',
-  'standby_blocked',
-  'empty_circuit',
-])
-
 /** Balance snapshots are only meaningful for channels that can receive traffic. */
 export function isMonitorBalanceEligible(row: BalanceChannelRow) {
   if (row.channel_status != null && Number(row.channel_status) !== 1) {
     return false
   }
   if (row.manual_fused) return false
-  if (balanceExcludedDispatchModes.has(row.dispatch_mode ?? '')) return false
+  if (isDispatchBlocked(row.dispatch_mode)) return false
   if (Number(row.config_priority) < 0 || Number(row.effective_priority) < 0) {
     return false
   }

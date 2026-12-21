@@ -115,6 +115,7 @@ func (s *Stream) HandleData(c *gin.Context, info *relaycommon.RelayInfo, data st
 		return types.WithClaudeError(*claudeError, http.StatusInternalServerError)
 	}
 	if claudeResponseHasMeaningfulContent(&claudeResponse) {
+		info.MarkDispatchOutput()
 		c.Set("channel_meaningful_response", true)
 	}
 	if claudeResponse.Type == "message_start" && claudeResponse.Message != nil {

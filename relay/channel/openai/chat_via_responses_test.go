@@ -42,6 +42,36 @@ func newResponsesChatTestContext(t *testing.T, body string, isStream bool) (*gin
 	return c, recorder, resp, info
 }
 
+func TestDispatchConvertedStreamsRequireUpstreamCompletion(t *testing.T) {
+	previousTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = previousTimeout })
+	const responsesDelta = `data: {"type":"response.output_text.delta","delta":"hello"}` + "\n\n"
+	const chatDelta = `data: {"model":"gpt-test","choices":[{"index":0,"delta":{"content":"hello"}}]}` + "\n\n"
+	for _, tc := range []struct {
+		name, body string
+		handler    func(*gin.Context, *relaycommon.RelayInfo, *http.Response) (*dto.Usage, *types.NewAPIError)
+		bind, fail bool
+	}{
+		{"responses truncated", responsesDelta, OaiResponsesToChatStreamHandler, false, true},
+		{"responses bare done", responsesDelta + "data: [DONE]\n\n", OaiResponsesToChatStreamHandler, false, true},
+		{"responses completed", responsesDelta + `data: {"type":"response.completed","response":{"status":"completed"}}` + "\n\n", OaiResponsesToChatStreamHandler, true, false},
+		{"chat truncated", chatDelta, OaiChatToResponsesStreamHandler, false, true},
+		{"chat done", chatDelta + "data: [DONE]\n\n", OaiChatToResponsesStreamHandler, true, false},
+		{"chat filtered", chatDelta + `data: {"choices":[{"index":0,"delta":{},"finish_reason":"content_filter"}]}` + "\n\ndata: [DONE]\n\n", OaiChatToResponsesStreamHandler, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _, resp, info := newResponsesChatTestContext(t, tc.body, true)
+			service.BeginDispatchAttempt(c, info)
+			_, apiErr := tc.handler(c, info, resp)
+			require.Nil(t, apiErr)
+			service.FinishDispatchAttempt(c, info, apiErr)
+			assert.Equal(t, tc.bind, service.DispatchBindingAllowed(c))
+			assert.Equal(t, tc.fail, service.DispatchStreamFailed(c))
+		})
+	}
+}
+
 func TestOaiResponsesToChatStreamHandlerConvertsSSEOrderAndUsage(t *testing.T) {
 	oldMode := gin.Mode()
 	gin.SetMode(gin.TestMode)

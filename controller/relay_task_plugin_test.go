@@ -21,6 +21,7 @@ import (
 	"github.com/QuantumNous/new-api/relay"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	kitdto "github.com/QuantumNous/new-api/relaykit/dto"
+	kittypes "github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
@@ -684,6 +685,7 @@ export function buildQueryRequest(){throw new Error("completed submissions must 
 // subscription accounting. Only selection of the second channel is
 // deterministic here.
 func TestStructuredTaskRetryDatabase(t *testing.T) {
+	const priorUsage int64 = 123
 	db := setupTaskBillingDatabase(t)
 	previousRetries, previousDisable, previousLog := common.RetryTimes, common.AutomaticDisableChannelEnabled, constant.ErrorLogEnabled
 	common.RetryTimes, common.AutomaticDisableChannelEnabled, constant.ErrorLogEnabled = 1, false, false
@@ -736,11 +738,6 @@ export function parseTaskResult(){return {status:"SUCCESS"};}
 		{"subscription retry succeeds and settles idempotently", 1, 200, "subscription_only", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.billingPref == "subscription_only" && tc.status != 200 && common.UsingMainDatabase(common.DatabaseTypeSQLite) {
-				// model.RefundSubscriptionPreConsume opens a nested DB.Transaction,
-				// which deadlocks on a single-connection SQLite :memory: pool.
-				t.Skip("subscription refund requires multi-connection DB (verified on MySQL and PostgreSQL)")
-			}
 			initial := int(20 * common.QuotaPerUnit)
 			charge := common.QuotaRound(0.01 * common.QuotaPerUnit)
 			user := model.User{Username: fmt.Sprintf("retry_user_%d", i), AffCode: fmt.Sprintf("retry_%d", i), Quota: initial}
@@ -764,7 +761,7 @@ export function parseTaskResult(){return {status:"SUCCESS"};}
 					UserId:              user.Id,
 					PlanId:              plan.Id,
 					AmountTotal:         int64(initial),
-					AmountUsed:          0,
+					AmountUsed:          priorUsage,
 					StartTime:           now,
 					EndTime:             now + 3600,
 					Status:              "active",
@@ -779,7 +776,7 @@ export function parseTaskResult(){return {status:"SUCCESS"};}
 				if sub != nil {
 					var heldSub model.UserSubscription
 					assert.NoError(t, db.First(&heldSub, sub.Id).Error)
-					assert.Equal(t, int64(charge), heldSub.AmountUsed)
+					assert.Equal(t, priorUsage+int64(charge), heldSub.AmountUsed)
 				} else {
 					var held model.User
 					assert.NoError(t, db.First(&held, user.Id).Error)
@@ -877,10 +874,15 @@ export function parseTaskResult(){return {status:"SUCCESS"};}
 							return false
 						}
 					}
-					return s.AmountUsed == int64(charge) && u.Quota == initial && u.UsedQuota == charge && tok.RemainQuota == initial-charge && tok.UsedQuota == charge
+					return s.AmountUsed == priorUsage+int64(charge) && u.Quota == initial && u.UsedQuota == charge && tok.RemainQuota == initial-charge && tok.UsedQuota == charge
 				}
 				return u.Quota == initial-charge && u.UsedQuota == charge && tok.RemainQuota == initial-charge && tok.UsedQuota == charge
 			}, 3*time.Second, 10*time.Millisecond)
+			if sub != nil && tc.status != 200 {
+				require.NoError(t, model.RefundSubscriptionPreConsume(info.RequestId))
+				require.NoError(t, db.First(sub, sub.Id).Error)
+				assert.Equal(t, priorUsage, sub.AmountUsed)
+			}
 		})
 	}
 }
@@ -906,6 +908,11 @@ func TestStructuredSubmitPreservesRetryPolicy(t *testing.T) {
 func TestAcceptedSubmitStreamNeverRetries(t *testing.T) {
 	c := taskSubmissionTestContext()
 	assert.Equal(t, service.PolicyDecision{Action: "stop", Reason: "task_accepted", Source: "system"}, decideTaskRetry(c, &dto.TaskError{StatusCode: 502, LocalError: true, NoRetry: true}, 3))
+	transport := kittypes.NewError(errors.New("connection lost"), kittypes.ErrorCodeDoRequestFailed, kittypes.ErrOptionWithSkipRetry())
+	assert.Equal(t, "stop", decideTaskRetry(c, &dto.TaskError{StatusCode: 500, Error: fmt.Errorf("submit: %w", transport)}, 3).Action)
+	_, err := c.Writer.Write([]byte("data: accepted\n\n"))
+	require.NoError(t, err)
+	assert.Equal(t, "stop", decideTaskRetry(c, &dto.TaskError{StatusCode: 503}, 3).Action)
 }
 
 // Local task rejections carry a message but no cause; the response and the

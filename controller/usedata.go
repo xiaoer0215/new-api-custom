@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 
@@ -10,7 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func parseFlowQuotaTimeRange(c *gin.Context) (int64, int64, bool) {
+func parseQuotaTimeRange(c *gin.Context) (int64, int64, bool) {
 	startTimestamp, err := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
 	if err != nil || startTimestamp <= 0 {
 		common.ApiErrorMsg(c, "invalid start_timestamp")
@@ -82,8 +83,42 @@ func GetUserQuotaDates(c *gin.Context) {
 	return
 }
 
+func GetUserActivity(c *gin.Context) {
+	getSelfOverview(c, 366, model.GetUserActivity)
+}
+
+func GetUserTokenBreakdown(c *gin.Context) {
+	getSelfOverview(c, 31, model.GetUserTokenBreakdown)
+}
+
+func getSelfOverview[T any](c *gin.Context, maxDays int64, read func(context.Context, int, int64, int64) ([]T, error)) {
+	userID := c.GetInt("id")
+	if userID <= 0 {
+		common.ApiErrorT(c, "Invalid user ID")
+		return
+	}
+	start, end, ok := parseQuotaTimeRange(c)
+	if !ok {
+		return
+	}
+	if _, err := limitLogTimeRange(start, end); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if end-start > maxDays*86400 {
+		common.ApiErrorT(c, "The time range cannot exceed {{days}} days", map[string]any{"days": maxDays})
+		return
+	}
+	rows, err := read(c.Request.Context(), userID, start, end)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, rows)
+}
+
 func GetAllFlowQuotaDates(c *gin.Context) {
-	startTimestamp, endTimestamp, ok := parseFlowQuotaTimeRange(c)
+	startTimestamp, endTimestamp, ok := parseQuotaTimeRange(c)
 	if !ok {
 		return
 	}
@@ -103,7 +138,7 @@ func GetAllFlowQuotaDates(c *gin.Context) {
 
 func GetUserFlowQuotaDates(c *gin.Context) {
 	userId := c.GetInt("id")
-	startTimestamp, endTimestamp, ok := parseFlowQuotaTimeRange(c)
+	startTimestamp, endTimestamp, ok := parseQuotaTimeRange(c)
 	if !ok {
 		return
 	}

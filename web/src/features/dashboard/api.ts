@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
+import { requireServerSuccess } from '@/lib/server-error-message'
 
 import type {
   FlowQuotaDataItem,
@@ -49,6 +50,31 @@ export async function getUserQuotaDates(
     { params }
   )
   return res.data
+}
+
+export interface TokenBreakdown {
+  created_at: number
+  model_name: string
+  prompt_tokens: number
+  completion_tokens: number
+}
+
+export async function getOverviewBuckets<
+  K extends 'activity' | 'token-breakdown',
+>(kind: K, start: number, end: number) {
+  type Row = K extends 'activity' ? QuotaDataItem : TokenBreakdown
+  const { data } = await api.get<{ success: boolean; data: Row[] }>(
+    `/api/data/self/${kind}`,
+    {
+      params: { start_timestamp: start, end_timestamp: end },
+      skipErrorHandler: true,
+    }
+  )
+  const response = requireServerSuccess(data)
+  if (!Array.isArray(response.data)) {
+    throw new Error('Invalid overview response')
+  }
+  return response.data
 }
 
 // ----------------------------------------------------------------------------

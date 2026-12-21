@@ -1,5 +1,12 @@
 import { Badge } from '@/components/ui/badge'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from '@/components/ui/popover'
 
+import { isDispatchBlocked } from './dispatch-status'
 import { tones, successRateColors } from './status-colors'
 import type { ChannelMonitorChannelStats } from './types'
 
@@ -77,14 +84,67 @@ export function SuccessRate({
   )
 }
 
-type HealthStats = Pick<
-  ChannelMonitorChannelStats,
-  'channel_status' | 'status' | 'total_count' | 'success_rate'
-> &
+type ModelPauseStats = Partial<
+  Pick<ChannelMonitorChannelStats, 'dispatch_mode' | 'paused_models'>
+>
+
+function modelPauseTag(item: ModelPauseStats, t: StatusProps['t']) {
+  const paused = item.dispatch_mode === 'request_error_circuit'
+  if (
+    !paused &&
+    (!item.paused_models?.length || isDispatchBlocked(item.dispatch_mode))
+  ) {
+    return null
+  }
+  const reason = t('Paused due to an upstream error')
+  const label = paused ? t('Paused') : t('Partially paused')
+  const models = item.paused_models
+  if (!models?.length) {
+    return <ChannelTag label={label} detail={reason} tone='danger' />
+  }
+  return (
+    <Popover>
+      <PopoverTrigger
+        openOnHover
+        onClick={(event) => event.stopPropagation()}
+        className='focus-visible:ring-ring inline-flex min-h-6 max-w-full min-w-0 cursor-pointer items-center justify-center rounded-md align-middle focus-visible:ring-2'
+      >
+        <Badge
+          variant={paused ? 'destructive' : 'warning'}
+          className='h-auto max-w-full min-w-0 px-1.5 py-0.5 text-center text-xs leading-4 [overflow-wrap:anywhere] whitespace-normal'
+        >
+          <span>{label}</span>
+        </Badge>
+      </PopoverTrigger>
+      <PopoverContent
+        className='max-w-[calc(100vw-2rem)] gap-2 p-3'
+        onClick={(event) => event.stopPropagation()}
+      >
+        <PopoverTitle>{reason}</PopoverTitle>
+        <ul className='max-h-48 space-y-1 overflow-y-auto text-xs'>
+          {models.map((model) => (
+            <li
+              key={model}
+              className='bg-muted rounded-sm px-1.5 py-1 [overflow-wrap:anywhere]'
+            >
+              {model}
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+type HealthStats = ModelPauseStats &
+  Pick<
+    ChannelMonitorChannelStats,
+    'channel_status' | 'status' | 'total_count' | 'success_rate'
+  > &
   Partial<
     Pick<
       ChannelMonitorChannelStats,
-      'dispatch_mode' | 'recent_total_count' | 'recent_success_rate'
+      'recent_total_count' | 'recent_success_rate'
     >
   >
 
@@ -101,31 +161,27 @@ export function HealthBadge({
       ? Number(item.recent_success_rate ?? item.success_rate ?? 0)
       : Number(item.success_rate ?? 100)
   const backendFailure = item.status === 'red' && item.channel_status === 1
-  const blocked =
+  const excluded =
     item.channel_status === 2 ||
     item.channel_status === 3 ||
     ['manual_block', 'automatic_block', 'excluded'].includes(
       item.dispatch_mode ?? ''
     )
-  if (blocked) {
+  if (excluded) {
     return <ChannelTag label={t('Excluded')} tone='danger' />
   }
+  const pauseTag = modelPauseTag(item, t)
+  if (pauseTag) return pauseTag
   if (item.dispatch_mode === 'rate_limit_429') {
     return <ChannelTag label={t('Warning')} tone='warning' />
+  }
+  if (isDispatchBlocked(item.dispatch_mode)) {
+    return <ChannelTag label={t('Abnormal')} tone='danger' />
   }
   if (total <= 0 && !backendFailure) {
     return <ChannelTag label={t('No data')} tone='muted' />
   }
-  if (
-    rate < 60 ||
-    backendFailure ||
-    [
-      'manual_fuse',
-      'matched_block',
-      'balance_insufficient',
-      'slow_block',
-    ].includes(item.dispatch_mode ?? '')
-  ) {
+  if (rate < 60 || backendFailure) {
     return <ChannelTag label={t('Abnormal')} tone='danger' />
   }
   if (rate >= 99 && item.status !== 'orange') {
@@ -158,14 +214,8 @@ export function FlowRole({ item, t }: StatusProps) {
 export function StabilityPriority({ item, t }: StatusProps) {
   const mode = item.dispatch_mode
   if (
-    [
-      'rate_limit_429',
-      'matched_block',
-      'balance_insufficient',
-      'manual_fuse',
-      'excluded',
-      'cold_start',
-    ].includes(mode) ||
+    isDispatchBlocked(mode) ||
+    mode === 'cold_start' ||
     Number(item.config_priority) < 0 ||
     Number(item.effective_priority) < 0 ||
     item.channel_status !== 1 ||
@@ -264,10 +314,12 @@ export function DispatchBadge({
 }: {
   item: Pick<
     ChannelMonitorChannelStats,
-    'dispatch_mode' | 'dispatch_mode_label'
+    'dispatch_mode' | 'dispatch_mode_label' | 'paused_models'
   >
   t: StatusProps['t']
 }) {
+  const pauseTag = modelPauseTag(item, t)
+  if (pauseTag) return pauseTag
   const mode = item.dispatch_mode
   const useServerLabel =
     [

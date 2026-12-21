@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
@@ -123,6 +124,7 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 		return true
 	}
 
+	upstream := service.DispatchConvertedStream(c)
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
 		if streamErr != nil {
 			stopStream(sr, streamErr)
@@ -159,6 +161,16 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 		}
 
 		info.ObserveResponseModel(chunk.Model)
+		for _, choice := range chunk.Choices {
+			if choice.FinishReason == nil || *choice.FinishReason == "" {
+				continue
+			}
+			if *choice.FinishReason == constant.FinishReasonContentFilter {
+				upstream.MarkIncomplete("content_filter")
+			} else {
+				upstream.MarkCompleted()
+			}
+		}
 		results, err := service.ConvertStreamResponseChunk(c, info, state, &chunk)
 		if err != nil {
 			if failResponsesStream(err) {
@@ -183,6 +195,9 @@ func OaiChatToResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo
 			}
 		}
 	}, helper.WithFirstResponsePredicate(hasOpenAIStreamOutput))
+	if info.StreamStatus.EndReason == relaycommon.StreamEndReasonDone {
+		upstream.MarkCompleted()
+	}
 
 	if streamErr != nil {
 		return nil, streamErr

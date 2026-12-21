@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -36,9 +37,8 @@ type PolicyEvent struct {
 	Health      string         `json:"health,omitempty"`
 }
 
-// RequestPolicyState records how one request was routed so administrators can
-// read the decision flow in the log details. Channel selection and the retry
-// decision stay in the relay flows; this state only records them.
+// RequestPolicyState records how one request was routed. The atomic transport
+// fields are shared with the copied context used by the SSE keepalive.
 type RequestPolicyState struct {
 	FinalLogged       bool
 	StartedAt         time.Time
@@ -49,8 +49,29 @@ type RequestPolicyState struct {
 	RuleName          string
 	Successful        bool
 	OutcomeRecorded   bool
+	heartbeatBytes    atomic.Int64
+	writeFailed       atomic.Bool
 	mu                sync.Mutex
 	events            []PolicyEvent
+}
+
+// During a retry the SSE connection may already have been kept open by a
+// comment. Only a complete, successfully flushed heartbeat may be discounted.
+func (s *RequestPolicyState) RecordHeartbeat(n int) {
+	s.heartbeatBytes.Add(int64(n))
+}
+
+func RelayOutputStarted(c *gin.Context) bool {
+	if c == nil {
+		return false
+	}
+	state := RequestPolicy(c)
+	if c.Writer == nil || !c.Writer.Written() {
+		return state.writeFailed.Load()
+	}
+	size := c.Writer.Size()
+	pings := state.heartbeatBytes.Load()
+	return state.writeFailed.Load() || pings == 0 || int64(size) > pings
 }
 
 func RequestPolicy(c *gin.Context) *RequestPolicyState {
@@ -138,7 +159,9 @@ func RecordPolicyFailure(c *gin.Context, channelID int, err *types.NewAPIError, 
 	}
 	state.AddEvent(event)
 	event.Decision, event.Health = decision, "unchanged"
-	if c.GetBool("auto_ban") && ShouldDisableChannel(err) {
+	if isResponsesToolOutputMismatch(c, err) {
+		event.Health = "request_error_circuit"
+	} else if c.GetBool("auto_ban") && ShouldDisableChannel(err) {
 		event.Health = "channel_disable_requested"
 		if common.GetContextKeyBool(c, constant.ContextKeyChannelIsMultiKey) {
 			event.Health = "key_disable_requested"

@@ -34,6 +34,22 @@ export function accountRemaining(quota?: number, used?: number) {
   return Math.min(100, (Math.max(0, quota) / total) * 100)
 }
 
+// The logs API matches the whole model name unless the user supplies %.
+function matchesModelFilter(name: string, pattern: string[]) {
+  const value = name.toLowerCase()
+  if (pattern.length === 1) return value === pattern[0]
+  const first = pattern[0]
+  const last = pattern.at(-1) ?? ''
+  if (!value.startsWith(first) || !value.endsWith(last)) return false
+  let offset = first.length
+  for (let i = 1; i < pattern.length - 1; i++) {
+    const match = value.indexOf(pattern[i], offset)
+    if (match === -1) return false
+    offset = match + pattern[i].length
+  }
+  return offset <= value.length - last.length
+}
+
 export function usageSummary(
   rows: QuotaDataItem[],
   model?: string,
@@ -44,10 +60,11 @@ export function usageSummary(
     { at: number; quota: number; count: number; tokens: number }
   >()
   const costs = new Map<string, number>()
+  const pattern = model ? model.toLowerCase().split('%') : null
   let total = 0
   let requests = 0
   for (const row of rows) {
-    if (model && !row.model_name?.toLowerCase().includes(model.toLowerCase())) {
+    if (pattern && !matchesModelFilter(row.model_name ?? '', pattern)) {
       continue
     }
     const name = row.model_name || '—'

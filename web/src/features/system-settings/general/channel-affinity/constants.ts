@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { AffinityRule } from './types'
+import type { AffinityRule, KeySource } from './types'
 
 // Keep in sync with upstream Codex request headers:
 // https://github.com/openai/codex/commit/7c7b4861d88960f7e3bd5b7f30f8351be666dd84
@@ -85,34 +85,74 @@ function buildCodexPassHeadersTemplate() {
 
 export type RuleTemplate = Omit<AffinityRule, 'id'>
 
+// Keep the first available conversation identifier ahead of CLI fallbacks.
+function conversationSources(): KeySource[] {
+  return [
+    ...[
+      'Thread-Id',
+      'Thread_id',
+      'X-Thread-Id',
+      'X-Conversation-Id',
+      'Conversation-Id',
+      'Session-Id',
+      'Session_id',
+      'X-Session-Id',
+      'X-Claude-Code-Session-Id',
+    ].map((key): KeySource => ({ type: 'request_header', key })),
+    ...[
+      'thread_id',
+      'conversation_id',
+      'session_id',
+      'metadata.thread_id',
+      'metadata.conversation_id',
+      'metadata.session_id',
+    ].map((path): KeySource => ({ type: 'gjson', path })),
+  ]
+}
+
+const conversationDefaults = {
+  session_mode: 'inherit',
+  value_regex: '',
+  ttl_seconds: 0,
+  skip_retry_on_failure: false,
+  include_using_group: true,
+  include_model_name: true,
+  include_rule_name: true,
+} as const
+
 export const RULE_TEMPLATES: Record<string, RuleTemplate> = {
   codexCli: {
+    ...conversationDefaults,
     name: 'codex cli trace',
     model_regex: ['^gpt-.*$'],
     path_regex: ['/v1/responses'],
-    key_sources: [{ type: 'gjson', path: 'prompt_cache_key' }],
+    key_sources: [
+      ...conversationSources(),
+      { type: 'gjson', path: 'prompt_cache_key' },
+    ],
     param_override_template: buildCodexPassHeadersTemplate(),
-    value_regex: '',
-    ttl_seconds: 0,
-    skip_retry_on_failure: true,
-    include_using_group: true,
-    include_model_name: false,
-    include_rule_name: true,
   },
   claudeCli: {
+    ...conversationDefaults,
     name: 'claude cli trace',
     model_regex: ['^claude-.*$'],
     path_regex: ['/v1/messages'],
-    key_sources: [{ type: 'gjson', path: 'metadata.user_id' }],
+    key_sources: [
+      ...conversationSources(),
+      { type: 'gjson', path: 'metadata.user_id' },
+    ],
     param_override_template: buildPassHeadersTemplate(
       CLAUDE_CLI_HEADER_PASSTHROUGH_HEADERS
     ),
-    value_regex: '',
-    ttl_seconds: 0,
-    skip_retry_on_failure: true,
-    include_using_group: true,
-    include_model_name: false,
-    include_rule_name: true,
+  },
+  conversation: {
+    ...conversationDefaults,
+    name: 'conversation trace',
+    model_regex: ['^.+$'],
+    path_regex: [
+      '^/(v1/(chat/completions|responses|messages)|pg/chat/completions|v1beta/models/[^/]+:(streamGenerateContent|generateContent))$',
+    ],
+    key_sources: conversationSources(),
   },
 }
 

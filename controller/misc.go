@@ -268,6 +268,7 @@ func GetStatus(c *gin.Context) {
 		"enable_task":                             common.TaskEnabled,
 		"enable_data_export":                      common.DataExportEnabled,
 		"data_export_default_time":                common.DataExportDefaultTime,
+		"log_max_range_days":                      operation_setting.GetLogSetting().MaxRangeSeconds() / 86400,
 		"default_collapse_sidebar":                common.DefaultCollapseSidebar,
 		"mj_notify_enabled":                       setting.MjNotifyEnabled,
 		"chats":                                   setting.Chats,

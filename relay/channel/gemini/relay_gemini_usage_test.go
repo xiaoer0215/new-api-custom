@@ -195,6 +195,32 @@ func TestGeminiChatHandlerCompletionTokensExcludeToolUsePromptTokens(t *testing.
 	require.Equal(t, 1120, usage.CompletionTokenDetails.ReasoningTokens)
 }
 
+func TestGeminiDispatchClockSkipsUsageOnlyFrame(t *testing.T) {
+	previousTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = previousTimeout })
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	info := &relaycommon.RelayInfo{
+		RelayFormat: types.RelayFormatGemini, IsStream: true,
+		ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "gemini-3-flash-preview"},
+	}
+	body := `data: {"usageMetadata":{"promptTokenCount":40}}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":"hello"}]},"finishReason":"STOP"}],"usageMetadata":{"candidatesTokenCount":1,"totalTokenCount":41}}
+
+`
+	var haveOutput []bool
+	_, apiErr := geminiStreamHandler(c, info, &http.Response{
+		StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)),
+	}, func(_ string, _ *dto.GeminiChatResponse) bool {
+		haveOutput = append(haveOutput, !info.DispatchFirstOutput.IsZero())
+		return true
+	})
+	require.Nil(t, apiErr)
+	assert.Equal(t, []bool{false, true}, haveOutput)
+}
+
 func TestGeminiStreamHandlerCompletionTokensExcludeToolUsePromptTokens(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())

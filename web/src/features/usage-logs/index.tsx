@@ -199,8 +199,19 @@ function UsageLogsContent() {
 }
 
 export function UsageLogs() {
+  const viewScope = route.useSearch({
+    select: (search) => search.scope ?? 'all',
+  })
+  const navigate = route.useNavigate()
+  const setViewScope = useCallback(
+    (scope: LogsViewScope) => {
+      void navigate({ search: (previous) => ({ ...previous, scope, page: 1 }) })
+    },
+    [navigate]
+  )
+
   return (
-    <UsageLogsProvider>
+    <UsageLogsProvider scope={{ viewScope, setViewScope }}>
       <UsageLogsContent />
     </UsageLogsProvider>
   )

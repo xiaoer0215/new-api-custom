@@ -16,389 +16,350 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Link } from '@tanstack/react-router'
-import { Activity, Wallet } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { ArrowDownUp, CalendarDays, RefreshCw } from 'lucide-react'
+import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Area, CartesianGrid, ComposedChart, XAxis, YAxis } from 'recharts'
 
-import { Button } from '@/components/ui/button'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from '@/components/ui/chart'
-import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useOverviewUsage } from '@/features/dashboard/hooks/use-overview-data'
+  useOverviewHistory,
+  useOverviewTokenBreakdown,
+  useOverviewUsage,
+} from '@/features/dashboard/hooks/use-overview-data'
+import { useOverviewLogLink } from '@/features/dashboard/lib/overview-log-link'
+import {
+  activityDays,
+  aggregateUsage,
+  localDay,
+  rankUsage,
+  type UsageMetric,
+} from '@/features/dashboard/lib/overview-usage'
 import { useStatus } from '@/hooks/use-status'
 import { toIntlLocale } from '@/i18n/languages'
-import {
-  getCurrencyDisplay,
-  formatBillingCurrencyFromQuota,
-} from '@/lib/currency'
 import { formatCredits, formatNumber } from '@/lib/format'
 import type { AuthUser } from '@/stores/auth-store'
 
-import { UsageTrend } from '../ui/usage-trend'
+import { ModelRanking } from './model-ranking'
+import { UsageActivity } from './usage-activity'
+import { UsageMetrics } from './usage-metrics'
+import { UsagePlot } from './usage-plot'
+
+import './usage-overview.css'
+
+type Options = {
+  metric?: UsageMetric | 'all'
+  range?: 7 | 30
+  unit?: 'day' | 'hour'
+}
 
 export function SummaryCards({ user }: { user: AuthUser | null }) {
   const { t, i18n } = useTranslation()
-  useStatus()
-  const [days, setDays] = useState('7')
-  const [metric, setMetric] = useState('all')
-  const query = useOverviewUsage(user?.id, Number(days))
-  const data = useMemo(() => {
-    if (!query.data) return []
-    const { start, rows } = query.data
-    const points = Array.from({ length: Number(days) }, (_, i) => {
-      const d = new Date(start * 1000)
-      d.setDate(d.getDate() + i)
-      return {
-        date: d.toLocaleDateString(toIntlLocale(i18n.language), {
-          month: '2-digit',
-          day: '2-digit',
-        }),
-        timestamp: d.getTime() / 1000,
-        credits: 0,
-        requests: 0,
-        tokens: 0,
-      }
+  const { status, loading, isPlaceholderData } = useStatus()
+  const locale = toIntlLocale(i18n.language)
+  const openLog = useOverviewLogLink()
+  const navigate = useNavigate()
+  const search = useSearch({ strict: false })
+  const update = (part: Options) =>
+    void navigate({
+      to: '/dashboard/$section',
+      params: { section: 'overview' },
+      search: {
+        range: search.range,
+        unit: search.unit,
+        metric: search.metric,
+        ...part,
+      },
+      replace: true,
+      resetScroll: false,
     })
-    for (const row of rows) {
-      const day = new Date(row.created_at * 1000)
-      day.setHours(0, 0, 0, 0)
-      const point = points.find((p) => p.timestamp === day.getTime() / 1000)
-      if (point) {
-        point.credits += Number(row.quota) || 0
-        point.requests += Number(row.count) || 0
-        point.tokens += Number(row.token_used) || 0
-      }
-    }
-    return points
-  }, [query.data, days, i18n.language])
-  const totals = data.reduce(
-    (s, p) => ({
-      credits: s.credits + p.credits,
-      requests: s.requests + p.requests,
-      tokens: s.tokens + p.tokens,
-    }),
-    { credits: 0, requests: 0, tokens: 0 }
+  const maxDays = Math.max(1, status?.log_max_range_days || 365)
+  const ranges = ([7, 30] as const).filter((n) => n <= maxDays)
+  const defaultDays = maxDays >= 30 ? 30 : Math.min(7, maxDays)
+  const period =
+    search.range && search.range <= maxDays ? search.range : defaultDays
+  const hourly = search.unit === 'hour'
+  const metric = search.metric ?? 'all'
+  const key = metric === 'all' ? 'tokens' : metric
+  const split = key === 'input' || key === 'output'
+  const client = useQueryClient()
+  const usage = useOverviewUsage(
+    loading || isPlaceholderData ? undefined : user?.id,
+    period
   )
-  const recent = (query.data?.rows ?? [])
-    .filter((r) => r.created_at >= (query.data?.end ?? 0) - 86400)
-    .reduce((n, r) => n + (Number(r.quota) || 0), 0)
-  const series = [
-    { key: 'credits', name: 'Credits', color: '#287df0' },
-    { key: 'requests', name: t('Requests'), color: '#0caa9a' },
-    { key: 'tokens', name: t('Token usage'), color: '#ec8252' },
-  ]
-  const remain = Number(user?.quota) || 0
-  const usd = (v: number) =>
-    `$${(v / getCurrencyDisplay().config.quotaPerUnit).toLocaleString(
-      toIntlLocale(i18n.language),
-      {
-        maximumFractionDigits:
-          v > 0 && v / getCurrencyDisplay().config.quotaPerUnit < 0.01 ? 6 : 2,
-      }
-    )}`
-  const money = (v: number) => `≈ ${formatBillingCurrencyFromQuota(v)}`
-  const loading = query.isLoading
-  let runway = t('No recent usage')
-  if (recent > 0) {
-    runway = t('About {{days}} days', {
-      days: Math.min(999, Math.floor(remain / recent)),
+  const { start = 0, end = 0 } = usage.data ?? {}
+  const history = useOverviewHistory(user?.id, end, maxDays, period)
+  const breakdown = useOverviewTokenBreakdown(user?.id, start, split)
+  const active = split ? breakdown : usage
+  const ready = !!usage.data
+  const failed = usage.isError || active.isError
+  const busy = usage.isFetching || history.query.isFetching || active.isFetching
+  const refresh = () => {
+    void client.invalidateQueries({
+      queryKey: ['dashboard', 'overview', 'account', user?.id],
     })
+    void usage.refetch()
+    if (end && maxDays > period) void history.query.refetch()
+    if (start && split) void breakdown.refetch()
   }
-  if (query.isError || loading) runway = '—'
-  const number = (v: number, kind = 'credits') =>
-    kind === 'requests' ? formatNumber(v) : formatCredits(v)
+  const daily = useMemo(
+    () => aggregateUsage(start, end, usage.data?.rows ?? []),
+    [start, end, usage.data]
+  )
+  const live = useMemo(() => {
+    if (!hourly && !split) return daily
+    return aggregateUsage(
+      start,
+      end,
+      usage.data?.rows ?? [],
+      split ? breakdown.data : undefined,
+      hourly
+    )
+  }, [hourly, split, daily, start, end, usage.data, breakdown.data])
+  const ranking = useMemo(() => rankUsage(live, key), [live, key])
+  const past = history.query.data
+  const historyStart = history.start
+  const calendar = useMemo(() => {
+    if (!past || maxDays <= period) return daily.points
+    return activityDays(historyStart, end, past, daily.points)
+  }, [historyStart, end, past, daily, maxDays, period])
+  const selectDay = useCallback(
+    (day: number) => {
+      openLog(
+        day,
+        Math.min(localDay(day, 1) - 1, Math.floor(Date.now() / 1000))
+      )
+    },
+    [openLog]
+  )
+  const labels = {
+    tokens: t('Total tokens'),
+    input: t('Input tokens'),
+    output: t('Output tokens'),
+    requests: t('Requests'),
+    credits: t('Credits'),
+  }
+  const dates = new Intl.DateTimeFormat(locale, {
+    month: '2-digit',
+    day: '2-digit',
+  })
+  const options = {
+    ...labels,
+    input: t('Input'),
+    output: t('Output'),
+    all: t('All'),
+  }
+  const lines: UsageMetric[] =
+    metric === 'all' ? ['tokens', 'requests', 'credits'] : [metric]
+  const series = lines.map((line) => ({
+    key: line,
+    name: labels[line],
+    color: `var(--usage-${line})`,
+  }))
+  const summary = [
+    [
+      t('Daily average'),
+      ready ? formatCredits(daily.total.credits / period) : '—',
+    ],
+    [t('Last 24h usage'), ready ? formatCredits(daily.recent) : '—'],
+    [t('Total consumed'), formatCredits(Number(user?.used_quota) || 0)],
+    [
+      t('Total requests'),
+      formatNumber(Number(user?.request_count) || 0, locale),
+    ],
+  ]
   return (
-    <div className='grid items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_340px]'>
-      <Card className='order-2 min-w-0 gap-5 shadow-none sm:order-1 sm:py-5'>
-        <CardHeader className='flex flex-wrap items-start justify-between gap-3 sm:px-5'>
-          <div>
-            <CardTitle
-              role='heading'
-              aria-level={3}
-              className='flex items-center gap-2 text-[15px] font-semibold'
-            >
-              <Activity className='text-primary size-4' />
-              {t('Usage at a glance')}
-            </CardTitle>
-            <p className='text-muted-foreground mt-1 text-xs'>
-              {t('Your Credits, requests and token usage.')}
-            </p>
-          </div>
-          <Tabs value={days} onValueChange={setDays}>
-            <TabsList aria-label={t('Time range')}>
-              <TabsTrigger value='7'>{t('Last 7 days')}</TabsTrigger>
-              <TabsTrigger value='30'>{t('Last 30 days')}</TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </CardHeader>
-        <CardContent className='min-w-0 sm:px-5'>
-          <div className='grid grid-cols-3 gap-2 sm:gap-4'>
-            {[
-              ['Credits', totals.credits, 'credits'],
-              [t('Requests'), totals.requests, 'requests'],
-              [t('Token usage'), totals.tokens, 'tokens'],
-            ].map(([label, v, k]) => (
-              <div
-                key={label}
-                className='min-w-0 not-first:border-s not-first:ps-3 sm:not-first:ps-5'
-              >
-                <div className='text-muted-foreground text-xs'>{label}</div>
-                {loading ? (
-                  <Skeleton className='mt-2 h-6 w-16' />
-                ) : (
-                  <div className='mt-1.5 text-lg font-semibold tracking-tight tabular-nums sm:text-2xl'>
-                    {query.isError ? '—' : number(Number(v), String(k))}
-                  </div>
-                )}
-                {k === 'credits' && !query.isError && !loading && (
-                  <p className='text-muted-foreground mt-1 text-xs tabular-nums'>
-                    {money(Number(v))}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className='mt-6 flex flex-wrap items-center justify-between gap-2'>
-            <div className='flex flex-wrap items-baseline gap-2'>
-              <strong className='text-sm font-semibold'>
-                {t('Usage trend')}
-              </strong>
-              <span className='text-muted-foreground text-[11px]'>
-                {metric === 'all'
-                  ? t('Left: Credits / Tokens · Right: requests')
-                  : series.find((s) => s.key === metric)?.name}
-              </span>
-            </div>
+    <div className='usage-overview overview-colors flex min-w-0 flex-col gap-3.5 tabular-nums'>
+      <header className='flex flex-wrap items-center justify-between gap-2'>
+        <h2 className='text-lg font-semibold tracking-tight'>
+          {t('Usage at a glance')}
+        </h2>
+        <div className='flex flex-wrap items-center gap-2'>
+          {ready && (
+            <span className='text-muted-foreground hidden items-center gap-1.5 px-1 text-xs md:inline-flex'>
+              <CalendarDays className='size-3.5' />
+              {dates.formatRange(start * 1000, end * 1000)}
+            </span>
+          )}
+          {ranges.length > 0 ? (
             <div
+              className='overview-seg'
               role='group'
-              aria-label={t('Trend metric')}
-              className='flex w-full flex-wrap gap-1 sm:w-auto'
+              aria-label={t('Time range')}
             >
-              {[
-                { key: 'all', name: t('All'), color: '#64748b' },
-                ...series,
-              ].map((s) => (
-                <Button
-                  key={s.key}
-                  size='xs'
-                  variant='ghost'
-                  aria-pressed={metric === s.key}
-                  className='text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground h-7 gap-1.5 px-2 text-xs font-medium'
-                  onClick={() => setMetric(s.key)}
+              {ranges.map((n) => (
+                <button
+                  key={n}
+                  type='button'
+                  aria-pressed={period === n}
+                  onClick={() => update({ range: n })}
                 >
-                  <span
+                  {t('Last {{count}} days', { count: n })}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className='text-xs'>
+              {t('Last {{count}} days', { count: period })}
+            </span>
+          )}
+          <button
+            className='bg-card hover:bg-muted grid size-8 cursor-pointer place-items-center rounded-md border disabled:opacity-50'
+            type='button'
+            disabled={busy}
+            title={t('Refresh')}
+            aria-label={t('Refresh')}
+            onClick={refresh}
+          >
+            <RefreshCw className='size-3.5' />
+          </button>
+        </div>
+      </header>
+      <UsageMetrics
+        days={daily.points}
+        history={calendar}
+        ready={ready}
+        user={user}
+        total={daily.total}
+        recent={daily.recent}
+        metric={metric}
+        select={(metric) => update({ metric })}
+      />
+      <section className='bg-card min-w-0 rounded-md border'>
+        <div className='overview-charts grid min-w-0'>
+          <div className='overview-trend min-w-0 p-3.5 sm:px-5 sm:py-4'>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <h3 className='text-[15px] font-semibold'>{t('Usage trend')}</h3>
+              <div
+                role='group'
+                aria-label={t('Trend metric')}
+                className='overview-seg overview-metrics'
+              >
+                {(Object.keys(options) as (keyof typeof options)[]).map((k) => (
+                  <button
+                    key={k}
+                    type='button'
+                    aria-pressed={metric === k}
+                    onClick={() => update({ metric: k })}
+                  >
+                    <span
+                      aria-hidden='true'
+                      className='overview-metric-dot'
+                      style={{ background: `var(--usage-${k})` }}
+                    />
+                    {options[k]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className='text-muted-foreground my-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs'>
+              {series.map((s) => (
+                <span key={s.key} className='inline-flex items-center gap-1.5'>
+                  <i
                     className='size-1.5 rounded-full'
                     style={{ background: s.color }}
                   />
                   {s.name}
-                </Button>
-              ))}
-            </div>
-          </div>
-          {query.isError ? (
-            <div className='grid h-52 place-items-center text-sm'>
-              <Button variant='outline' onClick={() => query.refetch()}>
-                {t('Failed to load usage. Retry')}
-              </Button>
-            </div>
-          ) : (
-            <UsageTrend
-              data={data}
-              series={series.filter(
-                (s) => metric === 'all' || metric === s.key
-              )}
-              legend={false}
-              fitDates
-              rightAxisKey={metric === 'all' ? 'requests' : undefined}
-              height={230}
-              allowDecimals={false}
-              formatValue={(v, key) =>
-                `${number(v, key)} ${key === 'tokens' ? 'Tokens' : (series.find((s) => s.key === key)?.name ?? '')}`
-              }
-            />
-          )}
-          <dl className='mt-3 grid grid-cols-2 gap-y-3 border-t pt-4 sm:grid-cols-4 sm:divide-x'>
-            {[
-              [
-                t('Daily average'),
-                query.isError || loading
-                  ? '—'
-                  : formatCredits(totals.credits / Number(days)),
-              ],
-              [
-                t('Last 24h usage'),
-                query.isError || loading ? '—' : formatCredits(recent),
-              ],
-              [
-                t('Total consumed'),
-                formatCredits(Number(user?.used_quota) || 0),
-              ],
-              [
-                t('Total requests'),
-                formatNumber(Number(user?.request_count) || 0),
-              ],
-            ].map(([l, v]) => (
-              <div
-                key={l}
-                className='min-w-0 pe-2 even:ps-3 sm:not-first:ps-4 sm:last:pe-0'
-              >
-                <dt className='text-muted-foreground text-xs'>{l}</dt>
-                <dd className='mt-1 text-[15px] font-semibold tabular-nums'>
-                  {v}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </CardContent>
-      </Card>
-      <Card className='order-1 min-w-0 gap-4 shadow-none sm:order-2 sm:py-5'>
-        <CardHeader className='sm:px-5'>
-          <CardTitle className='flex items-center gap-2 text-[15px] font-semibold'>
-            <Wallet className='text-primary size-4' />
-            {t('Available Credits')}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className='flex min-w-0 grow flex-col sm:px-5'>
-          <div className='text-[32px] leading-10 font-semibold tracking-tight tabular-nums'>
-            {formatCredits(remain)}
-          </div>
-          <p className='text-muted-foreground mt-2 text-xs tabular-nums'>
-            {money(remain)}
-          </p>
-          <div className='mt-3 flex justify-between gap-3 text-sm'>
-            <span className='text-muted-foreground'>{t('Runway')}</span>
-            <strong
-              className={
-                recent > 0 && remain < recent && !loading && !query.isError
-                  ? 'text-destructive font-medium'
-                  : 'font-medium'
-              }
-            >
-              {runway}
-            </strong>
-          </div>
-          <div className='my-3 grid grid-cols-2 gap-4 border-y py-3'>
-            {[
-              [t('Last 24h usage'), recent],
-              [t('Total consumed'), Number(user?.used_quota) || 0],
-            ].map(([l, v]) => (
-              <div key={l}>
-                <div className='text-muted-foreground text-xs'>{l}</div>
-                <strong className='mt-1 block text-[15px] font-semibold tabular-nums'>
-                  {(query.isError || loading) && l === t('Last 24h usage')
-                    ? '—'
-                    : formatCredits(Number(v))}
-                </strong>
-                <span className='text-muted-foreground text-xs'>
-                  {(query.isError || loading) && l === t('Last 24h usage')
-                    ? '—'
-                    : money(Number(v))}
                 </span>
-              </div>
-            ))}
-          </div>
-          <div className='text-muted-foreground flex justify-between text-xs'>
-            <span>{t('Recent usage · Estimated USD')}</span>
-            <span>{t('Last 7 days')}</span>
-          </div>
-          <div className='relative my-3 min-h-28 flex-1'>
-            {query.isError || loading ? (
-              <div className='text-muted-foreground grid h-full place-items-center text-xs'>
-                {t(loading ? 'Loading' : 'Failed to load')}
-              </div>
-            ) : (
-              <ChartContainer
-                config={{
-                  credits: { label: 'Credits', color: 'var(--status-good)' },
-                }}
-                className='absolute inset-0 aspect-auto h-full w-full'
+              ))}
+              {metric === 'all' && (
+                <span className='overview-axis-hint'>
+                  {t('Left: Credits / Tokens · Right: requests')}
+                </span>
+              )}
+              {metric !== 'all' && ready && active.data && (
+                <strong className='text-foreground font-semibold'>
+                  {formatNumber(live.total[key], locale)}
+                </strong>
+              )}
+              {split && (
+                <span className='text-[11px]'>
+                  {t('Based on retained usage logs')}
+                </span>
+              )}
+              <button
+                type='button'
+                title={t('Time Granularity')}
+                className='hover:text-foreground ms-auto inline-flex cursor-pointer items-center gap-1'
+                onClick={() => update({ unit: hourly ? 'day' : 'hour' })}
               >
-                <ComposedChart
-                  data={data.slice(-7)}
-                  margin={{ left: 0, right: 12, top: 10, bottom: 0 }}
+                {hourly ? t('By hour') : t('By day')}
+                <ArrowDownUp className='size-3.5' />
+              </button>
+            </div>
+            {failed && (
+              <div className='grid h-48 place-items-center'>
+                <button
+                  type='button'
+                  className='cursor-pointer text-sm text-blue-600 dark:text-blue-400'
+                  onClick={refresh}
                 >
-                  <defs>
-                    <linearGradient
-                      id='dashboard-wallet-fill'
-                      x1='0'
-                      y1='0'
-                      x2='0'
-                      y2='1'
-                    >
-                      <stop stopColor='var(--status-good)' stopOpacity={0.18} />
-                      <stop
-                        offset='1'
-                        stopColor='var(--status-good)'
-                        stopOpacity={0}
-                      />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid
-                    vertical={false}
-                    stroke='var(--border)'
-                    strokeOpacity={0.75}
-                    strokeDasharray='3 4'
-                  />
-                  <XAxis
-                    dataKey='date'
-                    interval='preserveStartEnd'
-                    minTickGap={8}
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fontSize: 10 }}
-                    height={20}
-                  />
-                  <YAxis
-                    width={62}
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fontSize: 10 }}
-                    tickCount={4}
-                    tickFormatter={usd}
-                  />
-                  <ChartTooltip
-                    content={
-                      <ChartTooltipContent
-                        formatter={(v) => (
-                          <strong>
-                            {formatCredits(Number(v))} Credits ·{' '}
-                            {money(Number(v))}
-                          </strong>
-                        )}
-                      />
-                    }
-                  />
-                  <Area
-                    dataKey='credits'
-                    type='monotone'
-                    stroke='var(--status-good)'
-                    strokeWidth={1.8}
-                    fill='url(#dashboard-wallet-fill)'
-                    isAnimationActive={false}
-                  />
-                </ComposedChart>
-              </ChartContainer>
+                  {t('Failed to load usage. Retry')}
+                </button>
+              </div>
+            )}
+            {!failed && (!ready || !active.data) && (
+              <div className='text-muted-foreground grid h-48 place-items-center text-xs'>
+                {t('Loading')}
+              </div>
+            )}
+            {!failed && ready && active.data && (
+              <UsagePlot points={live.points} series={series} hourly={hourly} />
             )}
           </div>
-          <Button
-            variant='info'
-            className='mt-1 w-full bg-[#0877c9] hover:bg-[#056bb5]'
-            render={<Link to='/wallet' />}
+          <ModelRanking
+            rows={failed ? [] : ranking}
+            label={labels[key]}
+            color={`var(--usage-${key})`}
+            failed={failed}
+            loading={!failed && (!ready || !active.data)}
+            onSelect={(model) => openLog(start, end, model)}
+          />
+        </div>
+        <dl className='overview-totals bg-muted/20 grid grid-cols-2 gap-y-3 border-t py-3 sm:grid-cols-4'>
+          {summary.map(([label, value], i) => (
+            <div
+              key={label}
+              className='flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 px-3 even:border-s sm:not-first:border-s xl:px-5'
+            >
+              <dt className='text-muted-foreground text-xs'>{label}</dt>
+              <dd className='text-sm font-semibold [overflow-wrap:anywhere]'>
+                {value}{' '}
+                {i < 3 && (
+                  <span className='text-muted-foreground text-[11px] font-normal'>
+                    {t('Credits')}
+                  </span>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      {ready && history.query.isError && !history.query.data && (
+        <p role='status' className='text-muted-foreground text-xs'>
+          {t('Usage history is unavailable. Showing the selected period.')}{' '}
+          <button
+            type='button'
+            onClick={() => void history.query.refetch()}
+            className='cursor-pointer text-blue-600 dark:text-blue-400'
           >
-            {t('Wallet')}
-          </Button>
-          <p className='text-muted-foreground mt-2 text-center text-[11px]'>
-            {t('Estimate based on recent usage.')}
-          </p>
-        </CardContent>
-      </Card>
+            {t('Retry')}
+          </button>
+        </p>
+      )}
+      {ready && !history.query.isLoading && (
+        <UsageActivity
+          days={calendar}
+          logRangeDays={maxDays}
+          metric={key === 'requests' || key === 'credits' ? key : 'tokens'}
+          onSelect={selectDay}
+        />
+      )}
+      {ready && history.query.isLoading && (
+        <div className='text-muted-foreground bg-card grid h-48 place-items-center rounded-md border text-xs'>
+          {t('Loading')}
+        </div>
+      )}
     </div>
   )
 }

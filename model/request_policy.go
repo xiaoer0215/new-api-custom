@@ -106,6 +106,11 @@ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, erro
 		}
 	}
 	maps.Copy(raw, options)
+	rules, err := operation_setting.ResolveBuiltinAffinityRules(raw["channel_affinity_setting.rules"])
+	if err != nil {
+		return nil, err
+	}
+	raw["channel_affinity_setting.rules"] = rules
 	snapshot := &RequestPolicySnapshot{Options: raw}
 	var cyberErr error
 	snapshot.Cyber, cyberErr = setting.ParseCyberPolicy(raw)

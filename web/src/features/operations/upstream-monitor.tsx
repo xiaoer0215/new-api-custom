@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { getChannelMonitorStatus } from '@/features/channel-monitor/api'
+import { isDispatchBlocked } from '@/features/channel-monitor/dispatch-status'
 import { updateChannelBalance } from '@/features/channels/api'
 import { toIntlLocale } from '@/i18n/languages'
 import { api } from '@/lib/api'
@@ -112,16 +113,7 @@ export function UpstreamMonitor() {
     } else if (
       channel.config_priority < 0 ||
       channel.effective_priority < 0 ||
-      [
-        'excluded',
-        'manual_block',
-        'manual_fuse',
-        'rate_limit_429',
-        'matched_block',
-        'balance_insufficient',
-        'empty_circuit',
-        'standby_blocked',
-      ].includes(channel.dispatch_mode)
+      isDispatchBlocked(channel.dispatch_mode)
     ) {
       exclusions.set(channel.channel_id, 'Excluded')
     }
@@ -152,7 +144,7 @@ export function UpstreamMonitor() {
   for (const r of valid) {
     totals.set(r.unit, (totals.get(r.unit) ?? 0) + (r.amount ?? 0))
   }
-  const now = Date.now() / 1000
+  const now = monitor.dataUpdatedAt / 1000
   const number = (n: number) =>
     n.toLocaleString(toIntlLocale(i18n.language), { maximumFractionDigits: 4 })
   const date = (n: number) =>
@@ -724,8 +716,7 @@ export function UpstreamMonitor() {
                       {date(
                         [...samples]
                           .reverse()
-                          .find((s) => s.channel_id === r.id)
-                          ?.sampled_at ?? 0
+                          .find((s) => s.channel_id === r.id)?.sampled_at ?? 0
                       )}
                     </TableCell>
                     <TableCell>

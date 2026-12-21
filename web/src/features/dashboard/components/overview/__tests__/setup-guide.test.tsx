@@ -36,6 +36,7 @@ import { OverviewDashboard } from '../overview-dashboard'
 const storageKey = 'dashboard_overview_setup_guide_expanded'
 let client: QueryClient
 let keyLookupError: Error | null
+let rangeLimit: number
 
 beforeEach(() => {
   window.localStorage.clear()
@@ -52,6 +53,7 @@ beforeEach(() => {
     defaultOptions: { queries: { retry: false } },
   })
   keyLookupError = null
+  rangeLimit = 365
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
     switch (url) {
       case '/api/token/?p=1&size=10':
@@ -72,6 +74,7 @@ beforeEach(() => {
               announcements_enabled: false,
               faq_enabled: false,
               uptime_kuma_enabled: false,
+              log_max_range_days: rangeLimit,
             },
           },
         }
@@ -85,6 +88,7 @@ beforeEach(() => {
           },
         }
       case '/api/data/self':
+      case '/api/data/self/activity':
         return { data: { success: true, data: [] } }
       default:
         throw new Error(`Unexpected dashboard request: ${url}`)
@@ -118,6 +122,29 @@ async function renderOverview() {
 }
 
 describe('overview setup guide', () => {
+  it('uses the site limit before requesting usage and skips redundant history', async () => {
+    rangeLimit = 3
+    await renderOverview()
+    await screen.findByRole('heading', { name: 'API activity' })
+    const calls = vi
+      .mocked(api.get)
+      .mock.calls.filter(([path]) => path.startsWith('/api/data/'))
+    expect(calls).toHaveLength(1)
+    expect(calls[0][0]).toBe('/api/data/self')
+    const params = calls[0][1]?.params
+    expect(params).toBeDefined()
+    const { start_timestamp, end_timestamp } = params as {
+      start_timestamp: number
+      end_timestamp: number
+    }
+    expect(end_timestamp - start_timestamp).toBeLessThanOrEqual(3 * 86400)
+    expect(
+      screen
+        .getByRole('group', { name: 'Usage logs' })
+        .querySelectorAll('button')
+    ).toHaveLength(3)
+  })
+
   it('places dashboard navigation above usage without a duplicate overview heading', async () => {
     await renderOverview()
     const navigation = await screen.findByRole('navigation', {
@@ -137,9 +164,16 @@ describe('overview setup guide', () => {
 
     const toggle = await screen.findByRole('button', { name: 'Setup guide' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await screen.findByRole('heading', { name: 'API activity' })
     expect(
       screen.getAllByRole('heading').map((heading) => heading.textContent)
-    ).toEqual(['Usage at a glance', 'My request performance'])
+    ).toEqual([
+      'Usage at a glance',
+      'Usage trend',
+      'Model ranking',
+      'API activity',
+      'My request performance',
+    ])
     expect(screen.queryByText('Setup guide complete')).not.toBeInTheDocument()
     expect(screen.queryByText('Setup progress: 3/3')).not.toBeInTheDocument()
     for (const name of ['API Keys', 'Channels', 'Usage Logs', 'Pricing']) {

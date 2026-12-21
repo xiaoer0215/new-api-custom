@@ -14,6 +14,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -126,6 +127,8 @@ func StartStreamKeepAlive(c *gin.Context, interval time.Duration) func() {
 	}
 	SetEventStreamHeaders(c)
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 120*time.Minute)
+	// The ping goroutine's copy shares the heartbeat counter with the relay.
+	service.RequestPolicy(c)
 	pingContext := c.Copy()
 	// 心跳使用原 writer，业务写入才会触发交接。
 	pingContext.Writer = c.Writer
@@ -177,6 +180,9 @@ func FlushWriter(c *gin.Context) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("flush panic recovered: %v", r)
+		}
+		if err != nil {
+			service.MarkDispatchWriteFailure(c)
 		}
 	}()
 
@@ -263,10 +269,12 @@ func writeStreamEvent(c *gin.Context, eventType, data string) error {
 
 	event := common.CustomEvent{Data: fmt.Sprintf("event: %s\n", eventType)}
 	if err := event.Render(c.Writer); err != nil {
+		service.MarkDispatchWriteFailure(c)
 		return err
 	}
 	event.Data = fmt.Sprintf("data: %s", data)
 	if err := event.Render(c.Writer); err != nil {
+		service.MarkDispatchWriteFailure(c)
 		return err
 	}
 	return FlushWriter(c)
@@ -294,10 +302,19 @@ func PingData(c *gin.Context) error {
 		return fmt.Errorf("request context done: %w", c.Request.Context().Err())
 	}
 
-	if _, err := c.Writer.Write([]byte(": PING\n\n")); err != nil {
+	const ping = ": PING\n\n"
+	if n, err := c.Writer.Write([]byte(ping)); err != nil {
+		service.MarkDispatchWriteFailure(c)
 		return fmt.Errorf("write ping data failed: %w", err)
+	} else if n != len(ping) {
+		service.MarkDispatchWriteFailure(c)
+		return fmt.Errorf("short heartbeat write: %d of %d bytes", n, len(ping))
 	}
-	return FlushWriter(c)
+	if err := FlushWriter(c); err != nil {
+		return err
+	}
+	service.RequestPolicy(c).RecordHeartbeat(len(ping))
+	return nil
 }
 
 func ObjectData(c *gin.Context, object any) error {

@@ -230,6 +230,9 @@ type RelayInfo struct {
 	// the request boundary, independently of billing success or failure.
 	PerformanceOutputTokens      int64
 	PerformanceBusinessRejection bool
+	// DispatchFirstOutput excludes protocol preambles without changing the
+	// first response time used by existing logs.
+	DispatchFirstOutput time.Time `json:"-"`
 
 	// convOptions caches the converter settings snapshot (see ConvOptions).
 	convOptions *convmeta.Options
@@ -283,8 +286,8 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.FinalRequestRelayFormat = ""
 	info.RequestConversionChain = nil
 	info.InitRequestConversionChain()
-	// Per-attempt only. Do not clear StreamStatus, conversion diagnostics,
-	// LastError, or billing accumulators — those are request-scoped.
+	// The HTTP retry loop resets StreamStatus before entering the handler.
+	// Keep conversion diagnostics, LastError and billing accumulators here.
 	info.SendResponseCount = 0
 	info.ClaudeToChatStreamState = nil
 	info.ChatToGeminiStreamState = nil
@@ -1019,6 +1022,26 @@ func (info *RelayInfo) ConvOptions() *convmeta.Options {
 
 func (info *RelayInfo) IsFirstResponsePending() bool {
 	return info != nil && info.isFirstResponse
+}
+
+// ResetRetryResponse starts a fresh upstream observation without moving the
+// request's original start time or clearing billing and diagnostic state.
+func (info *RelayInfo) ResetRetryResponse(requestedStream bool) {
+	info.IsStream = requestedStream
+	info.StreamStatus = nil
+	info.ReceivedResponseCount = 0
+	info.FirstResponseTime = info.StartTime.Add(-time.Second)
+	info.DispatchFirstOutput = time.Time{}
+	info.isFirstResponse = true
+	info.PerformanceOutputTokens = 0
+	info.PerformanceBusinessRejection = false
+}
+
+// MarkDispatchOutput is called by the stream handler on meaningful content.
+func (info *RelayInfo) MarkDispatchOutput() {
+	if info.DispatchFirstOutput.IsZero() {
+		info.DispatchFirstOutput = time.Now()
+	}
 }
 
 func (info *RelayInfo) SetFirstResponseTime() {

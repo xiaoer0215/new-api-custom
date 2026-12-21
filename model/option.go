@@ -679,6 +679,18 @@ func UpdateOptionsBulk(values map[string]string) error {
 }
 
 func updateOptionMap(key string, value string) (err error) {
+	var affinityRules []operation_setting.ChannelAffinityRule
+	if key == "channel_affinity_setting.rules" {
+		value, err = operation_setting.ResolveBuiltinAffinityRules(value)
+		if err != nil {
+			return err
+		}
+		// Decode into fresh elements. Reusing the default slice would retain
+		// omitted fields such as session_mode on legacy administrator rules.
+		if err := common.UnmarshalJsonStr(value, &affinityRules); err != nil {
+			return err
+		}
+	}
 	if key == retiredThemeOptionKey || key == legacyAccessTokenRetireAtKey {
 		common.OptionMapRWMutex.Lock()
 		delete(common.OptionMap, key)
@@ -707,6 +719,10 @@ func updateOptionMap(key string, value string) (err error) {
 		}()
 	}
 	common.OptionMap[key] = value
+	if key == "channel_affinity_setting.rules" {
+		operation_setting.GetChannelAffinitySetting().Rules = affinityRules
+		return nil
+	}
 
 	// 检查是否是模型配置 - 使用更规范的方式处理
 	if handleConfigUpdate(key, value) {
@@ -1183,6 +1199,8 @@ func handleConfigUpdate(key, value string) bool {
 	// 特定配置的后处理
 	if configName == "performance_setting" {
 		performance_setting.UpdateAndSync()
+	} else if monitor, ok := cfg.(*operation_setting.ChannelMonitorSetting); ok {
+		operation_setting.UpdateChannelMonitorSetting(*monitor)
 	} else if configName == "billing_setting" {
 		InvalidatePricingCache()
 		ratio_setting.InvalidateExposedDataCache()

@@ -25,6 +25,23 @@ func commonPointer[T any](value T) *T {
 	return &value
 }
 
+func TestClaudeDispatchClockStartsAtOutput(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+	info := &relaycommon.RelayInfo{
+		RelayFormat: types.RelayFormatClaude, IsStream: true,
+		ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "claude-opus-4-8"},
+	}
+	state := NewStream(c, info)
+	require.Nil(t, state.HandleData(c, info, `{"type":"message_start","message":{"id":"msg_1","model":"claude-opus-4-8","usage":{"input_tokens":1000,"output_tokens":1}}}`))
+	assert.True(t, info.DispatchFirstOutput.IsZero())
+	require.Nil(t, state.HandleData(c, info, `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hello"}}`))
+	first := info.DispatchFirstOutput
+	require.False(t, first.IsZero())
+	require.Nil(t, state.HandleData(c, info, `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":" world"}}`))
+	assert.Equal(t, first, info.DispatchFirstOutput)
+}
+
 func TestClaudeStreamFinalUsageEstimatesOnlyUncountedUsage(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, tc := range []struct {

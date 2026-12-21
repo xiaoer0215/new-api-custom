@@ -13,6 +13,7 @@ import (
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/logger"
 	kitdto "github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 )
 
@@ -131,8 +132,16 @@ func GetRandomSatisfiedChannel(group string, model string, retry int, filters []
 	if len(excludedSets) > 0 {
 		excludedChannelIDs = excludedSets[0]
 	}
-	// if memory cache is disabled, get channel directly from database
+	return SelectDispatchChannel(group, model, retry, filters, excludedChannelIDs, nil)
+}
+
+// SelectDispatchChannel keeps diagnostic lookups (nil request) out of actual
+// request pressure, and shares one routing policy with the database path.
+func SelectDispatchChannel(group string, model string, retry int, filters []dto.ChannelFilter, excludedChannelIDs map[int]struct{}, req *DispatchRequest) (*Channel, error) {
 	if !common.MemoryCacheEnabled {
+		if req != nil && operation_setting.GetChannelMonitorSetting().DynamicPriorityEnabled {
+			return getDynamicPriorityChannel(group, model, retry, filters, excludedChannelIDs, req)
+		}
 		return GetChannel(group, model, retry, filters, excludedChannelIDs)
 	}
 
@@ -167,15 +176,21 @@ func GetRandomSatisfiedChannel(group string, model string, retry int, filters []
 	priceBoosts := calculateChannelPricePriorityBoosts(candidateChannels, group, model)
 	filteredChannels := make([]int, 0, len(channels))
 	filteredCandidates := make([]*Channel, 0, len(candidateChannels))
+	priorities := make(map[int]int64, len(channels))
 	for _, channel := range candidateChannels {
 		// A channel temporarily blocked after an upstream 429 is reserved for
 		// the recovery probe. It must never be selected for a real request.
-		if IsQualityBlocked(channel.Id, group) || IsChannelMonitor429TemporarilyBlocked(channel.Id) || IsChannelMonitorModelCircuitOpen(channel.Id, model) {
+		if _, tried := excludedChannelIDs[channel.Id]; tried {
 			continue
 		}
-		if GetChannelEffectivePriorityWithPriceBoost(channel.Id, channel.GetPriority(), priceBoosts[channel.Id]) < 0 {
+		if channel.Status != common.ChannelStatusEnabled || IsQualityBlocked(channel.Id, group) || IsChannelMonitorModelCircuitOpen(channel.Id, model) {
 			continue
 		}
+		priority := GetChannelEffectivePriorityWithPriceBoost(channel.Id, channel.GetPriority(), priceBoosts[channel.Id])
+		if priority < 0 {
+			continue
+		}
+		priorities[channel.Id] = priority
 		filteredChannels = append(filteredChannels, channel.Id)
 		filteredCandidates = append(filteredCandidates, channel)
 	}
@@ -184,23 +199,8 @@ func GetRandomSatisfiedChannel(group string, model string, retry int, filters []
 	}
 	channels = filteredChannels
 	candidateChannels = filteredCandidates
-	if len(excludedChannelIDs) > 0 {
-		untriedChannels := make([]int, 0, len(channels))
-		untriedCandidates := make([]*Channel, 0, len(candidateChannels))
-		for _, channel := range candidateChannels {
-			if _, tried := excludedChannelIDs[channel.Id]; tried {
-				continue
-			}
-			untriedChannels = append(untriedChannels, channel.Id)
-			untriedCandidates = append(untriedCandidates, channel)
-		}
-		if len(untriedCandidates) == 0 {
-			return nil, nil
-		}
-		channels = untriedChannels
-		candidateChannels = untriedCandidates
-	}
 	if len(channels) == 1 {
+		req.Reserve(candidateChannels[0].Id)
 		return candidateChannels[0], nil
 	}
 
@@ -212,8 +212,11 @@ func GetRandomSatisfiedChannel(group string, model string, retry int, filters []
 			ResponseTimeMs:    channel.ResponseTime,
 			ModelName:         model,
 			Weight:            channel.GetWeight(),
-			EffectivePriority: GetChannelEffectivePriorityWithPriceBoost(channel.Id, channel.GetPriority(), priceBoosts[channel.Id]),
+			EffectivePriority: priorities[channel.Id],
 		})
+	}
+	if req != nil && operation_setting.GetChannelMonitorSetting().DynamicPriorityEnabled {
+		return channelsIDM[selectDispatchChannel(dispatchCandidates, req)], nil
 	}
 	if allowedIds := SelectMainFlowDispatchChannelIDs(dispatchCandidates, retry); len(allowedIds) > 0 {
 		selectedChannels := make([]int, 0, len(channels))
@@ -235,26 +238,9 @@ func GetRandomSatisfiedChannel(group string, model string, retry int, filters []
 	}
 
 	uniquePriorities := make(map[int]bool)
-	priorityFilteredChannels := make([]int, 0, len(channels))
 	for _, channelId := range channels {
-		if channel, ok := channelsIDM[channelId]; ok {
-			if IsChannelMonitor429TemporarilyBlocked(channel.Id) {
-				continue
-			}
-			effectivePriority := GetChannelEffectivePriorityWithPriceBoost(channel.Id, channel.GetPriority(), priceBoosts[channel.Id])
-			if effectivePriority < 0 {
-				continue
-			}
-			uniquePriorities[int(effectivePriority)] = true
-			priorityFilteredChannels = append(priorityFilteredChannels, channelId)
-		} else {
-			return nil, fmt.Errorf("数据库一致性错误，渠道# %d 不存在，请联系管理员修复", channelId)
-		}
+		uniquePriorities[int(priorities[channelId])] = true
 	}
-	if len(priorityFilteredChannels) == 0 {
-		return nil, nil
-	}
-	channels = priorityFilteredChannels
 	var sortedUniquePriorities []int
 	for priority := range uniquePriorities {
 		sortedUniquePriorities = append(sortedUniquePriorities, priority)
@@ -270,7 +256,7 @@ func GetRandomSatisfiedChannel(group string, model string, retry int, filters []
 	var targetChannels []*Channel
 	for _, channelId := range channels {
 		if channel, ok := channelsIDM[channelId]; ok {
-			if GetChannelEffectivePriorityWithPriceBoost(channel.Id, channel.GetPriority(), priceBoosts[channel.Id]) == targetPriority {
+			if priorities[channel.Id] == targetPriority {
 				targetChannels = append(targetChannels, channel)
 			}
 		} else {

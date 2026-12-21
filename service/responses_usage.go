@@ -119,7 +119,15 @@ func (a *ResponsesUsageAccumulator) Finish() *dto.Usage {
 // on the stream status for health classification. Only codes and types are
 // kept; messages never leave the event.
 func ObserveResponsesOutcome(info *relaycommon.RelayInfo, event *dto.ResponsesStreamResponse) {
-	if info == nil || info.StreamStatus == nil || event == nil {
+	if info != nil {
+		ObserveResponsesStreamOutcome(info.StreamStatus, event)
+	}
+}
+
+// ObserveResponsesStreamOutcome also supports the independent upstream
+// status of a Responses stream being converted to another format.
+func ObserveResponsesStreamOutcome(status *relaycommon.StreamStatus, event *dto.ResponsesStreamResponse) {
+	if status == nil || event == nil {
 		return
 	}
 	var responseStatus string
@@ -137,17 +145,17 @@ func ObserveResponsesOutcome(info *relaycommon.RelayInfo, event *dto.ResponsesSt
 				errorType = oaiErr.Type
 			}
 		}
-		info.StreamStatus.MarkFailed(code, errorType, 0)
+		status.MarkFailed(code, errorType, 0)
 	case event.Type == "response.incomplete" || responseStatus == "incomplete":
 		reason := ""
 		if event.Response != nil && event.Response.IncompleteDetails != nil {
 			reason = event.Response.IncompleteDetails.Reason
 		}
-		info.StreamStatus.MarkIncomplete(reason)
+		status.MarkIncomplete(reason)
 	case event.Type == "response.cancelled" || event.Type == "response.canceled" || responseStatus == "cancelled":
-		info.StreamStatus.MarkCancelled()
+		status.MarkCancelled()
 	case event.Type == "response.completed" || event.Type == "response.done" || responseStatus == "completed":
-		info.StreamStatus.MarkCompleted()
+		status.MarkCompleted()
 	}
 }
 

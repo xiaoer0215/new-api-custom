@@ -2,15 +2,73 @@ package channel
 
 import (
 	"context"
+	"errors"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestRelayTransportLostResponseAfterSubmission(t *testing.T) {
+	service.InitHttpClient()
+	var accepted atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if !assert.NoError(t, err) {
+			return
+		}
+		assert.Equal(t, "accepted", string(body))
+		accepted.Add(1)
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if assert.NoError(t, err) {
+			_ = conn.Close()
+		}
+	}))
+	t.Cleanup(server.Close)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	req, err := http.NewRequest(http.MethodPost, server.URL, strings.NewReader("accepted"))
+	require.NoError(t, err)
+	_, err = doRequest(c, req, &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{}})
+	require.Error(t, err)
+	require.Equal(t, int32(1), accepted.Load())
+	apiErr := types.NewOpenAIError(err, types.ErrorCodeDoRequestFailed, http.StatusInternalServerError)
+	assert.False(t, service.ShouldRetryRelayError(c, apiErr, 1))
+}
+
+func TestRelayTransportRetryOnlyBeforeSubmission(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		cause     error
+		wantRetry bool
+	}{
+		{"dial", &net.OpError{Op: "dial", Err: errors.New("refused")}, true},
+		{"dns", &net.DNSError{Name: "upstream.invalid", Err: "not found"}, true},
+		{"lost response", io.EOF, false},
+		{"timeout awaiting response", context.DeadlineExceeded, false},
+		{"connection reset", &net.OpError{Op: "read", Err: errors.New("reset")}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+			failure := &url.Error{Op: "Post", URL: "https://upstream.invalid/?key=fixture", Err: tc.cause}
+			err := types.NewOpenAIError(relayTransportError(failure), types.ErrorCodeDoRequestFailed, http.StatusInternalServerError)
+			assert.Equal(t, "upstream error: do request failed", err.Error())
+			assert.Equal(t, tc.wantRetry, service.ShouldRetryRelayError(c, err, 1))
+		})
+	}
+}
 
 func TestNewTaskAPIRequestInheritsClientCancellation(t *testing.T) {
 	recorder := httptest.NewRecorder()

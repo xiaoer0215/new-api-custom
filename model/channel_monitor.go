@@ -104,6 +104,7 @@ type ChannelMonitorChannelStats struct {
 	ManualFuseUntil       int64        `json:"manual_fuse_until"`
 	ManualFused           bool         `json:"manual_fused"`
 	HealthState           string       `json:"health_state"`
+	PausedModels          []string     `json:"paused_models,omitempty"`
 	ConsecutiveFailures   int          `json:"consecutive_failures"`
 	ConsecutiveEmpty      int          `json:"consecutive_empty_responses"`
 	ConsecutiveSuccesses  int          `json:"consecutive_successes"`
@@ -208,6 +209,7 @@ type ChannelDynamicPriorityStat struct {
 	FlowRole              string   `json:"flow_role"`
 	DispatchMode          string   `json:"dispatch_mode"`
 	DispatchModeLabel     string   `json:"dispatch_mode_label"`
+	PausedModels          []string `json:"paused_models,omitempty"`
 	TrafficShare          int      `json:"traffic_share"`
 	DispatchReason        string   `json:"dispatch_reason"`
 	DispatchScore         float64  `json:"dispatch_score"`
@@ -521,7 +523,7 @@ func filterChannelMonitorManualFusedIDs(channelIds []int) []int {
 	}
 	filtered := make([]int, 0, len(channelIds))
 	for _, channelId := range channelIds {
-		if !IsChannelMonitorChannelFused(channelId) {
+		if _, fused := GetChannelManualFuseState(channelId); !fused {
 			filtered = append(filtered, channelId)
 		}
 	}
@@ -1676,6 +1678,10 @@ func GetChannelEffectivePriorityWithPriceBoost(channelId int, configured int64, 
 	if IsChannelMonitor429TemporarilyBlocked(channelId) {
 		return -1
 	}
+	return channelPriorityAfterRateLimit(channelId, configured)
+}
+
+func channelPriorityAfterRateLimit(channelId int, configured int64) int64 {
 	if IsChannelMonitorBalanceBlocked(channelId) {
 		return -1
 	}
@@ -2237,9 +2243,9 @@ func refreshDynamicPriorityCacheIfNeeded(force bool) {
 		}
 	}
 	dynamicPriorityMu.RLock()
-	age := now - dynamicPriorityUpdatedAt
+	updatedAt := dynamicPriorityUpdatedAt
 	dynamicPriorityMu.RUnlock()
-	if !force && dynamicPriorityUpdatedAt > 0 && age < maxAge {
+	if !force && updatedAt > 0 && now-updatedAt < maxAge {
 		return
 	}
 
@@ -2306,6 +2312,9 @@ func refreshDynamicPriorityCacheIfNeeded(force bool) {
 
 func refreshChannelModelHealthCacheIfNeeded(force bool) {
 	setting := operation_setting.GetChannelMonitorSetting()
+	if LOG_DB == nil {
+		return
+	}
 	if !setting.DynamicPriorityEnabled {
 		channelModelHealthMu.Lock()
 		channelModelHealthCache = map[channelModelHealthKey]channelModelHealthStat{}
@@ -2643,19 +2652,27 @@ func IsChannelMonitorModelCircuitOpen(channelId int, modelName string) bool {
 	if channelId <= 0 || strings.TrimSpace(modelName) == "" {
 		return false
 	}
-	return getChannelModelHealthStat(channelId, modelName).HealthState == "empty_circuit"
+	return ChannelMonitorModelDispatchEndpoint(channelId, modelName) != "" || getChannelModelHealthStat(channelId, modelName).HealthState == "empty_circuit"
 }
 
-func GetChannelMonitorProbeModel(channelId int) string {
+func GetChannelMonitorProbe(channelId int) (modelName, endpoint string) {
+	if name, path := getChannelMonitorDispatchProbe(channelId); name != "" {
+		return name, path
+	}
 	refreshChannelModelHealthCacheIfNeeded(false)
 	channelModelHealthMu.RLock()
 	defer channelModelHealthMu.RUnlock()
 	for key, stat := range channelModelHealthCache {
 		if key.ChannelId == channelId && key.ModelName != "" && stat.HealthState == "empty_circuit" {
-			return key.ModelName
+			return key.ModelName, ""
 		}
 	}
-	return ""
+	return "", ""
+}
+
+func GetChannelMonitorProbeModel(channelId int) string {
+	name, _ := GetChannelMonitorProbe(channelId)
+	return name
 }
 
 func GetChannelDynamicPriorityPenalty(channelId int) int64 {
@@ -3118,6 +3135,14 @@ func GetChannelMainFlowScheduleInfoForModel(channelId int, responseTimeMs int, m
 		setChannelMainFlowBalanceBlocked(&info, block)
 		return info
 	}
+	if ChannelMonitorModelDispatchEndpoint(channelId, modelName) != "" {
+		info.DispatchMode = "request_error_circuit"
+		info.DispatchModeLabel = "上游错误暂停调度"
+		info.TrafficShare = 0
+		info.ScheduleScore = 0
+		info.DispatchReason = "上游请求协议不兼容，暂时停止该模型调度；原模型探测成功或冷却结束后恢复"
+		return info
+	}
 	if !operation_setting.ChannelMonitorUseMainFlow() {
 		return info
 	}
@@ -3402,7 +3427,7 @@ func canJoinMainFlowScope(channelStatus int, configPriority int64, effectivePrio
 	if configPriority < 0 || effectivePriority < 0 {
 		return false
 	}
-	return dispatchMode != "manual_fuse" && dispatchMode != "excluded" && dispatchMode != "balance_insufficient" && dispatchMode != "matched_block" && dispatchMode != "rate_limit_429"
+	return dispatchMode != "manual_fuse" && dispatchMode != "excluded" && dispatchMode != "balance_insufficient" && dispatchMode != "matched_block" && dispatchMode != "rate_limit_429" && dispatchMode != "request_error_circuit"
 }
 
 func canStandbyReceiveMainFlowTraffic(standbyScore float64, bestMainScore float64) bool {
@@ -4626,14 +4651,17 @@ func SelectMainFlowDispatchChannelIDs(candidates []MainFlowDispatchCandidate, re
 		weighted = append(weighted, weightedCandidate{channelId: candidate.ChannelId, weight: weight})
 		totalWeight += weight
 	}
-	if len(weighted) < 2 || totalWeight <= 0 {
+	if len(weighted) == 1 {
+		return map[int]struct{}{weighted[0].channelId: {}}
+	}
+	if len(weighted) == 0 || totalWeight <= 0 {
 		return nil
 	}
 	pick := common.GetRandomInt(totalWeight)
 	selectedId := weighted[0].channelId
 	for _, candidate := range weighted {
 		pick -= candidate.weight
-		if pick <= 0 {
+		if pick < 0 {
 			selectedId = candidate.channelId
 			break
 		}
@@ -4686,11 +4714,14 @@ func GetChannelDynamicPriorityStatsForRequest(group string, modelName string) []
 		stat.CostMode = pricing.CostMode
 		stat.UpstreamCostSource = pricing.Source
 		stat.EffectiveCost = pricing.EffectiveCost
-		latencyExemptModelName := strings.TrimSpace(modelName)
-		if latencyExemptModelName == "" {
-			latencyExemptModelName = channelMonitorAllLatencyExemptModelName(channel.Models)
+		pausedModels, allPaused := channelMonitorPausedModels(channel, modelName)
+		scheduleModel := strings.TrimSpace(modelName)
+		if len(pausedModels) > 0 && !allPaused {
+			scheduleModel = ""
+		} else if scheduleModel == "" {
+			scheduleModel = channelMonitorAllLatencyExemptModelName(channel.Models)
 		}
-		dispatchInfo := GetChannelMainFlowScheduleInfoForModel(channel.Id, channel.ResponseTime, latencyExemptModelName)
+		dispatchInfo := GetChannelMainFlowScheduleInfoForModel(channel.Id, channel.ResponseTime, scheduleModel)
 		stat.MainFlow = dispatchInfo.MainFlow
 		stat.FlowRole = dispatchInfo.FlowRole
 		stat.DispatchMode = dispatchInfo.DispatchMode
@@ -4698,6 +4729,16 @@ func GetChannelDynamicPriorityStatsForRequest(group string, modelName string) []
 		stat.TrafficShare = dispatchInfo.TrafficShare
 		stat.DispatchReason = dispatchInfo.DispatchReason
 		stat.DispatchScore = dispatchInfo.ScheduleScore
+		stat.PausedModels = pausedModels
+		if allPaused {
+			stat.DispatchMode = "request_error_circuit"
+			stat.DispatchModeLabel = "上游错误暂停调度"
+			stat.TrafficShare = 0
+			stat.DispatchScore = 0
+			stat.DispatchReason = "当前视图内模型因上游协议错误暂停调度；原模型探测成功或冷却结束后恢复"
+		} else if len(pausedModels) > 0 {
+			stat.DispatchReason = fmt.Sprintf("当前视图内部分模型因上游协议错误暂停调度：%s", strings.Join(pausedModels, ", "))
+		}
 		setDynamicPriorityRecoveryStat(&stat, channelMonitorRecoveryStat{
 			SuccessCount: dispatchInfo.RecoverySuccessCount,
 			ErrorCount:   dispatchInfo.RecoveryErrorCount,
@@ -5060,7 +5101,7 @@ func BuildChannelMonitorStatus(query ChannelMonitorQuery) (*ChannelMonitorStatus
 		isSlow := !latencyExemptForView && (stats.AvgUseTime >= query.SlowThresholdSeconds ||
 			(stats.ResponseTime > 0 && float64(stats.ResponseTime)/1000.0 >= query.SlowThresholdSeconds))
 		stats.Status = channelMonitorStatus(stats.SuccessRate, stats.TotalCount, stats.ErrorCount, stats.ChannelStatus, isSlow, query.FailureThreshold)
-		healthStat := getChannelModelHealthStat(stats.ChannelId, latencyExemptModelName)
+		healthStat := getChannelModelHealthStat(stats.ChannelId, query.Model)
 		stats.HealthState = healthStat.HealthState
 		stats.ConsecutiveFailures = healthStat.ConsecutiveFailures
 		stats.ConsecutiveEmpty = healthStat.ConsecutiveEmptyResponses
@@ -5080,6 +5121,21 @@ func BuildChannelMonitorStatus(query ChannelMonitorQuery) (*ChannelMonitorStatus
 			stats.DispatchReason = "暂无当前模型样本，按 90% 初始成功率保留探索流量"
 		} else {
 			stats.DispatchReason = fmt.Sprintf("当前模型平滑成功率 %.1f%%，响应延迟 %dms", healthStat.SuccessRate, healthStat.AvgUseTimeMs)
+		}
+		pausedModels, allPaused := channelMonitorPausedModels(channelsById[stats.ChannelId], query.Model)
+		stats.PausedModels = pausedModels
+		if len(pausedModels) > 0 {
+			stats.DispatchReason = fmt.Sprintf("上游协议错误已暂停模型调度：%s；原模型探测成功或冷却结束后恢复", strings.Join(pausedModels, ", "))
+		}
+		if allPaused {
+			stats.HealthState = "request_error_circuit"
+			stats.DispatchMode = "request_error_circuit"
+			stats.DispatchModeLabel = "上游错误暂停调度"
+			stats.TrafficShare = 0
+			stats.DispatchScore = 0
+			stats.Status = "red"
+		} else if len(pausedModels) > 0 && stats.Status == "green" {
+			stats.Status = "orange"
 		}
 		if channel := channelsById[stats.ChannelId]; channel.IsMonitorManuallyBlocked() {
 			setChannelStatsDispatchExcluded(stats)

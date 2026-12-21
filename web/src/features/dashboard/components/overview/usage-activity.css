@@ -1,0 +1,159 @@
+.usage-activity {
+  container: usage-activity / inline-size;
+  --heat-0: #edf1f6;
+  --heat-1: color-mix(in srgb, var(--heat-5) 18%, var(--card));
+  --heat-2: color-mix(in srgb, var(--heat-5) 36%, var(--card));
+  --heat-3: color-mix(in srgb, var(--heat-5) 58%, var(--card));
+  --heat-4: color-mix(in srgb, var(--heat-5) 80%, var(--card));
+  --heat-5: var(--usage-tokens);
+}
+.usage-activity[data-metric='requests'] {
+  --heat-5: var(--usage-requests);
+}
+.usage-activity[data-metric='credits'] {
+  --heat-5: var(--usage-credits);
+}
+.dark .usage-activity {
+  --heat-0: #293547;
+}
+.usage-activity [data-level='0'] {
+  background-color: var(--heat-0);
+}
+.usage-activity [data-level='1'] {
+  background-color: var(--heat-1);
+}
+.usage-activity [data-level='2'] {
+  background-color: var(--heat-2);
+}
+.usage-activity [data-level='3'] {
+  background-color: var(--heat-3);
+}
+.usage-activity [data-level='4'] {
+  background-color: var(--heat-4);
+}
+.usage-activity [data-level='5'] {
+  background-color: var(--heat-5);
+}
+
+.usage-calendar {
+  --cell: clamp(9px, 1.4cqw, 17px);
+  --split: 0;
+  display: grid;
+  max-width: calc(44px + var(--weeks) * 25px);
+  grid-template-columns: max-content repeat(var(--weeks), minmax(0, 1fr));
+  grid-template-rows: 18px repeat(7, var(--cell));
+  gap: clamp(2px, 0.24cqw, 4px);
+}
+
+.usage-calendar .usage-weekday {
+  align-self: center;
+  padding-inline-end: 6px;
+  grid-column: 1;
+  grid-row: calc(var(--day) + var(--part) * var(--split) * 8);
+  font-size: 10px;
+}
+.usage-weekday[data-part='1'] {
+  display: none;
+}
+.usage-calendar .usage-month,
+.usage-calendar .usage-day {
+  grid-column: calc(var(--week) - var(--part) * var(--half) * var(--split));
+  grid-row: calc(var(--day) + var(--part) * var(--split) * 8);
+}
+.usage-calendar .usage-month {
+  grid-row: calc(1 + var(--part) * var(--split) * 8);
+  justify-self: start;
+  align-self: end;
+  white-space: nowrap;
+}
+.usage-calendar .usage-month[data-end='true'] {
+  grid-column: -2;
+  justify-self: end;
+}
+.usage-month-number {
+  display: none;
+}
+.usage-calendar .usage-day {
+  min-width: 0;
+  cursor: pointer;
+  border-radius: 2.5px;
+}
+.usage-calendar .usage-day[aria-disabled='true'] {
+  cursor: help;
+}
+.usage-calendar[data-short='true'] {
+  display: flex;
+  max-width: none;
+  gap: 6px;
+  padding-top: 22px;
+}
+.usage-calendar[data-short='true'] :is(.usage-weekday, .usage-month) {
+  display: none;
+}
+.usage-calendar[data-short='true'] .usage-day {
+  position: relative;
+  flex: 1;
+  height: 26px;
+}
+.usage-day[data-date]::before {
+  position: absolute;
+  inset: -22px 0 auto;
+  content: attr(data-date);
+}
+.usage-calendar .usage-day:is(:hover, :focus-visible) {
+  outline: 1.5px solid var(--foreground);
+  outline-offset: 1px;
+}
+.usage-activity-tip {
+  width: min(15rem, 100cqw);
+  left: clamp(0px, calc(var(--x) - 7.5rem), 100% - 15rem);
+  overflow-wrap: anywhere;
+}
+
+@container usage-activity (width >= 22rem) {
+  .usage-activity-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container usage-activity (width >= 54rem) {
+  .usage-activity-body {
+    grid-template-columns: clamp(200px, 19cqw, 256px) minmax(0, 1fr);
+  }
+  .usage-activity-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-inline-end: 1px solid var(--border);
+    padding-inline-end: 12px;
+  }
+}
+
+@container usage-activity (width < 38rem) {
+  .usage-calendar {
+    --cell: clamp(9px, 2.8cqw, 15px);
+    gap: clamp(2px, 0.7cqw, 4px);
+  }
+  .usage-calendar[data-split='true'] {
+    --split: 1;
+    grid-template-columns: max-content repeat(var(--half), minmax(0, 1fr));
+    grid-template-rows: 18px repeat(7, var(--cell)) 28px repeat(7, var(--cell));
+  }
+  .usage-calendar[data-split='true'] .usage-weekday[data-part='1'] {
+    display: block;
+  }
+  .usage-calendar[data-split='true'] .usage-month[data-middle='true'] {
+    grid-column: -2;
+    justify-self: end;
+  }
+  .usage-calendar .usage-month {
+    font-size: 10px;
+  }
+}
+
+@container usage-activity (width < 22rem) or (38rem <= width < 46rem) or (54rem <= width < 62rem) {
+  .usage-month-name {
+    display: none;
+  }
+  .usage-month-number {
+    display: inline;
+  }
+}

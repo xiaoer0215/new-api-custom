@@ -101,3 +101,18 @@ test('daily trend combines records across models, leaving totals and local day b
     { at: point(2, 0).created_at, count: 1, quota: 10, tokens: 50 },
   ])
 })
+
+test('the model filter excludes similarly named models unless a wildcard was requested', () => {
+  const rows = ['gpt-5.4', 'gpt-5.4-mini', 'other/gpt-5.4'].map((name) => ({
+    model_name: name,
+    created_at: 3600,
+    count: 1,
+    quota: 10,
+  }))
+  expect(usageSummary(rows, 'gpt-5.4')).toMatchObject({
+    requests: 1,
+    models: [{ name: 'gpt-5.4', cost: 10, percent: 100 }],
+  })
+  expect(usageSummary(rows, 'gpt-5.4%').requests).toBe(2)
+  expect(usageSummary(rows, '%gpt-5.4%').requests).toBe(3)
+})
