@@ -162,7 +162,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
 ) {
   const { t } = useTranslation()
   const { models: pricingModels } = usePricingData()
-  const isMobile = useMediaQuery('(max-width: 767px)')
+  // The side-by-side editor needs 836px in addition to the settings sidebar.
+  const isMobile = useMediaQuery('(max-width: 1151px)')
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
   const [editData, setEditData] = useState<ModelRatioData | null>(null)
@@ -787,7 +788,7 @@ const ModelRatioVisualEditorComponent = forwardRef<
       <div
         role='region'
         aria-label={t('Model prices')}
-        className='grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(300px,0.72fr)_minmax(520px,1.28fr)] xl:grid-cols-[minmax(320px,0.68fr)_minmax(640px,1.32fr)]'
+        className='grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-4 min-[1152px]:grid-cols-[minmax(300px,0.72fr)_minmax(520px,1.28fr)] xl:grid-cols-[minmax(320px,0.68fr)_minmax(640px,1.32fr)]'
       >
         <div className='flex min-h-0 min-w-0 flex-col gap-3'>
           <DataTableToolbar
@@ -903,8 +904,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
           {hasRows && <DataTablePagination table={table} />}
         </div>
 
-        <div className='hidden min-h-0 min-w-0 md:block'>
-          {editorOpen ? (
+        <div className='hidden min-h-0 min-w-0 min-[1152px]:block'>
+          {!isMobile && editorOpen ? (
             <ModelPricingEditorPanel
               ref={editorPanelRef}
               editData={editData}

@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckSquare, RefreshCcw } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -60,8 +60,10 @@ import {
 } from './conflict-confirm-dialog'
 import {
   DEFAULT_ENDPOINT,
+  MODELS_DEV_PRESET,
   MODELS_DEV_PRESET_ENDPOINT,
   MODELS_DEV_PRESET_ID,
+  MODELS_DEV_PRESET_NAME,
   OFFICIAL_CHANNEL_ENDPOINT,
   OFFICIAL_CHANNEL_ID,
   OPENROUTER_CHANNEL_TYPE,
@@ -138,22 +140,23 @@ export function UpstreamRatioSync() {
   )
   const [preview, setPreview] = useState<SyncPreview | null>(null)
   const [loadingBaseline, setLoadingBaseline] = useState(false)
+  const autoSelectModelsDevRef = useRef(false)
   const { data: channelsData } = useQuery({
     queryKey: ['upstream-channels'],
     queryFn: async () => requireServerSuccess(await getUpstreamChannels()),
     enabled: channelDialogOpen,
   })
   const channels = useMemo(() => channelsData?.data ?? [], [channelsData?.data])
-  useEffect(() => {
-    if (!channels.length) return
-    setChannelEndpoints((previous) => {
-      const next = { ...previous }
-      for (const channel of channels) {
-        next[channel.id] ??= getDefaultEndpointForChannel(channel)
-      }
-      return next
-    })
-  }, [channels])
+  const channelEndpointsForDialog = useMemo(
+    () =>
+      Object.fromEntries(
+        channels.map((channel) => [
+          channel.id,
+          channelEndpoints[channel.id] ?? getDefaultEndpointForChannel(channel),
+        ])
+      ),
+    [channels, channelEndpoints]
+  )
   const adjustedPrices = useMemo(
     () =>
       Object.fromEntries(
@@ -219,12 +222,37 @@ export function UpstreamRatioSync() {
       }
       setDifferences(response.data.differences)
       setPrices(response.data.prices)
-      if (!Object.keys(response.data.prices).length) {
+      const shouldAutoSelectModelsDev = autoSelectModelsDevRef.current
+      if (shouldAutoSelectModelsDev) {
+        autoSelectModelsDevRef.current = false
+        const source = `${MODELS_DEV_PRESET_NAME}(${MODELS_DEV_PRESET_ID})`
+        const selected = Object.fromEntries(
+          Object.entries(response.data.prices)
+            .filter(([, row]) => row.upstreams[source])
+            .map(([model]) => [model, { source, adjustment: 'keep' as const }])
+        )
+        setSelections(selected)
+        if (Object.keys(selected).length === 0) {
+          toast.warning(t('No models found'))
+        } else {
+          toast.success(
+            t('{{count}} selected models', {
+              count: Object.keys(selected).length,
+            })
+          )
+        }
+      }
+      if (
+        !shouldAutoSelectModelsDev &&
+        !Object.keys(response.data.prices).length
+      ) {
         toast.success(t('No price differences found'))
       }
     },
-    onError: (error: Error) =>
-      handleServerError(error, t('Failed to fetch upstream prices')),
+    onError: (error: Error) => {
+      autoSelectModelsDevRef.current = false
+      handleServerError(error, t('Failed to fetch upstream prices'))
+    },
   })
   const syncMutation = useMutation({
     mutationFn: async (confirmed: SyncPreview) => {
@@ -269,6 +297,12 @@ export function UpstreamRatioSync() {
       endpoint:
         channelEndpoints[channel.id] || getDefaultEndpointForChannel(channel),
     }))
+    await fetchPrices(upstreams, false)
+  }
+  const fetchPrices = async (
+    upstreams: UpstreamConfig[],
+    selectModelsDev: boolean
+  ) => {
     setLoadingBaseline(true)
     setPrices({})
     setDifferences({})
@@ -278,12 +312,17 @@ export function UpstreamRatioSync() {
     syncMutation.reset()
     try {
       setPricingBaseline(await getModelPricing())
+      autoSelectModelsDevRef.current = selectModelsDev
       fetchMutation.mutate({ upstreams, timeout: 10, include_unchanged: true })
     } catch (error) {
       handleServerError(error, t('Failed to load model pricing'))
     } finally {
       setLoadingBaseline(false)
     }
+  }
+  const handleReadModelsDevPrices = async () => {
+    setSelectedChannelIds([MODELS_DEV_PRESET_ID])
+    await fetchPrices([MODELS_DEV_PRESET], true)
   }
   const handleSelectPrices = useCallback(
     (selected: PricingSourceSelection[]) => {
@@ -422,14 +461,24 @@ export function UpstreamRatioSync() {
         ) : (
           <UpstreamRatioSyncTable
             toolbar={
-              <Button
-                variant='outline'
-                onClick={() => setChannelDialogOpen(true)}
-                disabled={isLoading}
-              >
-                <RefreshCcw className='size-4' aria-hidden />
-                {t('Select price sources')}
-              </Button>
+              <div className='flex flex-wrap items-center gap-2'>
+                <Button
+                  variant='outline'
+                  onClick={handleReadModelsDevPrices}
+                  disabled={isLoading}
+                >
+                  <RefreshCcw className='size-4' aria-hidden />
+                  {t('Read models.dev prices')}
+                </Button>
+                <Button
+                  variant='outline'
+                  onClick={() => setChannelDialogOpen(true)}
+                  disabled={isLoading}
+                >
+                  <RefreshCcw className='size-4' aria-hidden />
+                  {t('Select price sources')}
+                </Button>
+              </div>
             }
             prices={prices}
             differences={differences}
@@ -523,7 +572,7 @@ export function UpstreamRatioSync() {
         channels={channels}
         selectedChannelIds={selectedChannelIds}
         onSelectedChannelIdsChange={setSelectedChannelIds}
-        channelEndpoints={channelEndpoints}
+        channelEndpoints={channelEndpointsForDialog}
         onChannelEndpointsChange={setChannelEndpoints}
         onConfirm={handleConfirmChannelSelection}
       />

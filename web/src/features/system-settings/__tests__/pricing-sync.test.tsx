@@ -41,6 +41,12 @@ import {
   useSystemConfigStore,
 } from '@/stores/system-config-store'
 
+import {
+  MODELS_DEV_PRESET_BASE_URL,
+  MODELS_DEV_PRESET_ENDPOINT,
+  MODELS_DEV_PRESET_ID,
+  MODELS_DEV_PRESET_NAME,
+} from '../models/constants'
 import { adjustSyncPrice } from '../models/upstream-price-adjustment'
 import { SyncPriceCell } from '../models/upstream-price-cells'
 import { UpstreamRatioSync } from '../models/upstream-ratio-sync'
@@ -118,6 +124,81 @@ afterEach(() => {
 })
 
 describe('pricing synchronization', () => {
+  it('reads models.dev prices and selects returned models for review', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          entries: [],
+          empty_version: 'empty',
+          options: pricingOptions({}),
+        },
+      },
+    })
+    const post = vi.spyOn(api, 'post').mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          differences: {},
+          prices: {
+            'gemini-2.5-flash': {
+              current: {},
+              upstreams: {
+                [`${MODELS_DEV_PRESET_NAME}(${MODELS_DEV_PRESET_ID})`]: {
+                  model_ratio: 0.15,
+                  completion_ratio: 8.333333,
+                  billing_mode: 'ratio',
+                },
+              },
+            },
+          },
+          test_results: [
+            {
+              name: `${MODELS_DEV_PRESET_NAME}(${MODELS_DEV_PRESET_ID})`,
+              status: 'success',
+            },
+          ],
+        },
+      },
+    })
+    const patch = vi.spyOn(api, 'patch')
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    render(
+      <QueryClientProvider client={client}>
+        <UpstreamRatioSync />
+      </QueryClientProvider>
+    )
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Read models.dev prices' }))
+
+    expect(await screen.findByText('1 selected models')).toBeVisible()
+    expect(
+      screen.getByRole('checkbox', {
+        name: 'Select price for gemini-2.5-flash from models.dev pricing preset',
+      })
+    ).toBeChecked()
+    expect(post).toHaveBeenCalledWith('/api/ratio_sync/fetch', {
+      upstreams: [
+        {
+          id: MODELS_DEV_PRESET_ID,
+          name: MODELS_DEV_PRESET_NAME,
+          base_url: MODELS_DEV_PRESET_BASE_URL,
+          endpoint: MODELS_DEV_PRESET_ENDPOINT,
+        },
+      ],
+      timeout: 10,
+      include_unchanged: true,
+    })
+    expect(patch).not.toHaveBeenCalled()
+  })
+
   it('shows every dollar price inline, including explicit zero cache and audio prices', () => {
     render(<TableFixture prices={prices} />)
     expect(screen.queryAllByText('Model ratio')).toHaveLength(0)

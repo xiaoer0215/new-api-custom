@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Save } from 'lucide-react'
+import { AlertTriangle, RefreshCcw, Save } from 'lucide-react'
 import {
   forwardRef,
   useCallback,
@@ -32,6 +32,7 @@ import {
 } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { sideDrawerContentClassName } from '@/components/drawer-layout'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -110,6 +111,10 @@ import {
   type PricingMode,
 } from './model-pricing-core'
 import { PriceInput, PriceLane } from './model-pricing-inputs'
+import {
+  fetchModelsDevPrice,
+  fillModelsDevExpression,
+} from './models-dev-price'
 import { formatPricingNumber } from './pricing-format'
 import { TaskPluginPricingEditor } from './task-plugin-pricing-editor'
 import { TaskUsagePricingEditor } from './task-usage-pricing-editor'
@@ -238,6 +243,15 @@ export const ModelPricingEditorPanel = forwardRef<
     mutationFn: previewModelPricingConversion,
     meta: { errorToast: false },
   })
+  const {
+    mutate: readPrice,
+    reset: cancelPriceRead,
+    isPending: readingPrice,
+  } = useMutation({
+    mutationFn: fetchModelsDevPrice,
+    meta: { errorToast: false },
+  })
+  const [priceSource, setPriceSource] = useState('')
   const [requestRuleExpr, setRequestRuleExpr] = useState('')
   const [pluginExpressions, setPluginExpressions] = useState<
     Record<string, string>
@@ -480,6 +494,107 @@ export const ModelPricingEditorPanel = forwardRef<
     })
   }
 
+  useEffect(() => {
+    setPriceSource('')
+  }, [editData])
+
+  useEffect(() => {
+    if (!priceSource) return
+    formElementRef.current
+      ?.querySelector('input[data-pricing-amount]:enabled')
+      ?.scrollIntoView?.({ block: 'center', inline: 'nearest' })
+  }, [priceSource])
+
+  // Detach the previous read's callbacks when the active draft changes.
+  useEffect(() => {
+    cancelPriceRead()
+  }, [
+    cancelPriceRead,
+    editData,
+    pricingMode,
+    billingExpr,
+    requestRuleExpr,
+    pluginExpressions,
+    usesTaskPricing,
+    laneEnabled,
+    isSaving,
+  ])
+
+  const handleReadPrice = () => {
+    if (!editData || readingPrice) return
+    if (
+      formElementRef.current?.querySelector('[data-billing-invalid="true"]')
+    ) {
+      toast.warning(t('Fix invalid fields before reading prices.'))
+      return
+    }
+    setPriceSource('')
+    readPrice(editData.name, {
+      onSuccess: (quote, model) => {
+        if (model !== form.getValues('name')) return
+        if (!quote) {
+          toast.warning(
+            t('No price found on models.dev for {{model}}.', { model })
+          )
+          return
+        }
+        const { cost, source } = quote
+        // Legacy ratios cannot represent different prices by context length.
+        if (pricingMode === 'tiered_expr' || cost.tiers?.length) {
+          const next = fillModelsDevExpression(
+            pricingMode === 'per-token' && !billingExpr.trim()
+              ? DEFAULT_TOKEN_BILLING_EXPR
+              : billingExpr,
+            cost
+          )
+          if (!next) {
+            toast.warning(
+              t(
+                'Automatic price filling requires a token pricing expression with optional context tiers.'
+              )
+            )
+            return
+          }
+          if (pricingMode === 'per-token') {
+            setWasConverted(true)
+            setPricingMode('tiered_expr')
+          }
+          setBillingExpr(next)
+          setEditorReloadToken((token) => token + 1)
+        } else {
+          const nextPrices = { ...lanePrices }
+          const nextEnabled = { ...laneEnabled }
+          const fields = [
+            ['completion', cost.output],
+            ['cache', cost.cache_read],
+            ['createCache', cost.cache_write],
+            // models.dev's token quote has no image or audio lanes. Clear
+            // stale local values so a read reflects the source exactly.
+            ['image', undefined],
+            ['audioInput', undefined],
+            ['audioOutput', undefined],
+          ] as const
+          for (const [lane, value] of fields) {
+            if (value == null) {
+              nextPrices[lane] = ''
+              nextEnabled[lane] = false
+              continue
+            }
+            nextPrices[lane] = String(value)
+            nextEnabled[lane] = true
+          }
+          setPromptPrice(String(cost.input))
+          setLanePrices(nextPrices)
+          setLaneEnabled(nextEnabled)
+          syncLaneRatios(String(cost.input), nextPrices, nextEnabled)
+        }
+        setPriceSource(source)
+      },
+      onError: (error) =>
+        handleServerError(error, t('Failed to fetch upstream prices')),
+    })
+  }
+
   const handlePromptPriceChange = (value: string) => {
     setPromptPrice(value)
     syncLaneRatios(value, lanePrices, laneEnabled)
@@ -538,6 +653,7 @@ export const ModelPricingEditorPanel = forwardRef<
     conversionGeneration.current += 1
     setConversionReason('')
     const nextMode = value as PricingMode
+    setPriceSource('')
     setPricingMode(nextMode)
     if (nextMode === 'tiered_expr' && !billingExpr) {
       setBillingExpr(defaultTaskBillingExpr || DEFAULT_TOKEN_BILLING_EXPR)
@@ -774,6 +890,7 @@ export const ModelPricingEditorPanel = forwardRef<
       return
     }
     setBillingExpr(conversionPreview.expression)
+    setPriceSource('')
     setWasConverted(true)
     setPricingMode('tiered_expr')
     setEditorReloadToken((token) => token + 1)
@@ -783,6 +900,7 @@ export const ModelPricingEditorPanel = forwardRef<
     ref,
     () => ({
       commitDraft: async () => {
+        if (readingPrice) return null
         if (
           formElementRef.current?.querySelector('[data-billing-invalid="true"]')
         ) {
@@ -800,7 +918,7 @@ export const ModelPricingEditorPanel = forwardRef<
         return buildSubmitData(form.getValues())
       },
     }),
-    [form, validatePricingValues, buildSubmitData]
+    [form, validatePricingValues, buildSubmitData, readingPrice]
   )
 
   const configureOrdinaryPricing = () => {
@@ -865,20 +983,51 @@ export const ModelPricingEditorPanel = forwardRef<
       )}
     >
       {!embedded && (
-        <div className='border-b p-4'>
-          <div className='flex flex-wrap items-start justify-between gap-3'>
+        <div className='border-b p-4 max-[1152px]:pr-14'>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
             <div className='min-w-0'>
               <h3 className='truncate text-base font-medium'>
                 {isEditMode ? t('Edit model pricing') : t('Add model pricing')}
               </h3>
             </div>
+            {isEditMode &&
+              !usesTaskPricing &&
+              pricingMode !== 'per-request' && (
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='sm'
+                  onClick={handleReadPrice}
+                  disabled={readingPrice || isSaving || conversion.isPending}
+                  className='max-w-full whitespace-normal'
+                  aria-busy={readingPrice}
+                >
+                  <RefreshCcw
+                    data-icon='inline-start'
+                    className={readingPrice ? 'animate-spin' : undefined}
+                  />
+                  {t('Read models.dev prices')}
+                </Button>
+              )}
           </div>
+          {priceSource && (
+            <p
+              role='status'
+              className='text-muted-foreground mt-2 text-xs leading-5 break-words'
+            >
+              {t(
+                'Filled base prices from models.dev for {{model}}. Review before saving.',
+                { model: priceSource }
+              )}
+            </p>
+          )}
         </div>
       )}
 
       <Form {...form}>
         <form
           ref={formElementRef}
+          onInputCapture={readingPrice ? () => cancelPriceRead() : undefined}
           onSubmit={(event) => event.preventDefault()}
           className='flex min-h-0 flex-1 flex-col'
           autoComplete='off'
@@ -984,6 +1133,7 @@ export const ModelPricingEditorPanel = forwardRef<
                             className='w-full sm:w-auto'
                             disabled={
                               conversion.isPending ||
+                              readingPrice ||
                               Boolean(billingExpr.trim())
                             }
                             onClick={() => void convertPricing()}
@@ -1225,7 +1375,7 @@ export const ModelPricingEditorPanel = forwardRef<
                   <Button
                     type='button'
                     onClick={onSave}
-                    disabled={isSaving}
+                    disabled={isSaving || readingPrice}
                     className='w-full sm:w-auto'
                   >
                     <Save data-icon='inline-start' />

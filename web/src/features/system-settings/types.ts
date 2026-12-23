@@ -612,6 +612,26 @@ export type FetchUpstreamRatiosRequest = {
   upstreams: UpstreamConfig[]
   timeout: number
   include_unchanged?: boolean
+  model_name?: string
+}
+
+export type ModelsDevCostTier = {
+  input: number
+  output: number
+  cache_read?: number
+  cache_write?: number
+  tier: {
+    type: 'context'
+    size: number
+  }
+}
+
+export type ModelsDevCost = {
+  input: number
+  output?: number
+  cache_read?: number
+  cache_write?: number
+  tiers?: ModelsDevCostTier[]
 }
 
 export type TestResult = {
@@ -626,6 +646,9 @@ export type UpstreamRatiosResponse = {
   data: {
     differences: DifferencesMap
     prices: PricingSyncModels
+    models_dev_cost?: ModelsDevCost
+    models_dev_model?: string
+    models_dev_provider?: string
     test_results: TestResult[]
   }
 }

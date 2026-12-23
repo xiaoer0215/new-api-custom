@@ -41,6 +41,12 @@ export const MODELS_DEV_PRESET_ID = -101
 export const MODELS_DEV_PRESET_NAME = 'models.dev 价格预设'
 export const MODELS_DEV_PRESET_BASE_URL = 'https://models.dev'
 export const MODELS_DEV_PRESET_ENDPOINT = 'https://models.dev/api.json'
+export const MODELS_DEV_PRESET = {
+  id: MODELS_DEV_PRESET_ID,
+  name: MODELS_DEV_PRESET_NAME,
+  base_url: MODELS_DEV_PRESET_BASE_URL,
+  endpoint: MODELS_DEV_PRESET_ENDPOINT,
+}
 
 export const OPENROUTER_ENDPOINT = 'openrouter'
 

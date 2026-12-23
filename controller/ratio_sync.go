@@ -86,9 +86,10 @@ var numericPricingSyncFields = map[string]bool{
 }
 
 type upstreamResult struct {
-	Name string         `json:"name"`
-	Data map[string]any `json:"data,omitempty"`
-	Err  string         `json:"err,omitempty"`
+	Name          string              `json:"name"`
+	Data          map[string]any      `json:"data,omitempty"`
+	Err           string              `json:"err,omitempty"`
+	ModelsDevCost *modelsDevCandidate `json:"-"`
 }
 
 func valueMap(value any) map[string]any {
@@ -209,9 +210,33 @@ func modelPricingSyncValues(data map[string]any, name string) map[string]any {
 }
 
 func FetchUpstreamRatios(c *gin.Context) {
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	transport := &http.Transport{MaxIdleConns: 100, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 10 * time.Second, ExpectContinueTimeout: 1 * time.Second, ResponseHeaderTimeout: 10 * time.Second}
+	if common.TLSInsecureSkipVerify {
+		transport.TLSClientConfig = common.InsecureTLSConfig.Clone()
+	}
+	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			host = addr
+		}
+		// 对 github.io 优先尝试 IPv4，失败则回退 IPv6
+		if strings.HasSuffix(host, "github.io") {
+			if conn, err := dialer.DialContext(ctx, "tcp4", addr); err == nil {
+				return conn, nil
+			}
+			return dialer.DialContext(ctx, "tcp6", addr)
+		}
+		return dialer.DialContext(ctx, network, addr)
+	}
+	fetchUpstreamRatios(c, &http.Client{Transport: transport})
+}
+
+func fetchUpstreamRatios(c *gin.Context, client *http.Client) {
 	var req struct {
 		dto.UpstreamRequest
-		IncludeUnchanged bool `json:"include_unchanged"`
+		IncludeUnchanged bool   `json:"include_unchanged"`
+		ModelName        string `json:"model_name"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.SysError(common.LogText("failed to bind upstream request: %s", err.Error()))
@@ -267,27 +292,6 @@ func FetchUpstreamRatios(c *gin.Context) {
 	ch := make(chan upstreamResult, len(upstreams))
 
 	sem := make(chan struct{}, maxConcurrentFetches)
-
-	dialer := &net.Dialer{Timeout: 10 * time.Second}
-	transport := &http.Transport{MaxIdleConns: 100, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 10 * time.Second, ExpectContinueTimeout: 1 * time.Second, ResponseHeaderTimeout: 10 * time.Second}
-	if common.TLSInsecureSkipVerify {
-		transport.TLSClientConfig = common.InsecureTLSConfig.Clone()
-	}
-	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		host, _, err := net.SplitHostPort(addr)
-		if err != nil {
-			host = addr
-		}
-		// 对 github.io 优先尝试 IPv4，失败则回退 IPv6
-		if strings.HasSuffix(host, "github.io") {
-			if conn, err := dialer.DialContext(ctx, "tcp4", addr); err == nil {
-				return conn, nil
-			}
-			return dialer.DialContext(ctx, "tcp6", addr)
-		}
-		return dialer.DialContext(ctx, network, addr)
-	}
-	client := &http.Client{Transport: transport}
 
 	for _, chn := range upstreams {
 		wg.Add(1)
@@ -400,13 +404,17 @@ func FetchUpstreamRatios(c *gin.Context) {
 
 			// type4: models.dev /api.json -> convert provider model pricing to ratios
 			if isModelsDev {
-				converted, err := convertModelsDevToRatioData(bytes.NewReader(bodyBytes))
+				var modelName string
+				if len(req.Upstreams) == 1 && chItem.ID == modelsDevPresetID && fullURL == modelsDevPresetBaseURL+modelsDevPath {
+					modelName = req.ModelName
+				}
+				converted, cost, err := convertModelsDevToRatioData(bytes.NewReader(bodyBytes), modelName)
 				if err != nil {
 					logger.LogWarn(c.Request.Context(), common.LogText("models.dev parse failed from %s: %s", chItem.Name, err.Error()))
 					ch <- upstreamResult{Name: uniqueName, Err: err.Error()}
 					return
 				}
-				ch <- upstreamResult{Name: uniqueName, Data: converted}
+				ch <- upstreamResult{Name: uniqueName, Data: converted, ModelsDevCost: cost}
 				return
 			}
 
@@ -576,6 +584,7 @@ func FetchUpstreamRatios(c *gin.Context) {
 	localData := effectivePricingSyncData(getLocalPricingSyncData())
 
 	var testResults []dto.TestResult
+	var previewCost *modelsDevCandidate
 	var successfulChannels []struct {
 		name string
 		data map[string]any
@@ -589,6 +598,7 @@ func FetchUpstreamRatios(c *gin.Context) {
 				Error:  common.PublicErrorText(r.Err),
 			})
 		} else {
+			previewCost = r.ModelsDevCost
 			testResults = append(testResults, dto.TestResult{
 				Name:   r.Name,
 				Status: "success",
@@ -609,7 +619,7 @@ func FetchUpstreamRatios(c *gin.Context) {
 	for name := range differences {
 		models[name] = struct{}{}
 	}
-	if req.IncludeUnchanged {
+	if req.IncludeUnchanged || previewCost != nil {
 		for _, channel := range successfulChannels {
 			for _, field := range pricingSyncFields {
 				for name := range valueMap(channel.data[field]) {
@@ -630,7 +640,9 @@ func FetchUpstreamRatios(c *gin.Context) {
 		}
 		for _, channel := range successfulChannels {
 			candidate := modelPricingSyncValues(channel.data, name)
-			if expressionPriority && candidate[billing_setting.BillingModeField] != billing_setting.BillingModeTieredExpr {
+			// An explicit single-model preview can show a reference price without
+			// making that price eligible for automatic expression replacement.
+			if previewCost == nil && expressionPriority && candidate[billing_setting.BillingModeField] != billing_setting.BillingModeTieredExpr {
 				continue
 			}
 			_, hasRatio := candidate["model_ratio"]
@@ -645,14 +657,17 @@ func FetchUpstreamRatios(c *gin.Context) {
 		}
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data": gin.H{
-			"differences":  differences,
-			"prices":       prices,
-			"test_results": testResults,
-		},
-	})
+	data := gin.H{
+		"differences":  differences,
+		"prices":       prices,
+		"test_results": testResults,
+	}
+	if previewCost != nil {
+		data["models_dev_cost"] = previewCost
+		data["models_dev_model"] = previewCost.Model
+		data["models_dev_provider"] = previewCost.Provider
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": data})
 }
 
 func buildDifferences(localData map[string]any, successfulChannels []struct {
@@ -958,17 +973,35 @@ type modelsDevModel struct {
 	Cost modelsDevCost `json:"cost"`
 }
 
+type modelsDevCostTier struct {
+	Input      *float64          `json:"input"`
+	Output     *float64          `json:"output"`
+	CacheRead  *float64          `json:"cache_read"`
+	CacheWrite *float64          `json:"cache_write"`
+	Tier       modelsDevTierRule `json:"tier"`
+}
+
+type modelsDevTierRule struct {
+	Type string  `json:"type"`
+	Size float64 `json:"size"`
+}
+
 type modelsDevCost struct {
-	Input     *float64 `json:"input"`
-	Output    *float64 `json:"output"`
-	CacheRead *float64 `json:"cache_read"`
+	Input      *float64            `json:"input"`
+	Output     *float64            `json:"output"`
+	CacheRead  *float64            `json:"cache_read"`
+	CacheWrite *float64            `json:"cache_write"`
+	Tiers      []modelsDevCostTier `json:"tiers"`
 }
 
 type modelsDevCandidate struct {
-	Provider  string
-	Input     float64
-	Output    *float64
-	CacheRead *float64
+	Model      string              `json:"-"`
+	Provider   string              `json:"-"`
+	Input      float64             `json:"input"`
+	Output     *float64            `json:"output,omitempty"`
+	CacheRead  *float64            `json:"cache_read,omitempty"`
+	CacheWrite *float64            `json:"cache_write,omitempty"`
+	Tiers      []modelsDevCostTier `json:"tiers,omitempty"`
 }
 
 func cloneFloatPtr(v *float64) *float64 {
@@ -984,6 +1017,46 @@ func isValidNonNegativeCost(v float64) bool {
 		return false
 	}
 	return v >= 0
+}
+
+func modelsDevPrimaryProvider(modelName string) string {
+	name := strings.ToLower(modelName)
+	if slash := strings.IndexByte(name, '/'); slash >= 0 {
+		provider := name[:slash]
+		switch provider {
+		case "openai", "anthropic", "google", "deepseek", "xai", "mistral", "moonshotai", "cohere", "meta", "microsoft", "amazon-bedrock", "perplexity", "zai", "minimax", "stepfun", "bytedance":
+			return provider
+		}
+		name = name[slash+1:]
+	}
+	for _, primary := range []struct {
+		provider string
+		prefixes []string
+	}{
+		{"openai", []string{"gpt-", "o1", "o3", "o4", "o5", "o6", "dall-e-", "text-embedding-"}},
+		{"anthropic", []string{"claude-"}},
+		{"google", []string{"gemini-", "gemma-"}},
+		{"deepseek", []string{"deepseek-"}},
+		{"xai", []string{"grok-"}},
+		{"mistral", []string{"mistral-", "codestral-", "devstral-", "pixtral-"}},
+		{"moonshotai", []string{"kimi-"}},
+		{"cohere", []string{"command-"}},
+		{"meta", []string{"llama-"}},
+		{"microsoft", []string{"phi-"}},
+		{"amazon-bedrock", []string{"nova-"}},
+		{"perplexity", []string{"sonar-"}},
+		{"zai", []string{"glm-"}},
+		{"minimax", []string{"minimax-"}},
+		{"stepfun", []string{"step-"}},
+		{"bytedance", []string{"doubao-", "seed-"}},
+	} {
+		for _, prefix := range primary.prefixes {
+			if strings.HasPrefix(name, prefix) {
+				return primary.provider
+			}
+		}
+	}
+	return ""
 }
 
 func buildModelsDevCandidate(provider string, cost modelsDevCost) (modelsDevCandidate, bool) {
@@ -1010,15 +1083,40 @@ func buildModelsDevCandidate(provider string, cost modelsDevCost) (modelsDevCand
 	}
 
 	var cacheRead *float64
-	if cost.CacheRead != nil && isValidNonNegativeCost(*cost.CacheRead) {
+	if cost.CacheRead != nil {
+		if !isValidNonNegativeCost(*cost.CacheRead) {
+			return modelsDevCandidate{}, false
+		}
 		cacheRead = cloneFloatPtr(cost.CacheRead)
 	}
+	var cacheWrite *float64
+	if cost.CacheWrite != nil {
+		if !isValidNonNegativeCost(*cost.CacheWrite) {
+			return modelsDevCandidate{}, false
+		}
+		cacheWrite = cloneFloatPtr(cost.CacheWrite)
+	}
 
+	for _, tier := range cost.Tiers {
+		if tier.Tier.Type != "context" || !isValidNonNegativeCost(tier.Tier.Size) || tier.Tier.Size == 0 {
+			return modelsDevCandidate{}, false
+		}
+		for _, price := range []*float64{tier.Input, tier.Output, tier.CacheRead, tier.CacheWrite} {
+			if price != nil && !isValidNonNegativeCost(*price) {
+				return modelsDevCandidate{}, false
+			}
+		}
+		if tier.Input == nil || tier.Output == nil {
+			return modelsDevCandidate{}, false
+		}
+	}
 	return modelsDevCandidate{
-		Provider:  provider,
-		Input:     input,
-		Output:    output,
-		CacheRead: cacheRead,
+		Provider:   provider,
+		Input:      input,
+		Output:     output,
+		CacheRead:  cacheRead,
+		CacheWrite: cacheWrite,
+		Tiers:      append([]modelsDevCostTier(nil), cost.Tiers...),
 	}, true
 }
 
@@ -1043,17 +1141,18 @@ func shouldReplaceModelsDevCandidate(current, next modelsDevCandidate) bool {
 //	model_ratio = input_cost_per_1M / 2
 //	completion_ratio = output_cost / input_cost
 //	cache_ratio = cache_read_cost / input_cost
+//	create_cache_ratio = cache_write_cost / input_cost
 //
-// Duplicate model keys across providers are resolved by selecting the
-// cheapest non-zero input cost. If only zero-priced candidates exist,
-// a zero ratio is kept.
-func convertModelsDevToRatioData(reader io.Reader) (map[string]any, error) {
+// Batch sync retains the cheapest-provider policy. Single-model previews use
+// the model's first-party provider so a low-priced reseller cannot be mistaken
+// for the model's official price.
+func convertModelsDevToRatioData(reader io.Reader, requestedModel string) (map[string]any, *modelsDevCandidate, error) {
 	var upstreamData map[string]modelsDevProvider
 	if err := common.DecodeJson(reader, &upstreamData); err != nil {
-		return nil, fmt.Errorf("failed to decode models.dev response: %w", err)
+		return nil, nil, fmt.Errorf("failed to decode models.dev response: %w", err)
 	}
 	if len(upstreamData) == 0 {
-		return nil, fmt.Errorf("empty models.dev response")
+		return nil, nil, fmt.Errorf("empty models.dev response")
 	}
 
 	providers := make([]string, 0, len(upstreamData))
@@ -1062,18 +1161,36 @@ func convertModelsDevToRatioData(reader io.Reader) (map[string]any, error) {
 	}
 	sort.Strings(providers)
 
+	// The relay strips this local suffix before sending compact requests.
+	baseModel := strings.TrimSuffix(requestedModel, ratio_setting.CompactModelSuffix)
 	selectedCandidates := make(map[string]modelsDevCandidate)
+	primaryProvider := ""
+	if requestedModel != "" {
+		primaryProvider = modelsDevPrimaryProvider(baseModel)
+		if primaryProvider == "" {
+			return map[string]any{}, nil, nil
+		}
+	}
 	for _, provider := range providers {
+		if requestedModel != "" && provider != primaryProvider {
+			continue
+		}
 		providerData := upstreamData[provider]
 		if len(providerData.Models) == 0 {
 			continue
 		}
 
-		modelNames := make([]string, 0, len(providerData.Models))
-		for modelName := range providerData.Models {
-			modelNames = append(modelNames, modelName)
+		modelNames := []string{requestedModel}
+		if baseModel != "" && baseModel != requestedModel {
+			modelNames = append(modelNames, baseModel)
 		}
-		sort.Strings(modelNames)
+		if requestedModel == "" {
+			modelNames = make([]string, 0, len(providerData.Models))
+			for modelName := range providerData.Models {
+				modelNames = append(modelNames, modelName)
+			}
+			sort.Strings(modelNames)
+		}
 
 		for _, modelName := range modelNames {
 			candidate, ok := buildModelsDevCandidate(provider, providerData.Models[modelName].Cost)
@@ -1087,13 +1204,29 @@ func convertModelsDevToRatioData(reader io.Reader) (map[string]any, error) {
 		}
 	}
 
-	if len(selectedCandidates) == 0 {
-		return nil, fmt.Errorf("no valid models.dev pricing entries found")
+	var previewCost *modelsDevCandidate
+	if requestedModel != "" {
+		candidate, ok := selectedCandidates[requestedModel]
+		candidate.Model = requestedModel
+		if !ok && baseModel != "" && baseModel != requestedModel {
+			candidate, ok = selectedCandidates[baseModel]
+			candidate.Model = baseModel
+		}
+		if baseModel != requestedModel {
+			delete(selectedCandidates, baseModel)
+		}
+		if ok {
+			previewCost = &candidate
+			selectedCandidates[requestedModel] = candidate
+		}
+	} else if len(selectedCandidates) == 0 {
+		return nil, nil, fmt.Errorf("no valid models.dev pricing entries found")
 	}
 
 	modelRatioMap := make(map[string]any)
 	completionRatioMap := make(map[string]any)
 	cacheRatioMap := make(map[string]any)
+	createCacheRatioMap := make(map[string]any)
 
 	for modelName, candidate := range selectedCandidates {
 		if candidate.Input == 0 {
@@ -1113,6 +1246,9 @@ func convertModelsDevToRatioData(reader io.Reader) (map[string]any, error) {
 			cacheRatio := *candidate.CacheRead / candidate.Input
 			cacheRatioMap[modelName] = roundRatioValue(cacheRatio)
 		}
+		if candidate.CacheWrite != nil {
+			createCacheRatioMap[modelName] = roundRatioValue(*candidate.CacheWrite / candidate.Input)
+		}
 	}
 
 	converted := make(map[string]any)
@@ -1125,7 +1261,10 @@ func convertModelsDevToRatioData(reader io.Reader) (map[string]any, error) {
 	if len(cacheRatioMap) > 0 {
 		converted["cache_ratio"] = cacheRatioMap
 	}
-	return converted, nil
+	if len(createCacheRatioMap) > 0 {
+		converted["create_cache_ratio"] = createCacheRatioMap
+	}
+	return converted, previewCost, nil
 }
 
 func GetSyncableChannels(c *gin.Context) {
