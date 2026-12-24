@@ -35,7 +35,7 @@ func settlePaidAffiliateCommission(tx *gorm.DB, topUp *TopUp) (*AffiliateCommiss
 	}
 	// Lock the payer before testing idempotency, including historical backfills.
 	var payer User
-	if err := lockForUpdate(tx).Select("id", "inviter_id").Where("id = ?", topUp.UserId).First(&payer).Error; err != nil {
+	if err := lockForUpdate(tx).Select("id", "inviter_id", "affiliate_unbound_at").Where("id = ?", topUp.UserId).First(&payer).Error; err != nil {
 		// Historical candidates can outlive the payer, including deletion
 		// between the backfill query and this transaction.
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -53,6 +53,11 @@ func settlePaidAffiliateCommission(tx *gorm.DB, topUp *TopUp) (*AffiliateCommiss
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
+	}
+	// Existing trade snapshots are still readable after unbinding. Never
+	// create a new award for a closed relationship, including on replay.
+	if payer.AffiliateUnboundAt > 0 {
+		return nil, nil
 	}
 	var inviter User
 	if err := lockForUpdate(tx).Where("id = ?", payer.InviterId).First(&inviter).Error; err != nil {
@@ -73,7 +78,8 @@ func settlePaidAffiliateCommission(tx *gorm.DB, topUp *TopUp) (*AffiliateCommiss
 	if err != nil {
 		return nil, err
 	}
-	percentage := 5.0
+	firstPercentage, repeatPercentage := AffiliateCommissionRates(inviter.AffiliateCommissionPercentage)
+	percentage := repeatPercentage
 	kind := "repeat"
 	if first.Id == topUp.Id {
 		var firstRewards int64
@@ -81,16 +87,8 @@ func settlePaidAffiliateCommission(tx *gorm.DB, topUp *TopUp) (*AffiliateCommiss
 			return nil, err
 		}
 		if firstRewards == 0 {
-			percentage = 10
+			percentage = firstPercentage
 			kind = "first"
-		}
-	}
-	// An inviter may override the global first/repeat scheme from the user
-	// restriction settings. Zero means follow the existing system scheme.
-	if inviter.AffiliateCommissionPercentage > 0 {
-		percentage = inviter.AffiliateCommissionPercentage
-		if percentage <= 0 {
-			return nil, nil
 		}
 	}
 	// This base excludes free credits, group multipliers and redemption codes.

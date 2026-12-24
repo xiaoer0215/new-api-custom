@@ -147,6 +147,10 @@ type User struct {
 	LinuxDOId            string         `json:"linux_do_id" gorm:"column:linux_do_id;index"`
 	Setting              string         `json:"setting" gorm:"type:text;column:setting"`
 	Remark               string         `json:"remark,omitempty" gorm:"type:varchar(255)" validate:"max=255"`
+	// Keep the original inviter for historical reports. Only the admin unbind
+	// transaction may close the relationship and freeze its payment count.
+	AffiliateUnboundAt         int64 `json:"-" gorm:"type:bigint;not null;default:0"`
+	AffiliatePaidCountAtUnbind int64 `json:"-" gorm:"type:bigint;not null;default:0"`
 	// Per-user limits. Zero means "not limited" for both numeric limits.
 	ConcurrencyLimit int  `json:"concurrency_limit" gorm:"type:int;default:0;column:concurrency_limit"`
 	RateLimitRPM     int  `json:"rate_limit_rpm" gorm:"type:int;default:0;column:rate_limit_rpm"`
@@ -168,8 +172,8 @@ type User struct {
 	SecurityKeyHash        string                     `json:"-" gorm:"type:varchar(255);column:security_key_hash"`
 	AdminPermissions       map[string]map[string]bool `json:"admin_permissions,omitempty" gorm:"-:all"`
 
-	// AffiliateCommissionPercentage overrides the inviter's default commission
-	// percentage when it is between 0 and 100. Zero keeps the system scheme.
+	// AffiliateCommissionPercentage overrides the inviter's repeat-recharge
+	// commission when it is between 0 and 100. Zero keeps the 5% system default.
 	AffiliateCommissionPercentage float64 `json:"affiliate_commission_percentage" gorm:"type:decimal(10,4);default:0;column:affiliate_commission_percentage"`
 }
 
@@ -940,6 +944,8 @@ func (user *User) UpdateWithTx(tx *gorm.DB, updatePassword bool) error {
 		"aff_count",
 		"aff_quota",
 		"aff_history",
+		"affiliate_unbound_at",
+		"affiliate_paid_count_at_unbind",
 		"auth_version",
 	).Updates(newUser).Error; err != nil {
 		return err

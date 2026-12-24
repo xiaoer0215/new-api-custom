@@ -101,19 +101,45 @@ func TestAffiliatePaidRechargeCommitsOnceAndKeepsFirstRepeatSnapshots(t *testing
 
 func TestAffiliatePaidRechargeUsesInviterCommissionOverride(t *testing.T) {
 	inviter, payer := affiliateFixture(t)
-	inviter.AffiliateCommissionPercentage = 12.5
-	require.NoError(t, DB.Model(&User{}).Where("id = ?", inviter.Id).
-		Update("affiliate_commission_percentage", inviter.AffiliateCommissionPercentage).Error)
-	order := TopUp{UserId: payer.Id, TradeNo: "aff-custom-rate", Money: 10, Amount: 10, CreditAmount: 10,
-		PaymentProvider: PaymentProviderEpay, PaymentMethod: "alipay", GroupSnapshot: "default", Status: common.TopUpStatusPending}
-	require.NoError(t, DB.Create(&order).Error)
-	_, err := RechargeEpay(order.TradeNo, "alipay", "")
+	inviter.AffiliateCommissionPercentage = 11
+	require.NoError(t, DB.Transaction(func(tx *gorm.DB) error {
+		return inviter.EditWithTx(tx, false)
+	}))
+
+	// Read the ledger immediately after the provider callback. Running a
+	// separate settlement here would mask a broken payment integration.
+	for _, tc := range []struct {
+		kind       string
+		percentage float64
+		quota      int
+	}{
+		{"first", 10, 1000},
+		{"repeat", 11, 1100},
+	} {
+		order := TopUp{UserId: payer.Id, TradeNo: "aff-custom-rate-" + tc.kind, Money: 10, Amount: 10, CreditAmount: 10,
+			PaymentProvider: PaymentProviderEpay, PaymentMethod: "alipay", GroupSnapshot: "default", Status: common.TopUpStatusPending}
+		require.NoError(t, DB.Create(&order).Error)
+		_, err := RechargeEpay(order.TradeNo, "alipay", "")
+		require.NoError(t, err)
+
+		var record AffiliateCommissionRecord
+		require.NoError(t, DB.Where("trade_no = ?", order.TradeNo).First(&record).Error)
+		assert.Equal(t, inviter.Id, record.InviterId)
+		assert.Equal(t, tc.kind, record.CommissionKind)
+		assert.Equal(t, tc.percentage, record.CommissionPercentageSnapshot)
+		assert.Equal(t, tc.quota, record.CommissionQuota)
+		assert.Equal(t, AffiliateCommissionAvailable, record.State)
+	}
+
+	_, err := RechargeEpay("aff-custom-rate-repeat", "alipay", "")
+	require.ErrorIs(t, err, ErrTopUpStatusInvalid)
+	summary, err := GetAffiliateSummary(inviter.Id)
 	require.NoError(t, err)
-	record, err := SettleAffiliateCommissionByTradeNo(order.TradeNo)
-	require.NoError(t, err)
-	require.NotNil(t, record)
-	assert.Equal(t, 12.5, record.CommissionPercentageSnapshot)
-	assert.Equal(t, 1250, record.CommissionQuota)
+	require.NotNil(t, summary)
+	assert.Equal(t, 2100, summary.AffQuota)
+	assert.Equal(t, 2100, summary.AffHistoryQuota)
+	assert.Equal(t, 10.0, summary.FirstTopupPercentage)
+	assert.Equal(t, 11.0, summary.RepeatTopupPercentage)
 }
 
 func TestAffiliateHistoricalPaymentsDoNotBecomeFirstAgain(t *testing.T) {

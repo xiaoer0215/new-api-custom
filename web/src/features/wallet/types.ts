@@ -336,6 +336,7 @@ export interface AffiliateInvitee {
   invitee_display_name?: string
   invitee_email?: string
   invitee_status?: number
+  unbound_at?: number
   created_at: number
 }
 
@@ -357,6 +358,8 @@ export interface AffiliateLeaderboardItem {
 export interface AdminAffiliateTotalRankingItem {
   rank: number
   user_id: number
+  first_topup_percentage: number
+  repeat_topup_percentage: number
   username?: string
   display_name?: string
   invite_count: number
@@ -403,7 +406,9 @@ export interface AffiliateWithdrawal {
   id: number
   user_id: number
   amount: number
-  status: 'pending' | 'approved' | 'rejected' | 'paid'
+  paid_amount?: number
+  returned_amount?: number
+  status: 'pending' | 'approved' | 'rejected' | 'paid' | 'partial'
   account_type: string
   account_no: string
   account_name?: string

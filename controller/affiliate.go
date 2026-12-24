@@ -1,6 +1,10 @@
 package controller
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -22,8 +26,9 @@ type AffiliateWithdrawRequest struct {
 }
 
 type AffiliateReviewRequest struct {
-	Status     string `json:"status" binding:"required"`
-	ReviewNote string `json:"review_note"`
+	Status     string          `json:"status" binding:"required"`
+	ReviewNote string          `json:"review_note"`
+	PaidAmount json.RawMessage `json:"paid_amount"`
 }
 
 type AffiliateSettingsUpdateRequest struct {
@@ -134,11 +139,12 @@ func maskAffiliateTradeNo(value string) string {
 }
 
 func buildAffiliateSettingsPayload() gin.H {
+	first, repeat := model.AffiliateCommissionRates(0)
 	return gin.H{
 		"affiliate_hold_days":                         model.GetAffiliateHoldDays(),
 		"commission_scheme":                           "first_repeat",
-		"first_topup_percentage":                      10,
-		"repeat_topup_percentage":                     5,
+		"first_topup_percentage":                      first,
+		"repeat_topup_percentage":                     repeat,
 		"affiliate_enabled":                           common.AffiliateEnabled,
 		"affiliate_user_default_visible":              common.AffiliateUserDefaultVisible,
 		"affiliate_transfer_enabled":                  common.AffiliateTransferEnabled,
@@ -148,7 +154,7 @@ func buildAffiliateSettingsPayload() gin.H {
 		"affiliate_withdraw_usdt_enabled":             common.AffiliateWithdrawUSDTEnabled,
 		"affiliate_min_withdraw_quota":                common.AffiliateMinWithdrawQuota,
 		"affiliate_withdraw_notice":                   strings.TrimSpace(common.OptionMap["AffiliateWithdrawNotice"]),
-		"affiliate_commission_percentage":             5,
+		"affiliate_commission_percentage":             repeat,
 		"affiliate_backfill_historical_topup_enabled": common.AffiliateBackfillHistoricalTopupEnabled,
 		"affiliate_leaderboard_enabled":               common.AffiliateLeaderboardEnabled,
 		"affiliate_code_reset_limit":                  common.AffiliateCodeResetLimit,
@@ -483,6 +489,38 @@ func AdminGetAffiliateInviteRelations(c *gin.Context) {
 	common.ApiSuccess(c, pageInfo)
 }
 
+func AdminUnbindAffiliateInvite(c *gin.Context) {
+	if c.GetInt("role") < common.RoleAdminUser || c.GetInt("id") <= 0 {
+		common.ApiErrorStatus(c, http.StatusForbidden, common.NewMessage("You do not have permission to perform this action."))
+		return
+	}
+	var req struct {
+		InviterID int `json:"inviter_id" binding:"gt=0"`
+		InviteeID int `json:"invitee_id" binding:"gt=0"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
+	at, changed, err := model.UnbindAffiliateInvite(req.InviterID, req.InviteeID)
+	if errors.Is(err, model.ErrAffiliateRelationMismatch) {
+		common.ApiErrorT(c, "No relations found")
+		return
+	}
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if changed {
+		model.RecordAuditLog(c, model.AuditLog{
+			UserId: c.GetInt("id"), Username: c.GetString("username"), ActorRole: c.GetInt("role"),
+			Category: model.AuditCategoryOperation, Action: "affiliate.invite.unbind", Success: true,
+			Content: fmt.Sprintf("解除邀请关系，邀请人 ID %d，受邀人 ID %d", req.InviterID, req.InviteeID),
+		})
+	}
+	common.ApiSuccess(c, gin.H{"unbound_at": at})
+}
+
 func AdminGetAffiliateCommissionRecords(c *gin.Context) {
 	pageInfo := common.GetPageQuery(c)
 	keyword := c.Query("keyword")
@@ -520,7 +558,18 @@ func AdminReviewAffiliateWithdrawal(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	withdrawal, err := model.ReviewAffiliateWithdrawal(id, c.GetInt("id"), req.Status, req.ReviewNote)
+	// Only omission requests the legacy full payout. An explicit null or
+	// malformed amount must never silently become a full payout.
+	var paidAmount *int
+	if req.PaidAmount != nil {
+		var amount int
+		if err := common.Unmarshal(req.PaidAmount, &amount); err != nil || amount <= 0 {
+			common.ApiErrorT(c, "Enter a valid amount")
+			return
+		}
+		paidAmount = &amount
+	}
+	withdrawal, err := model.ReviewAffiliateWithdrawalWithAmount(id, c.GetInt("id"), req.Status, req.ReviewNote, paidAmount)
 	if err != nil {
 		common.ApiError(c, err)
 		return

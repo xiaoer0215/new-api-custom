@@ -19,6 +19,7 @@ const (
 	AffiliateWithdrawalStatusApproved = "approved"
 	AffiliateWithdrawalStatusRejected = "rejected"
 	AffiliateWithdrawalStatusPaid     = "paid"
+	AffiliateWithdrawalStatusPartial  = "partial"
 
 	AffiliateWithdrawalAccountTypeAlipay  = "Alipay"
 	AffiliateWithdrawalAccountTypeBalance = "balance"
@@ -29,6 +30,8 @@ type AffiliateWithdrawal struct {
 	Id              int    `json:"id"`
 	UserId          int    `json:"user_id" gorm:"index"`
 	Amount          int    `json:"amount" gorm:"type:int;not null"`
+	PaidAmount      int    `json:"paid_amount" gorm:"type:bigint;not null;default:0"`
+	ReturnedAmount  int    `json:"returned_amount" gorm:"-"`
 	Status          string `json:"status" gorm:"type:varchar(32);index"`
 	AccountType     string `json:"account_type" gorm:"type:varchar(64)"`
 	AccountNo       string `json:"account_no" gorm:"type:varchar(255)"`
@@ -71,6 +74,7 @@ type AffiliateInviteRelation struct {
 	InviteeDisplayName string  `json:"invitee_display_name"`
 	InviteeEmail       string  `json:"invitee_email"`
 	InviteeStatus      int     `json:"invitee_status"`
+	UnboundAt          int64   `json:"unbound_at"`
 	CreatedAt          int64   `json:"created_at"`
 	TopUpMoney         float64 `json:"top_up_money"`
 	CommissionQuota    int     `json:"commission_quota"`
@@ -114,6 +118,8 @@ type AdminAffiliateTotalRankItem struct {
 	UserId                int     `json:"user_id"`
 	Username              string  `json:"username"`
 	DisplayName           string  `json:"display_name"`
+	FirstTopupPercentage  float64 `json:"first_topup_percentage"`
+	RepeatTopupPercentage float64 `json:"repeat_topup_percentage"`
 	InviteCount           int     `json:"invite_count"`
 	AffQuota              int     `json:"aff_quota"`
 	AffHistoryQuota       int     `json:"aff_history_quota"`
@@ -160,6 +166,15 @@ type AffiliateSummary struct {
 	AffiliateCodeResetCount         int                              `json:"affiliate_code_reset_count"`
 	AffiliateCodeResetRemaining     int                              `json:"affiliate_code_reset_remaining"`
 	AffiliateCodeResetBonus         int                              `json:"affiliate_code_reset_bonus"`
+}
+
+// AffiliateCommissionRates resolves an inviter's rates for display and settlement.
+// Only repeat recharges accept an override. Zero selects the system default.
+func AffiliateCommissionRates(repeatOverride float64) (first, repeat float64) {
+	if repeatOverride > 0 && repeatOverride <= 100 {
+		return 10, repeatOverride
+	}
+	return 10, 5
 }
 
 func getAffiliateCodeResetLimit(user *User) (int, int) {
@@ -322,19 +337,20 @@ func GetAffiliateSummary(userId int) (*AffiliateSummary, error) {
 	resetLimit, resetBonus := getAffiliateCodeResetLimit(user)
 	resetCount := user.GetSetting().AffiliateCodeResetCount
 
+	firstTopupPercentage, repeatTopupPercentage := AffiliateCommissionRates(user.AffiliateCommissionPercentage)
 	summary := &AffiliateSummary{
 		AffFrozenQuota:                  user.AffFrozenQuota,
 		AffDebtQuota:                    user.AffDebtQuota,
 		AffiliateHoldDays:               GetAffiliateHoldDays(),
 		CommissionScheme:                "first_repeat",
-		FirstTopupPercentage:            10,
-		RepeatTopupPercentage:           5,
+		FirstTopupPercentage:            firstTopupPercentage,
+		RepeatTopupPercentage:           repeatTopupPercentage,
 		AffCode:                         user.AffCode,
 		AffCount:                        effectiveAffCount,
 		AffQuota:                        user.AffQuota,
 		AffHistoryQuota:                 user.AffHistoryQuota,
 		AffiliateWithdrawingQuota:       withdrawingQuota,
-		AffiliateCommissionPercentage:   5,
+		AffiliateCommissionPercentage:   repeatTopupPercentage,
 		AffiliateCommissionTiers:        []common.AffiliateCommissionTier{},
 		AffiliateTransferEnabled:        common.AffiliateTransferEnabled,
 		AffiliateWithdrawEnabled:        common.AffiliateWithdrawEnabled,
@@ -469,6 +485,7 @@ func BackfillHistoricalAffiliateCommissions(batchSize int) (int, error) {
 			Where("top_ups.status = ?", common.TopUpStatusSuccess).
 			Where("top_ups.trade_no <> ''").
 			Where("COALESCE(users.inviter_id, 0) > 0").
+			Where("users.affiliate_unbound_at = 0").
 			Where("users.inviter_id <> top_ups.user_id").
 			Where("NOT EXISTS (SELECT 1 FROM affiliate_commission_records AS acr WHERE acr.trade_no = top_ups.trade_no)").
 			Order("top_ups.id ASC").
@@ -533,12 +550,15 @@ func GetAffiliateInvitees(userId int, pageInfo *common.PageInfo, keywords ...str
 			invitee.display_name AS invitee_display_name,
 			invitee.email AS invitee_email,
 			invitee.status AS invitee_status,
+			invitee.affiliate_unbound_at AS unbound_at,
 			invitee.created_at AS created_at,
 			inviter.id AS inviter_id,
 			inviter.username AS inviter_username,
 			inviter.display_name AS inviter_display_name,
 			(SELECT COALESCE(SUM(acr.commission_quota-acr.reversed_quota),0) FROM affiliate_commission_records acr WHERE acr.user_id=invitee.id AND acr.inviter_id=invitee.inviter_id) AS commission_quota,
-			(SELECT COUNT(*) FROM top_ups t WHERE t.user_id=invitee.id AND t.status='success' AND t.money>0 AND t.payment_method<>'balance') AS commission_count
+			CASE WHEN invitee.affiliate_unbound_at > 0 THEN invitee.affiliate_paid_count_at_unbind
+			ELSE (SELECT COUNT(*) FROM top_ups t WHERE t.user_id=invitee.id AND t.status='success' AND t.money>0 AND t.payment_method<>'balance')
+			END AS commission_count
 		`).
 		Joins("LEFT JOIN users AS inviter ON inviter.id = invitee.inviter_id").
 		Where("invitee.inviter_id = ?", userId)
@@ -566,6 +586,7 @@ func GetAdminAffiliateInviteRelations(pageInfo *common.PageInfo, keyword string)
 			invitee.display_name AS invitee_display_name,
 			invitee.email AS invitee_email,
 			invitee.status AS invitee_status,
+			invitee.affiliate_unbound_at AS unbound_at,
 			invitee.created_at AS created_at,
 			inviter.id AS inviter_id,
 			inviter.username AS inviter_username,
@@ -720,16 +741,17 @@ func GetAdminAffiliateTotalRanking(pageInfo *common.PageInfo, keyword string) ([
 		SELECT user_id,
 			COALESCE(SUM(CASE WHEN status = '%s' THEN amount ELSE 0 END), 0) AS withdraw_pending_quota,
 			COALESCE(SUM(CASE WHEN status = '%s' THEN amount ELSE 0 END), 0) AS withdraw_approved_quota,
-			COALESCE(SUM(CASE WHEN status = '%s' THEN amount ELSE 0 END), 0) AS withdraw_paid_quota,
-			COALESCE(SUM(CASE WHEN status IN ('%s', '%s', '%s') THEN amount ELSE 0 END), 0) AS withdraw_total_quota
+			COALESCE(SUM(CASE WHEN status = '%s' THEN amount WHEN status = '%s' THEN paid_amount ELSE 0 END), 0) AS withdraw_paid_quota,
+			COALESCE(SUM(CASE WHEN status IN ('%s', '%s', '%s') THEN amount WHEN status = '%s' THEN paid_amount ELSE 0 END), 0) AS withdraw_total_quota
 		FROM affiliate_withdrawals
 		GROUP BY user_id
-	`, AffiliateWithdrawalStatusPending, AffiliateWithdrawalStatusApproved, AffiliateWithdrawalStatusPaid,
-		AffiliateWithdrawalStatusPending, AffiliateWithdrawalStatusApproved, AffiliateWithdrawalStatusPaid)
+	`, AffiliateWithdrawalStatusPending, AffiliateWithdrawalStatusApproved, AffiliateWithdrawalStatusPaid, AffiliateWithdrawalStatusPartial,
+		AffiliateWithdrawalStatusPending, AffiliateWithdrawalStatusApproved, AffiliateWithdrawalStatusPaid, AffiliateWithdrawalStatusPartial)
 
 	tx := DB.Table("users AS u").
 		Select(`
 			u.id AS user_id, u.username AS username, u.display_name AS display_name,
+			COALESCE(u.affiliate_commission_percentage, 0) AS repeat_topup_percentage,
 			COALESCE(rel.invite_count, 0) AS invite_count,
 			COALESCE(u.aff_quota, 0) AS aff_quota,
 			COALESCE(u.aff_history, 0) AS aff_history_quota,
@@ -774,6 +796,7 @@ func GetAdminAffiliateTotalRanking(pageInfo *common.PageInfo, keyword string) ([
 	for i, item := range items {
 		if item != nil {
 			item.Rank = pageInfo.GetStartIdx() + i + 1
+			item.FirstTopupPercentage, item.RepeatTopupPercentage = AffiliateCommissionRates(item.RepeatTopupPercentage)
 		}
 	}
 	return items, total, nil
@@ -877,6 +900,20 @@ func normalizeAffiliateWithdrawalAccountType(accountType string) (string, error)
 	return "", errors.New("unsupported withdrawal account type")
 }
 
+// Full payments made before paid_amount was added are still worth their
+// original amount. Derive the return from the final decision, never from a
+// missing payment on a pending or approved application.
+func (w *AffiliateWithdrawal) fillSettlementAmounts() {
+	switch w.Status {
+	case AffiliateWithdrawalStatusPaid:
+		w.PaidAmount = w.Amount
+	case AffiliateWithdrawalStatusPartial:
+		w.ReturnedAmount = w.Amount - w.PaidAmount
+	case AffiliateWithdrawalStatusRejected:
+		w.ReturnedAmount = w.Amount
+	}
+}
+
 func GetUserAffiliateWithdrawals(userId int, pageInfo *common.PageInfo) ([]*AffiliateWithdrawal, int64, error) {
 	var withdrawals []*AffiliateWithdrawal
 	var total int64
@@ -886,6 +923,9 @@ func GetUserAffiliateWithdrawals(userId int, pageInfo *common.PageInfo) ([]*Affi
 	}
 	if err := tx.Order("id desc").Limit(pageInfo.GetPageSize()).Offset(pageInfo.GetStartIdx()).Find(&withdrawals).Error; err != nil {
 		return nil, 0, err
+	}
+	for _, withdrawal := range withdrawals {
+		withdrawal.fillSettlementAmounts()
 	}
 	return withdrawals, total, nil
 }
@@ -904,14 +944,14 @@ func GetAffiliateWithdrawals(pageInfo *common.PageInfo, status string, keyword s
 	var total int64
 
 	tx := DB.Table("affiliate_withdrawals AS withdrawal").
-		Select(`withdrawal.*, user.username AS user_username, user.display_name AS user_display_name`).
-		Joins("LEFT JOIN users AS user ON user.id = withdrawal.user_id")
+		Select(`withdrawal.*, u.username AS user_username, u.display_name AS user_display_name`).
+		Joins("LEFT JOIN users AS u ON u.id = withdrawal.user_id")
 	if strings.TrimSpace(status) != "" {
 		tx = tx.Where("withdrawal.status = ?", strings.TrimSpace(status))
 	}
 	if strings.TrimSpace(keyword) != "" {
 		pattern := "%" + strings.TrimSpace(keyword) + "%"
-		tx = tx.Where("withdrawal.account_type LIKE ? OR withdrawal.account_no LIKE ? OR withdrawal.account_name LIKE ? OR user.username LIKE ? OR user.display_name LIKE ?", pattern, pattern, pattern, pattern, pattern)
+		tx = tx.Where("withdrawal.account_type LIKE ? OR withdrawal.account_no LIKE ? OR withdrawal.account_name LIKE ? OR u.username LIKE ? OR u.display_name LIKE ?", pattern, pattern, pattern, pattern, pattern)
 	}
 
 	if err := tx.Count(&total).Error; err != nil {
@@ -920,29 +960,58 @@ func GetAffiliateWithdrawals(pageInfo *common.PageInfo, status string, keyword s
 	if err := tx.Order("withdrawal.id desc").Limit(pageInfo.GetPageSize()).Offset(pageInfo.GetStartIdx()).Scan(&withdrawals).Error; err != nil {
 		return nil, 0, err
 	}
+	for _, withdrawal := range withdrawals {
+		withdrawal.fillSettlementAmounts()
+	}
 	return withdrawals, total, nil
 }
 
 func ReviewAffiliateWithdrawal(withdrawalId int, reviewerId int, status string, reviewNote string) (*AffiliateWithdrawal, error) {
+	return ReviewAffiliateWithdrawalWithAmount(withdrawalId, reviewerId, status, reviewNote, nil)
+}
+
+// A nil payment preserves full settlement for older dashboard clients.
+func ReviewAffiliateWithdrawalWithAmount(withdrawalId, reviewerId int, status, reviewNote string, paidAmount *int) (*AffiliateWithdrawal, error) {
 	status = strings.TrimSpace(status)
 	reviewNote = strings.TrimSpace(reviewNote)
 	switch status {
-	case AffiliateWithdrawalStatusApproved, AffiliateWithdrawalStatusRejected, AffiliateWithdrawalStatusPaid:
+	case AffiliateWithdrawalStatusApproved, AffiliateWithdrawalStatusRejected, AffiliateWithdrawalStatusPaid, AffiliateWithdrawalStatusPartial:
 	default:
 		return nil, errors.New("invalid withdrawal status")
 	}
 	if status == AffiliateWithdrawalStatusRejected && reviewNote == "" {
 		return nil, errors.New("review note is required when rejecting a withdrawal")
 	}
+	payment := status == AffiliateWithdrawalStatusPaid || status == AffiliateWithdrawalStatusPartial
+	if paidAmount != nil && (!payment || *paidAmount <= 0 || *paidAmount > common.MaxWalletQuota) {
+		return nil, common.NewMessage("Enter a valid amount")
+	}
 
 	var withdrawal AffiliateWithdrawal
+	var walletCredit int
 	err := DB.Transaction(func(tx *gorm.DB) error {
 		if err := lockForUpdate(tx).First(&withdrawal, withdrawalId).Error; err != nil {
 			return err
 		}
-		if withdrawal.Status == AffiliateWithdrawalStatusRejected || withdrawal.Status == AffiliateWithdrawalStatusPaid {
+		if withdrawal.Status != AffiliateWithdrawalStatusPending && withdrawal.Status != AffiliateWithdrawalStatusApproved {
 			return errors.New("withdrawal already finalized")
 		}
+		if withdrawal.Amount <= 0 || withdrawal.Amount > common.MaxWalletQuota || withdrawal.PaidAmount != 0 ||
+			(paidAmount != nil && *paidAmount > withdrawal.Amount) {
+			return common.NewMessage("Enter a valid amount")
+		}
+		if status == AffiliateWithdrawalStatusPartial && (paidAmount == nil || *paidAmount >= withdrawal.Amount) {
+			return common.NewMessage("Enter a valid amount")
+		}
+		if payment {
+			withdrawal.PaidAmount = withdrawal.Amount
+			if paidAmount != nil && *paidAmount < withdrawal.Amount {
+				withdrawal.PaidAmount = *paidAmount
+				status = AffiliateWithdrawalStatusPartial
+			}
+		}
+		withdrawal.Status = status
+		withdrawal.fillSettlementAmounts()
 		var user User
 		if err := lockForUpdate(tx).First(&user, withdrawal.UserId).Error; err != nil {
 			return err
@@ -954,24 +1023,27 @@ func ReviewAffiliateWithdrawal(withdrawalId int, reviewerId int, status string, 
 			return errors.New("affiliate refund debt must be settled before withdrawal")
 		}
 
-		if status == AffiliateWithdrawalStatusRejected {
-			if err := creditAvailableAffiliate(&user, withdrawal.Amount); err != nil {
+		if withdrawal.ReturnedAmount > 0 {
+			if err := creditAvailableAffiliate(&user, withdrawal.ReturnedAmount); err != nil {
 				return err
 			}
 			if err := saveAffiliateBalances(tx, &user); err != nil {
 				return err
 			}
 		}
-		if status == AffiliateWithdrawalStatusPaid {
-			normalizedAccountType, _ := normalizeAffiliateWithdrawalAccountType(withdrawal.AccountType)
+		if withdrawal.PaidAmount > 0 {
+			normalizedAccountType, err := normalizeAffiliateWithdrawalAccountType(withdrawal.AccountType)
+			if err != nil {
+				return err
+			}
 			if normalizedAccountType == AffiliateWithdrawalAccountTypeBalance {
-				if err := tx.Model(&User{}).Where("id = ?", withdrawal.UserId).Update("quota", gorm.Expr("quota + ?", withdrawal.Amount)).Error; err != nil {
+				walletCredit = withdrawal.PaidAmount
+				if err := creditTopUpQuota(tx, withdrawal.UserId, walletCredit, nil); err != nil {
 					return err
 				}
 			}
 		}
 
-		withdrawal.Status = status
 		withdrawal.ReviewerId = reviewerId
 		withdrawal.ReviewNote = reviewNote
 		withdrawal.ProcessedAt = common.GetTimestamp()
@@ -981,6 +1053,11 @@ func ReviewAffiliateWithdrawal(withdrawalId int, reviewerId int, status string, 
 		return nil, err
 	}
 
-	RecordLog(withdrawal.UserId, LogTypeSystem, fmt.Sprintf("affiliate withdrawal status updated: %s", withdrawal.Status))
+	if walletCredit > 0 {
+		syncCreditUserQuotaCache(withdrawal.UserId, walletCredit, "affiliate withdrawal")
+		common.NotifyConsoleUser(withdrawal.UserId, common.ConsoleBalance)
+	}
+	RecordLog(withdrawal.UserId, LogTypeSystem, fmt.Sprintf("affiliate withdrawal #%d: %s, requested %s, paid %s, returned %s",
+		withdrawal.Id, withdrawal.Status, logger.LogQuota(withdrawal.Amount), logger.LogQuota(withdrawal.PaidAmount), logger.LogQuota(withdrawal.ReturnedAmount)))
 	return &withdrawal, nil
 }

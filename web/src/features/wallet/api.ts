@@ -309,6 +309,17 @@ export async function getAdminAffiliateInviteRelations(
   return res.data
 }
 
+export async function unbindAdminAffiliateInviteRelation(
+  inviterId: number,
+  inviteeId: number
+): Promise<ApiResponse> {
+  const res = await api.post(
+    '/api/user/admin/affiliate/invite-relations/unbind',
+    { inviter_id: inviterId, invitee_id: inviteeId }
+  )
+  return res.data
+}
+
 export async function getAdminAffiliateRecords(
   page: number,
   pageSize: number,
@@ -403,7 +414,11 @@ export async function updateAdminAffiliateSettings(
 
 export async function reviewAdminAffiliateWithdrawal(
   id: number,
-  payload: { status: 'approved' | 'rejected' | 'paid'; review_note?: string }
+  payload: {
+    status: 'approved' | 'rejected' | 'paid' | 'partial'
+    paid_amount?: number
+    review_note?: string
+  }
 ): Promise<AffiliateWithdrawResponse> {
   const res = await api.post(
     `/api/user/admin/affiliate/withdrawals/${id}/review`,

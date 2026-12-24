@@ -98,7 +98,6 @@ import {
   getAffiliateRecords,
   getAffiliateSummary,
   getAffiliateWithdrawals,
-  reviewAdminAffiliateWithdrawal,
   resetAffiliateCode,
   transferAffiliateQuota,
   updateAdminAffiliateSettings,
@@ -122,6 +121,9 @@ import type {
   AdminAffiliateTotalRankingItem,
 } from '../wallet/types'
 import { AffiliateDashboard } from './affiliate-dashboard'
+import { UnbindInviteRelation } from './unbind-invite-relation'
+import { WithdrawalAmount } from './withdrawal-amount'
+import { WithdrawalReview } from './withdrawal-review'
 
 const PAGE_SIZE = 10
 const DEFAULT_TIERS: AffiliateCommissionTier[] = [
@@ -172,6 +174,14 @@ function formatQuota(quota?: number | null) {
   return formatBillingCurrencyFromQuota(quota ?? 0)
 }
 
+function formatCommissionRate(rate?: number) {
+  return rate == null ? '—' : `${rate}%`
+}
+
+function formatCommissionRule(row: AdminAffiliateTotalRankingItem) {
+  return `${formatCommissionRate(row.first_topup_percentage)} / ${formatCommissionRate(row.repeat_topup_percentage)}`
+}
+
 function getAffiliateDateParts(timestamp?: number | null) {
   const text = formatTimestampToDate(timestamp ?? undefined)
   if (text === '-') {
@@ -193,6 +203,7 @@ function maskAffiliateOrderNo(value?: string | null) {
 }
 
 function withdrawalStatusVariant(status: string) {
+  if (status === 'partial') return 'info'
   if (status === 'rejected') return 'destructive'
   if (status === 'paid' || status === 'approved') return 'success'
   return status === 'pending' ? 'warning' : 'secondary'
@@ -207,6 +218,7 @@ function getAffiliateWithdrawalStatusLabel(
     approved: 'Approved',
     rejected: 'Rejected',
     paid: 'Paid',
+    partial: 'Partial success',
   }
   return t(labels[status] || status)
 }
@@ -422,11 +434,11 @@ function AffiliateManagementPage({
   const currentUser = useAuthStore((state) => state.auth.user)
   const isAdminUser = (currentUser?.role ?? ROLE.GUEST) >= ROLE.ADMIN
 
-  const [activeTab, setActiveTab] = useState<AffiliateTabKey>(initialTab)
   const [summary, setSummary] = useState<AffiliateSummary | null>(null)
   const [affiliateCode, setAffiliateCode] = useState('')
   const [leaderboard, setLeaderboard] = useState<AffiliateLeaderboardItem[]>([])
   const [records, setRecords] = useState<AffiliateRecord[]>([])
+  const [recordsDate, setRecordsDate] = useState('')
   const [recordsTotal, setRecordsTotal] = useState(0)
   const [recordsPage, setRecordsPage] = useState(1)
   const [invitees, setInvitees] = useState<AffiliateInvitee[]>([])
@@ -485,21 +497,12 @@ function AffiliateManagementPage({
   const [withdrawForm, setWithdrawForm] = useState<WithdrawalFormState>(
     DEFAULT_WITHDRAWAL_FORM
   )
-  const [reviewWithdrawalId, setReviewWithdrawalId] = useState<number | null>(
+  const [reviewTarget, setReviewTarget] = useState<AffiliateWithdrawal | null>(
     null
   )
-  const [reviewWithdrawalStatus, setReviewWithdrawalStatus] = useState<
-    'approved' | 'rejected' | 'paid'
-  >('approved')
-  const [reviewWithdrawalNote, setReviewWithdrawalNote] = useState('')
-
-  useEffect(() => {
-    setActiveTab(initialTab)
-  }, [initialTab])
 
   const selectAffiliateTab = useCallback(
     (tab: AffiliateTabKey) => {
-      setActiveTab(tab)
       const section = AFFILIATE_TAB_PATHS[tab]
       const href = section ? `${basePath}/${section}` : basePath
       void navigate({ to: href as never })
@@ -598,15 +601,13 @@ function AffiliateManagementPage({
     return result
   }, [invitees])
   const recordsStats = useMemo(() => {
-    const now = new Date()
-    const todayKey = now.toISOString().slice(0, 10)
-    const monthKey = todayKey.slice(0, 7)
+    const monthKey = recordsDate.slice(0, 7)
     return records.reduce(
       (acc, row) => {
         const date = new Date(row.created_at * 1000)
         const rowDateKey = date.toISOString().slice(0, 10)
         const rowMonthKey = rowDateKey.slice(0, 7)
-        if (rowDateKey === todayKey) {
+        if (rowDateKey === recordsDate) {
           acc.today += row.commission_quota
         }
         if (rowMonthKey === monthKey) {
@@ -617,7 +618,7 @@ function AffiliateManagementPage({
       },
       { today: 0, month: 0, monthRecords: 0 }
     )
-  }, [records])
+  }, [records, recordsDate])
 
   const loadSummary = useCallback(async () => {
     setLoadingSummary(true)
@@ -652,6 +653,7 @@ function AffiliateManagementPage({
         const res = await getAffiliateRecords(page, PAGE_SIZE)
         if (res.success && res.data) {
           setRecords(safeArray<AffiliateRecord>(res.data.items))
+          setRecordsDate(new Date().toISOString().slice(0, 10))
           setRecordsTotal(Number(res.data.total || 0))
           setRecordsPage(page)
         } else {
@@ -919,12 +921,15 @@ function AffiliateManagementPage({
   ])
 
   useEffect(() => {
-    void reloadAll()
+    // Skip obsolete loads when the route or search changes before dispatch.
+    let cancelled = false
+    queueMicrotask(() => {
+      if (!cancelled) void reloadAll()
+    })
+    return () => {
+      cancelled = true
+    }
   }, [reloadAll])
-
-  useEffect(() => {
-    setActiveTab(initialTab)
-  }, [initialTab])
 
   const handleCopyLink = useCallback(async () => {
     if (!refreshLink) return
@@ -1070,54 +1075,15 @@ function AffiliateManagementPage({
     }
   }, [adminSettings, loadAdminSettings, loadSummary, t])
 
-  const reviewWithdrawal = useCallback(
-    async (id: number, status: 'approved' | 'rejected' | 'paid') => {
-      setLoadingAdminWithdrawals(true)
-      try {
-        const res = await reviewAdminAffiliateWithdrawal(id, {
-          status,
-          review_note: reviewWithdrawalNote.trim() || undefined,
-        })
-        if (res.success) {
-          toast.success(t('Review submitted'))
-          setReviewWithdrawalId(null)
-          setReviewWithdrawalNote('')
-          await Promise.all([
-            loadSummary(),
-            loadAdminWithdrawals(
-              adminWithdrawalsPage,
-              adminWithdrawalsKeyword,
-              adminWithdrawalsStatus
-            ),
-          ])
-        } else {
-          toast.error(t(res.message || 'Failed to review withdrawal'))
-        }
-      } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : 'Failed to review withdrawal'
-        )
-      } finally {
-        setLoadingAdminWithdrawals(false)
-      }
-    },
-    [
-      adminWithdrawalsKeyword,
-      adminWithdrawalsPage,
-      adminWithdrawalsStatus,
-      loadAdminWithdrawals,
-      loadSummary,
-      reviewWithdrawalNote,
-      t,
-    ]
-  )
-
   const adminPanel = useMemo(() => {
     if (!isAdminUser) return null
 
     return (
       <Tabs defaultValue='admin-settings' className='space-y-4'>
-        <TabsList className='w-full flex-wrap justify-start gap-2 bg-transparent p-0'>
+        <TabsList
+          wrap
+          className='w-full justify-start gap-2 bg-transparent p-0'
+        >
           <TabsTrigger value='admin-settings'>{t('Settings')}</TabsTrigger>
           <TabsTrigger value='admin-ranking'>{t('Ranking')}</TabsTrigger>
           <TabsTrigger value='admin-withdrawals'>
@@ -1240,8 +1206,18 @@ function AffiliateManagementPage({
                     </p>
                   </div>
                   <div className='space-y-2'>
-                    <Label>{t('Repeat recharge commission')}</Label>
-                    <Input readOnly value='5%' />
+                    <Label htmlFor='affiliate-default-repeat-rate'>
+                      {t('Global default: {{mode}}', {
+                        mode: t('Repeat recharge commission'),
+                      })}
+                    </Label>
+                    <Input
+                      id='affiliate-default-repeat-rate'
+                      readOnly
+                      value={formatCommissionRate(
+                        adminSettings?.repeat_topup_percentage
+                      )}
+                    />
                   </div>
                   <div className='space-y-2'>
                     <Label htmlFor='affiliate-hold-days'>
@@ -1301,7 +1277,7 @@ function AffiliateManagementPage({
             </SectionCard>
 
             <SectionCard
-              title={t('Referral rules')}
+              title={t('Default referral rates')}
               description={t('Calculated per friend. No referral tiers.')}
             >
               <div className='grid grid-cols-2 gap-4'>
@@ -1309,13 +1285,21 @@ function AffiliateManagementPage({
                   <p className='text-muted-foreground text-sm'>
                     {t('First recharge commission')}
                   </p>
-                  <p className='mt-3 text-3xl font-semibold'>10%</p>
+                  <p className='mt-3 text-3xl font-semibold'>
+                    {formatCommissionRate(
+                      adminSettings?.first_topup_percentage
+                    )}
+                  </p>
                 </div>
                 <div className='rounded-md border p-4'>
                   <p className='text-muted-foreground text-sm'>
                     {t('Repeat recharge commission')}
                   </p>
-                  <p className='mt-3 text-3xl font-semibold'>5%</p>
+                  <p className='mt-3 text-3xl font-semibold'>
+                    {formatCommissionRate(
+                      adminSettings?.repeat_topup_percentage
+                    )}
+                  </p>
                 </div>
               </div>
               <p className='text-muted-foreground mt-4 text-sm leading-6'>
@@ -1364,7 +1348,7 @@ function AffiliateManagementPage({
                 <TableRow>
                   <TableHead>{t('Rank')}</TableHead>
                   <TableHead>{t('User')}</TableHead>
-                  <TableHead>{t('Referral rules')}</TableHead>
+                  <TableHead>{t('First / Repeat')}</TableHead>
                   <TableHead>{t('Invites')}</TableHead>
                   <TableHead className='text-right'>
                     {t('Historical earnings')}
@@ -1392,7 +1376,7 @@ function AffiliateManagementPage({
                           ID: {row.user_id}
                         </div>
                       </TableCell>
-                      <TableCell>10% / 5%</TableCell>
+                      <TableCell>{formatCommissionRule(row)}</TableCell>
                       <TableCell>{row.invite_count}</TableCell>
                       <TableCell className='text-right'>
                         {formatQuota(row.aff_history_quota)}
@@ -1442,13 +1426,23 @@ function AffiliateManagementPage({
                   }}
                 >
                   <SelectTrigger className='w-36'>
-                    <SelectValue placeholder={t('Status')} />
+                    <SelectValue>
+                      {adminWithdrawalsStatus === 'all'
+                        ? t('All')
+                        : getAffiliateWithdrawalStatusLabel(
+                            adminWithdrawalsStatus,
+                            t
+                          )}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value='all'>{t('All')}</SelectItem>
                     <SelectItem value='pending'>{t('Pending')}</SelectItem>
                     <SelectItem value='approved'>{t('Approved')}</SelectItem>
                     <SelectItem value='paid'>{t('Paid')}</SelectItem>
+                    <SelectItem value='partial'>
+                      {t('Partial success')}
+                    </SelectItem>
                     <SelectItem value='rejected'>{t('Rejected')}</SelectItem>
                   </SelectContent>
                 </Select>
@@ -1513,7 +1507,9 @@ function AffiliateManagementPage({
                           </div>
                         ) : null}
                       </TableCell>
-                      <TableCell>{formatQuota(row.amount)}</TableCell>
+                      <TableCell>
+                        <WithdrawalAmount withdrawal={row} />
+                      </TableCell>
                       <TableCell>
                         {getAffiliateAccountTypeLabel(row.account_type, t)}
                       </TableCell>
@@ -1527,9 +1523,7 @@ function AffiliateManagementPage({
                         {row.note || row.review_note || '-'}
                       </TableCell>
                       <TableCell>
-                        <Badge
-                          variant={withdrawalStatusVariant(row.status)}
-                        >
+                        <Badge variant={withdrawalStatusVariant(row.status)}>
                           {getAffiliateWithdrawalStatusLabel(row.status, t)}
                         </Badge>
                       </TableCell>
@@ -1542,11 +1536,7 @@ function AffiliateManagementPage({
                           <Button
                             size='sm'
                             variant='outline'
-                            onClick={() => {
-                              setReviewWithdrawalId(row.id)
-                              setReviewWithdrawalStatus('approved')
-                              setReviewWithdrawalNote('')
-                            }}
+                            onClick={() => setReviewTarget(row)}
                           >
                             {t('Review')}
                           </Button>
@@ -1706,9 +1696,9 @@ function AffiliateManagementPage({
             title={t('Invite relations')}
             description={t('Search invite relations by user or invitee.')}
             action={
-              <div className='flex flex-wrap items-center gap-2'>
+              <div className='flex w-full min-w-0 items-center gap-2 sm:w-auto'>
                 <Input
-                  className='w-56'
+                  className='h-8 min-w-0 flex-1 sm:w-56 sm:flex-none'
                   value={adminInviteRelationsKeyword}
                   onChange={(event) =>
                     setAdminInviteRelationsKeyword(event.target.value)
@@ -1717,7 +1707,6 @@ function AffiliateManagementPage({
                 />
                 <Button
                   variant='outline'
-                  size='sm'
                   onClick={() =>
                     void loadAdminInviteRelations(
                       1,
@@ -1736,43 +1725,66 @@ function AffiliateManagementPage({
                 <TableRow>
                   <TableHead>{t('Inviter')}</TableHead>
                   <TableHead>{t('Invitee')}</TableHead>
-                  <TableHead>{t('Email')}</TableHead>
-                  <TableHead>{t('Created')}</TableHead>
+                  <TableHead className='hidden md:table-cell'>
+                    {t('Email')}
+                  </TableHead>
+                  <TableHead className='hidden lg:table-cell'>
+                    {t('Created')}
+                  </TableHead>
+                  <TableHead className='text-right'>{t('Actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {loadingAdminInviteRelations ? (
+                {loadingAdminInviteRelations &&
+                adminInviteRelations.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={4} className='py-10 text-center'>
+                    <TableCell colSpan={5} className='py-10 text-center'>
                       <Spinner className='mx-auto size-5' />
                     </TableCell>
                   </TableRow>
                 ) : adminInviteRelations.length > 0 ? (
                   adminInviteRelations.map((row) => (
                     <TableRow key={`${row.inviter_id}-${row.invitee_id}`}>
-                      <TableCell className='font-medium'>
+                      <TableCell className='max-w-44 font-medium wrap-anywhere whitespace-normal'>
                         {row.inviter_display_name ||
                           row.inviter_username ||
-                          `User #${row.inviter_id}`}
+                          '—'}
+                        <div className='text-muted-foreground text-xs'>
+                          ID {row.inviter_id}
+                        </div>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className='max-w-44 wrap-anywhere whitespace-normal'>
                         {row.invitee_display_name ||
                           row.invitee_username ||
-                          `User #${row.invitee_id}`}
+                          '—'}
+                        <div className='text-muted-foreground text-xs'>
+                          ID {row.invitee_id}
+                        </div>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className='hidden md:table-cell'>
                         {row.invitee_email
                           ? maskAffiliateEmail(row.invitee_email)
                           : '-'}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className='hidden lg:table-cell'>
                         {formatTimestampToDate(row.created_at)}
+                      </TableCell>
+                      <TableCell className='text-right'>
+                        <UnbindInviteRelation
+                          relation={row}
+                          onUnbound={() =>
+                            void loadAdminInviteRelations(
+                              adminInviteRelationsPage,
+                              adminInviteRelationsKeyword
+                            )
+                          }
+                        />
                       </TableCell>
                     </TableRow>
                   ))
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={4}>
+                    <TableCell colSpan={5}>
                       <EmptyState title={t('No relations found')} />
                     </TableCell>
                   </TableRow>
@@ -1835,13 +1847,16 @@ function AffiliateManagementPage({
       <SectionPageLayout.Content>
         <div className='space-y-6 pb-6 [&_[data-slot=badge]]:rounded-[5px]! [&_[data-slot=button]]:rounded-[6px]! [&_[data-slot=card]]:rounded-[8px]! [&_[data-slot=input]]:rounded-[6px]! [&_[data-slot=select-trigger]]:rounded-[6px]! [&_[data-slot=textarea]]:rounded-[6px]!'>
           <Tabs
-            value={activeTab}
+            value={initialTab}
             onValueChange={(value) => {
               selectAffiliateTab(value as AffiliateTabKey)
             }}
             className='space-y-4'
           >
-            <TabsList className='h-auto w-full flex-wrap justify-start gap-0 overflow-x-auto rounded-none border-b border-slate-200 bg-transparent p-0'>
+            <TabsList
+              wrap
+              className='w-full justify-start gap-0 overflow-x-auto rounded-none border-b border-slate-200 bg-transparent p-0'
+            >
               <TabsTrigger
                 value='overview'
                 className='rounded-none border-b-2 border-transparent bg-transparent px-4 py-3 shadow-none data-active:border-slate-900 data-active:bg-transparent data-active:text-slate-950'
@@ -2744,7 +2759,7 @@ function AffiliateManagementPage({
                                   {t('Amount')}
                                 </div>
                                 <div className='mt-1 text-base font-semibold'>
-                                  {formatQuota(row.amount)}
+                                  <WithdrawalAmount withdrawal={row} />
                                 </div>
                               </div>
                             </div>
@@ -2847,13 +2862,15 @@ function AffiliateManagementPage({
                                 </TableCell>
                                 <TableCell className='w-[16%] px-4 text-right'>
                                   <div className='w-full text-right text-sm font-bold text-slate-800'>
-                                    {formatQuota(row.amount)}
+                                    <WithdrawalAmount withdrawal={row} />
                                   </div>
                                 </TableCell>
                                 <TableCell className='w-[14%] px-4 text-center align-middle'>
                                   <Badge
                                     className='rounded-[5px]'
-                                    variant={withdrawalStatusVariant(row.status)}
+                                    variant={withdrawalStatusVariant(
+                                      row.status
+                                    )}
                                   >
                                     {getAffiliateWithdrawalStatusLabel(
                                       row.status,
@@ -2941,7 +2958,7 @@ function AffiliateManagementPage({
                     <TableRow>
                       <TableHead>{t('Rank')}</TableHead>
                       <TableHead>{t('User')}</TableHead>
-                      <TableHead>{t('Referral rules')}</TableHead>
+                      <TableHead>{t('First / Repeat')}</TableHead>
                       <TableHead>{t('Invites')}</TableHead>
                       <TableHead className='text-right'>
                         {t('Historical earnings')}
@@ -2971,7 +2988,7 @@ function AffiliateManagementPage({
                               ID: {row.user_id}
                             </div>
                           </TableCell>
-                          <TableCell>10% / 5%</TableCell>
+                          <TableCell>{formatCommissionRule(row)}</TableCell>
                           <TableCell>{row.invite_count}</TableCell>
                           <TableCell className='text-right'>
                             {formatQuota(row.aff_history_quota)}
@@ -3109,90 +3126,22 @@ function AffiliateManagementPage({
           </DialogContent>
         </Dialog>
 
-        <Dialog
-          open={reviewWithdrawalId != null}
-          onOpenChange={(open) => {
-            if (!open) {
-              setReviewWithdrawalId(null)
-              setReviewWithdrawalNote('')
-            }
-          }}
-        >
-          <DialogContent className='sm:max-w-lg'>
-            <DialogHeader>
-              <DialogTitle>{t('Review withdrawal')}</DialogTitle>
-              <DialogDescription>
-                {t('Choose the final state and submit a review note.')}
-              </DialogDescription>
-            </DialogHeader>
-            <div className='space-y-4 py-2'>
-              <div className='space-y-2'>
-                <Label>{t('状态')}</Label>
-                <Select
-                  value={reviewWithdrawalStatus}
-                  onValueChange={(value) =>
-                    setReviewWithdrawalStatus(
-                      value as 'approved' | 'rejected' | 'paid'
-                    )
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder={t('Select status')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value='approved'>{t('Approved')}</SelectItem>
-                    <SelectItem value='rejected'>{t('Rejected')}</SelectItem>
-                    <SelectItem value='paid'>{t('Paid')}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className='space-y-2'>
-                <Label>{t('Review note')}</Label>
-                <Textarea
-                  value={reviewWithdrawalNote}
-                  onChange={(event) =>
-                    setReviewWithdrawalNote(event.target.value)
-                  }
-                  placeholder={t('Optional review note')}
-                />
-                {reviewWithdrawalStatus === 'rejected' ? (
-                  <p className='text-destructive text-xs'>
-                    {t('A rejection reason is required.')}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-            <DialogFooter>
-              <Button
-                variant='outline'
-                onClick={() => setReviewWithdrawalId(null)}
-              >
-                {t('Cancel')}
-              </Button>
-              <Button
-                variant={
-                  reviewWithdrawalStatus === 'rejected'
-                    ? 'destructive'
-                    : 'success'
-                }
-                onClick={() =>
-                  reviewWithdrawalId != null
-                    ? void reviewWithdrawal(
-                        reviewWithdrawalId,
-                        reviewWithdrawalStatus
-                      )
-                    : undefined
-                }
-                disabled={
-                  reviewWithdrawalStatus === 'rejected' &&
-                  reviewWithdrawalNote.trim() === ''
-                }
-              >
-                {t('Submit')}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        {reviewTarget && (
+          <WithdrawalReview
+            withdrawal={reviewTarget}
+            onClose={() => setReviewTarget(null)}
+            onReviewed={() => {
+              setReviewTarget(null)
+              toast.success(t('Review submitted'))
+              void loadSummary()
+              void loadAdminWithdrawals(
+                adminWithdrawalsPage,
+                adminWithdrawalsKeyword,
+                adminWithdrawalsStatus
+              )
+            }}
+          />
+        )}
       </SectionPageLayout.Content>
     </SectionPageLayout>
   )

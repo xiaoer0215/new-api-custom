@@ -74,6 +74,8 @@ import type {
 import { AffiliateRules } from './affiliate-rules'
 import type { AffiliateTabKey } from './index'
 import { AFFILIATE_CONTENT_FRAME_CLASS } from './layout'
+import { WithdrawalAmount } from './withdrawal-amount'
+import { formatWithdrawalAmount } from './withdrawal-money'
 
 import './affiliate.css'
 
@@ -98,6 +100,7 @@ const statusKeys = {
   pending: 'Pending',
   approved: 'Approved',
   paid: 'Completed',
+  partial: 'Partial success',
   rejected: 'Rejected',
 } as const
 const commissionStatus = {
@@ -124,11 +127,18 @@ export function AffiliateDashboard(props: {
   const [summary, setSummary] = useState<AffiliateSummary | null>(null)
   const [summaryError, setSummaryError] = useState(false)
   const [refresh, setRefresh] = useState(0)
-  const [view, setView] = useState<View>(
-    props.initialTab === 'overview'
-      ? 'records'
-      : (props.initialTab as View) || 'records'
-  )
+  const [monthReference, setMonthReference] = useState(() => Date.now())
+  let view: View = 'records'
+  if (props.initialTab === 'activity') view = 'overview'
+  if (
+    props.initialTab === 'leaders' &&
+    summary?.affiliate_leaderboard_enabled
+  ) {
+    view = 'leaderboard'
+  }
+  if (props.initialTab === 'invitees' || props.initialTab === 'withdrawals') {
+    view = props.initialTab
+  }
   const [records, setRecords] = useState<AffiliateRecord[]>([])
   const [invitees, setInvitees] = useState<AffiliateInvitee[]>([])
   const [withdrawals, setWithdrawals] = useState<AffiliateWithdrawal[]>([])
@@ -174,23 +184,20 @@ export function AffiliateDashboard(props: {
     methods.push({ value: 'usdt', label: 'USDT · BSC (BEP20)' })
   }
 
-  useEffect(() => {
-    const tab = props.initialTab
-    if (tab === 'activity') setView('overview')
-    else if (tab === 'leaders') setView('leaderboard')
-    else if (tab && ['records', 'invitees', 'withdrawals'].includes(tab)) {
-      setView(tab as View)
-    } else setView('records')
+  const [previousView, setPreviousView] = useState(view)
+  if (previousView !== view) {
+    setPreviousView(view)
     setPage(1)
-  }, [props.initialTab])
+  }
 
   useEffect(() => {
     let current = true
-    setSummaryError(false)
     getAffiliateSummary()
       .then((res) => {
         if (!current) return
         if (!res.success || !res.data) throw new Error(res.message)
+        setSummaryError(false)
+        setMonthReference(Date.now())
         setSummary(res.data)
       })
       .catch(() => {
@@ -215,14 +222,11 @@ export function AffiliateDashboard(props: {
 
   useEffect(() => {
     if (!summary || view === 'overview') return
-    if (view === 'leaderboard' && !summary.affiliate_leaderboard_enabled) {
-      setView('records')
-      return
-    }
     let current = true
-    setLoading(true)
-    setListError(false)
     const request = async () => {
+      if (!current) return
+      setLoading(true)
+      setListError(false)
       if (view === 'records') {
         const res = await getAffiliateRecords(page, pageSize, { month, kind })
         if (!res.success || !res.data) throw new Error(res.message)
@@ -253,7 +257,8 @@ export function AffiliateDashboard(props: {
         }
       }
     }
-    void request()
+    void Promise.resolve()
+      .then(request)
       .catch(() => {
         if (current) setListError(true)
       })
@@ -266,8 +271,6 @@ export function AffiliateDashboard(props: {
   }, [summary, view, page, month, kind, search])
 
   const selectView = (next: View) => {
-    setView(next)
-    setPage(1)
     setChartFocus(null)
     void navigate({ to: `${props.basePath}/${viewPaths[next]}` as never })
   }
@@ -427,7 +430,7 @@ export function AffiliateDashboard(props: {
   const tabViews: View[] = ['records', 'withdrawals', 'invitees', 'overview']
   if (summary?.affiliate_leaderboard_enabled) tabViews.push('leaderboard')
   const monthOptions = Array.from({ length: 12 }, (_, index) => {
-    const value = new Date()
+    const value = new Date(monthReference)
     value.setDate(1)
     value.setMonth(value.getMonth() - index)
     return {
@@ -1094,7 +1097,7 @@ export function AffiliateDashboard(props: {
                                       </span>
                                     </TableCell>
                                     <TableCell className='font-semibold'>
-                                      {money(row.amount)}
+                                      <WithdrawalAmount withdrawal={row} />
                                     </TableCell>
                                   </TableRow>
                                 ))}
@@ -1335,17 +1338,21 @@ export function AffiliateDashboard(props: {
               {detail && (
                 <dl className='aff-detail'>
                   <div>
-                    <dt>{t('Amount')}</dt>
+                    <dt>
+                      {'commission_quota' in detail
+                        ? t('Amount')
+                        : t('Requested amount')}
+                    </dt>
                     <dd>
-                      {money(
-                        'commission_quota' in detail
-                          ? Math.max(
+                      {'commission_quota' in detail
+                        ? money(
+                            Math.max(
                               0,
                               detail.commission_quota -
                                 (detail.reversed_quota ?? 0)
                             )
-                          : detail.amount
-                      )}
+                          )
+                        : formatWithdrawalAmount(detail.amount)}
                     </dd>
                   </div>
                   <div>
@@ -1391,6 +1398,22 @@ export function AffiliateDashboard(props: {
                     </>
                   ) : (
                     <>
+                      {detail.status === 'partial' && (
+                        <>
+                          <div>
+                            <dt>{t('Paid amount')}</dt>
+                            <dd>
+                              {formatWithdrawalAmount(detail.paid_amount)}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>{t('Returned to referral earnings')}</dt>
+                            <dd>
+                              {formatWithdrawalAmount(detail.returned_amount)}
+                            </dd>
+                          </div>
+                        </>
+                      )}
                       <div>
                         <dt>{t('Withdraw method')}</dt>
                         <dd>

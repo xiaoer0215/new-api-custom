@@ -59,7 +59,7 @@ export function AffiliateRules({
         </p>
         <p>
           {t(
-            'A withdrawal to balance is credited only when marked Completed. A direct transfer to balance, when enabled, takes effect after a successful transfer and is separate from a withdrawal request.'
+            'For partial withdrawals, the unpaid amount returns to your available earnings. Balance withdrawals credit only the amount paid. Direct transfers to balance are separate and take effect immediately when successful.'
           )}
         </p>
       </section>

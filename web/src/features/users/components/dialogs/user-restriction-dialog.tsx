@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -106,14 +106,15 @@ function buildPayload(user: User, draft: RestrictionDraft) {
 
 export function UserRestrictionDialog(props: UserRestrictionDialogProps) {
   const { t } = useTranslation()
-  const [draft, setDraft] = useState<RestrictionDraft>({ ...EMPTY_DRAFT })
+  const activeUser = props.open ? props.user : null
+  const [draftUser, setDraftUser] = useState(activeUser)
+  const [draft, setDraft] = useState(() => draftFromUser(activeUser))
   const [saving, setSaving] = useState(false)
 
-  useEffect(() => {
-    if (props.open) {
-      setDraft(draftFromUser(props.user))
-    }
-  }, [props.open, props.user])
+  if (draftUser !== activeUser) {
+    setDraftUser(activeUser)
+    setDraft(draftFromUser(activeUser))
+  }
 
   const patch = (next: Partial<RestrictionDraft>) =>
     setDraft((current) => ({ ...current, ...next }))
@@ -225,7 +226,7 @@ export function UserRestrictionDialog(props: UserRestrictionDialogProps) {
 
         <div className='grid gap-2 sm:max-w-sm'>
           <Label htmlFor='restriction-affiliate-commission'>
-            {t('Promotion rebate percentage')}
+            {t('Repeat recharge commission')}
           </Label>
           <div className='relative'>
             <Input
@@ -255,7 +256,7 @@ export function UserRestrictionDialog(props: UserRestrictionDialogProps) {
             className='text-muted-foreground text-xs'
           >
             {t(
-              'Set a per-user promotion rebate. 0 follows the global setting.'
+              'First recharges earn 10%. Enter 0 to use the default 5% for repeat recharges.'
             )}
           </p>
         </div>

@@ -24,7 +24,11 @@ func fillAffiliateActivity(summary *AffiliateSummary, userID int) error {
 		return err
 	}
 	if err := DB.Model(&User{}).Where("inviter_id = ?", userID).
-		Where("EXISTS (SELECT 1 FROM top_ups WHERE top_ups.user_id = users.id AND top_ups.status = ? AND top_ups.money > 0 AND top_ups.payment_method <> ?)", common.TopUpStatusSuccess, PaymentMethodBalance).
+		Where(`(affiliate_unbound_at > 0 AND affiliate_paid_count_at_unbind > 0)
+			OR (affiliate_unbound_at = 0 AND EXISTS (
+				SELECT 1 FROM top_ups WHERE top_ups.user_id = users.id AND top_ups.status = ?
+				AND top_ups.money > 0 AND top_ups.payment_method <> ?
+			))`, common.TopUpStatusSuccess, PaymentMethodBalance).
 		Count(&summary.PaidInvitees).Error; err != nil {
 		return err
 	}

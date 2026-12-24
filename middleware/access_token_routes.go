@@ -49,6 +49,9 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/custom-update/apply":    accessTokenSessionRule,
 	"POST /api/custom-update/rollback": accessTokenSessionRule,
 
+	// Closing an invitation requires an administrator dashboard session.
+	"POST /api/user/admin/affiliate/invite-relations/unbind": accessTokenSessionRule,
+
 	// Custom dashboard routes.
 	"DELETE /api/admin/prompt-audit/events/:id":             accessTokenLegacyRule,
 	"DELETE /api/admin/risk-control/events/:id":             accessTokenLegacyRule,

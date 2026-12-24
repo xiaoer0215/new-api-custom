@@ -435,6 +435,10 @@ func applyInvitationFirstTopupReward(tx *gorm.DB, record *InvitationReward, topU
 		return nil
 	}
 
+	closed, err := invitationRewardUnbound(tx, record)
+	if err != nil || closed {
+		return err
+	}
 	firstTopupAmount := getInvitationFirstTopupDisplayAmount(topUp)
 	if firstTopupAmount <= 0 {
 		return nil
@@ -492,6 +496,10 @@ func markInvitationFirstTopupReward(tx *gorm.DB, userId int, topUp *TopUp, payme
 		return nil
 	}
 
+	closed, err := invitationRewardUnbound(tx, &record)
+	if err != nil || closed {
+		return err
+	}
 	thresholdQuota := operation_setting.DisplayAmountToQuota(operation_setting.InvitationFirstTopupThreshold)
 	if thresholdQuota > 0 && calculateTopUpQuota(topUp) < thresholdQuota {
 		return nil

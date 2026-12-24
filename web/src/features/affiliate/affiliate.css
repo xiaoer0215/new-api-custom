@@ -155,6 +155,9 @@
 .aff-status[data-status='approved'] {
   @apply bg-success/10 text-success;
 }
+.aff-status[data-status='partial'] {
+  @apply bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300;
+}
 .aff-status[data-status='pending'] {
   @apply bg-warning/10 text-warning;
 }

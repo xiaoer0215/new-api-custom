@@ -3,12 +3,12 @@ import { expect, it } from 'vitest'
 
 import { AffiliateRules } from '../affiliate-rules'
 
-it('explains settlement timing, withdrawal review, and refund commission behavior', () => {
-  render(<AffiliateRules first={10} repeat={5} holdDays={7} />)
+it('keeps the first recharge rate fixed and displays the configured repeat rate', () => {
+  render(<AffiliateRules first={10} repeat={11} holdDays={7} />)
 
   expect(
     screen.getByText(
-      'Each friend’s first eligible paid recharge earns 10%; subsequent recharges earn 5%.'
+      'Each friend’s first eligible paid recharge earns 10%; subsequent recharges earn 11%.'
     )
   ).toBeVisible()
   expect(
@@ -23,7 +23,7 @@ it('explains settlement timing, withdrawal review, and refund commission behavio
   ).toBeVisible()
   expect(
     screen.getByText(
-      'A withdrawal to balance is credited only when marked Completed. A direct transfer to balance, when enabled, takes effect after a successful transfer and is separate from a withdrawal request.'
+      'For partial withdrawals, the unpaid amount returns to your available earnings. Balance withdrawals credit only the amount paid. Direct transfers to balance are separate and take effect immediately when successful.'
     )
   ).toBeVisible()
   expect(

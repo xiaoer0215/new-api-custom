@@ -312,6 +312,7 @@ func SetApiRouter(router *gin.Engine) {
 				adminRoute.POST("/topup/refund", middleware.CriticalRateLimit(), controller.AdminRecordTopUpRefund)
 				adminRoute.DELETE("/topup/pending_old", controller.AdminClearOldPendingTopUps)
 				adminRoute.GET("/admin/affiliate/invite-relations", controller.AdminGetAffiliateInviteRelations)
+				adminRoute.POST("/admin/affiliate/invite-relations/unbind", middleware.CriticalRateLimit(), controller.AdminUnbindAffiliateInvite)
 				adminRoute.GET("/aff/rewards", controller.AdminListInvitationRewards)
 				adminRoute.GET("/admin/affiliate/records", controller.AdminGetAffiliateCommissionRecords)
 				adminRoute.GET("/admin/affiliate/total-ranking", controller.AdminGetAffiliateTotalRanking)
