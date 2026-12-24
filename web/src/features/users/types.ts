@@ -70,6 +70,8 @@ export const userSchema = z.object({
   restriction_message_zh: z.string().optional(),
   restriction_message_zh_tw: z.string().optional(),
   restriction_message_en: z.string().optional(),
+  // Per-user affiliate commission override. Zero follows the global setting.
+  affiliate_commission_percentage: z.number().optional(),
   admin_permissions: z
     .record(z.string(), z.record(z.string(), z.boolean()))
     .optional(),
@@ -146,6 +148,8 @@ export interface UserFormData {
   restriction_message_zh?: string
   restriction_message_zh_tw?: string
   restriction_message_en?: string
+  /** 0 follows the global affiliate commission setting. */
+  affiliate_commission_percentage?: number
   admin_permissions?: AdminPermissionMatrix
 }
 

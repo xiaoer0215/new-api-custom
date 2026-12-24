@@ -30,6 +30,13 @@ it('saves and clears the red packet restriction without clearing existing restri
   await interaction.click(
     screen.getByRole('checkbox', { name: /Block red packets/ })
   )
+  await interaction.clear(
+    screen.getByRole('spinbutton', { name: /Promotion rebate percentage/ })
+  )
+  await interaction.type(
+    screen.getByRole('spinbutton', { name: /Promotion rebate percentage/ }),
+    '12.5'
+  )
   await interaction.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() =>
     expect(put).toHaveBeenCalledWith(
@@ -38,6 +45,7 @@ it('saves and clears the red packet restriction without clearing existing restri
         id: 4,
         block_red_packets: true,
         block_topup: true,
+        affiliate_commission_percentage: 12.5,
       }),
       undefined
     )

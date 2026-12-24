@@ -34,7 +34,11 @@ import { applyFaviconToDom } from '@/lib/dom-utils'
 import '@/lib/dayjs'
 import { initializeFrontendCache } from '@/lib/frontend-cache'
 import { createAppQueryClient } from '@/lib/query-client'
-import { readCachedStatus, statusQueryOptions } from '@/lib/status-query'
+import {
+  hydrateCachedStatus,
+  readCachedStatus,
+  statusQueryOptions,
+} from '@/lib/status-query'
 
 import { DirectionProvider } from './context/direction-provider'
 import { SiteThemeProvider } from './context/site-theme-provider'
@@ -101,6 +105,22 @@ window.addEventListener('error', (event) => {
 const queryClient = createAppQueryClient(() => {
   void router.navigate({ to: '/500' })
 })
+
+// Restore the public status snapshot before the router's first guard runs.
+// This keeps a hard refresh from waiting for branding and navigation metadata
+// while the same endpoint revalidates in the background.
+const hydratedStatus = hydrateCachedStatus(queryClient)
+if (hydratedStatus) {
+  // Keep the first paint fast while still checking for changed branding and
+  // navigation switches immediately after the shell is available.
+  void queryClient
+    .fetchQuery({
+      ...statusQueryOptions,
+      staleTime: 0,
+      meta: { errorToast: false },
+    })
+    .catch(() => undefined)
+}
 
 // Start the public home page in parallel with setup and status checks.
 if (parseLocalizedPath(window.location.pathname).pathname === '/') {

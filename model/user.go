@@ -167,6 +167,10 @@ type User struct {
 	AuthVersion            int64                      `json:"-" gorm:"type:bigint;not null;default:1;column:auth_version"`
 	SecurityKeyHash        string                     `json:"-" gorm:"type:varchar(255);column:security_key_hash"`
 	AdminPermissions       map[string]map[string]bool `json:"admin_permissions,omitempty" gorm:"-:all"`
+
+	// AffiliateCommissionPercentage overrides the inviter's default commission
+	// percentage when it is between 0 and 100. Zero keeps the system scheme.
+	AffiliateCommissionPercentage float64 `json:"affiliate_commission_percentage" gorm:"type:decimal(10,4);default:0;column:affiliate_commission_percentage"`
 }
 
 func (user *User) ToBaseUser() *UserBase {
@@ -608,6 +612,7 @@ func GetSelfUserById(id int) (*User, error) {
 		"github_id", "discord_id", "oidc_id", "wechat_id", "telegram_id",
 		"group", "quota", "used_quota", "request_count", "aff_code", "aff_count",
 		"aff_quota", "aff_history", "inviter_id", "linux_do_id", "setting",
+		"affiliate_commission_percentage",
 		"stripe_customer", "auth_version",
 		"concurrency_limit", "rate_limit_rpm", "access_restricted",
 		"block_token_create", "block_topup", "block_red_packets",
@@ -973,17 +978,18 @@ func (user *User) EditWithTx(tx *gorm.DB, updatePassword bool) error {
 
 	newUser := *user
 	updates := map[string]any{
-		"username":                  newUser.Username,
-		"display_name":              newUser.DisplayName,
-		"group":                     newUser.Group,
-		"remark":                    newUser.Remark,
-		"access_restricted":         newUser.AccessRestricted,
-		"block_token_create":        newUser.BlockTokenCreate,
-		"block_topup":               newUser.BlockTopup,
-		"block_red_packets":         newUser.BlockRedPackets,
-		"restriction_message_zh":    newUser.RestrictionMessageZh,
-		"restriction_message_zh_tw": newUser.RestrictionMessageZhTW,
-		"restriction_message_en":    newUser.RestrictionMessageEn,
+		"username":                        newUser.Username,
+		"display_name":                    newUser.DisplayName,
+		"group":                           newUser.Group,
+		"remark":                          newUser.Remark,
+		"affiliate_commission_percentage": newUser.AffiliateCommissionPercentage,
+		"access_restricted":               newUser.AccessRestricted,
+		"block_token_create":              newUser.BlockTokenCreate,
+		"block_topup":                     newUser.BlockTopup,
+		"block_red_packets":               newUser.BlockRedPackets,
+		"restriction_message_zh":          newUser.RestrictionMessageZh,
+		"restriction_message_zh_tw":       newUser.RestrictionMessageZhTW,
+		"restriction_message_en":          newUser.RestrictionMessageEn,
 	}
 	// A negative value means "field absent from the request": callers that send
 	// a partial body must not reset an administrator's limits. The admin form

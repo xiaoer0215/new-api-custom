@@ -8402,6 +8402,8 @@
     "Restriction period (days)": "限制天数",
     "Restriction period must be between 1 and 365 days": "限制天数必须为1到365天",
     "Restriction settings": "限制设置",
+    "Promotion rebate percentage": "推广返利比例",
+    "Set a per-user promotion rebate. 0 follows the global setting.": "指定该用户的推广返利比例，0 表示跟随全局设置。",
     "Result": "结果",
     "Result for plugin code {{code}}": "插件码 {{code}} 的查找结果",
     "Result not retained": "结果未保留",

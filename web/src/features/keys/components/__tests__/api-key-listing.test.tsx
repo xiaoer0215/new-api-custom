@@ -680,6 +680,7 @@ it('copies a password-protected key without verification during its reveal windo
 
 it('requests the account password only after the reveal window expires', async () => {
   const { post } = await renderKeysPage(1, { key_reveal_policy: 'password' })
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
   post
     .mockResolvedValueOnce({
       data: {
@@ -711,6 +712,17 @@ it('requests the account password only after the reveal window expires', async (
     expect(post).toHaveBeenCalledWith('/api/token/7/key', {
       password: 'account-password',
     })
+  )
+  await screen.findByText('Save your API key')
+  expect(screen.getByText('sk-fake-key-for-test-only')).toBeInTheDocument()
+  await waitFor(() =>
+    expect(copy).toHaveBeenCalledWith('sk-fake-key-for-test-only')
+  )
+  await userEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: 'Copy' })
+  )
+  await waitFor(() =>
+    expect(copy).toHaveBeenCalledTimes(2)
   )
   expect(prompt).not.toHaveBeenCalled()
 })
@@ -752,6 +764,8 @@ it('shows an invalid login password inside the verification dialog and allows re
 
   await userEvent.type(passwordField, 'correct-password')
   await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+  await screen.findByText('Save your API key')
+  expect(screen.getByText('sk-fake-key-for-test-only')).toBeInTheDocument()
   await waitFor(() =>
     expect(copy).toHaveBeenCalledWith('sk-fake-key-for-test-only')
   )

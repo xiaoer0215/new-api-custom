@@ -190,6 +190,7 @@ export function DataTableRowActions<TData>({
     triggerRefresh,
     setResolvedKey,
     resolveRealKey,
+    revealKeyForCopy,
     loadingKeys,
   } = useApiKeys()
   const compensationTokenIds = useCompensationTokenIds()
@@ -372,10 +373,10 @@ export function DataTableRowActions<TData>({
           variant='info'
           disabled={isRealKeyLoading}
           onClick={async () => {
-            const realKey = await resolveRealKey(
-              apiKey.id,
-              apiKey.key_reveal_policy
-            )
+            const realKey =
+              apiKey.key_reveal_policy === 'password'
+                ? await revealKeyForCopy(apiKey)
+                : await resolveRealKey(apiKey.id, apiKey.key_reveal_policy)
             if (!realKey) return
             const ok = await copyToClipboard(realKey)
             if (ok) toast.success(t('Copied'))

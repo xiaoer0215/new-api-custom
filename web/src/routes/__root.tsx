@@ -171,7 +171,7 @@ export const Route = createRootRouteWithContext<{
   queryClient: QueryClient
 }>()({
   // 应用初始化与路由解析前统一校验会话
-  beforeLoad: async ({ location, context, preload }) => {
+  beforeLoad: async ({ location, context, preload, matches }) => {
     const regionReturnTo = getWebRegionRedirect(location.publicHref)
     if (regionReturnTo !== null) {
       throw redirect({
@@ -188,7 +188,20 @@ export const Route = createRootRouteWithContext<{
       .catch(() => readCachedStatus())
     const needsSetupCheck =
       !setupStatusChecked && !pathname.startsWith('/setup')
-    const authBootstrap = bootstrapAuthentication()
+    // Public pages should render from the cached shell without waiting for a
+    // refresh-cookie round trip. The protected layout performs its own
+    // authoritative check before rendering. Keep the auth-page redirect
+    // behaviour by resolving sessions on sign-in and sign-up as well.
+    const requiresAuthBootstrap = matches.some((match) =>
+      match.routeId === '/_authenticated'
+    )
+    const isAuthEntry = matches.some((match) =>
+      match.routeId === '/(auth)/sign-in' || match.routeId === '/(auth)/sign-up'
+    )
+    const authBootstrap =
+      requiresAuthBootstrap || isAuthEntry
+        ? bootstrapAuthentication()
+        : Promise.resolve(null)
 
     // 只检�?setup 状态（如果需要）
     if (needsSetupCheck) {

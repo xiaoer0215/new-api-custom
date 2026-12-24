@@ -8402,6 +8402,8 @@
     "Restriction period (days)": "Période de restriction (jours)",
     "Restriction period must be between 1 and 365 days": "La période doit être comprise entre 1 et 365 jours",
     "Restriction settings": "Restriction settings",
+    "Promotion rebate percentage": "Pourcentage de commission de recommandation",
+    "Set a per-user promotion rebate. 0 follows the global setting.": "Définissez une commission de recommandation pour cet utilisateur. 0 suit le réglage global.",
     "Result": "Résultat",
     "Result for plugin code {{code}}": "Résultat pour le code de plugin {{code}}",
     "Result not retained": "Résultat non conservé",

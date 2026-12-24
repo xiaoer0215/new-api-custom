@@ -44,6 +44,7 @@ import {
 export const STATUS_QUERY_KEY = ['status'] as const
 
 export const STATUS_STORAGE_KEY = 'status'
+const STATUS_STORAGE_UPDATED_AT_KEY = 'status:updated-at'
 
 /** Status payload shape — loose on purpose; the backend map is open-ended. */
 export type StatusData = Record<string, unknown> & {
@@ -139,10 +140,49 @@ export function writeCachedStatus(status: StatusData | null): void {
   try {
     if (typeof window !== 'undefined' && status) {
       window.localStorage.setItem(STATUS_STORAGE_KEY, JSON.stringify(status))
+      window.localStorage.setItem(
+        STATUS_STORAGE_UPDATED_AT_KEY,
+        String(Date.now())
+      )
     }
   } catch {
     /* Storage can be unavailable in private mode. */
   }
+}
+
+/** Return the persisted snapshot age when it is available. */
+export function readCachedStatusUpdatedAt(): number | null {
+  try {
+    if (typeof window === 'undefined') return null
+    const value = Number(
+      window.localStorage.getItem(STATUS_STORAGE_UPDATED_AT_KEY)
+    )
+    return Number.isFinite(value) && value > 0 ? value : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Restore the last status snapshot before the router starts resolving routes.
+ *
+ * A hard reload clears React Query's in-memory cache. Hydrating the small
+ * public status payload removes the otherwise unavoidable blank wait for
+ * branding, navigation flags, and the root route guard. The normal query
+ * still revalidates in the background when the snapshot is stale.
+ */
+export function hydrateCachedStatus(queryClient: QueryClient): StatusData | null {
+  const cached = readCachedStatus()
+  if (!cached) return null
+
+  const updatedAt = readCachedStatusUpdatedAt() ?? Date.now()
+  queryClient.setQueryData(STATUS_QUERY_KEY, cached, { updatedAt })
+  try {
+    useSystemConfigStore.getState().setConfig(mapStatusDataToConfig(cached))
+  } catch {
+    /* A stale branding snapshot must never prevent the app from mounting. */
+  }
+  return cached
 }
 
 /**

@@ -51,6 +51,7 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
   const { t } = useTranslation()
   const {
     resolveRealKey,
+    revealKeyForCopy,
     resolvedKeys,
     loadingKeys,
     copiedKeyId,
@@ -67,7 +68,10 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
     const cachedKey =
       apiKey.key_reveal_policy === 'password' ? undefined : resolvedFullKey
     const realKey =
-      cachedKey || (await resolveRealKey(apiKey.id, apiKey.key_reveal_policy))
+      cachedKey ||
+      (apiKey.key_reveal_policy === 'password'
+        ? await revealKeyForCopy(apiKey)
+        : await resolveRealKey(apiKey.id, apiKey.key_reveal_policy))
     if (!realKey) return
 
     const ok = await copyToClipboard(realKey)
@@ -80,8 +84,8 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
   }, [
     resolvedFullKey,
     resolveRealKey,
-    apiKey.id,
-    apiKey.key_reveal_policy,
+    revealKeyForCopy,
+    apiKey,
     markKeyCopied,
     t,
   ])

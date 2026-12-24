@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/dialog'
 import useDialogState from '@/hooks/use-dialog'
 import { useStatus } from '@/hooks/use-status'
+import { copyToClipboard } from '@/lib/copy-to-clipboard'
 import { handleServerError } from '@/lib/handle-server-error'
 import { getServerErrorSources } from '@/lib/server-error-message'
 
@@ -50,7 +51,12 @@ type ApiKeysContextType = {
   triggerRefresh: () => void
   resolvedKey: string
   setResolvedKey: React.Dispatch<React.SetStateAction<string>>
-  resolveRealKey: (id: number, revealPolicy?: string) => Promise<string | null>
+  resolveRealKey: (
+    id: number,
+    revealPolicy?: string,
+    options?: { onPasswordVerified?: (key: string) => void }
+  ) => Promise<string | null>
+  revealKeyForCopy: (apiKey: ApiKey) => Promise<string | null>
   resolveRealKeysBatch: (ids: number[]) => Promise<Record<number, string>>
   resolvedKeys: Record<number, string>
   loadingKeys: Record<number, boolean>
@@ -60,6 +66,10 @@ type ApiKeysContextType = {
   setExpiredRevealTokenId: React.Dispatch<React.SetStateAction<number | null>>
   rotatedSecret: string
   setRotatedSecret: React.Dispatch<React.SetStateAction<string>>
+  revealedKey: { token: ApiKey; secret: string } | null
+  setRevealedKey: React.Dispatch<
+    React.SetStateAction<{ token: ApiKey; secret: string } | null>
+  >
   passwordRevealDialogOpen: boolean
   submitPasswordReveal: (password: string) => void
   cancelPasswordReveal: () => void
@@ -84,6 +94,10 @@ export function ApiKeysProvider({ children }: { children: React.ReactNode }) {
     number | null
   >(null)
   const [rotatedSecret, setRotatedSecret] = useState('')
+  const [revealedKey, setRevealedKey] = useState<{
+    token: ApiKey
+    secret: string
+  } | null>(null)
   const [passwordRevealDialogOpen, setPasswordRevealDialogOpen] =
     useState(false)
   const [passwordRevealError, setPasswordRevealError] = useState('')
@@ -126,7 +140,11 @@ export function ApiKeysProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const resolveRealKey = useCallback(
-    async (id: number, revealPolicy?: string): Promise<string | null> => {
+    async (
+      id: number,
+      revealPolicy?: string,
+      options?: { onPasswordVerified?: (key: string) => void }
+    ): Promise<string | null> => {
       if (!revealPolicy && resolvedKeys[id]) {
         return resolvedKeys[id]
       }
@@ -135,6 +153,7 @@ export function ApiKeysProvider({ children }: { children: React.ReactNode }) {
       const request = (async () => {
         setLoadingKeys((prev) => ({ ...prev, [id]: true }))
         try {
+          let passwordVerified = false
           let res = await fetchTokenKey(id)
           if (
             revealPolicy === 'password' &&
@@ -146,7 +165,10 @@ export function ApiKeysProvider({ children }: { children: React.ReactNode }) {
               if (password === null) return null
               try {
                 res = await fetchTokenKey(id, password)
-                if (res.success) break
+                if (res.success) {
+                  passwordVerified = true
+                  break
+                }
                 setPasswordRevealError(
                   res.message_key
                     ? t(res.message_key)
@@ -170,6 +192,9 @@ export function ApiKeysProvider({ children }: { children: React.ReactNode }) {
           }
           if (res.success && res.data?.key) {
             const fullKey = `sk-${res.data.key}`
+            if (passwordVerified) {
+              options?.onPasswordVerified?.(fullKey)
+            }
             if (!revealPolicy) {
               setResolvedKeys((prev) => ({ ...prev, [id]: fullKey }))
             }
@@ -202,6 +227,35 @@ export function ApiKeysProvider({ children }: { children: React.ReactNode }) {
       return request
     },
     [resolvedKeys, requestRevealPassword, t]
+  )
+
+  const revealKeyForCopy = useCallback(
+    async (apiKey: ApiKey): Promise<string | null> => {
+      let passwordVerified = false
+      const key = await resolveRealKey(
+        apiKey.id,
+        apiKey.key_reveal_policy,
+        {
+          onPasswordVerified: () => {
+            passwordVerified = true
+          },
+        }
+      )
+      if (!key) return null
+      if (passwordVerified) {
+        setRevealedKey({ token: apiKey, secret: key })
+        const copied = await copyToClipboard(key)
+        if (copied) {
+          markKeyCopied(apiKey.id)
+          toast.success(t('Copied!'))
+        } else {
+          toast.error(t('Failed to copy API key'))
+        }
+        return null
+      }
+      return key
+    },
+    [markKeyCopied, resolveRealKey, t]
   )
 
   const resolveRealKeysBatch = useCallback(
@@ -264,6 +318,7 @@ export function ApiKeysProvider({ children }: { children: React.ReactNode }) {
         resolvedKey,
         setResolvedKey,
         resolveRealKey,
+        revealKeyForCopy,
         resolveRealKeysBatch,
         resolvedKeys,
         loadingKeys,
@@ -273,6 +328,8 @@ export function ApiKeysProvider({ children }: { children: React.ReactNode }) {
         setExpiredRevealTokenId,
         rotatedSecret,
         setRotatedSecret,
+        revealedKey,
+        setRevealedKey,
         passwordRevealDialogOpen,
         submitPasswordReveal,
         cancelPasswordReveal,

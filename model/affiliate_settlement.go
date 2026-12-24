@@ -73,7 +73,7 @@ func settlePaidAffiliateCommission(tx *gorm.DB, topUp *TopUp) (*AffiliateCommiss
 	if err != nil {
 		return nil, err
 	}
-	percentage := 5
+	percentage := 5.0
 	kind := "repeat"
 	if first.Id == topUp.Id {
 		var firstRewards int64
@@ -83,6 +83,14 @@ func settlePaidAffiliateCommission(tx *gorm.DB, topUp *TopUp) (*AffiliateCommiss
 		if firstRewards == 0 {
 			percentage = 10
 			kind = "first"
+		}
+	}
+	// An inviter may override the global first/repeat scheme from the user
+	// restriction settings. Zero means follow the existing system scheme.
+	if inviter.AffiliateCommissionPercentage > 0 {
+		percentage = inviter.AffiliateCommissionPercentage
+		if percentage <= 0 {
+			return nil, nil
 		}
 	}
 	// This base excludes free credits, group multipliers and redemption codes.
@@ -110,7 +118,7 @@ func settlePaidAffiliateCommission(tx *gorm.DB, topUp *TopUp) (*AffiliateCommiss
 	if err != nil {
 		return nil, err
 	}
-	commission, err := common.WalletQuotaFromDecimalStrict(paidBase.Mul(decimal.NewFromInt(int64(percentage))).Div(decimal.NewFromInt(100)))
+	commission, err := common.WalletQuotaFromDecimalStrict(paidBase.Mul(decimal.NewFromFloat(percentage)).Div(decimal.NewFromInt(100)))
 	if err != nil {
 		return nil, err
 	}

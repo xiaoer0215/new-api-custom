@@ -33,6 +33,7 @@ import {
 import {
   STATUS_QUERY_KEY,
   ensureStatus,
+  hydrateCachedStatus,
   mapStatusDataToConfig,
   statusQueryOptions,
 } from '@/lib/status-query'
@@ -157,6 +158,23 @@ describe('site branding fallback', () => {
 })
 
 describe('shared status query deduplication', () => {
+  test('hydrates the last public snapshot without a blocking request', () => {
+    const queryClient = createQueryClient()
+    window.localStorage.setItem(
+      'status',
+      JSON.stringify({ system_name: 'cached' })
+    )
+
+    expect(hydrateCachedStatus(queryClient)).toEqual({
+      system_name: 'cached',
+    })
+    expect(queryClient.getQueryData(STATUS_QUERY_KEY)).toEqual({
+      system_name: 'cached',
+    })
+    expect(useSystemConfigStore.getState().config.systemName).toBe('cached')
+    expect(statusRequests).toHaveLength(0)
+  })
+
   test.each(['cold', 'stale'] as const)(
     'deduplicates %s cache requests across guards and hook consumers',
     async (cacheState) => {

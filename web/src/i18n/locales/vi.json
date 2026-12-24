@@ -8402,6 +8402,8 @@
     "Restriction period (days)": "Thời gian giới hạn (ngày)",
     "Restriction period must be between 1 and 365 days": "Thời gian giới hạn phải từ 1 đến 365 ngày",
     "Restriction settings": "Restriction settings",
+    "Promotion rebate percentage": "Tỷ lệ hoa hồng giới thiệu",
+    "Set a per-user promotion rebate. 0 follows the global setting.": "Đặt hoa hồng giới thiệu riêng cho người dùng. 0 sẽ dùng cài đặt toàn hệ thống.",
     "Result": "Kết quả",
     "Result for plugin code {{code}}": "Kết quả cho mã plugin {{code}}",
     "Result not retained": "Kết quả không được lưu",

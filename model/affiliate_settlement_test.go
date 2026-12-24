@@ -99,6 +99,23 @@ func TestAffiliatePaidRechargeCommitsOnceAndKeepsFirstRepeatSnapshots(t *testing
 	assert.EqualValues(t, 2, count)
 }
 
+func TestAffiliatePaidRechargeUsesInviterCommissionOverride(t *testing.T) {
+	inviter, payer := affiliateFixture(t)
+	inviter.AffiliateCommissionPercentage = 12.5
+	require.NoError(t, DB.Model(&User{}).Where("id = ?", inviter.Id).
+		Update("affiliate_commission_percentage", inviter.AffiliateCommissionPercentage).Error)
+	order := TopUp{UserId: payer.Id, TradeNo: "aff-custom-rate", Money: 10, Amount: 10, CreditAmount: 10,
+		PaymentProvider: PaymentProviderEpay, PaymentMethod: "alipay", GroupSnapshot: "default", Status: common.TopUpStatusPending}
+	require.NoError(t, DB.Create(&order).Error)
+	_, err := RechargeEpay(order.TradeNo, "alipay", "")
+	require.NoError(t, err)
+	record, err := SettleAffiliateCommissionByTradeNo(order.TradeNo)
+	require.NoError(t, err)
+	require.NotNil(t, record)
+	assert.Equal(t, 12.5, record.CommissionPercentageSnapshot)
+	assert.Equal(t, 1250, record.CommissionQuota)
+}
+
 func TestAffiliateHistoricalPaymentsDoNotBecomeFirstAgain(t *testing.T) {
 	_, payer := affiliateFixture(t)
 	old := TopUp{UserId: payer.Id, TradeNo: "historical-paid", Money: 10, Status: common.TopUpStatusSuccess, CompleteTime: 100, PaymentMethod: "alipay", PaymentProvider: PaymentProviderEpay}

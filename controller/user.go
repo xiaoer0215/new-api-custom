@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -699,6 +700,7 @@ func UpdateUser(c *gin.Context) {
 			updatedUser.RateLimitRPM = -1
 		}
 		for _, field := range []string{
+			"affiliate_commission_percentage",
 			"access_restricted",
 			"block_token_create",
 			"block_topup",
@@ -733,6 +735,14 @@ func UpdateUser(c *gin.Context) {
 	// edit submission leaves an existing ban or limit exactly as it was.
 	if !restrictionFieldsPresent["access_restricted"] {
 		updatedUser.AccessRestricted = originUser.AccessRestricted
+	}
+	if !restrictionFieldsPresent["affiliate_commission_percentage"] {
+		updatedUser.AffiliateCommissionPercentage = originUser.AffiliateCommissionPercentage
+	}
+	if math.IsNaN(updatedUser.AffiliateCommissionPercentage) || math.IsInf(updatedUser.AffiliateCommissionPercentage, 0) ||
+		updatedUser.AffiliateCommissionPercentage < 0 || updatedUser.AffiliateCommissionPercentage > 100 {
+		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+		return
 	}
 	if !restrictionFieldsPresent["block_token_create"] {
 		updatedUser.BlockTokenCreate = originUser.BlockTokenCreate

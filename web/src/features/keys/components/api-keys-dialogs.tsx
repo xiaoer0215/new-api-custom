@@ -35,6 +35,7 @@ import { rotateExpiredApiKey } from '../api'
 import { ApiKeysDeleteDialog } from './api-keys-delete-dialog'
 import { ApiKeysMutateDrawer } from './api-keys-mutate-drawer'
 import { useApiKeys } from './api-keys-provider'
+import { ApiKeyRevealDialog } from './api-key-reveal-dialog'
 import { AIHelperImportDialog } from './dialogs/ai-helper-import-dialog'
 import { CCSwitchDialog } from './dialogs/cc-switch-dialog'
 import { MagpieImportDialog } from './dialogs/magpie-import-dialog'
@@ -61,6 +62,9 @@ export function ApiKeysDialogs({
     setExpiredRevealTokenId,
     rotatedSecret,
     setRotatedSecret,
+    revealedKey,
+    setRevealedKey,
+    setCurrentRow,
     triggerRefresh,
   } = useApiKeys()
 
@@ -73,6 +77,25 @@ export function ApiKeysDialogs({
         currentRow={open === 'update' ? currentRow || undefined : undefined}
       />
       <ApiKeysDeleteDialog />
+      <ApiKeyRevealDialog
+        open={revealedKey !== null}
+        token={revealedKey?.token ?? null}
+        secret={revealedKey?.secret ?? ''}
+        showImport
+        importLabel={
+          showAIHelper ? t('Import to AI Helper') : t('Import to CC Switch')
+        }
+        onImport={() => {
+          if (!revealedKey) return
+          setResolvedKey(revealedKey.secret)
+          setCurrentRow(revealedKey.token)
+          setRevealedKey(null)
+          setOpen(showAIHelper ? 'ai-helper' : 'cc-switch')
+        }}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setRevealedKey(null)
+        }}
+      />
       {showMagpie && open === 'magpie' && currentRow && resolvedKey && (
         <MagpieImportDialog
           token={currentRow}

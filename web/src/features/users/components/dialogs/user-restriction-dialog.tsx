@@ -48,6 +48,7 @@ interface RestrictionDraft {
   messageZh: string
   messageZhTW: string
   messageEn: string
+  affiliateCommissionPercentage: number
 }
 
 const EMPTY_DRAFT: RestrictionDraft = {
@@ -60,6 +61,7 @@ const EMPTY_DRAFT: RestrictionDraft = {
   messageZh: '',
   messageZhTW: '',
   messageEn: '',
+  affiliateCommissionPercentage: 0,
 }
 
 function draftFromUser(user: User | null): RestrictionDraft {
@@ -74,6 +76,7 @@ function draftFromUser(user: User | null): RestrictionDraft {
     messageZh: user.restriction_message_zh ?? '',
     messageZhTW: user.restriction_message_zh_tw ?? '',
     messageEn: user.restriction_message_en ?? '',
+    affiliateCommissionPercentage: user.affiliate_commission_percentage ?? 0,
   }
 }
 
@@ -97,6 +100,7 @@ function buildPayload(user: User, draft: RestrictionDraft) {
     restriction_message_zh: draft.messageZh,
     restriction_message_zh_tw: draft.messageZhTW,
     restriction_message_en: draft.messageEn,
+    affiliate_commission_percentage: draft.affiliateCommissionPercentage,
   }
 }
 
@@ -177,10 +181,7 @@ export function UserRestrictionDialog(props: UserRestrictionDialogProps) {
           >
             {t('Cancel')}
           </Button>
-          <Button
-            onClick={handleSave}
-            disabled={saving || !props.user}
-          >
+          <Button onClick={handleSave} disabled={saving || !props.user}>
             {saving ? t('Saving...') : t('Save')}
           </Button>
         </>
@@ -220,6 +221,43 @@ export function UserRestrictionDialog(props: UserRestrictionDialogProps) {
               {t('Maximum requests per minute. 0 means unlimited.')}
             </p>
           </div>
+        </div>
+
+        <div className='grid gap-2 sm:max-w-sm'>
+          <Label htmlFor='restriction-affiliate-commission'>
+            {t('Promotion rebate percentage')}
+          </Label>
+          <div className='relative'>
+            <Input
+              id='restriction-affiliate-commission'
+              type='number'
+              min={0}
+              max={100}
+              step='0.01'
+              value={draft.affiliateCommissionPercentage}
+              onChange={(event) => {
+                const value = Number(event.target.value)
+                patch({
+                  affiliateCommissionPercentage:
+                    Number.isFinite(value) && value >= 0
+                      ? Math.min(value, 100)
+                      : 0,
+                })
+              }}
+              aria-describedby='restriction-affiliate-commission-help'
+            />
+            <span className='text-muted-foreground pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm'>
+              %
+            </span>
+          </div>
+          <p
+            id='restriction-affiliate-commission-help'
+            className='text-muted-foreground text-xs'
+          >
+            {t(
+              'Set a per-user promotion rebate. 0 follows the global setting.'
+            )}
+          </p>
         </div>
 
         <div className='grid gap-2'>

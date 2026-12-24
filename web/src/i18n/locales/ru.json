@@ -8402,6 +8402,8 @@
     "Restriction period (days)": "Период ограничения (дней)",
     "Restriction period must be between 1 and 365 days": "Период ограничения должен составлять от 1 до 365 дней",
     "Restriction settings": "Restriction settings",
+    "Promotion rebate percentage": "Процент реферального вознаграждения",
+    "Set a per-user promotion rebate. 0 follows the global setting.": "Задайте реферальное вознаграждение для пользователя. 0 означает использование глобальной настройки.",
     "Result": "Результат",
     "Result for plugin code {{code}}": "Результат по коду плагина {{code}}",
     "Result not retained": "Результат не сохранён",

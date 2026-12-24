@@ -8402,6 +8402,8 @@
     "Restriction period (days)": "制限期間（日）",
     "Restriction period must be between 1 and 365 days": "制限期間は1～365日で設定してください",
     "Restriction settings": "Restriction settings",
+    "Promotion rebate percentage": "紹介報酬率",
+    "Set a per-user promotion rebate. 0 follows the global setting.": "ユーザーごとの紹介報酬率を設定します。0 はグローバル設定に従います。",
     "Result": "結果",
     "Result for plugin code {{code}}": "プラグインコード {{code}} の検索結果",
     "Result not retained": "結果は保存されていません",
