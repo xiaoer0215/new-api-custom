@@ -191,6 +191,18 @@ export function AffiliateDashboard(props: {
   }
 
   useEffect(() => {
+    if (view !== 'withdrawals') return
+    const refreshWithdrawals = () => {
+      if (document.visibilityState === 'visible') {
+        setRefresh((value) => value + 1)
+      }
+    }
+    document.addEventListener('visibilitychange', refreshWithdrawals)
+    return () =>
+      document.removeEventListener('visibilitychange', refreshWithdrawals)
+  }, [view])
+
+  useEffect(() => {
     let current = true
     getAffiliateSummary()
       .then((res) => {
@@ -245,7 +257,12 @@ export function AffiliateDashboard(props: {
         const res = await getAffiliateWithdrawals(page, pageSize)
         if (!res.success || !res.data) throw new Error(res.message)
         if (current) {
-          setWithdrawals(res.data.items ?? [])
+          const items = res.data.items ?? []
+          setWithdrawals(items)
+          setDetail((previous) => {
+            if (!previous || !('account_type' in previous)) return previous
+            return items.find((item) => item.id === previous.id) ?? previous
+          })
           setTotal(res.data.total)
         }
       } else {
@@ -581,7 +598,7 @@ export function AffiliateDashboard(props: {
                     </span>
                   </div>
                   {summary.affiliate_withdraw_notice && (
-                    <p className='text-muted-foreground mt-2 text-xs leading-5'>
+                    <p className='text-muted-foreground mt-2 text-xs leading-5 wrap-anywhere whitespace-pre-wrap'>
                       {summary.affiliate_withdraw_notice}
                     </p>
                   )}
@@ -1070,14 +1087,17 @@ export function AffiliateDashboard(props: {
                                     <TableCell>
                                       <button
                                         type='button'
-                                        className='text-left'
+                                        className='block max-w-48 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
                                         onClick={() => setDetail(row)}
                                       >
-                                        <span className='font-medium'>
+                                        <span className='inline-flex items-center gap-2 font-medium'>
                                           {getAffiliateAccountTypeLabel(
                                             row.account_type,
                                             t
                                           )}
+                                          <span className='text-xs text-blue-700 dark:text-blue-300'>
+                                            {t('Details')}
+                                          </span>
                                         </span>
                                         <span className='text-muted-foreground mt-1 block text-[11px]'>
                                           {new Date(
@@ -1086,6 +1106,16 @@ export function AffiliateDashboard(props: {
                                             toIntlLocale(i18n.language)
                                           )}
                                         </span>
+                                        {row.review_note?.trim() && (
+                                          <span className='mt-1 line-clamp-2 max-w-32 text-xs leading-5 wrap-anywhere whitespace-pre-wrap sm:max-w-48'>
+                                            <span className='text-muted-foreground mr-1'>
+                                              {row.status === 'rejected'
+                                                ? t('Rejection reason')
+                                                : t('Review note')}
+                                            </span>
+                                            {row.review_note.trim()}
+                                          </span>
+                                        )}
                                       </button>
                                     </TableCell>
                                     <TableCell>
@@ -1305,16 +1335,18 @@ export function AffiliateDashboard(props: {
                   )}
                   {modal === 'withdraw' && (
                     <div className='space-y-2'>
-                      <Label htmlFor='aff-note'>{t('Note')}</Label>
+                      <Label htmlFor='aff-note'>{t('Request note')}</Label>
                       <Input
                         id='aff-note'
                         value={note}
                         maxLength={500}
                         onChange={(event) => setNote(event.target.value)}
                       />
-                      <p className='text-muted-foreground text-xs leading-5'>
-                        {summary?.affiliate_withdraw_notice}
-                      </p>
+                      {summary?.affiliate_withdraw_notice && (
+                        <p className='text-muted-foreground text-xs leading-5 wrap-anywhere whitespace-pre-wrap'>
+                          {summary.affiliate_withdraw_notice}
+                        </p>
+                      )}
                     </div>
                   )}
                   <Button className='w-full' type='submit' disabled={busy}>
@@ -1330,7 +1362,7 @@ export function AffiliateDashboard(props: {
               if (!open) setDetail(null)
             }}
           >
-            <DialogContent>
+            <DialogContent className='max-h-[90dvh] overflow-y-auto'>
               <DialogHeader>
                 <DialogTitle>{t('Transaction details')}</DialogTitle>
                 <DialogDescription>{t('Referral Plan')}</DialogDescription>
@@ -1424,10 +1456,24 @@ export function AffiliateDashboard(props: {
                         <dt>{t('Status')}</dt>
                         <dd>{t(statusKeys[detail.status])}</dd>
                       </div>
-                      {detail.review_note && (
+                      {detail.note?.trim() && (
                         <div>
-                          <dt>{t('Review note')}</dt>
-                          <dd>{detail.review_note}</dd>
+                          <dt>{t('Request note')}</dt>
+                          <dd className='whitespace-pre-wrap'>
+                            {detail.note.trim()}
+                          </dd>
+                        </div>
+                      )}
+                      {detail.review_note?.trim() && (
+                        <div>
+                          <dt>
+                            {detail.status === 'rejected'
+                              ? t('Rejection reason')
+                              : t('Review note')}
+                          </dt>
+                          <dd className='whitespace-pre-wrap'>
+                            {detail.review_note.trim()}
+                          </dd>
                         </div>
                       )}
                     </>

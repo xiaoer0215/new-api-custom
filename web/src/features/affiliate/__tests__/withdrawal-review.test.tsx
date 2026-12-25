@@ -8,6 +8,7 @@ import { parseBillingAmountToQuota } from '@/lib/currency'
 
 import type { AffiliateWithdrawal } from '../../wallet/types'
 import { WithdrawalAmount } from '../withdrawal-amount'
+import { WithdrawalNotes } from '../withdrawal-notes'
 import { WithdrawalReview } from '../withdrawal-review'
 
 afterEach(() => {
@@ -25,7 +26,10 @@ const withdrawal: AffiliateWithdrawal = {
   updated_at: 1,
 }
 
-async function openReview() {
+async function openReview(
+  row: AffiliateWithdrawal = withdrawal,
+  notice?: string
+) {
   const user = userEvent.setup()
   const onReviewed = vi.fn()
   const client = new QueryClient({
@@ -34,7 +38,8 @@ async function openReview() {
   render(
     <QueryClientProvider client={client}>
       <WithdrawalReview
-        withdrawal={withdrawal}
+        withdrawal={row}
+        notice={notice}
         onClose={vi.fn()}
         onReviewed={onReviewed}
       />
@@ -56,6 +61,7 @@ it('shows the return before payment and submits only the paid amount in quota un
   expect(input).toHaveValue('500')
   await user.clear(input)
   await user.type(input, '400')
+  await user.type(screen.getByLabelText('Review note'), '  Paid in part  ')
   expect(screen.getByText('$100')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Submit' }))
   await waitFor(() => expect(onReviewed).toHaveBeenCalledOnce())
@@ -64,8 +70,52 @@ it('shows the return before payment and submits only the paid amount in quota un
     {
       status: 'partial',
       paid_amount: parseBillingAmountToQuota(400),
+      review_note: 'Paid in part',
     }
   )
+})
+
+it('keeps the previous approval note separate from the request, instructions and rejection reason', async () => {
+  const { user, status } = await openReview(
+    {
+      ...withdrawal,
+      status: 'approved',
+      note: '申请原文',
+      review_note: '已核对',
+    },
+    '每周到账'
+  )
+  expect(screen.getByText('申请原文')).toBeVisible()
+  expect(screen.getByText('每周到账')).toBeVisible()
+  expect(screen.getByLabelText('Review note')).toHaveValue('已核对')
+  await user.click(status)
+  await user.click(await screen.findByRole('option', { name: 'Rejected' }))
+  const reason = screen.getByLabelText('Rejection reason')
+  expect(reason).toHaveValue('')
+  expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled()
+  await user.type(reason, '资料不齐')
+  await user.click(status)
+  await user.click(await screen.findByRole('option', { name: 'Paid' }))
+  expect(screen.getByLabelText('Review note')).toHaveValue('已核对')
+  await user.clear(screen.getByLabelText('Review note'))
+  expect(
+    screen.getByText('Leave blank to keep the previous review note.')
+  ).toBeVisible()
+})
+
+it('shows both sides of the withdrawal without masking the review', () => {
+  render(
+    <WithdrawalNotes
+      withdrawal={{
+        ...withdrawal,
+        status: 'partial',
+        note: '申请原文',
+        review_note: '部分到账',
+      }}
+    />
+  )
+  expect(screen.getByText('申请原文')).toBeVisible()
+  expect(screen.getByText('部分到账')).toBeVisible()
 })
 
 it('keeps the exact full withdrawal when the default amount is submitted', async () => {

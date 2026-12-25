@@ -29,10 +29,12 @@ import { formatWithdrawalAmount } from './withdrawal-money'
 
 export function WithdrawalReview({
   withdrawal,
+  notice,
   onClose,
   onReviewed,
 }: {
   withdrawal: AffiliateWithdrawal
+  notice?: string
   onClose: () => void
   onReviewed: () => void
 }) {
@@ -43,7 +45,11 @@ export function WithdrawalReview({
     paid: t('Paid'),
   }
   const [status, setStatus] = useState<keyof typeof labels>('approved')
-  const [note, setNote] = useState('')
+  const [reviewNote, setReviewNote] = useState(withdrawal.review_note ?? '')
+  const [rejectionReason, setRejectionReason] = useState('')
+  const rejecting = status === 'rejected'
+  const note = rejecting ? rejectionReason : reviewNote
+  const previousNote = withdrawal.review_note?.trim()
   const requested = quotaToBillingAmount(withdrawal.amount)
   const fullAmount = requested.toFixed(8).replace(/\.?0+$/, '')
   const [amount, setAmount] = useState(fullAmount)
@@ -60,7 +66,7 @@ export function WithdrawalReview({
       !Number.isSafeInteger(paidAmount) ||
       paidAmount <= 0 ||
       (!isFull && paidAmount >= withdrawal.amount))
-  const missingReason = status === 'rejected' && !note.trim()
+  const missingReason = rejecting && !note.trim()
   const review = useMutation({
     mutationFn: async () => {
       const result = await reviewAdminAffiliateWithdrawal(withdrawal.id, {
@@ -90,15 +96,35 @@ export function WithdrawalReview({
         <DialogHeader>
           <DialogTitle>{t('Review withdrawal')}</DialogTitle>
           <DialogDescription>
-            {t('Choose the final state and submit a review note.')}
+            {t('Users can see the review note in their withdrawal history.')}
           </DialogDescription>
         </DialogHeader>
         <div className='space-y-4'>
-          <div className='bg-muted/50 flex flex-wrap items-center justify-between gap-2 rounded-md p-3 text-sm'>
-            <span>{t('Requested amount')}</span>
-            <strong className='tabular-nums'>
-              {formatWithdrawalAmount(withdrawal.amount)}
-            </strong>
+          <div className='bg-muted/50 grid min-w-0 gap-2 rounded-md p-3 text-sm'>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <span>{t('Requested amount')}</span>
+              <strong className='tabular-nums'>
+                {formatWithdrawalAmount(withdrawal.amount)}
+              </strong>
+            </div>
+            {withdrawal.note?.trim() && (
+              <div className='min-w-0 border-t pt-2'>
+                <p className='text-muted-foreground text-xs'>
+                  {t('Request note')}
+                </p>
+                <p className='mt-1 wrap-anywhere whitespace-pre-wrap'>
+                  {withdrawal.note.trim()}
+                </p>
+              </div>
+            )}
+            {notice?.trim() && (
+              <div className='min-w-0 border-t pt-2 text-xs leading-5'>
+                <p className='font-medium'>{t('Withdrawal notice')}</p>
+                <p className='text-muted-foreground wrap-anywhere whitespace-pre-wrap'>
+                  {notice.trim()}
+                </p>
+              </div>
+            )}
           </div>
           <div className='grid gap-2'>
             <Label htmlFor='affiliate-review-status'>{t('Status')}</Label>
@@ -157,19 +183,29 @@ export function WithdrawalReview({
             </div>
           )}
           <div className='grid gap-2'>
-            <Label htmlFor='affiliate-review-note'>{t('Review note')}</Label>
+            <Label htmlFor='affiliate-review-note'>
+              {rejecting ? t('Rejection reason') : t('Review note')}
+            </Label>
             <Textarea
               id='affiliate-review-note'
               value={note}
               disabled={review.isPending}
-              required={status === 'rejected'}
-              onChange={(event) => setNote(event.target.value)}
+              required={rejecting}
+              onChange={(event) => {
+                if (rejecting) setRejectionReason(event.target.value)
+                else setReviewNote(event.target.value)
+              }}
               placeholder={
                 status === 'rejected'
                   ? t('Rejection reason')
                   : t('Optional review note')
               }
             />
+            {!rejecting && previousNote && !note.trim() && (
+              <p className='text-muted-foreground text-xs'>
+                {t('Leave blank to keep the previous review note.')}
+              </p>
+            )}
             {missingReason && (
               <p className='text-destructive text-xs'>
                 {t('A rejection reason is required.')}

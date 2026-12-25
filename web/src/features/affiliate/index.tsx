@@ -123,6 +123,7 @@ import type {
 import { AffiliateDashboard } from './affiliate-dashboard'
 import { UnbindInviteRelation } from './unbind-invite-relation'
 import { WithdrawalAmount } from './withdrawal-amount'
+import { WithdrawalNotes } from './withdrawal-notes'
 import { WithdrawalReview } from './withdrawal-review'
 
 const PAGE_SIZE = 10
@@ -1519,8 +1520,8 @@ function AffiliateManagementPage({
                       <TableCell className='max-w-36 truncate'>
                         {row.account_name || '-'}
                       </TableCell>
-                      <TableCell className='max-w-52 text-xs break-words whitespace-pre-wrap'>
-                        {row.note || row.review_note || '-'}
+                      <TableCell className='max-w-56 min-w-32'>
+                        <WithdrawalNotes withdrawal={row} />
                       </TableCell>
                       <TableCell>
                         <Badge variant={withdrawalStatusVariant(row.status)}>
@@ -2763,22 +2764,9 @@ function AffiliateManagementPage({
                                 </div>
                               </div>
                             </div>
-                            {row.status === 'rejected' ? (
-                              <p className='bg-destructive/10 text-destructive mt-3 rounded-md p-2 text-xs leading-5 break-words whitespace-pre-wrap'>
-                                <span className='font-medium'>
-                                  {t('Rejection reason')}:
-                                </span>{' '}
-                                {row.review_note?.trim() ||
-                                  t('No rejection reason provided')}
-                              </p>
-                            ) : row.review_note?.trim() ? (
-                              <p className='bg-muted text-muted-foreground mt-3 rounded-md p-2 text-xs leading-5 break-words whitespace-pre-wrap'>
-                                <span className='font-medium'>
-                                  {t('Review note')}:
-                                </span>{' '}
-                                {row.review_note.trim()}
-                              </p>
-                            ) : null}
+                            <div className='mt-3 empty:hidden'>
+                              <WithdrawalNotes withdrawal={row} />
+                            </div>
                           </div>
                         ))
                       ) : (
@@ -2879,26 +2867,7 @@ function AffiliateManagementPage({
                                   </Badge>
                                 </TableCell>
                                 <TableCell className='w-[24%] px-4 text-left align-middle'>
-                                  {row.status === 'rejected' ? (
-                                    <p className='text-destructive text-xs leading-5 break-words whitespace-pre-wrap'>
-                                      <span className='font-medium'>
-                                        {t('Rejection reason')}:
-                                      </span>{' '}
-                                      {row.review_note?.trim() ||
-                                        t('No rejection reason provided')}
-                                    </p>
-                                  ) : row.review_note?.trim() ? (
-                                    <p className='text-muted-foreground text-xs leading-5 break-words whitespace-pre-wrap'>
-                                      <span className='font-medium'>
-                                        {t('Review note')}:
-                                      </span>{' '}
-                                      {row.review_note.trim()}
-                                    </p>
-                                  ) : (
-                                    <span className='text-muted-foreground text-sm'>
-                                      -
-                                    </span>
-                                  )}
+                                  <WithdrawalNotes withdrawal={row} />
                                 </TableCell>
                               </TableRow>
                             ))
@@ -3128,12 +3097,15 @@ function AffiliateManagementPage({
 
         {reviewTarget && (
           <WithdrawalReview
+            key={reviewTarget.id}
             withdrawal={reviewTarget}
+            notice={summary?.affiliate_withdraw_notice}
             onClose={() => setReviewTarget(null)}
             onReviewed={() => {
               setReviewTarget(null)
               toast.success(t('Review submitted'))
               void loadSummary()
+              void loadWithdrawals(withdrawalsPage)
               void loadAdminWithdrawals(
                 adminWithdrawalsPage,
                 adminWithdrawalsKeyword,

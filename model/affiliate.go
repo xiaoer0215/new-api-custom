@@ -1045,7 +1045,10 @@ func ReviewAffiliateWithdrawalWithAmount(withdrawalId, reviewerId int, status, r
 		}
 
 		withdrawal.ReviewerId = reviewerId
-		withdrawal.ReviewNote = reviewNote
+		// A later payment without a new note keeps the approval message.
+		if reviewNote != "" {
+			withdrawal.ReviewNote = reviewNote
+		}
 		withdrawal.ProcessedAt = common.GetTimestamp()
 		return tx.Save(&withdrawal).Error
 	})
