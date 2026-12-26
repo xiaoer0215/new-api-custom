@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import { api } from '@/lib/http-client'
@@ -113,6 +114,67 @@ test('update progress remains visible while the service restarts and completes a
         'aria-valuenow',
         '3'
       )
+    )
+  } finally {
+    view.unmount()
+    client.clear()
+  }
+})
+
+test('installs a selected version from the five previous custom releases', async () => {
+  const status = {
+    configured: true,
+    worker_ready: true,
+    repository: 'owner/repo',
+    current_version: 'v1.0.6',
+    previous_version: 'v1.0.5',
+    rollback_available: true,
+  }
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: status },
+  })
+  const post = vi.spyOn(api, 'post').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        ...status,
+        latest_version: 'v1.0.9',
+        update_available: true,
+        previous_releases: ['v1.0.8', 'v1.0.7', 'v1.0.6', 'v1.0.5', 'v1.0.4'],
+      },
+    },
+  })
+  const client = new QueryClient()
+  const actor = userEvent.setup()
+  const view = render(
+    <QueryClientProvider client={client}>
+      <CustomUpdateSection />
+    </QueryClientProvider>
+  )
+  try {
+    const select = await screen.findByRole('combobox', {
+      name: 'Previous five custom releases',
+    })
+    expect(
+      screen.queryByRole('button', {
+        name: 'Rollback to previous custom version',
+      })
+    ).not.toBeInTheDocument()
+    await actor.click(select)
+    await actor.click(await screen.findByRole('option', { name: 'v1.0.8' }))
+    await actor.click(
+      screen.getByRole('button', { name: 'Install selected custom version' })
+    )
+    expect(
+      await screen.findByText(
+        'Switch to v1.0.8? The service will restart. Use a version compatible with your current database.'
+      )
+    ).toBeVisible()
+    await actor.click(screen.getByRole('button', { name: 'Continue' }))
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/custom-update/apply', {
+        version: 'v1.0.8',
+      })
     )
   } finally {
     view.unmount()

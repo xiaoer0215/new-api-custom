@@ -47,6 +47,42 @@ func TestCustomReleaseNotesMatchLatestPublishedVersion(t *testing.T) {
 	assert.Equal(t, "- Update progress details", release.Notes)
 }
 
+func TestCustomReleaseHistoryReturnsLatestAndFiveNewestPreviousVersions(t *testing.T) {
+	release, previous, err := selectCustomReleaseHistory(strings.NewReader(`[
+		{"tag_name":"v1.0.2","body":"Older"},
+		{"tag_name":"v1.0.9","body":"Latest notes"},
+		{"tag_name":"v1.0.8"},
+		{"tag_name":"v1.0.7"},
+		{"tag_name":"v1.0.6"},
+		{"tag_name":"v1.0.5"},
+		{"tag_name":"v1.0.4"},
+		{"tag_name":"v1.0.8"},
+		{"tag_name":"v1.1.0","draft":true},
+		{"tag_name":"nightly"}
+	]`))
+	require.NoError(t, err)
+	assert.Equal(t, "v1.0.9", release.Tag)
+	assert.Equal(t, "Latest notes", release.Notes)
+	assert.Equal(t, []string{"v1.0.8", "v1.0.7", "v1.0.6", "v1.0.5", "v1.0.4"}, previous)
+}
+
+func TestCustomReleaseApplyAllowsLatestAndFivePreviousOnly(t *testing.T) {
+	status := CustomUpdateStatus{
+		CurrentVersion:   "v1.0.3",
+		LatestVersion:    "v1.0.9",
+		UpdateAvailable:  true,
+		PreviousReleases: []string{"v1.0.8", "v1.0.7", "v1.0.6", "v1.0.5", "v1.0.4"},
+	}
+	for _, target := range []string{"v1.0.9", "v1.0.8", "v1.0.4"} {
+		assert.True(t, customReleaseTargetAvailable(status, target), target)
+	}
+	for _, target := range []string{"v1.0.3", "v1.0.2", "v0.9.9", ""} {
+		assert.False(t, customReleaseTargetAvailable(status, target), target)
+	}
+	status.UpdateAvailable = false
+	assert.False(t, customReleaseTargetAvailable(status, "v1.0.9"))
+}
+
 func TestCustomRollbackUsesLocalWorkerWithoutReleaseLookup(t *testing.T) {
 	// The default Windows Go test directory may exceed the Unix socket path limit.
 	dir, err := os.MkdirTemp(os.TempDir(), "cu")

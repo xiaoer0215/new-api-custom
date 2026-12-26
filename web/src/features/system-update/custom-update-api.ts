@@ -25,6 +25,7 @@ type Status = {
   current_version: string
   latest_version?: string
   release_notes?: string
+  previous_releases?: string[]
   previous_version?: string
   backup_storage?: { path?: string; bytes?: number; image?: string }
   rollback_available: boolean

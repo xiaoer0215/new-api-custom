@@ -1,6 +1,5 @@
 import {
   ArrowRight01Icon,
-  ArrowTurnBackwardIcon,
   ArrowUpRight01Icon,
   Download01Icon,
   File02Icon,
@@ -19,6 +18,14 @@ import { Button } from '@/components/ui/button'
 import { Markdown } from '@/components/ui/markdown'
 import { Progress } from '@/components/ui/progress'
 import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
   changeCustomVersion,
   fetchCustomUpdateStatus,
   type CustomUpdateSelection,
@@ -36,6 +43,7 @@ const progressByStage: Record<string, number> = {
 export function CustomUpdateSection() {
   const { t, i18n } = useTranslation()
   const [selection, select] = useState<CustomUpdateSelection | null>(null)
+  const [historicalVersion, setHistoricalVersion] = useState('')
   const local = useQuery({
     queryKey: ['custom-update', 'status'],
     queryFn: () => fetchCustomUpdateStatus(false),
@@ -65,6 +73,12 @@ export function CustomUpdateSection() {
   const busy = change.isPending || status?.updating
   const release = remote.data
   const checkFailed = remote.isError || release?.check_failed
+  const historicalVersionAvailable =
+    Boolean(historicalVersion) &&
+    !checkFailed &&
+    !remote.isFetching &&
+    release?.previous_releases?.includes(historicalVersion) === true &&
+    historicalVersion !== status?.current_version
   const phase = status?.phase
   const stage = status?.update_stage ?? ''
   const reconnecting = local.isRefetchError && status?.updating
@@ -111,9 +125,9 @@ export function CustomUpdateSection() {
   const repoUrl = `https://github.com/${status?.repository}`
   const releaseUrl = `${repoUrl}/releases/tag/${encodeURIComponent(latest ?? '')}`
   const actionTitle =
-    selection?.action === 'rollback'
-      ? t('Rollback to previous custom version')
-      : t('Install custom release')
+    selection?.version === latest
+      ? t('Install custom release')
+      : t('Install selected custom version')
 
   return (
     <SettingsSection title={t('Custom update channel')}>
@@ -331,33 +345,53 @@ export function CustomUpdateSection() {
                       )}
                     </div>
                   )}
-                  {status.previous_version && (
-                    <span className='text-muted-foreground text-xs break-all'>
-                      {t('Previous custom version available: {{version}}', {
-                        version: status.previous_version,
-                      })}
-                    </span>
-                  )}
-                  <Button
-                    tone='warning'
-                    variant='outline'
-                    size='sm'
-                    disabled={
-                      busy ||
-                      !status.rollback_available ||
-                      !status.previous_version
-                    }
-                    onClick={() =>
-                      status.previous_version &&
-                      select({
-                        action: 'rollback',
-                        version: status.previous_version,
-                      })
-                    }
-                  >
-                    <HugeiconsIcon icon={ArrowTurnBackwardIcon} />
-                    {t('Rollback to previous custom version')}
-                  </Button>
+                  <div className='flex w-full flex-wrap items-center gap-2'>
+                    <Select
+                      value={historicalVersion || null}
+                      onValueChange={(value) =>
+                        setHistoricalVersion(value ?? '')
+                      }
+                      disabled={busy || !release?.previous_releases?.length}
+                    >
+                      <SelectTrigger
+                        aria-label={t('Previous five custom releases')}
+                        className='w-full min-w-0 sm:w-56'
+                      >
+                        <SelectValue
+                          placeholder={t('Previous five custom releases')}
+                        />
+                      </SelectTrigger>
+                      <SelectContent alignItemWithTrigger={false}>
+                        <SelectGroup>
+                          {(release?.previous_releases ?? []).map((version) => (
+                            <SelectItem
+                              key={version}
+                              value={version}
+                              disabled={version === status.current_version}
+                            >
+                              {version}
+                              {version === status.current_version
+                                ? ` · ${t('Currently installed')}`
+                                : ''}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      tone='warning'
+                      variant='outline'
+                      size='sm'
+                      disabled={busy || !historicalVersionAvailable}
+                      onClick={() =>
+                        historicalVersion &&
+                        select({ action: 'apply', version: historicalVersion })
+                      }
+                    >
+                      <HugeiconsIcon icon={Download01Icon} />
+                      {t('Install selected custom version')}
+                    </Button>
+                  </div>
                 </div>
               </section>
             </div>
@@ -370,7 +404,7 @@ export function CustomUpdateSection() {
           if (!open) select(null)
         }}
         title={actionTitle}
-        destructive={selection?.action === 'rollback'}
+        destructive={selection?.version !== latest}
         desc={t(
           'Switch to {{version}}? The service will restart. Use a version compatible with your current database.',
           { version: selection?.version }
