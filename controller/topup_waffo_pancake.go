@@ -27,22 +27,25 @@ func RequestWaffoPancakeAmount(c *gin.Context) {
 	if rejectRestrictedTopup(c, c.GetInt("id")) {
 		return
 	}
+	if !isWaffoPancakeTopUpEnabled() {
+		paymentError(c, common.NewMessage("Waffo Pancake configuration is incomplete"))
+		return
+	}
+	id := c.GetInt("id")
+	if rejectPaymentMethodAccess(c, id, model.PaymentMethodWaffoPancake) {
+		return
+	}
 	var req WaffoPancakePayRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		paymentError(c, common.NewMessage("Invalid parameters"))
 		return
 	}
 
-	if req.Amount < int64(setting.WaffoPancakeMinTopUp) {
-		paymentError(c, common.NewMessage("Top-up amount cannot be less than {{min}}", map[string]any{"min": setting.WaffoPancakeMinTopUp}))
+	if minimum := topupMinimum(c, model.PaymentMethodWaffoPancake, int64(setting.WaffoPancakeMinTopUp)); req.Amount < minimum {
+		paymentError(c, common.NewMessage("Top-up amount cannot be less than {{min}}", map[string]any{"min": minimum}))
 		return
 	}
 
-	id := c.GetInt("id")
-	if isConfiguredPayMethodNotYetVisibleForUser(id, model.PaymentMethodWaffoPancake) || isPaymentMethodHiddenForDeductFeeModeUser(id, model.PaymentMethodWaffoPancake) {
-		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "Payment method is unavailable"})
-		return
-	}
 	if rejectInvalidTopUpQuota(c, id, req.Amount) {
 		return
 	}
@@ -52,6 +55,9 @@ func RequestWaffoPancakeAmount(c *gin.Context) {
 		return
 	}
 
+	if _, _, _, ok := checkedTopUpCredit(c, id, req.Amount, group); !ok {
+		return
+	}
 	exchangeRate, autoRate, rateSource := getWaffoPancakeExchangeRate(c.Request.Context())
 	displayPayMoney := getWaffoPancakeDisplayPayMoney(req.Amount, group)
 	basePayMoney := getWaffoPancakeBasePayMoney(req.Amount, group, exchangeRate)
@@ -438,13 +444,13 @@ func RequestWaffoPancakePay(c *gin.Context) {
 	if rejectUserPaymentRestriction(c, c.GetInt("id"), model.PaymentMethodWaffoPancake) {
 		return
 	}
-	if req.Amount < int64(setting.WaffoPancakeMinTopUp) {
-		paymentError(c, common.NewMessage("Top-up amount cannot be less than {{min}}", map[string]any{"min": setting.WaffoPancakeMinTopUp}))
+	if minimum := topupMinimum(c, model.PaymentMethodWaffoPancake, int64(setting.WaffoPancakeMinTopUp)); req.Amount < minimum {
+		paymentError(c, common.NewMessage("Top-up amount cannot be less than {{min}}", map[string]any{"min": minimum}))
 		return
 	}
 
 	id := c.GetInt("id")
-	if isConfiguredPayMethodNotYetVisibleForUser(id, model.PaymentMethodWaffoPancake) || isPaymentMethodHiddenForDeductFeeModeUser(id, model.PaymentMethodWaffoPancake) {
+	if paymentMethodOutsideRange(c, model.PaymentMethodWaffoPancake) || isPaymentMethodHiddenForContext(c, id, model.PaymentMethodWaffoPancake) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "Payment method is unavailable"})
 		return
 	}
@@ -463,6 +469,10 @@ func RequestWaffoPancakePay(c *gin.Context) {
 		return
 	}
 
+	storedAmount, giftAmount, creditAmount, ok := checkedTopUpCredit(c, id, req.Amount, group)
+	if !ok {
+		return
+	}
 	exchangeRate, _, _ := getWaffoPancakeExchangeRate(c.Request.Context())
 	payMoney := getWaffoPancakePayMoney(req.Amount, group, exchangeRate, id)
 	if payMoney < 0.01 {
@@ -471,7 +481,6 @@ func RequestWaffoPancakePay(c *gin.Context) {
 	}
 
 	tradeNo := fmt.Sprintf("WAFFO_PANCAKE-%d-%d-%s", id, time.Now().UnixMilli(), randstr.String(6))
-	storedAmount, giftAmount, creditAmount := model.BuildTopUpStoredCredit(req.Amount, group)
 	topUp := &model.TopUp{
 		UserId:          id,
 		Amount:          storedAmount,

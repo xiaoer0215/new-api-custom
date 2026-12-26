@@ -1,9 +1,6 @@
 package dto
 
-import (
-	"reflect"
-	"strings"
-)
+import "strings"
 
 // MergeUsageNonZero overlays usage snapshots: a later non-zero field
 // overwrites the current value, while a later zero value never erases an
@@ -82,7 +79,7 @@ func MergeUsageNonZero(current *Usage, incoming *Usage) *Usage {
 	if incoming.BillingUsage != nil {
 		current.BillingUsage = MergeBillingUsageNonZero(current.BillingUsage, incoming.BillingUsage)
 	}
-	if incoming.Cost != nil && !reflect.ValueOf(incoming.Cost).IsZero() {
+	if incoming.Cost != nil {
 		current.Cost = incoming.Cost
 	}
 	if total := current.PromptTokens + current.CompletionTokens; total > current.TotalTokens {

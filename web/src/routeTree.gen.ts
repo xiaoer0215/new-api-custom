@@ -46,6 +46,7 @@ import { Route as StatusIndexRouteImport } from './routes/status/index'
 import { Route as authUserResetRouteImport } from './routes/(auth)/user/reset'
 import { Route as AuthenticatedAdminAccountOpsRouteImport } from './routes/_authenticated/admin/account-ops'
 import { Route as AuthenticatedAdminChannelOperationsRouteImport } from './routes/_authenticated/admin/channel-operations'
+import { Route as AuthenticatedAdminCostMarginRouteImport } from './routes/_authenticated/admin/cost-margin'
 import { Route as AuthenticatedAdminOpsCenterRouteImport } from './routes/_authenticated/admin/ops-center'
 import { Route as AuthenticatedAdminPromptAuditRouteImport } from './routes/_authenticated/admin/prompt-audit'
 import { Route as AuthenticatedAdminRiskControlRouteImport } from './routes/_authenticated/admin/risk-control'
@@ -300,6 +301,12 @@ const AuthenticatedAdminChannelOperationsRoute =
   AuthenticatedAdminChannelOperationsRouteImport.update({
     id: '/admin/channel-operations',
     path: '/admin/channel-operations',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAdminCostMarginRoute =
+  AuthenticatedAdminCostMarginRouteImport.update({
+    id: '/admin/cost-margin',
+    path: '/admin/cost-margin',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedAdminOpsCenterRoute =
@@ -737,6 +744,7 @@ export interface FileRoutesByFullPath {
   '/user/reset': typeof authUserResetRoute
   '/admin/account-ops': typeof AuthenticatedAdminAccountOpsRoute
   '/admin/channel-operations': typeof AuthenticatedAdminChannelOperationsRoute
+  '/admin/cost-margin': typeof AuthenticatedAdminCostMarginRoute
   '/admin/ops-center': typeof AuthenticatedAdminOpsCenterRoute
   '/admin/prompt-audit': typeof AuthenticatedAdminPromptAuditRoute
   '/admin/risk-control': typeof AuthenticatedAdminRiskControlRoute
@@ -837,6 +845,7 @@ export interface FileRoutesByTo {
   '/user/reset': typeof authUserResetRoute
   '/admin/account-ops': typeof AuthenticatedAdminAccountOpsRoute
   '/admin/channel-operations': typeof AuthenticatedAdminChannelOperationsRoute
+  '/admin/cost-margin': typeof AuthenticatedAdminCostMarginRoute
   '/admin/ops-center': typeof AuthenticatedAdminOpsCenterRoute
   '/admin/prompt-audit': typeof AuthenticatedAdminPromptAuditRoute
   '/admin/risk-control': typeof AuthenticatedAdminRiskControlRoute
@@ -944,6 +953,7 @@ export interface FileRoutesById {
   '/(auth)/user/reset': typeof authUserResetRoute
   '/_authenticated/admin/account-ops': typeof AuthenticatedAdminAccountOpsRoute
   '/_authenticated/admin/channel-operations': typeof AuthenticatedAdminChannelOperationsRoute
+  '/_authenticated/admin/cost-margin': typeof AuthenticatedAdminCostMarginRoute
   '/_authenticated/admin/ops-center': typeof AuthenticatedAdminOpsCenterRoute
   '/_authenticated/admin/prompt-audit': typeof AuthenticatedAdminPromptAuditRoute
   '/_authenticated/admin/risk-control': typeof AuthenticatedAdminRiskControlRoute
@@ -1050,6 +1060,7 @@ export interface FileRouteTypes {
     | '/user/reset'
     | '/admin/account-ops'
     | '/admin/channel-operations'
+    | '/admin/cost-margin'
     | '/admin/ops-center'
     | '/admin/prompt-audit'
     | '/admin/risk-control'
@@ -1150,6 +1161,7 @@ export interface FileRouteTypes {
     | '/user/reset'
     | '/admin/account-ops'
     | '/admin/channel-operations'
+    | '/admin/cost-margin'
     | '/admin/ops-center'
     | '/admin/prompt-audit'
     | '/admin/risk-control'
@@ -1256,6 +1268,7 @@ export interface FileRouteTypes {
     | '/(auth)/user/reset'
     | '/_authenticated/admin/account-ops'
     | '/_authenticated/admin/channel-operations'
+    | '/_authenticated/admin/cost-margin'
     | '/_authenticated/admin/ops-center'
     | '/_authenticated/admin/prompt-audit'
     | '/_authenticated/admin/risk-control'
@@ -1608,6 +1621,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/channel-operations'
       fullPath: '/admin/channel-operations'
       preLoaderRoute: typeof AuthenticatedAdminChannelOperationsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/admin/cost-margin': {
+      id: '/_authenticated/admin/cost-margin'
+      path: '/admin/cost-margin'
+      fullPath: '/admin/cost-margin'
+      preLoaderRoute: typeof AuthenticatedAdminCostMarginRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/admin/ops-center': {
@@ -2206,6 +2226,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedTicketRoute: typeof AuthenticatedTicketRouteWithChildren
   AuthenticatedAdminAccountOpsRoute: typeof AuthenticatedAdminAccountOpsRoute
   AuthenticatedAdminChannelOperationsRoute: typeof AuthenticatedAdminChannelOperationsRoute
+  AuthenticatedAdminCostMarginRoute: typeof AuthenticatedAdminCostMarginRoute
   AuthenticatedAdminOpsCenterRoute: typeof AuthenticatedAdminOpsCenterRoute
   AuthenticatedAdminPromptAuditRoute: typeof AuthenticatedAdminPromptAuditRoute
   AuthenticatedAdminRiskControlRoute: typeof AuthenticatedAdminRiskControlRoute
@@ -2264,6 +2285,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminAccountOpsRoute: AuthenticatedAdminAccountOpsRoute,
   AuthenticatedAdminChannelOperationsRoute:
     AuthenticatedAdminChannelOperationsRoute,
+  AuthenticatedAdminCostMarginRoute: AuthenticatedAdminCostMarginRoute,
   AuthenticatedAdminOpsCenterRoute: AuthenticatedAdminOpsCenterRoute,
   AuthenticatedAdminPromptAuditRoute: AuthenticatedAdminPromptAuditRoute,
   AuthenticatedAdminRiskControlRoute: AuthenticatedAdminRiskControlRoute,

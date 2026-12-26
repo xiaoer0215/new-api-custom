@@ -237,7 +237,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           },
           {
             title: t('Operations center'),
-            url: '/admin/channel-operations',
+            url: '/admin/ops-center',
             icon: RadioTower,
             requiredRole: ROLE.ADMIN,
           },

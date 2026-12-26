@@ -25,7 +25,8 @@ import { RoutingPolicySection } from './routing-section'
 
 const POLICY_SECTIONS = [
   {
-    id: 'filtering',
+    // The legacy /filtering URL redirects to the request processing page.
+    id: 'checks',
     titleKey: 'Request checks',
     build: (settings: RequestPolicySettings) => (
       <>

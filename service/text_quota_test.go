@@ -108,6 +108,7 @@ func runFixedPriceAccountingCases(t *testing.T, db, logDB *gorm.DB) {
 		name, expression                          string
 		estimate                                  int
 		usage                                     *dto.Usage
+		upstreamCost                              float64
 		audio, stream, refund, insufficient, tool bool
 		realtime, reserveInsufficient             bool
 		wallet, outboundImages, retryReservation  int
@@ -116,6 +117,8 @@ func runFixedPriceAccountingCases(t *testing.T, db, logDB *gorm.DB) {
 		unit                                      billingexpr.BillingUnit
 		requestedImages, actualImages             int
 	}{
+		{name: "upstream-reported USD cost is recorded", expression: flat, usage: &dto.Usage{PromptTokens: 100, CompletionTokens: 20, TotalTokens: 120, Cost: 0.000102}, upstreamCost: 0.000102, want: 5000, unit: billingexpr.BillingUnitRequest},
+		{name: "audio upstream-reported USD cost is recorded", expression: flat, audio: true, usage: &dto.Usage{PromptTokens: 100, CompletionTokens: 20, TotalTokens: 120, Cost: 0.000075}, upstreamCost: 0.000075, want: 5000, unit: billingexpr.BillingUnitRequest},
 		{name: "missing usage charges once", expression: flat, want: 5000, unit: billingexpr.BillingUnitRequest},
 		{name: "zero usage charges once", expression: flat, usage: &dto.Usage{}, want: 5000, unit: billingexpr.BillingUnitRequest},
 		{name: "stream charges once", expression: flat, stream: true, usage: &dto.Usage{PromptTokens: 100, CompletionTokens: 20, TotalTokens: 120}, want: 5000, unit: billingexpr.BillingUnitRequest},
@@ -258,6 +261,12 @@ func runFixedPriceAccountingCases(t *testing.T, db, logDB *gorm.DB) {
 					var other map[string]any
 					require.NoError(t, common.UnmarshalJsonStr(log.Other, &other))
 					assert.Equal(t, string(tc.unit), other["billing_unit"])
+					if tc.upstreamCost > 0 {
+						admin, ok := other["admin_info"].(map[string]any)
+						require.True(t, ok)
+						assert.InDelta(t, tc.upstreamCost, admin["upstream_cost_usd"], 1e-12)
+						assert.NotContains(t, other, "upstream_cost_usd", "provider cost must remain admin-only")
+					}
 					if tc.requestedImages > 0 {
 						count := tc.actualImages
 						if count == 0 {

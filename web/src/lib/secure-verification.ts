@@ -20,6 +20,8 @@ import axios from 'axios'
 
 import {
   getServerErrorMessageKey,
+  getServerErrorMessage,
+  getServerErrorStatus,
   getServerMessage,
   safeServerErrorMessage,
 } from './server-error-message'
@@ -41,14 +43,13 @@ export class AuthOperationError extends Error {
   ): AuthOperationError {
     if (error instanceof AuthOperationError) return error
     if (axios.isAxiosError<{ message?: string; code?: string }>(error)) {
+      const errorMessageKey = getServerErrorMessageKey(error)
+      const status = getServerErrorStatus(error)
       return new AuthOperationError(
-        getServerErrorMessageKey(error) ||
-          (error.response && error.response.status >= 500
+        errorMessageKey ||
+          (status !== undefined && status >= 500
             ? 'Please try again later.'
-            : undefined) ||
-          getServerMessage(error.response?.data) ||
-          error.message ||
-          fallback,
+            : getServerErrorMessage(error, fallback)),
         error.response?.data?.code,
         { cause: error }
       )

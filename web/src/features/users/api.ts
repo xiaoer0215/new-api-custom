@@ -356,9 +356,18 @@ export async function getUserOAuthBindings(
  */
 export async function adminClearUserBinding(
   userId: number,
-  bindingType: string
+  bindingType: string,
+  proofToken?: string
 ): Promise<ApiResponse> {
-  const res = await api.delete(`/api/user/${userId}/bindings/${bindingType}`)
+  const res = await api.delete(
+    `/api/user/${userId}/bindings/${bindingType}`,
+    proofToken
+      ? {
+          headers: { 'X-Security-Proof': proofToken },
+          singleUseAuthorization: true,
+        }
+      : undefined
+  )
   return res.data
 }
 
@@ -367,10 +376,17 @@ export async function adminClearUserBinding(
  */
 export async function adminUnbindCustomOAuth(
   userId: number,
-  providerId: string
+  providerId: string,
+  proofToken?: string
 ): Promise<ApiResponse> {
   const res = await api.delete(
-    `/api/user/${userId}/oauth/bindings/${providerId}`
+    `/api/user/${userId}/oauth/bindings/${providerId}`,
+    proofToken
+      ? {
+          headers: { 'X-Security-Proof': proofToken },
+          singleUseAuthorization: true,
+        }
+      : undefined
   )
   return res.data
 }

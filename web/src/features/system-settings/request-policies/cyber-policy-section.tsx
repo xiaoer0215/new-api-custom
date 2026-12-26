@@ -1,5 +1,4 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
@@ -55,11 +54,8 @@ export function CyberPolicySection(props: { defaultValues: CyberSettings }) {
   const save = useSavePolicy()
   const form = useForm<CyberSettings>({
     resolver: zodResolver(cyberSchema),
-    defaultValues: props.defaultValues,
+    values: props.defaultValues,
   })
-  useEffect(() => {
-    form.reset(props.defaultValues)
-  }, [props.defaultValues, form])
 
   const onSubmit = async (values: CyberSettings) => {
     const updates = Object.entries(values).filter(

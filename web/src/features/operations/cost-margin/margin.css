@@ -1,0 +1,321 @@
+:is(
+  .cost-margin,
+  .margin-month-panel,
+  .margin-compare-sheet,
+  .margin-detail-sheet,
+  .margin-rules-sheet
+) {
+  --card: #fff;
+  --background: #fff;
+  --foreground: #19263a;
+  --card-foreground: var(--foreground);
+  --muted-foreground: #596a80;
+  --canvas: #f6f8fb;
+  --muted: #f2f5fa;
+  --border: #dee5ee;
+  --blue: #1857d6;
+  --positive: #007559;
+  --negative: #c32d3e;
+  --gold: #a35005;
+  --violet: #6b40cc;
+  --purple-bar: #8254e9;
+  --coral: #f59e38;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+
+  & .tint {
+    background: color-mix(in srgb, currentColor 9%, transparent);
+  }
+
+  & .quiet {
+    color: var(--muted-foreground);
+  }
+
+  & [data-slot='button'] {
+    gap: 0.4rem;
+    border-radius: 0.32rem;
+    font-size: 13px;
+  }
+
+  & [data-slot='button']:focus-visible,
+  & .pills button:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+
+  & [data-slot='badge'] {
+    font-size: 12px;
+    border-radius: 0.29rem;
+  }
+}
+
+.dark
+  :is(
+    .cost-margin,
+    .margin-month-panel,
+    .margin-compare-sheet,
+    .margin-detail-sheet,
+    .margin-rules-sheet
+  ) {
+  --card: #151e2c;
+  --background: #151e2c;
+  --canvas: #0c1421;
+  --muted: #202d41;
+  --foreground: #edf4ff;
+  --border: #2d3e55;
+  --muted-foreground: #afc0d7;
+  --blue: #90baff;
+  --positive: #65e1bc;
+  --negative: #ff969b;
+  --violet: #c3a9ff;
+  --gold: #ffbb78;
+  --purple-bar: #b29afa;
+  --coral: #ffb558;
+}
+
+.cost-margin {
+  container: margin / inline-size;
+  background: var(--canvas);
+  font-size: 14px;
+}
+
+.cost-margin [data-slot='card'] {
+  min-width: 0;
+  gap: 0;
+  padding: 0;
+  border-radius: 0.5rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 3px #0c285005;
+}
+
+.cost-margin .margin-open {
+  background: #235ed8;
+  color: white;
+}
+
+.cost-margin .margin-open:enabled:hover {
+  background: #184ebc;
+}
+
+.margin-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+:where(.cost-margin, .margin-compare-sheet) .pills {
+  display: inline-flex;
+  gap: 2px;
+  max-width: 100%;
+  align-items: stretch;
+  background: var(--muted);
+  padding: 3px;
+  border-radius: 6px;
+
+  & button {
+    min-width: 0;
+    font-size: 13px;
+    border-radius: 4px;
+    padding: 5px 12px;
+    color: var(--muted-foreground);
+    font-weight: 500;
+    min-height: 29px;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  & button[aria-pressed='true'] {
+    background: var(--card);
+    color: var(--blue);
+    box-shadow: 0 1px 4px #17233a1f;
+    font-weight: 600;
+  }
+
+  & button:hover {
+    color: var(--blue);
+  }
+}
+
+.margin-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+
+  & > div {
+    position: relative;
+    min-width: 0;
+    padding: 17px 21px;
+    display: flex;
+    flex-direction: column;
+    overflow-wrap: anywhere;
+    container-type: inline-size;
+  }
+
+  & > div + div::before {
+    position: absolute;
+    content: '';
+    left: 0;
+    top: 19%;
+    bottom: 19%;
+    width: 1px;
+    background: var(--border);
+  }
+
+  & > div:last-child {
+    --result-tone: var(--positive);
+    background: linear-gradient(
+      115deg,
+      transparent,
+      color-mix(in srgb, var(--result-tone) 5%, transparent)
+    );
+  }
+
+  & > div[data-loss='true'] {
+    --result-tone: var(--negative);
+  }
+}
+
+.margin-operator {
+  position: absolute;
+  inset-inline-start: -11px;
+  top: calc(50% - 11px);
+  height: 22px;
+  width: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 100%;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+
+.margin-figure {
+  font-size: clamp(22px, 13cqi, 32px);
+  line-height: 1.3;
+  letter-spacing: -0.035em;
+  font-weight: 650;
+  margin: 7px 0;
+}
+
+.margin-figure[data-long='true'] {
+  font-size: clamp(15px, 10cqi, 26px);
+}
+
+.margin-equivalent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  font-size: 12px;
+  line-height: 19px;
+
+  & b {
+    font-size: 14px;
+    font-weight: 620;
+    letter-spacing: -0.02em;
+  }
+}
+
+.margin-period-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  background: color-mix(in srgb, var(--muted) 44%, var(--card));
+  border-top: 1px solid var(--border);
+  padding: 7px 20px;
+
+  & .pills {
+    border: 1px solid var(--border);
+    padding: 2px;
+    gap: 0;
+  }
+
+  & .pills button {
+    font-size: 12px;
+    min-height: 25px;
+    padding: 3px 10px;
+  }
+}
+
+.margin-period-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+@container margin (max-width: 1024px) {
+  .margin-metrics > div {
+    padding-inline: 16px;
+  }
+  .margin-header .margin-toolbar {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .margin-toolbar .pills {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    flex: 1;
+  }
+}
+
+@container margin (max-width: 719px) {
+  .margin-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .margin-metrics > div {
+    padding: 13px;
+  }
+  .margin-metrics > div:nth-child(3)::before,
+  .margin-operator {
+    display: none;
+  }
+  .margin-metrics > div:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
+  }
+  .margin-equivalent {
+    column-gap: 5px;
+    margin-top: 7px;
+    padding-top: 7px;
+  }
+  .margin-equivalent b {
+    font-size: 13px;
+  }
+  .margin-period-tools {
+    padding: 8px 12px;
+    gap: 7px;
+  }
+  .margin-period-date {
+    width: 100%;
+    order: 3;
+    gap: 5px;
+    font-size: 11px;
+  }
+  .cost-margin .pills button {
+    min-height: 34px;
+    padding-inline: 8px;
+  }
+  .margin-header {
+    gap: 8px;
+  }
+  .margin-toolbar {
+    gap: 6px;
+  }
+  .margin-toolbar .pills button {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+  .margin-period-tools .pills button {
+    min-height: 30px;
+  }
+}

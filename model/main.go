@@ -340,6 +340,9 @@ func migrateDB() error {
 	}{
 		{"Channel", &Channel{}},
 		{"UpstreamBalanceSample", &UpstreamBalanceSample{}},
+		{"Sub2APIUsageCheckpoint", &Sub2APIUsageCheckpoint{}},
+		{"Sub2APIUsageCostBatch", &Sub2APIUsageCostBatch{}},
+		{"OpenAIUsageCheckpoint", &OpenAIUsageCheckpoint{}},
 		{"ObservedUpstreamRate", &ObservedUpstreamRate{}},
 		{"AccountNotificationSettings", &AccountNotificationSettings{}},
 		{"AccountReminder", &AccountReminder{}},
@@ -368,6 +371,7 @@ func migrateDB() error {
 		{"RedemptionWhitelist", &RedemptionWhitelist{}},
 		{"Ability", &Ability{}},
 		{"Log", &Log{}},
+		{"CostMarginWalletDebit", &CostMarginWalletDebit{}},
 		{"Midjourney", &Midjourney{}},
 		{"TopUp", &TopUp{}},
 		{"TopUpRefund", &TopUpRefund{}},
@@ -490,6 +494,9 @@ func migrateDBFast() error {
 		{&SecurityAuditJob{}, "SecurityAuditJob"},
 		{&Channel{}, "Channel"},
 		{&UpstreamBalanceSample{}, "UpstreamBalanceSample"},
+		{&Sub2APIUsageCheckpoint{}, "Sub2APIUsageCheckpoint"},
+		{&Sub2APIUsageCostBatch{}, "Sub2APIUsageCostBatch"},
+		{&OpenAIUsageCheckpoint{}, "OpenAIUsageCheckpoint"},
 		{&ObservedUpstreamRate{}, "ObservedUpstreamRate"},
 		{&AccountNotificationSettings{}, "AccountNotificationSettings"},
 		{&AccountReminder{}, "AccountReminder"},
@@ -526,6 +533,7 @@ func migrateDBFast() error {
 		{&RedemptionWhitelist{}, "RedemptionWhitelist"},
 		{&Ability{}, "Ability"},
 		{&Log{}, "Log"},
+		{&CostMarginWalletDebit{}, "CostMarginWalletDebit"},
 		{&Midjourney{}, "Midjourney"},
 		{&TopUp{}, "TopUp"},
 		{&TopUpRefund{}, "TopUpRefund"},
@@ -639,7 +647,7 @@ func migrateLOGDB() error {
 	if common.UsingLogDatabase(common.DatabaseTypeClickHouse) {
 		return migrateClickHouseLogDB()
 	}
-	return LOG_DB.AutoMigrate(&Log{})
+	return LOG_DB.AutoMigrate(&Log{}, &CostMarginWalletDebit{})
 }
 
 func migrateClickHouseLogDB() error {

@@ -184,6 +184,21 @@ For commercial licensing, please contact support@quantumnous.com
   }
 }
 
+@keyframes response-word-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-stream-fade] {
+    animation: response-word-fade 250ms ease-out backwards;
+  }
+}
+
 /* Override auto-skeleton-react inline styles with Vercel shimmer */
 .auto-skeleton-fade [class^='skeleton-'] {
   background: linear-gradient(

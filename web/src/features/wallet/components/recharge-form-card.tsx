@@ -97,6 +97,7 @@ export function RechargeFormCard(props: RechargeFormCardProps) {
   } | null>(null)
 
   const redemptionEnabled = props.topupInfo?.enable_redemption !== false
+  const minimumAmount = getMinTopupAmount(props.topupInfo)
   const hasStandardMethods = (props.topupInfo?.pay_methods?.length ?? 0) > 0
   const hasWaffoMethods = (props.waffoPayMethods?.length ?? 0) > 0
   const hasOnlineTopup = Boolean(
@@ -364,10 +365,10 @@ export function RechargeFormCard(props: RechargeFormCardProps) {
                   <Input
                     id='wallet-custom-amount'
                     type='number'
-                    min={getMinTopupAmount(props.topupInfo)}
+                    min={minimumAmount}
                     value={localAmount}
                     placeholder={t('Minimum {{amount}}', {
-                      amount: getMinTopupAmount(props.topupInfo),
+                      amount: minimumAmount,
                     })}
                     onChange={(event) => updateAmount(event.target.value)}
                     aria-label={t('Custom Amount')}
@@ -380,9 +381,9 @@ export function RechargeFormCard(props: RechargeFormCardProps) {
                   {hasOnlineTopup && hasStandardMethods ? (
                     <div className='wallet-sketch-methods'>
                       {props.topupInfo?.pay_methods.map((method) => {
-                        const minimum = Math.max(
-                          method.min_topup || 0,
-                          getMinTopupAmount(props.topupInfo)
+                        const minimum = getMinTopupAmount(
+                          props.topupInfo,
+                          method
                         )
                         const disabledReason =
                           minimum > props.topupAmount

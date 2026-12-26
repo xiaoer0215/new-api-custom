@@ -21,6 +21,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { handleServerError } from '@/lib/handle-server-error'
 
 import { getTopupInfo } from '../api'
+import { PAYMENT_TYPES } from '../constants'
 import {
   generatePresetAmounts,
   mergePresetAmounts,
@@ -55,10 +56,7 @@ function parseJsonArray(data: unknown): unknown[] {
   return []
 }
 
-function parsePaymentMethods(
-  data: unknown,
-  stripeMinTopup: number
-): PaymentMethod[] {
+function parsePaymentMethods(data: unknown): PaymentMethod[] {
   return parseJsonArray(data)
     .filter(
       (item): item is Record<string, unknown> =>
@@ -74,13 +72,10 @@ function parsePaymentMethods(
         type,
         color: typeof item.color === 'string' ? item.color : undefined,
         icon: typeof item.icon === 'string' ? item.icon : undefined,
-        min_topup:
-          type === 'stripe' && normalizedMinTopup <= 0
-            ? stripeMinTopup
-            : normalizedMinTopup,
+        min_topup: normalizedMinTopup,
       }
     })
-    .filter((item) => item.name && item.type && item.type !== 'waffo')
+    .filter((item) => item.name && item.type)
 }
 
 function parseWaffoPayMethods(data: unknown): WaffoPayMethod[] {
@@ -181,12 +176,19 @@ export function useTopupInfo() {
         return
       }
 
+      const methods = parsePaymentMethods(response.data.pay_methods)
+      // Waffo has a separate set of buttons, all subject to the same minimum.
+      const waffo = methods.find(
+        (method) => method.type === PAYMENT_TYPES.WAFFO
+      )
       const processedData: TopupInfo = {
         ...response.data,
-        pay_methods: parsePaymentMethods(
-          response.data.pay_methods,
-          response.data.stripe_min_topup
+        pay_methods: methods.filter(
+          (method) => method.type !== PAYMENT_TYPES.WAFFO
         ),
+        waffo_min_topup: waffo
+          ? getMinTopupAmount(response.data, waffo)
+          : response.data.waffo_min_topup,
         amount_options: parseAmountOptions(response.data.amount_options),
         discount: parseDiscountMap(response.data.discount),
         discounted_price: parseDiscountMap(response.data.discounted_price),

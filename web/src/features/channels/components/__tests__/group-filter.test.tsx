@@ -88,7 +88,7 @@ afterEach(() => {
 
 async function renderChannels() {
   const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
-    if (url === '/api/group/') {
+    if (url === '/api/channel/groups') {
       return { data: { success: true, data: ['default', 'image'] } }
     }
     return {

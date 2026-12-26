@@ -18,6 +18,12 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from '@tanstack/react-router'
+import {
   cleanup,
   fireEvent,
   render,
@@ -192,9 +198,15 @@ function mockSave() {
 }
 
 function renderInstances(language?: ReturnType<typeof createInstance>) {
+  const router = createRouter({
+    routeTree: createRootRoute(),
+    history: createMemoryHistory({ initialEntries: ['/request-processing'] }),
+  })
   const view = (
     <QueryClientProvider client={client}>
-      <RequestProcessing />
+      <RouterContextProvider router={router}>
+        <RequestProcessing />
+      </RouterContextProvider>
     </QueryClientProvider>
   )
   return render(

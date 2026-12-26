@@ -66,7 +66,7 @@ type CreemAdaptor struct {
 }
 
 func (*CreemAdaptor) RequestPay(c *gin.Context, req *CreemPayRequest) {
-	if !isCreemTopUpEnabled() || isConfiguredPayMethodNotYetVisibleForUser(c.GetInt("id"), model.PaymentMethodCreem) || isPaymentMethodHiddenForDeductFeeModeUser(c.GetInt("id"), model.PaymentMethodCreem) {
+	if !isCreemTopUpEnabled() || paymentMethodOutsideRange(c, model.PaymentMethodCreem) || isPaymentMethodHiddenForContext(c, c.GetInt("id"), model.PaymentMethodCreem) {
 		paymentError(c, common.NewMessage("Payment method is unavailable"))
 		return
 	}

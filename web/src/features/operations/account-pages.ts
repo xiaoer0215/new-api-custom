@@ -1,4 +1,4 @@
-import { Bell, Globe } from 'lucide-react'
+import { BadgeDollarSign, Bell, Globe } from 'lucide-react'
 
 export const accountPages = [
   {
@@ -6,6 +6,7 @@ export const accountPages = [
     label: 'Upstream assets and sites',
     icon: Globe,
   },
+  { to: '/admin/cost-margin', label: 'Cost and margin', icon: BadgeDollarSign },
   { to: '/admin/account-ops', label: 'Account notifications', icon: Bell },
 ] as const
 

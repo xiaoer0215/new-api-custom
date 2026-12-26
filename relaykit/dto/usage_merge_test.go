@@ -292,6 +292,16 @@ func TestMergeUsageNonZeroKeepsPositiveValuesAndTakesMaxTotal(t *testing.T) {
 	assert.Equal(t, 20, merged.TotalTokens)
 }
 
+func TestMergeUsageNonZeroPreservesReportedCostIncludingZero(t *testing.T) {
+	t.Parallel()
+
+	merged := MergeUsageNonZero(&Usage{Cost: 0.000102}, &Usage{})
+	assert.Equal(t, 0.000102, merged.Cost)
+
+	merged = MergeUsageNonZero(merged, &Usage{Cost: float64(0)})
+	assert.Equal(t, float64(0), merged.Cost)
+}
+
 func TestInputTokenDetailsCacheCreationInputTokens(t *testing.T) {
 	t.Parallel()
 

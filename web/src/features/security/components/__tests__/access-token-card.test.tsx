@@ -238,7 +238,7 @@ describe('system access token management', () => {
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Generate' }))
     await verifyPassword(user)
-    const dialog = await screen.findByRole('dialog', { name: 'Access Token' })
+    const dialog = await screen.findByRole('dialog', { name: 'Access tokens' })
     expect(within(dialog).getByLabelText('Token')).toHaveValue(token)
     expect(api.post).toHaveBeenCalledWith(
       '/api/user/token',
@@ -301,6 +301,7 @@ describe('system access token management', () => {
 
   it('rotation requires confirmation and verification, and failure keeps the existing token state', async () => {
     status = { ...status, exists: true, token_ref: 'a'.repeat(64) }
+    const errorToast = vi.spyOn(toast, 'error')
     const post = vi.mocked(api.post).mockImplementation(async (url, data) => {
       if (url === '/api/verify') {
         return passwordProof((data as { scope: string }).scope)
@@ -317,15 +318,18 @@ describe('system access token management', () => {
     )
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     await verifyPassword(user)
-    expect(await screen.findByText('Failed to generate token')).toBeVisible()
+    await waitFor(() =>
+      expect(errorToast).toHaveBeenCalledWith('Failed to generate token')
+    )
     expect(
-      screen.queryByRole('dialog', { name: 'Access Token' })
+      screen.queryByRole('dialog', { name: 'Access tokens' })
     ).not.toBeInTheDocument()
     expect(screen.getByText('Generated')).toBeVisible()
   })
 
   it('revocation failures can be retried and success restores the generate action', async () => {
     status = { ...status, exists: true, token_ref: 'a'.repeat(64) }
+    const errorToast = vi.spyOn(toast, 'error')
     vi.spyOn(api, 'delete')
       .mockResolvedValueOnce({ data: { success: false } })
       .mockImplementation(async () => {
@@ -341,7 +345,9 @@ describe('system access token management', () => {
     )
     await user.click(confirm)
     await verifyPassword(user)
-    expect(await screen.findByText('Failed to revoke token')).toBeVisible()
+    await waitFor(() =>
+      expect(errorToast).toHaveBeenCalledWith('Failed to revoke token')
+    )
     expect(api.delete).toHaveBeenLastCalledWith(
       '/api/user/token',
       expect.objectContaining({

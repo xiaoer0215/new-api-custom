@@ -15,6 +15,7 @@ import (
 
 func TestChannelDefaultBaseURLsRequireReadPermission(t *testing.T) {
 	assertChannelRoutePermission(t, http.MethodGet, "/default_base_urls", authz.ChannelRead, controller.GetChannelDefaultBaseURLs)
+	assertChannelRoutePermission(t, http.MethodGet, "/cost-margin", authz.ChannelRead, controller.GetCostMargin)
 
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
@@ -57,6 +58,7 @@ func TestChannelModelOfflineRoutesRequireAdministrativePermissions(t *testing.T)
 	engine := gin.New()
 	registerChannelRoutes(engine.Group("/api"))
 	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/api/channel/cost-margin"},
 		{http.MethodGet, "/api/channel/model_inventory"},
 		{http.MethodGet, "/api/channel/models/review/targets"},
 		{http.MethodGet, "/api/channel/models/publish/targets"},

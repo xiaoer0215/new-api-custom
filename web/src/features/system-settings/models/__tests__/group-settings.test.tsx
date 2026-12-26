@@ -120,9 +120,13 @@ describe('group settings workspace', () => {
         .getAllByRole<HTMLInputElement>('textbox', { name: 'Group name' })
         .map((input) => input.value)
     ).toEqual(['group_1', 'default', 'vip'])
-    expect(screen.getAllByRole('spinbutton', { name: 'Ratio' })[2]).toHaveValue(
-      0.6
-    )
+    const addedVipRow = screen.getByDisplayValue('vip').closest('tr')
+    expect(addedVipRow).not.toBeNull()
+    expect(
+      within(addedVipRow as HTMLTableRowElement).getAllByRole('spinbutton', {
+        name: 'Ratio',
+      })[0]
+    ).toHaveValue(0.6)
   })
 
   it('prepends consecutive new groups and saves them without changing existing settings', async () => {

@@ -279,28 +279,33 @@ function OAuthDomainAppsEditor({
   callbackPath,
 }: OAuthDomainAppsEditorProps) {
   const { t } = useTranslation()
-  const [apps, setApps] = useState<OAuthDomainApp[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+  const [apps, setApps] = useState<{ key: string; app: OAuthDomainApp }[]>([])
+  const nextDraft = useRef(0)
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>(
+    'loading'
+  )
   const [isSaving, setIsSaving] = useState(false)
 
   useEffect(() => {
     let cancelled = false
-    setIsLoading(true)
-    api
-      .get<{ success: boolean; data?: OAuthDomainApp[] }>(
-        `/api/oauth-domain-apps/${provider}`
-      )
-      .then((response) => {
-        if (!cancelled && response.data.success) {
-          setApps(response.data.data ?? [])
+    async function loadApps() {
+      try {
+        const { data } = await api.get<{
+          success: boolean
+          data?: OAuthDomainApp[]
+        }>(`/api/oauth-domain-apps/${provider}`)
+        if (cancelled) return
+        if (!data.success) {
+          setLoadState('error')
+          return
         }
-      })
-      .catch(() => {
-        if (!cancelled) setApps([])
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false)
-      })
+        setApps((data.data ?? []).map((app) => ({ key: app.domain, app })))
+        setLoadState('ready')
+      } catch {
+        if (!cancelled) setLoadState('error')
+      }
+    }
+    void loadApps()
     return () => {
       cancelled = true
     }
@@ -312,8 +317,10 @@ function OAuthDomainAppsEditor({
     value: string
   ) => {
     setApps((current) =>
-      current.map((app, appIndex) =>
-        appIndex === index ? { ...app, [field]: value } : app
+      current.map((row, appIndex) =>
+        appIndex === index
+          ? { ...row, app: { ...row.app, [field]: value } }
+          : row
       )
     )
   }
@@ -325,11 +332,15 @@ function OAuthDomainAppsEditor({
         success: boolean
         message?: string
         data?: OAuthDomainApp[]
-      }>(`/api/oauth-domain-apps/${provider}`, { apps })
+      }>(`/api/oauth-domain-apps/${provider}`, {
+        apps: apps.map((row) => row.app),
+      })
       if (!response.data.success) {
         throw new Error(response.data.message || t('Failed to update setting'))
       }
-      setApps(response.data.data ?? [])
+      setApps(
+        (response.data.data ?? []).map((app) => ({ key: app.domain, app }))
+      )
       toast.success(t('Setting updated successfully'))
     } catch (error) {
       toast.error(
@@ -348,13 +359,15 @@ function OAuthDomainAppsEditor({
           {t('Each subdomain can use a separate OAuth application.')}
         </div>
       </div>
-      {isLoading ? (
-        <div className='text-muted-foreground text-sm'>{t('Loading...')}</div>
+      {loadState !== 'ready' ? (
+        <div className='text-muted-foreground text-sm' role='status'>
+          {loadState === 'error' ? t('Failed to load') : t('Loading...')}
+        </div>
       ) : (
         <div className='space-y-3'>
-          {apps.map((app, index) => (
+          {apps.map(({ key, app }, index) => (
             <div
-              key={`${provider}-${index}`}
+              key={key}
               className='grid gap-3 rounded-md border p-3 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end'
             >
               <FormItem>
@@ -417,20 +430,20 @@ function OAuthDomainAppsEditor({
             <Button
               type='button'
               variant='outline'
-              onClick={() =>
+              onClick={() => {
+                const key = `draft:${nextDraft.current++}`
                 setApps((current) => [
                   ...current,
-                  { domain: '', client_id: '', client_secret: '' },
+                  {
+                    key,
+                    app: { domain: '', client_id: '', client_secret: '' },
+                  },
                 ])
-              }
+              }}
             >
               {t('Add domain app')}
             </Button>
-            <Button
-              type='button'
-              onClick={saveApps}
-              disabled={isSaving}
-            >
+            <Button type='button' onClick={saveApps} disabled={isSaving}>
               {isSaving ? t('Saving...') : t('Save domain apps')}
             </Button>
           </div>
@@ -486,7 +499,9 @@ export function OAuthSection(props: OAuthSectionProps) {
     defaultValues: formDefaults,
   })
 
-  const baselineRef = useRef<FlatOAuthDefaults>(props.defaultValues)
+  // Older settings can omit newer providers. Compare against the same
+  // defaults the form displays so untouched fields are never submitted.
+  const baselineRef = useRef(normalizeFormValues(formDefaults))
   const baselineSerializedRef = useRef<string>(
     JSON.stringify(props.defaultValues)
   )
@@ -494,10 +509,10 @@ export function OAuthSection(props: OAuthSectionProps) {
   useEffect(() => {
     const serialized = JSON.stringify(props.defaultValues)
     if (serialized === baselineSerializedRef.current) return
-    baselineRef.current = props.defaultValues
+    baselineRef.current = normalizeFormValues(formDefaults)
     baselineSerializedRef.current = serialized
-    form.reset(buildFormDefaults(props.defaultValues))
-  }, [props.defaultValues, form])
+    form.reset(formDefaults)
+  }, [props.defaultValues, formDefaults, form])
 
   const onSubmit = async (values: OAuthFormValues) => {
     let finalValues = values
@@ -587,9 +602,11 @@ export function OAuthSection(props: OAuthSectionProps) {
 
       <SettingsSection title={t('OAuth Integrations')}>
         <Form {...form}>
-          <SettingsForm onSubmit={form.handleSubmit(onSubmit)}>
+          <SettingsForm
+            onSubmit={(event) => form.handleSubmit(onSubmit)(event)}
+          >
             <SettingsPageFormActions
-              onSave={form.handleSubmit(onSubmit)}
+              onSave={() => form.handleSubmit(onSubmit)()}
               onReset={handleReset}
               isSaving={form.formState.isSubmitting}
               isResetDisabled={!form.formState.isDirty}

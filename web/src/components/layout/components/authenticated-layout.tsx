@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { BalanceNotice } from '@/components/balance-notice'
@@ -31,10 +32,12 @@ import { SearchProvider } from '@/context/search-provider'
 import { useSiteTheme } from '@/context/site-theme-provider'
 import { RedPacketPopup } from '@/features/red-packets'
 import { useConsoleEvents } from '@/hooks/use-console-events'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { getCookie } from '@/lib/cookies'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { OPERATIONS_VIEW } from '../config/operations.config'
 import { AppHeader } from './app-header'
 import { AppSidebar } from './app-sidebar'
 
@@ -49,9 +52,19 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
   const defaultOpen = saved
     ? saved.layout === 'default'
     : getCookie('sidebar_state') !== 'false'
-  const open =
+  const consoleOpen =
     toggle && toggle.layout === saved?.layout ? toggle.open : defaultOpen
   const signedIn = useAuthStore((s) => !!s.auth.user)
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  })
+  const inOperations = OPERATIONS_VIEW.pathPattern.test(pathname)
+  const [operationsOpen, setOperationsOpen] = useState(true)
+  // Keep manual toggles during this visit without changing the main console.
+  if (!inOperations && !operationsOpen) setOperationsOpen(true)
+  const open = inOperations ? operationsOpen : consoleOpen
+  const narrowReport =
+    useMediaQuery('(max-width: 1060px)') && pathname === '/admin/cost-margin'
   // Unmount pages on sign-out, otherwise their queries refetch and toast "Session expired!" / "invalid access token"
   if (!signedIn) return null
 
@@ -61,10 +74,13 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
         <div className='navigation-frame flex h-svh flex-col overflow-hidden'>
           <TopNoticeBanner />
           <SidebarProvider
+            useDrawer={narrowReport}
+            persistState={!inOperations}
             open={draft ? draft.layout === 'default' : open}
-            onOpenChange={(next) =>
-              setToggle({ layout: saved?.layout, open: next })
-            }
+            onOpenChange={(next) => {
+              if (inOperations) setOperationsOpen(next)
+              else setToggle({ layout: saved?.layout, open: next })
+            }}
             className='navigation-shell min-h-0 flex-1 flex-row overflow-hidden'
             style={
               {

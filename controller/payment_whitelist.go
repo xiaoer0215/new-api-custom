@@ -51,7 +51,7 @@ func rejectPaymentMethodAccess(c *gin.Context, userID int, method string) bool {
 	if rejectUserPaymentRestriction(c, userID, method) {
 		return true
 	}
-	if isConfiguredPayMethodNotYetVisibleForUser(userID, method) || isPaymentMethodHiddenForDeductFeeModeUser(userID, method) {
+	if paymentMethodOutsideRange(c, method) || isPaymentMethodHiddenForContext(c, userID, method) {
 		paymentError(c, common.NewMessage("Payment method is unavailable"))
 		return true
 	}

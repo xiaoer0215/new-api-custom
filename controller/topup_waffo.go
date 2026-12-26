@@ -112,7 +112,7 @@ func RequestWaffoAmount(c *gin.Context) {
 		return
 	}
 
-	waffoMinTopup := int64(setting.WaffoMinTopUp)
+	waffoMinTopup := topupMinimum(c, model.PaymentMethodWaffo, int64(setting.WaffoMinTopUp))
 	if req.Amount < waffoMinTopup {
 		paymentError(c, common.NewMessage("Top-up amount cannot be less than {{min}}", map[string]any{"min": waffoMinTopup}))
 		return
@@ -128,6 +128,9 @@ func RequestWaffoAmount(c *gin.Context) {
 		return
 	}
 
+	if _, _, _, ok := checkedTopUpCredit(c, id, req.Amount, group); !ok {
+		return
+	}
 	payMoney := getWaffoPayMoney(float64(req.Amount), group)
 	payMoney += getProcessingFeeForUser(payMoney, model.PaymentMethodWaffo, id)
 	if payMoney <= 0.01 {
@@ -143,7 +146,7 @@ func RequestWaffoPay(c *gin.Context) {
 	if rejectRestrictedTopup(c, c.GetInt("id")) {
 		return
 	}
-	if !setting.WaffoEnabled {
+	if !isWaffoTopUpEnabled() {
 		paymentError(c, common.NewMessage("Waffo payment is not enabled"))
 		return
 	}
@@ -153,18 +156,14 @@ func RequestWaffoPay(c *gin.Context) {
 		paymentError(c, common.NewMessage("Invalid parameters"))
 		return
 	}
-	waffoMinTopup := int64(setting.WaffoMinTopUp)
+	waffoMinTopup := topupMinimum(c, model.PaymentMethodWaffo, int64(setting.WaffoMinTopUp))
 	if req.Amount < waffoMinTopup {
 		paymentError(c, common.NewMessage("Top-up amount cannot be less than {{min}}", map[string]any{"min": waffoMinTopup}))
 		return
 	}
 
 	id := c.GetInt("id")
-	if rejectUserPaymentRestriction(c, id, model.PaymentMethodWaffo) {
-		return
-	}
-	if isConfiguredPayMethodNotYetVisibleForUser(id, model.PaymentMethodWaffo) || isPaymentMethodHiddenForDeductFeeModeUser(id, model.PaymentMethodWaffo) {
-		paymentError(c, common.NewMessage("Payment method is unavailable"))
+	if rejectPaymentMethodAccess(c, id, model.PaymentMethodWaffo) {
 		return
 	}
 	if rejectInvalidTopUpQuota(c, id, req.Amount) {
@@ -208,7 +207,11 @@ func RequestWaffoPay(c *gin.Context) {
 	}
 	// resolvedPayMethodType/Name 为空时，Waffo 自动选择支付方式
 
-	group, _ := model.GetUserGroup(id, true)
+	group, err := model.GetUserGroup(id, true)
+	if err != nil {
+		paymentError(c, common.NewMessage("Failed to get the user group"))
+		return
+	}
 	payMoney := getWaffoPayMoney(float64(req.Amount), group)
 	payMoney += getProcessingFeeForUser(payMoney, model.PaymentMethodWaffo, id)
 	if payMoney < 0.01 {
@@ -221,7 +224,10 @@ func RequestWaffoPay(c *gin.Context) {
 	paymentRequestId := merchantOrderId
 
 	// Token 模式下归一化 Amount（存等价美元/CNY 数量，避免 RechargeWaffo 双重放大）
-	storedAmount, giftAmount, creditAmount := model.BuildTopUpStoredCredit(req.Amount, group)
+	storedAmount, giftAmount, creditAmount, ok := checkedTopUpCredit(c, id, req.Amount, group)
+	if !ok {
+		return
+	}
 
 	// 创建本地订单
 	topUp := &model.TopUp{

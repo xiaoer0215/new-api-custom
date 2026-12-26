@@ -110,10 +110,27 @@ beforeEach(async () => {
     resources: { en: { translation: {} }, zh, 'zh-TW': zhTW },
     interpolation: { escapeValue: false },
   })
+  vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url.startsWith('/api/oauth-domain-apps/')) {
+      return { data: { success: true, data: [] } }
+    }
+    throw new Error(`Unexpected GET ${url}`)
+  })
   vi.spyOn(api, 'put').mockResolvedValue({ data: { success: true } })
 })
 
 describe('OAuth settings saves', () => {
+  it('does not offer to overwrite domain apps after a failed load', async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('Unavailable'))
+    await renderSettings()
+
+    expect(await screen.findByText('Failed to load')).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Save domain apps' })
+    ).not.toBeInTheDocument()
+    expect(api.put).not.toHaveBeenCalled()
+  })
+
   it.each([
     [false, 'provider.example.com/discovery'],
     [true, 'provider.example.com/discovery'],

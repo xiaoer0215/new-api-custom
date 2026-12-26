@@ -15,7 +15,7 @@ import type { NavGroup, SidebarView } from '../types'
 export const OPERATIONS_VIEW: SidebarView = {
   id: 'operations',
   pathPattern:
-    /^\/(?:channels|console\/channel_monitor|admin\/(?:ops-center|upstream-monitor|account-ops|channel-operations))(\/|$)/,
+    /^\/(?:channels|console\/channel_monitor|admin\/(?:ops-center|upstream-monitor|account-ops|channel-operations|cost-margin))(\/|$)/,
   parent: { to: '/dashboard/overview', label: 'Back to Dashboard' },
   getNavGroups: (t): NavGroup[] => [
     {
@@ -30,6 +30,7 @@ export const OPERATIONS_VIEW: SidebarView = {
         },
         {
           title: t('Accounts and upstreams'),
+          defaultOpen: true,
           keepGroupedWhenCollapsed: true,
           items: accountPages.map((p) => ({
             title: t(p.label),
@@ -41,6 +42,7 @@ export const OPERATIONS_VIEW: SidebarView = {
         },
         {
           title: t('Operations center'),
+          defaultOpen: true,
           keepGroupedWhenCollapsed: true,
           items: [
             { title: t('Channels'), url: '/channels', icon: Radio },

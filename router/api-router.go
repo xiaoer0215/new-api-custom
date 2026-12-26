@@ -122,7 +122,6 @@ func SetApiRouter(router *gin.Engine) {
 			channelMonitorRoute.POST("/upstream_ratios", controller.ChannelMonitorUpdateUpstreamRatios)
 			channelMonitorRoute.POST("/ratio_sync/fetch", controller.ChannelMonitorFetchUpstreamRatios)
 		}
-
 		ticketRoute := apiRouter.Group("/ticket")
 		ticketRoute.Use(middleware.UserAuth())
 		{

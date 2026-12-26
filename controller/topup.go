@@ -27,6 +27,7 @@ import (
 
 func GetTopUpInfo(c *gin.Context) {
 	userId := c.GetInt("id")
+	admin := exemptFromPayMethodLimits(c)
 	paymentSetting := operation_setting.GetPaymentSetting()
 	complianceConfirmed := operation_setting.IsPaymentComplianceConfirmed()
 
@@ -35,11 +36,21 @@ func GetTopUpInfo(c *gin.Context) {
 		if method == nil {
 			continue
 		}
-		if isPaymentMethodNotYetVisibleForUser(userId, method) {
+		if !admin && isPaymentMethodNotYetVisibleForUser(userId, method) {
 			continue
 		}
-		if isPaymentMethodHiddenForDeductFeeModeUser(userId, method["type"]) {
+		if isPaymentMethodHiddenForContext(c, userId, method["type"]) {
 			continue
+		}
+		if admin {
+			// PayMethods is shared by every account. Only adjust this response.
+			method = maps.Clone(method)
+			delete(method, "min_topup")
+			delete(method, "show_from_user_id")
+			delete(method, "show_to_user_id")
+		} else if method["min_topup"] != "" && operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
+			method = maps.Clone(method)
+			method["min_topup"] = strconv.FormatInt(topupMinimum(c, method["type"], 0), 10)
 		}
 		payMethods = append(payMethods, method)
 	}
@@ -47,7 +58,7 @@ func GetTopUpInfo(c *gin.Context) {
 		payMethods = []map[string]string{}
 	}
 
-	if isStripeTopUpEnabled() && !isPaymentMethodHiddenForDeductFeeModeUser(userId, model.PaymentMethodStripe) && !isConfiguredPayMethodNotYetVisibleForUser(userId, model.PaymentMethodStripe) {
+	if isStripeTopUpEnabled() && !isPaymentMethodHiddenForContext(c, userId, model.PaymentMethodStripe) && !paymentMethodOutsideRange(c, model.PaymentMethodStripe) {
 		hasStripe := false
 		for _, method := range payMethods {
 			if method["type"] == model.PaymentMethodStripe {
@@ -61,13 +72,13 @@ func GetTopUpInfo(c *gin.Context) {
 				"name":      "Stripe",
 				"type":      model.PaymentMethodStripe,
 				"color":     "#635BFF",
-				"min_topup": strconv.Itoa(setting.StripeMinTopUp),
+				"min_topup": strconv.FormatInt(topupMinimum(c, "", int64(setting.StripeMinTopUp)), 10),
 			})
 		}
 	}
 
 	enableWaffoPancake := isWaffoPancakeTopUpEnabled()
-	if isPaymentMethodHiddenForDeductFeeModeUser(userId, model.PaymentMethodWaffoPancake) || isConfiguredPayMethodNotYetVisibleForUser(userId, model.PaymentMethodWaffoPancake) {
+	if isPaymentMethodHiddenForContext(c, userId, model.PaymentMethodWaffoPancake) || paymentMethodOutsideRange(c, model.PaymentMethodWaffoPancake) {
 		enableWaffoPancake = false
 	}
 	if enableWaffoPancake {
@@ -84,13 +95,13 @@ func GetTopUpInfo(c *gin.Context) {
 				"name":      "Waffo Pancake",
 				"type":      model.PaymentMethodWaffoPancake,
 				"color":     "#F97316",
-				"min_topup": strconv.Itoa(setting.WaffoPancakeMinTopUp),
+				"min_topup": strconv.FormatInt(topupMinimum(c, "", int64(setting.WaffoPancakeMinTopUp)), 10),
 			})
 		}
 	}
 
 	enableWaffo := isWaffoTopUpEnabled()
-	if isPaymentMethodHiddenForDeductFeeModeUser(userId, model.PaymentMethodWaffo) || isConfiguredPayMethodNotYetVisibleForUser(userId, model.PaymentMethodWaffo) {
+	if isPaymentMethodHiddenForContext(c, userId, model.PaymentMethodWaffo) || paymentMethodOutsideRange(c, model.PaymentMethodWaffo) {
 		enableWaffo = false
 	}
 	if enableWaffo {
@@ -107,7 +118,7 @@ func GetTopUpInfo(c *gin.Context) {
 				"name":      "Waffo (Global Payment)",
 				"type":      model.PaymentMethodWaffo,
 				"color":     "#3B82F6",
-				"min_topup": strconv.Itoa(setting.WaffoMinTopUp),
+				"min_topup": strconv.FormatInt(topupMinimum(c, "", int64(setting.WaffoMinTopUp)), 10),
 			})
 		}
 	}
@@ -173,8 +184,8 @@ func GetTopUpInfo(c *gin.Context) {
 
 	data := gin.H{
 		"enable_online_topup":              isEpayTopUpEnabled(),
-		"enable_stripe_topup":              isStripeTopUpEnabled() && !isPaymentMethodHiddenForDeductFeeModeUser(userId, model.PaymentMethodStripe) && !isConfiguredPayMethodNotYetVisibleForUser(userId, model.PaymentMethodStripe),
-		"enable_creem_topup":               isCreemTopUpEnabled() && !isPaymentMethodHiddenForDeductFeeModeUser(userId, model.PaymentMethodCreem) && !isConfiguredPayMethodNotYetVisibleForUser(userId, model.PaymentMethodCreem),
+		"enable_stripe_topup":              isStripeTopUpEnabled() && !isPaymentMethodHiddenForContext(c, userId, model.PaymentMethodStripe) && !paymentMethodOutsideRange(c, model.PaymentMethodStripe),
+		"enable_creem_topup":               isCreemTopUpEnabled() && !isPaymentMethodHiddenForContext(c, userId, model.PaymentMethodCreem) && !paymentMethodOutsideRange(c, model.PaymentMethodCreem),
 		"enable_waffo_topup":               enableWaffo,
 		"enable_waffo_pancake_topup":       enableWaffoPancake,
 		"enable_redemption":                complianceConfirmed,
@@ -188,11 +199,11 @@ func GetTopUpInfo(c *gin.Context) {
 		}(),
 		"creem_products":                   setting.CreemProducts,
 		"pay_methods":                      payMethods,
-		"payment_restrictions":             paymentRestrictionResponse(userId),
-		"min_topup":                        paymentSetting.GetMinTopupForGroup(group, int64(operation_setting.MinTopUp)),
-		"stripe_min_topup":                 setting.StripeMinTopUp,
-		"waffo_min_topup":                  setting.WaffoMinTopUp,
-		"waffo_pancake_min_topup":          setting.WaffoPancakeMinTopUp,
+		"payment_restrictions":             paymentRestrictionResponse(userId, admin),
+		"min_topup":                        topupMinimum(c, "", paymentSettingMinTopup(group)),
+		"stripe_min_topup":                 topupMinimum(c, "", int64(setting.StripeMinTopUp)),
+		"waffo_min_topup":                  topupMinimum(c, "", int64(setting.WaffoMinTopUp)),
+		"waffo_pancake_min_topup":          topupMinimum(c, "", int64(setting.WaffoPancakeMinTopUp)),
 		"waffo_pancake_exchange_rate":      setting.WaffoPancakeExchangeRate,
 		"waffo_pancake_auto_exchange_rate": setting.WaffoPancakeAutoExchangeRate,
 		"amount_options":                   effectiveAmountOptions,
@@ -219,8 +230,11 @@ func GetTopUpInfo(c *gin.Context) {
 	common.ApiSuccess(c, data)
 }
 
-func paymentRestrictionResponse(userID int) map[string]map[string]string {
+func paymentRestrictionResponse(userID int, admin bool) map[string]map[string]string {
 	result := make(map[string]map[string]string)
+	if admin {
+		return result
+	}
 	for _, restriction := range operation_setting.GetPaymentSetting().UserRestrictions {
 		if restriction.UserID != userID {
 			continue
@@ -335,9 +349,18 @@ func getTopUpPayMoneyForContext(c *gin.Context, amount int64, group string) floa
 	if rate <= 0 {
 		rate = 1
 	}
-	return decimal.NewFromInt(amount).
-		Mul(decimal.NewFromFloat(rate)).
-		InexactFloat64()
+	return regularTopUpAtExchangeRate(amount, rate)
+}
+
+func regularTopUpAtExchangeRate(amount int64, rate float64) float64 {
+	units := decimal.NewFromInt(amount)
+	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
+		if common.QuotaPerUnit <= 0 {
+			return 0
+		}
+		units = units.Div(decimal.NewFromFloat(common.QuotaPerUnit))
+	}
+	return units.Mul(decimal.NewFromFloat(rate)).InexactFloat64()
 }
 
 func getTopUpPayMoneyWithUnitPrice(amount int64, group string, unitPrice float64) float64 {
@@ -414,11 +437,22 @@ func isPaymentMethodHiddenForDeductFeeModeUser(userID int, method string) bool {
 	return paymentSetting.IsDeductFeeModeUser(userID) && paymentSetting.IsDeductFeeModeHiddenMethod(method)
 }
 
+func isPaymentMethodHiddenForContext(c *gin.Context, userID int, method string) bool {
+	return !exemptFromPayMethodLimits(c) && isPaymentMethodHiddenForDeductFeeModeUser(userID, method)
+}
+
 func isPaymentMethodRestrictedForUser(userID int, method string) bool {
 	return operation_setting.GetPaymentSetting().UserRestriction(userID, method) != nil
 }
 
+func isPaymentMethodRestrictedForContext(c *gin.Context, userID int, method string) bool {
+	return !exemptFromPayMethodLimits(c) && isPaymentMethodRestrictedForUser(userID, method)
+}
+
 func rejectUserPaymentRestriction(c *gin.Context, userID int, method string) bool {
+	if exemptFromPayMethodLimits(c) {
+		return false
+	}
 	restriction := operation_setting.GetPaymentSetting().UserRestriction(userID, method)
 	if restriction == nil {
 		return false
@@ -459,18 +493,55 @@ func parsePaymentMethodUserIDBound(raw string) (int, bool) {
 	return value, err == nil && value > 0
 }
 
-func isConfiguredPayMethodNotYetVisibleForUser(userID int, methodType string) bool {
-	methodType = strings.TrimSpace(strings.ToLower(methodType))
+// Administrators bypass per-user payment restrictions and method-specific
+// limits. Provider availability, group minimums, account restrictions, and fees
+// remain independent.
+func exemptFromPayMethodLimits(c *gin.Context) bool {
+	return c.GetInt("id") > 0 && c.GetInt("role") >= common.RoleAdminUser
+}
+
+func paymentMethodOutsideRange(c *gin.Context, methodType string) bool {
+	return !exemptFromPayMethodLimits(c) && isConfiguredPayMethodNotYetVisibleForUser(c.GetInt("id"), methodType)
+}
+
+func configuredPayMethod(methodType string) map[string]string {
+	methodType = strings.TrimSpace(methodType)
 	if methodType == "" {
-		return false
+		return nil
 	}
 	for _, method := range operation_setting.PayMethods {
-		if method == nil || strings.TrimSpace(strings.ToLower(method["type"])) != methodType {
-			continue
+		if strings.EqualFold(strings.TrimSpace(method["type"]), methodType) {
+			return method
 		}
-		return isPaymentMethodNotYetVisibleForUser(userID, method)
 	}
-	return false
+	return nil
+}
+
+func isConfiguredPayMethodNotYetVisibleForUser(userID int, methodType string) bool {
+	return isPaymentMethodNotYetVisibleForUser(userID, configuredPayMethod(methodType))
+}
+
+// Convert the effective minimum once, in the same units used for the quote
+// and the order. An empty method returns the group or provider floor alone.
+func topupMinimum(c *gin.Context, methodType string, base int64) int64 {
+	amount := decimal.NewFromInt(base)
+	if methodType != "" && !exemptFromPayMethodLimits(c) {
+		raw := strings.TrimSpace(configuredPayMethod(methodType)["min_topup"])
+		if minimum, err := strconv.ParseFloat(raw, 64); err == nil && minimum > float64(base) {
+			if minimum > common.MaxWalletQuota {
+				return common.MaxWalletQuota
+			}
+			amount = decimal.NewFromFloat(minimum)
+		}
+	}
+	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
+		amount = amount.Mul(decimal.NewFromFloat(common.QuotaPerUnit))
+	}
+	minimum, err := common.WalletQuotaFromDecimalStrict(amount.Ceil())
+	if err != nil {
+		return common.MaxWalletQuota
+	}
+	return int64(minimum)
 }
 
 func effectiveTopupGroupRatio(group string) float64 {
@@ -479,16 +550,6 @@ func effectiveTopupGroupRatio(group string) float64 {
 		return 1
 	}
 	return ratio
-}
-
-func getMinTopup(group string) int64 {
-	minTopup := int(paymentSettingMinTopup(group))
-	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
-		dMinTopup := decimal.NewFromInt(int64(minTopup))
-		dQuotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
-		minTopup = int(dMinTopup.Mul(dQuotaPerUnit).IntPart())
-	}
-	return int64(minTopup)
 }
 
 func paymentSettingMinTopup(group string) int64 {
@@ -575,6 +636,13 @@ func rejectInvalidCreditedQuota(c *gin.Context, userId int, quota decimal.Decima
 	return false
 }
 
+// Quotes and orders must both fit the wallet after promotional credit is added.
+func checkedTopUpCredit(c *gin.Context, userID int, amount int64, group string) (stored, gift, credit int64, ok bool) {
+	stored, gift, credit = model.BuildTopUpStoredCredit(amount, group)
+	quota := decimal.NewFromInt(credit).Mul(decimal.NewFromFloat(common.QuotaPerUnit))
+	return stored, gift, credit, !rejectInvalidCreditedQuota(c, userID, quota)
+}
+
 func rejectInvalidTopUpQuota(c *gin.Context, userId int, amount int64) bool {
 	creditedQuota, err := validateTopUpQuota(amount)
 	if err == nil {
@@ -623,7 +691,7 @@ func RequestEpay(c *gin.Context) {
 	if rejectUserPaymentRestriction(c, id, req.PaymentMethod) {
 		return
 	}
-	if isConfiguredPayMethodNotYetVisibleForUser(id, req.PaymentMethod) || isPaymentMethodHiddenForDeductFeeModeUser(id, req.PaymentMethod) || isPaymentMethodRestrictedForUser(id, req.PaymentMethod) {
+	if paymentMethodOutsideRange(c, req.PaymentMethod) || isPaymentMethodHiddenForContext(c, id, req.PaymentMethod) || isPaymentMethodRestrictedForContext(c, id, req.PaymentMethod) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "Payment method is unavailable"})
 		return
 	}
@@ -635,7 +703,7 @@ func RequestEpay(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "获取用户分组失败"})
 		return
 	}
-	minTopup := getMinTopup(group)
+	minTopup := topupMinimum(c, req.PaymentMethod, paymentSettingMinTopup(group))
 	if req.Amount < minTopup {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": fmt.Sprintf("充值数量不能小于 %d", minTopup)})
 		return
@@ -657,8 +725,8 @@ func RequestEpay(c *gin.Context) {
 	notifyUrl, _ := url.Parse(callBackAddress + "/api/user/epay/notify")
 	tradeNo := fmt.Sprintf("%s%d", common.GetRandomString(6), time.Now().Unix())
 	tradeNo = fmt.Sprintf("USR%dNO%s", id, tradeNo)
-	storedAmount, giftAmount, creditAmount := model.BuildTopUpStoredCredit(req.Amount, group)
-	if rejectInvalidCreditedQuota(c, id, decimal.NewFromInt(creditAmount).Mul(decimal.NewFromFloat(common.QuotaPerUnit))) {
+	storedAmount, giftAmount, creditAmount, ok := checkedTopUpCredit(c, id, req.Amount, group)
+	if !ok {
 		return
 	}
 	topUp := &model.TopUp{
@@ -909,7 +977,7 @@ func RequestAmount(c *gin.Context) {
 	if rejectRestrictedTopup(c, id) {
 		return
 	}
-	if req.PaymentMethod != "" && (isConfiguredPayMethodNotYetVisibleForUser(id, req.PaymentMethod) || isPaymentMethodHiddenForDeductFeeModeUser(id, req.PaymentMethod) || isPaymentMethodRestrictedForUser(id, req.PaymentMethod)) {
+	if req.PaymentMethod != "" && (!operation_setting.ContainsPayMethod(req.PaymentMethod) || paymentMethodOutsideRange(c, req.PaymentMethod) || isPaymentMethodHiddenForContext(c, id, req.PaymentMethod) || isPaymentMethodRestrictedForContext(c, id, req.PaymentMethod)) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "Payment method is unavailable"})
 		return
 	}
@@ -921,13 +989,12 @@ func RequestAmount(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "获取用户分组失败"})
 		return
 	}
-	minTopup := getMinTopup(group)
+	minTopup := topupMinimum(c, req.PaymentMethod, paymentSettingMinTopup(group))
 	if req.Amount < minTopup {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": fmt.Sprintf("充值数量不能小于 %d", minTopup)})
 		return
 	}
-	_, _, creditAmount := model.BuildTopUpStoredCredit(req.Amount, group)
-	if rejectInvalidCreditedQuota(c, id, decimal.NewFromInt(creditAmount).Mul(decimal.NewFromFloat(common.QuotaPerUnit))) {
+	if _, _, _, ok := checkedTopUpCredit(c, id, req.Amount, group); !ok {
 		return
 	}
 	payMoney := getTopUpPayMoneyForContext(c, req.Amount, group)

@@ -1,0 +1,195 @@
+.margin-month-control {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding-inline: 1px;
+  border: 1px solid #7787a5;
+  border-radius: 5px;
+  background: var(--card);
+  font-size: 13px;
+}
+
+.margin-month-panel {
+  --blue: #235ed8;
+}
+
+.dark .margin-month-panel {
+  --blue: #90baff;
+}
+
+.margin-month-control[data-active='true'] {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+:is(.margin-month-control, .margin-month-panel) button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 30px;
+  height: 32px;
+  border-radius: 4px;
+}
+
+:is(.margin-month-control, .margin-month-panel) button:disabled {
+  opacity: 0.4;
+}
+
+:is(.margin-month-control, .margin-month-panel) button:enabled:hover {
+  background: var(--muted);
+  color: var(--blue);
+}
+
+:is(.margin-month-control, .margin-month-panel) button:focus-visible,
+.margin-compare-sheet .margin-comparison-row:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+
+.margin-month-trigger {
+  padding-inline: 8px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.margin-month-panel[data-slot='popover-content'] {
+  width: min(296px, calc(100vw - 24px));
+  max-height: var(--available-height);
+  overflow-y: auto;
+  gap: 12px;
+  padding: 14px;
+  background: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px #07183220;
+}
+
+.margin-month-grid button {
+  height: 38px;
+  font-size: 13px;
+}
+
+.margin-month-grid button[aria-current='date'] {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 8%, var(--card));
+  font-weight: 650;
+}
+
+.margin-month-grid button[aria-pressed='true'],
+.margin-month-grid button[aria-pressed='true']:enabled:hover {
+  background: #235ed8;
+  color: white;
+  font-weight: 600;
+}
+
+.margin-month-grid button[aria-pressed='true']:focus-visible {
+  outline-color: white;
+  outline-offset: -4px;
+}
+
+.margin-month-footer button:not([aria-label]) {
+  color: var(--blue);
+}
+
+@media (min-width: 536px) {
+  .margin-month-footer button[aria-label] {
+    visibility: hidden;
+  }
+}
+
+@media (max-width: 535px) {
+  .margin-month-control {
+    height: 40px;
+    font-size: 12px;
+  }
+
+  .margin-month-control > button:not(.margin-month-trigger) {
+    display: none;
+  }
+
+  .margin-month-control .margin-month-trigger {
+    gap: 4px;
+    height: 38px;
+    padding-inline: 6px;
+  }
+}
+
+.margin-compare-sheet [role='group'].pills {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.margin-compare-sheet [role='group'].pills button {
+  min-width: 0;
+  padding-inline: 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.margin-compare-sheet .margin-comparison {
+  display: grid;
+  grid-template-columns: minmax(72px, 1.2fr) minmax(min-content, 1fr) minmax(
+      min-content,
+      0.85fr
+    ) minmax(min-content, 1.12fr);
+}
+
+.margin-comparison-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  column-gap: 5px;
+  padding: 14px 12px;
+  text-align: right;
+  font-size: 13px;
+}
+
+.margin-comparison-row:not(:last-child) {
+  border-bottom: 1px solid var(--border);
+}
+
+.margin-comparison-row > :first-child {
+  text-align: left;
+}
+
+.margin-comparison-row:first-child {
+  padding-block: 10px;
+  background: var(--muted);
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+button.margin-comparison-row > :not(:first-child) {
+  white-space: nowrap;
+}
+
+.margin-comparison-row[aria-current] {
+  background: color-mix(in srgb, var(--blue) 7%, var(--card));
+}
+
+.margin-comparison-row[aria-current] > :first-child b {
+  color: var(--blue);
+}
+
+button.margin-comparison-row:hover {
+  background: var(--muted);
+}
+
+@media (max-width: 535px) {
+  .margin-comparison-row {
+    padding-inline: 7px;
+    column-gap: 2px;
+  }
+
+  .margin-comparison-row,
+  .margin-compare-sheet [role='group'].pills button {
+    font-size: 12px;
+  }
+
+  .margin-comparison-row:first-child {
+    font-size: 11px;
+  }
+}

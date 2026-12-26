@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -42,13 +43,42 @@ type StripePayRequest struct {
 type StripeAdaptor struct {
 }
 
+// Stripe's fixed-price line items use whole purchase units. The wallet can
+// submit token counts, which must never be sent as a line-item quantity.
+func stripeTopUpQuantity(amount int64) (int64, error) {
+	const maxUnits = 10000
+	if amount <= 0 || amount > common.MaxWalletQuota {
+		return 0, common.NewMessage("Invalid top-up amount")
+	}
+	unit := decimal.NewFromInt(1)
+	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
+		if common.QuotaPerUnit <= 0 || math.IsNaN(common.QuotaPerUnit) || math.IsInf(common.QuotaPerUnit, 0) {
+			return 0, common.NewMessage("Invalid top-up amount")
+		}
+		unit = decimal.NewFromFloat(common.QuotaPerUnit)
+	}
+	maximum := unit.Mul(decimal.NewFromInt(maxUnits))
+	if decimal.NewFromInt(amount).GreaterThan(maximum) {
+		return 0, common.NewMessage("Top-up amount cannot exceed {{max}}", map[string]any{"max": maximum.Floor().IntPart()})
+	}
+	quantity, remainder := decimal.NewFromInt(amount).QuoRem(unit, 0)
+	if !remainder.IsZero() {
+		return 0, common.NewMessage("Invalid top-up amount")
+	}
+	return quantity.IntPart(), nil
+}
+
 func (*StripeAdaptor) RequestAmount(c *gin.Context, req *StripePayRequest) {
-	if !isStripeTopUpEnabled() || isConfiguredPayMethodNotYetVisibleForUser(c.GetInt("id"), model.PaymentMethodStripe) || isPaymentMethodHiddenForDeductFeeModeUser(c.GetInt("id"), model.PaymentMethodStripe) || isPaymentMethodRestrictedForUser(c.GetInt("id"), model.PaymentMethodStripe) {
+	if !isStripeTopUpEnabled() || paymentMethodOutsideRange(c, model.PaymentMethodStripe) || isPaymentMethodHiddenForContext(c, c.GetInt("id"), model.PaymentMethodStripe) || isPaymentMethodRestrictedForContext(c, c.GetInt("id"), model.PaymentMethodStripe) {
 		paymentError(c, common.NewMessage("Payment method is unavailable"))
 		return
 	}
-	if req.Amount < getStripeMinTopup() {
-		c.JSON(http.StatusOK, gin.H{"message": "error", "data": fmt.Sprintf("充值数量不能小于 %d", getStripeMinTopup())})
+	if minimum := topupMinimum(c, model.PaymentMethodStripe, int64(setting.StripeMinTopUp)); req.Amount < minimum {
+		c.JSON(http.StatusOK, gin.H{"message": "error", "data": fmt.Sprintf("充值数量不能小于 %d", minimum)})
+		return
+	}
+	if _, err := stripeTopUpQuantity(req.Amount); err != nil {
+		paymentError(c, err)
 		return
 	}
 	id := c.GetInt("id")
@@ -58,6 +88,9 @@ func (*StripeAdaptor) RequestAmount(c *gin.Context, req *StripePayRequest) {
 	group, err := model.GetUserGroup(id, true)
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "获取用户分组失败"})
+		return
+	}
+	if _, _, _, ok := checkedTopUpCredit(c, id, req.Amount, group); !ok {
 		return
 	}
 	payMoney := getStripePayMoney(float64(req.Amount), group)
@@ -70,7 +103,7 @@ func (*StripeAdaptor) RequestAmount(c *gin.Context, req *StripePayRequest) {
 }
 
 func (*StripeAdaptor) RequestPay(c *gin.Context, req *StripePayRequest) {
-	if !isStripeTopUpEnabled() || isConfiguredPayMethodNotYetVisibleForUser(c.GetInt("id"), model.PaymentMethodStripe) || isPaymentMethodHiddenForDeductFeeModeUser(c.GetInt("id"), model.PaymentMethodStripe) {
+	if !isStripeTopUpEnabled() || paymentMethodOutsideRange(c, model.PaymentMethodStripe) || isPaymentMethodHiddenForContext(c, c.GetInt("id"), model.PaymentMethodStripe) {
 		paymentError(c, common.NewMessage("Payment method is unavailable"))
 		return
 	}
@@ -78,12 +111,13 @@ func (*StripeAdaptor) RequestPay(c *gin.Context, req *StripePayRequest) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "不支持的支付渠道"})
 		return
 	}
-	if req.Amount < getStripeMinTopup() {
-		c.JSON(http.StatusOK, gin.H{"message": fmt.Sprintf("充值数量不能小于 %d", getStripeMinTopup()), "data": 10})
+	if minimum := topupMinimum(c, model.PaymentMethodStripe, int64(setting.StripeMinTopUp)); req.Amount < minimum {
+		c.JSON(http.StatusOK, gin.H{"message": fmt.Sprintf("充值数量不能小于 %d", minimum), "data": 10})
 		return
 	}
-	if req.Amount > 10000 {
-		c.JSON(http.StatusOK, gin.H{"message": "充值数量不能大于 10000", "data": 10})
+	quantity, err := stripeTopUpQuantity(req.Amount)
+	if err != nil {
+		paymentError(c, err)
 		return
 	}
 
@@ -108,15 +142,20 @@ func (*StripeAdaptor) RequestPay(c *gin.Context, req *StripePayRequest) {
 	}
 	group, err := model.GetUserGroup(id, true)
 	if err != nil {
-		group = "default"
+		paymentError(c, common.NewMessage("Failed to get the user group"))
+		return
+	}
+	storedAmount, giftAmount, creditAmount, ok := checkedTopUpCredit(c, id, req.Amount, group)
+	if !ok {
+		return
 	}
 	chargedMoney := GetChargedAmount(float64(req.Amount), *user)
-	storedAmount, giftAmount, creditAmount := model.BuildTopUpStoredCredit(req.Amount, group)
-	if rejectInvalidCreditedQuota(c, id, decimal.NewFromInt(creditAmount).Mul(decimal.NewFromFloat(common.QuotaPerUnit))) {
+	if chargedMoney <= 0.01 {
+		paymentError(c, common.NewMessage("Payment amount is too low"))
 		return
 	}
 
-	checkout, err := createStripeTopUpSession(c, user.StripeCustomer, user.Email, req.Amount, req.SuccessURL, req.CancelURL)
+	checkout, err := createStripeTopUpSession(c, user.StripeCustomer, user.Email, quantity, req.SuccessURL, req.CancelURL)
 	if err != nil {
 		logger.LogError(c.Request.Context(), common.LogText("Stripe failed to create Checkout Session user_id=%d amount=%d error=%q", id, req.Amount, err.Error()))
 		paymentError(c, common.NewMessage("Failed to start payment"))
@@ -440,12 +479,4 @@ func getStripeCreditedQuota(amount int64, group string) decimal.Decimal {
 
 func getStripePayMoney(amount float64, group string) float64 {
 	return getTopUpPayMoneyWithUnitPrice(int64(amount), group, setting.StripeUnitPrice)
-}
-
-func getStripeMinTopup() int64 {
-	minTopup := setting.StripeMinTopUp
-	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
-		minTopup = minTopup * int(common.QuotaPerUnit)
-	}
-	return int64(minTopup)
 }

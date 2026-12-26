@@ -227,7 +227,7 @@ export function Wallet(props: WalletProps) {
   useEffect(() => {
     if (topupInfo && !topupAmountInitializedRef.current) {
       topupAmountInitializedRef.current = true
-      const minTopup = getMinTopupAmount(topupInfo)
+      const minTopup = getMinTopupAmount(topupInfo, topupInfo.pay_methods?.[0])
       setTopupAmount(minTopup)
 
       // Calculate initial payment amount with default payment type
@@ -279,7 +279,7 @@ export function Wallet(props: WalletProps) {
 
     try {
       // Validate minimum topup
-      const minTopup = getMinTopupAmount(topupInfo)
+      const minTopup = getMinTopupAmount(topupInfo, method)
       if (topupAmount < minTopup) {
         return
       }
@@ -378,6 +378,7 @@ export function Wallet(props: WalletProps) {
     index: number
   ) => {
     if (showPaymentRestriction(PAYMENT_TYPES.WAFFO)) return
+    if (topupAmount < (topupInfo?.waffo_min_topup ?? 0)) return
     const loadingKey = `waffo-${index}`
     setSelectedPaymentMethod({
       name: method.name,
@@ -388,7 +389,16 @@ export function Wallet(props: WalletProps) {
     setPaymentLoading(loadingKey)
 
     try {
-      await calculatePaymentAmount(topupAmount, PAYMENT_TYPES.WAFFO)
+      const calculated = await calculatePaymentAmount(
+        topupAmount,
+        PAYMENT_TYPES.WAFFO
+      )
+      if (!calculated || calculated <= 0) {
+        toast.error(
+          t('Unable to calculate the payment amount. Please try again.')
+        )
+        return
+      }
       setConfirmDialogOpen(true)
     } finally {
       setPaymentLoading(null)

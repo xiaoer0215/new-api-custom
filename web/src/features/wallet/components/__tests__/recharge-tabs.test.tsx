@@ -22,10 +22,12 @@ import { useState } from 'react'
 import { expect, it, vi } from 'vitest'
 
 import * as walletApi from '../../api'
+import type { TopupInfo } from '../../types'
 import { RechargeFormCard } from '../recharge-form-card'
 
 function RechargeFixture(props: {
   disabled?: boolean
+  topupInfo?: Partial<TopupInfo>
   onPayment: () => void
   onRedeem?: () => void
 }) {
@@ -42,6 +44,7 @@ function RechargeFixture(props: {
         stripe_min_topup: 10,
         amount_options: [50, 100],
         discount: {},
+        ...props.topupInfo,
       }}
       presetAmounts={[{ value: 50 }, { value: 100 }]}
       selectedPreset={preset}
@@ -183,6 +186,47 @@ it('prevents payment below the configured minimum and retains payment selection 
   expect(onPayment).toHaveBeenCalledWith(
     expect.objectContaining({ type: 'alipay' })
   )
+})
+
+it('keeps each gateway minimum when the server waives a method minimum', async () => {
+  const onPayment = vi.fn()
+  render(
+    <RechargeFixture
+      onPayment={onPayment}
+      topupInfo={{
+        min_topup: 100,
+        enable_stripe_topup: true,
+        stripe_min_topup: 50,
+        pay_methods: [
+          { name: 'Alipay', type: 'alipay' },
+          { name: 'Stripe', type: 'stripe' },
+        ],
+      }}
+    />
+  )
+  const user = userEvent.setup()
+  const input = screen.getByLabelText('Custom Amount')
+  expect(input).toHaveAttribute('min', '50')
+  expect(screen.getByRole('button', { name: /Alipay/ })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: /Stripe/ }))
+  expect(onPayment).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'stripe' })
+  )
+  await user.clear(input)
+  await user.type(input, '49')
+  expect(screen.getByRole('button', { name: /Stripe/ })).toBeDisabled()
+})
+
+it('honors a method minimum returned for a regular account', () => {
+  render(
+    <RechargeFixture
+      onPayment={vi.fn()}
+      topupInfo={{
+        pay_methods: [{ name: 'Alipay', type: 'alipay', min_topup: 75 }],
+      }}
+    />
+  )
+  expect(screen.getByRole('button', { name: /Alipay/ })).toBeDisabled()
 })
 
 it('honors disabled online recharge and redemption settings in both panels', async () => {

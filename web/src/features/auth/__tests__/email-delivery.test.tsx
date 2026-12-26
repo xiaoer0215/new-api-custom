@@ -80,8 +80,13 @@ it('keeps third-party registration available when password registration is close
 })
 
 it('allows registration without sending mail when email verification is off', async () => {
+  const user = userEvent.setup()
   await renderAuthPage(SignUp, { email_verification: false })
   expect(screen.queryByRole('button', { name: 'Send code' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Create account' })).toBeDisabled()
+  await user.type(screen.getByLabelText('Username'), 'sample-user')
+  await user.type(screen.getByLabelText('Password'), 'Example!7River')
+  await user.type(screen.getByLabelText('Confirm password'), 'Example!7River')
   expect(screen.getByRole('button', { name: 'Create account' })).toBeEnabled()
 })
 

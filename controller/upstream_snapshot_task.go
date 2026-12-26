@@ -69,6 +69,34 @@ func StartUpstreamSnapshotTask() {
 	if !common.IsMasterNode {
 		return
 	}
+	startUpstreamCostSampler()
+	go func() {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			now := time.Now()
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			if err := sampleSub2APIActualUsageForChannels(ctx, now); err != nil {
+				common.SysError(common.LogText("Sub2API actual-cost sampling failed: %v", err))
+			}
+			if err := sampleOpenAIUsageForChannels(ctx, now); err != nil {
+				common.SysError(common.LogText("OpenAI cumulative-cost sampling failed: %v", err))
+			}
+			cancel()
+			<-ticker.C
+		}
+	}()
+	go func() {
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for ; ; <-ticker.C {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			if err := sampleActiveUpstreamUsageForChannels(ctx, time.Now()); err != nil {
+				common.SysError(common.LogText("active upstream cost sampling failed: %v", err))
+			}
+			cancel()
+		}
+	}()
 	go func() {
 		ticker := time.NewTicker(5 * time.Minute)
 		defer ticker.Stop()

@@ -18,12 +18,18 @@ For commercial licensing, please contact support@quantumnous.com
 */
 'use client'
 
-import { memo, useMemo } from 'react'
+import { memo, useLayoutEffect, useMemo, useState } from 'react'
 import { getMarkdown, parseMarkdownToStructure } from 'stream-markdown-parser'
 
 import { cn } from '@/lib/utils'
 
 import { getMarkdownContent, parseResponseContent } from './response-content'
+import {
+  beginRun,
+  createFadeState,
+  endRun,
+  FADE_HYDRATION_THRESHOLD,
+} from './response-fade'
 import { renderChildren, renderFootnotes } from './response-renderer'
 import type { ResponseProps } from './response-types'
 
@@ -44,9 +50,20 @@ export const Response = memo((props: ResponseProps) => {
     })
   }, [content, props.final, shouldParseMarkdown])
   const parsedContent = useMemo(() => parseResponseContent(nodes), [nodes])
+  const [fade] = useState(createFadeState)
+  const run =
+    props.final === false && shouldParseMarkdown
+      ? beginRun(
+          fade,
+          fade.firstRun && content.length >= FADE_HYDRATION_THRESHOLD
+        )
+      : undefined
+  useLayoutEffect(() => {
+    if (run) endRun(run)
+  }, [run])
   const renderedContent =
     parsedContent.bodyNodes.length > 0
-      ? renderChildren(parsedContent.bodyNodes)
+      ? renderChildren(parsedContent.bodyNodes, run)
       : content
   const footnotes = renderFootnotes(parsedContent.footnotes)
 

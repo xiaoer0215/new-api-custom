@@ -122,6 +122,9 @@ beforeEach(() => {
   })
   settings = {
     ...defaultRequestPolicySettings,
+    CheckSensitiveEnabled: true,
+    CheckSensitiveOnPromptEnabled: true,
+    SensitiveWords: 'blocked',
     RetryTimes: 2,
     AutomaticRetryStatusCodes: '429,500-503',
     AutomaticDisableChannelEnabled: true,
@@ -257,7 +260,7 @@ describe('request policy settings', () => {
   )
 
   it('turning filtering off preserves the prompt switch and keyword list', async () => {
-    await renderPolicies('/system-settings/request-policies/filtering')
+    await renderPolicies('/system-settings/request-policies/checks')
     await userEvent.click(
       await screen.findByRole('switch', { name: 'Enable filtering' })
     )
@@ -279,7 +282,7 @@ describe('request policy settings', () => {
   })
 
   it('refreshing another policy keeps unsaved filter text', async () => {
-    await renderPolicies('/system-settings/request-policies/filtering')
+    await renderPolicies('/system-settings/request-policies/checks')
     const keywords = await screen.findByRole('textbox', {
       name: 'Blocked keywords',
     })
@@ -292,7 +295,7 @@ describe('request policy settings', () => {
   })
 
   it('saves cyber blocking independently of keyword filtering', async () => {
-    await renderPolicies('/system-settings/request-policies/filtering')
+    await renderPolicies('/system-settings/request-policies/checks')
     await userEvent.click(
       await screen.findByRole('switch', {
         name: 'Enable cyber session blocking',
@@ -332,7 +335,7 @@ describe('request policy settings', () => {
   })
 
   it('rejects invalid cyber duration and allowlist before saving', async () => {
-    await renderPolicies('/system-settings/request-policies/filtering')
+    await renderPolicies('/system-settings/request-policies/checks')
     const duration = await screen.findByRole('spinbutton', {
       name: 'Cyber block duration (seconds)',
     })

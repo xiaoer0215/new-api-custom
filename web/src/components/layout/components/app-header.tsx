@@ -1,4 +1,5 @@
-import { useRouterState } from '@tanstack/react-router'
+import { Link, useRouterState } from '@tanstack/react-router'
+import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 /*
@@ -122,14 +123,50 @@ export function AppHeader({
   if (accountPage) {
     return (
       <Header className='account-operations-header'>
-        <h1 className='min-w-0 truncate text-base font-semibold'>
-          {t(accountPage.label)}
-        </h1>
+        {accountPage.to === '/admin/cost-margin' ? (
+          <nav
+            className='text-muted-foreground flex min-w-0 items-center gap-2 text-[13px]'
+            aria-label={t('Quick links')}
+          >
+            <Link
+              className='hover:text-foreground hidden sm:inline'
+              to='/admin/ops-center'
+            >
+              {t('Diagnostics & Operations')}
+            </Link>
+            <ChevronRight
+              aria-hidden
+              className='hidden size-3.5 shrink-0 sm:inline'
+            />
+            <span className='truncate'>{t('Accounts and upstreams')}</span>
+            <ChevronRight aria-hidden className='size-3.5 shrink-0' />
+            <strong
+              className='text-foreground min-w-0 truncate'
+              aria-current='page'
+            >
+              {t(accountPage.label)}
+            </strong>
+          </nav>
+        ) : (
+          <h1 className='min-w-0 truncate text-base font-semibold'>
+            {t(accountPage.label)}
+          </h1>
+        )}
         <div
           id='account-area-actions'
-          className='ms-auto hidden shrink-0 items-center gap-2 xl:flex'
+          className={
+            accountPage.to === '/admin/cost-margin'
+              ? 'ms-auto flex shrink-0 items-center gap-1 sm:gap-2'
+              : 'ms-auto hidden shrink-0 items-center gap-2 xl:flex'
+          }
         />
-        <div className='ms-auto shrink-0 xl:hidden'>
+        <div
+          className={
+            accountPage.to === '/admin/cost-margin'
+              ? 'shrink-0 xl:hidden'
+              : 'ms-auto shrink-0 xl:hidden'
+          }
+        >
           <LanguageSwitcher compact />
         </div>
       </Header>

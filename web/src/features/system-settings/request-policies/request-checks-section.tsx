@@ -17,8 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import * as z from 'zod'
 
@@ -66,12 +65,16 @@ export function RequestChecksSection({
   const updateOption = useSavePolicy()
   const form = useForm<SensitiveFormValues>({
     resolver: zodResolver(sensitiveSchema),
-    defaultValues,
+    values: defaultValues,
   })
-
-  useEffect(() => {
-    form.reset(defaultValues)
-  }, [defaultValues, form])
+  const [enabled, checkPrompts, keywords] = useWatch({
+    control: form.control,
+    name: [
+      'CheckSensitiveEnabled',
+      'CheckSensitiveOnPromptEnabled',
+      'SensitiveWords',
+    ],
+  })
 
   const onSubmit = async (values: SensitiveFormValues) => {
     const updates = Object.entries(values).filter(
@@ -112,9 +115,7 @@ export function RequestChecksSection({
           />
           <Alert>
             <AlertDescription>
-              {form.watch('CheckSensitiveEnabled') &&
-              form.watch('CheckSensitiveOnPromptEnabled') &&
-              form.watch('SensitiveWords')?.trim()
+              {enabled && checkPrompts && keywords?.trim()
                 ? t(
                     'Prompt text filtering is active with the current form values.'
                   )
@@ -163,7 +164,7 @@ export function RequestChecksSection({
                     </SettingsSwitchContent>
                     <FormControl>
                       <Switch
-                        disabled={!form.watch('CheckSensitiveEnabled')}
+                        disabled={!enabled}
                         checked={field.value}
                         onCheckedChange={field.onChange}
                       />

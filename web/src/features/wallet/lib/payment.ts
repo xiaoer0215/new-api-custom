@@ -177,12 +177,40 @@ export function getDefaultPaymentType(topupInfo: TopupInfo | null): string {
   return DEFAULT_PAYMENT_TYPE
 }
 
-/**
- * Get minimum topup amount from topup info
- */
-export function getMinTopupAmount(topupInfo: TopupInfo | null): number {
+/** Each gateway has its own floor, even when Epay is also enabled. */
+export function getMinTopupAmount(
+  topupInfo: TopupInfo | null,
+  method?: PaymentMethod
+): number {
   if (!topupInfo) {
     return DEFAULT_MIN_TOPUP
+  }
+
+  if (method) {
+    const minimum = Math.ceil(method.min_topup ?? 0)
+    if (isStripePayment(method.type)) {
+      return Math.max(minimum, topupInfo.stripe_min_topup ?? DEFAULT_MIN_TOPUP)
+    }
+    if (isWaffoPancakePayment(method.type)) {
+      return Math.max(
+        minimum,
+        topupInfo.waffo_pancake_min_topup ?? DEFAULT_MIN_TOPUP
+      )
+    }
+    if (isWaffoPayment(method.type)) {
+      return Math.max(minimum, topupInfo.waffo_min_topup ?? DEFAULT_MIN_TOPUP)
+    }
+    return Math.max(minimum, topupInfo.min_topup ?? DEFAULT_MIN_TOPUP)
+  }
+
+  if (topupInfo.pay_methods?.length) {
+    const minimums = topupInfo.pay_methods.map((item) =>
+      getMinTopupAmount(topupInfo, item)
+    )
+    if (topupInfo.enable_waffo_topup && topupInfo.waffo_pay_methods?.length) {
+      minimums.push(topupInfo.waffo_min_topup ?? DEFAULT_MIN_TOPUP)
+    }
+    return Math.min(...minimums)
   }
 
   if (topupInfo.enable_online_topup) {

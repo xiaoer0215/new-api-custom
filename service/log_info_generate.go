@@ -2,7 +2,10 @@ package service
 
 import (
 	"encoding/base64"
+	"encoding/json"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -104,6 +107,71 @@ func AppendRelayLogAdminInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo,
 	if events := RequestPolicy(ctx).Events(); len(events) > 0 {
 		other.SetAdmin("request_policy", events)
 	}
+}
+
+// AppendUpstreamCostInfo records an explicit upstream-reported USD amount.
+// Costs are kept under admin_info because provider billing details are not
+// user-facing. A missing or malformed cost remains unknown rather than being
+// converted to zero.
+func AppendUpstreamCostInfo(other *model.LogOther, usage *dto.Usage) {
+	if other == nil || usage == nil {
+		return
+	}
+
+	cost, ok := finiteUpstreamCostUSD(usage.Cost)
+	if !ok && usage.BillingUsage != nil && usage.BillingUsage.OpenAIUsage != nil {
+		cost, ok = finiteUpstreamCostUSD(usage.BillingUsage.OpenAIUsage.Cost)
+	}
+	if ok {
+		other.SetAdmin("upstream_cost_usd", cost)
+		other.SetAdmin("upstream_cost_source", "bill")
+	}
+}
+
+func finiteUpstreamCostUSD(value any) (float64, bool) {
+	var cost float64
+	switch value := value.(type) {
+	case float64:
+		cost = value
+	case float32:
+		cost = float64(value)
+	case int:
+		cost = float64(value)
+	case int8:
+		cost = float64(value)
+	case int16:
+		cost = float64(value)
+	case int32:
+		cost = float64(value)
+	case int64:
+		cost = float64(value)
+	case uint:
+		cost = float64(value)
+	case uint8:
+		cost = float64(value)
+	case uint16:
+		cost = float64(value)
+	case uint32:
+		cost = float64(value)
+	case uint64:
+		cost = float64(value)
+	case json.Number:
+		parsed, err := value.Float64()
+		if err != nil {
+			return 0, false
+		}
+		cost = parsed
+	case string:
+		parsed, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+		if err != nil {
+			return 0, false
+		}
+		cost = parsed
+	default:
+		return 0, false
+	}
+
+	return cost, !math.IsNaN(cost) && !math.IsInf(cost, 0) && cost >= 0 && cost < 1e12
 }
 
 func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, modelRatio, groupRatio, completionRatio float64,

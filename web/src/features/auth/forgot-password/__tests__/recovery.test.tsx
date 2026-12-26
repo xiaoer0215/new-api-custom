@@ -105,7 +105,7 @@ describe('password recovery in the shared auth design', () => {
       screen.queryByRole('link', { name: 'Create an account' })
     ).not.toBeInTheDocument()
     await userEvent.click(
-      screen.getByRole('link', { name: i18next.t('Back to login') })
+      screen.getByRole('link', { name: i18next.t('Sign in') })
     )
     expect(
       await screen.findByRole('heading', { name: 'Login destination' })
@@ -186,6 +186,7 @@ describe('password recovery in the shared auth design', () => {
 
   it('shows environment risk without linked accounts and retains the form after rejection', async () => {
     vi.spyOn(api, 'get').mockRejectedValue({
+      isAxiosError: true,
       response: {
         status: 403,
         data: {

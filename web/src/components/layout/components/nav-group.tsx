@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { Link, useLocation } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
-import { type ReactNode, useState, useEffect } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
@@ -219,18 +219,19 @@ function SidebarMenuCollapsible({
 }) {
   const { setOpenMobile } = useSidebar()
   const isSubItemActive = checkIsActive(href, item)
-  const [isOpen, setIsOpen] = useState(() => isSubItemActive)
-
-  useEffect(() => {
-    if (isSubItemActive) {
-      setIsOpen(true)
-    }
-  }, [isSubItemActive])
+  const [menu, setMenu] = useState({
+    active: isSubItemActive,
+    open: isSubItemActive || !!item.defaultOpen,
+  })
+  const isOpen = menu.open || (isSubItemActive && !menu.active)
+  if (menu.active !== isSubItemActive) {
+    setMenu({ active: isSubItemActive, open: isOpen })
+  }
 
   return (
     <Collapsible
       open={isOpen}
-      onOpenChange={setIsOpen}
+      onOpenChange={(open) => setMenu({ active: isSubItemActive, open })}
       className='group/collapsible'
       render={<SidebarMenuItem />}
     >

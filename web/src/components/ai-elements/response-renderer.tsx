@@ -20,6 +20,7 @@ import type { ReactNode } from 'react'
 import type { FootnoteNode, ParsedNode } from 'stream-markdown-parser'
 
 import { getNodeKey } from './response-content'
+import { classifyValue, type FadeRun } from './response-fade'
 import {
   hasParsedChildren,
   isBlockquoteNode,
@@ -52,18 +53,46 @@ import {
   renderTextNode,
 } from './response-renderer-inline'
 import { renderTable } from './response-renderer-table'
+import type { RenderChildren } from './response-types'
 
-export function renderChildren(nodes: ParsedNode[]): ReactNode {
-  return nodes.map((node, index) => renderNode(node, getNodeKey(node, index)))
+export function renderChildren(nodes: ParsedNode[], run?: FadeRun): ReactNode {
+  const renderNested: RenderChildren = (children) =>
+    renderChildren(children, run)
+  return nodes.map((node, index) =>
+    renderNode(
+      node,
+      run ? `${node.type}-${index}` : getNodeKey(node, index),
+      renderNested,
+      run
+    )
+  )
 }
 
 export function renderFootnotes(footnotes: FootnoteNode[]): ReactNode {
   return renderFootnotesBlock(footnotes, { renderChildren })
 }
 
-function renderNode(node: ParsedNode, key: string): ReactNode {
+function renderNode(
+  node: ParsedNode,
+  key: string,
+  renderChildren: RenderChildren,
+  run?: FadeRun
+): ReactNode {
   if (isTextNode(node)) {
-    return renderTextNode(node)
+    if (!run) return renderTextNode(node)
+    return classifyValue(run, node.content).map((part) =>
+      part.animated ? (
+        <span
+          key={part.start}
+          data-stream-fade=''
+          style={{ animationDelay: `${part.delay}ms` }}
+        >
+          {part.value}
+        </span>
+      ) : (
+        part.value
+      )
+    )
   }
 
   if (isHeadingNode(node)) {

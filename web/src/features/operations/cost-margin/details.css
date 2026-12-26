@@ -1,0 +1,77 @@
+.cost-margin .margin-table :is(th, td) {
+  padding: 10px 15px;
+  text-align: right;
+}
+
+.cost-margin .margin-table th {
+  background: var(--muted);
+  font-size: 12px;
+}
+
+.cost-margin .margin-table :is(th, td):first-child {
+  padding-left: 20px;
+  text-align: left;
+}
+
+.cost-margin .margin-table td {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cost-margin .margin-table td.font-semibold {
+  font-weight: 600;
+}
+
+.cost-margin .margin-table tr:hover td {
+  background: color-mix(in srgb, var(--blue) 3%, var(--card));
+}
+
+.margin-detail-sheet,
+.cost-margin .margin-money-grid {
+  overflow-wrap: anywhere;
+}
+
+.margin-detail-sheet .margin-portions {
+  background: color-mix(in srgb, var(--violet) 3.5%, var(--card));
+  border-color: color-mix(in srgb, var(--violet) 18%, var(--border));
+}
+
+.margin-detail-sheet .margin-event {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) fit-content(40%);
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 11px 12px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 5px;
+}
+
+.margin-detail-sheet .margin-event[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--blue) 40%, var(--card));
+  background: color-mix(in srgb, var(--blue) 6%, var(--card));
+}
+
+.margin-detail-sheet .margin-event[aria-pressed='false']:hover {
+  background: var(--muted);
+}
+
+.margin-detail-sheet .margin-event:focus-visible,
+.cost-margin .margin-table button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+
+@media (max-width: 1250px) {
+  .cost-margin .margin-table :is(th, td) {
+    padding: 9px 8px;
+  }
+}
+
+@media (max-width: 719px) {
+  .margin-detail-sheet .margin-event {
+    gap: 7px;
+    padding-inline: 8px;
+  }
+}

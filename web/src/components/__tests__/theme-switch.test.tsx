@@ -77,7 +77,7 @@ describe('header theme control', () => {
     for (const preset of THEME_PRESETS) {
       await user.click(screen.getByRole('button', { name: 'Color preset' }))
       await user.click(
-        screen.getByRole('menuitem', { name: `preset.${preset.value}` })
+        screen.getByRole('menuitemradio', { name: `preset.${preset.value}` })
       )
       expect(document.body.getAttribute('data-theme-preset')).toBe(
         preset.value === 'default' ? null : preset.value
@@ -101,7 +101,9 @@ describe('header theme control', () => {
     )
 
     await user.click(screen.getByRole('button', { name: 'Color preset' }))
-    await user.click(screen.getByRole('menuitem', { name: 'preset.custom' }))
+    await user.click(
+      screen.getByRole('menuitemradio', { name: 'preset.custom' })
+    )
 
     expect(document.body).toHaveAttribute('data-theme-preset', 'custom')
     expect(openSettings).toHaveBeenCalledOnce()

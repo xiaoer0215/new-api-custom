@@ -397,6 +397,11 @@ export function PaymentMethodsVisualEditor({
         </div>
       </div>
 
+      <p className='text-muted-foreground text-sm'>
+        {t(
+          'Administrators are exempt from the minimum top-up and user ID range set for each payment method.'
+        )}
+      </p>
       {filteredMethods.length === 0 ? (
         <div className='text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm'>
           {searchText
@@ -538,6 +543,7 @@ export function PaymentMethodsVisualEditor({
                         type='button'
                         variant='ghost'
                         size='sm'
+                        aria-label={t('Edit')}
                         onClick={(e) => {
                           e.preventDefault()
                           e.stopPropagation()
@@ -551,6 +557,7 @@ export function PaymentMethodsVisualEditor({
                         type='button'
                         variant='ghost'
                         size='sm'
+                        aria-label={t('Delete')}
                         onClick={(e) => {
                           e.preventDefault()
                           e.stopPropagation()
@@ -587,6 +594,17 @@ export function PaymentMethodsVisualEditor({
                           {t('Min Top-up:')}
                         </span>
                         <span className='font-mono'>{method.min_topup}</span>
+                      </div>
+                    )}
+                    {(method.show_from_user_id || method.show_to_user_id) && (
+                      <div className='flex flex-wrap items-center gap-2'>
+                        <span className='text-muted-foreground min-w-20'>
+                          {t('User ID range')}
+                        </span>
+                        <span className='font-mono break-all'>
+                          {method.show_from_user_id || t('All')} -{' '}
+                          {method.show_to_user_id || t('All')}
+                        </span>
                       </div>
                     )}
                   </div>

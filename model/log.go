@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -135,6 +136,32 @@ func ensureLogRequestId(log *Log) {
 	}
 }
 
+var consumeLogCreatedHook struct {
+	sync.RWMutex
+	callback func(*Log)
+}
+
+// SetConsumeLogCreatedHook registers a non-blocking observer for persisted
+// consume logs. The callback runs after the log insert succeeds and must not
+// perform database or network work on the request path.
+func SetConsumeLogCreatedHook(callback func(*Log)) {
+	consumeLogCreatedHook.Lock()
+	consumeLogCreatedHook.callback = callback
+	consumeLogCreatedHook.Unlock()
+}
+
+func notifyConsumeLogCreated(log *Log) {
+	if log == nil || log.Type != LogTypeConsume || log.ChannelId <= 0 {
+		return
+	}
+	consumeLogCreatedHook.RLock()
+	callback := consumeLogCreatedHook.callback
+	consumeLogCreatedHook.RUnlock()
+	if callback != nil {
+		callback(log)
+	}
+}
+
 func createLog(log *Log) error {
 	ensureLogRequestId(log)
 	if err := LOG_DB.Create(log).Error; err != nil {
@@ -143,6 +170,7 @@ func createLog(log *Log) error {
 	if log != nil && log.ChannelId > 0 && (log.Type == LogTypeConsume || log.Type == LogTypeError) {
 		NotifyChannelMonitorLogChanged(log.ChannelId)
 	}
+	notifyConsumeLogCreated(log)
 	return nil
 }
 
@@ -856,9 +884,24 @@ func DeleteOldLogBatch(ctx context.Context, targetTimestamp int64, limit int) (i
 		return total, nil
 	}
 
-	result := LOG_DB.WithContext(ctx).Where("created_at < ?", targetTimestamp).Limit(limit).Delete(&Log{})
-	if nil != result.Error {
-		return 0, result.Error
+	// A SQL DELETE with LIMIT is dialect-dependent. Select the exact page first
+	// so its wallet debits and its deletion commit together on every SQL backend.
+	var removed int64
+	err := LOG_DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var ids []int
+		if err := tx.Model(&Log{}).Where("created_at < ?", targetTimestamp).
+			Order("created_at, id").Limit(min(limit, 500)).Pluck("id", &ids).Error; err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		result := tx.Where("id IN ? AND created_at < ?", ids, targetTimestamp).Delete(&Log{})
+		removed = result.RowsAffected
+		return result.Error
+	})
+	if err != nil {
+		return 0, err
 	}
-	return result.RowsAffected, nil
+	return removed, nil
 }

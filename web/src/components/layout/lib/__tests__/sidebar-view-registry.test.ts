@@ -7,6 +7,7 @@ describe('sidebar view registry', () => {
     for (const pathname of [
       '/admin/ops-center',
       '/admin/upstream-monitor',
+      '/admin/cost-margin',
       '/admin/account-ops',
       '/admin/channel-operations',
       '/channels',

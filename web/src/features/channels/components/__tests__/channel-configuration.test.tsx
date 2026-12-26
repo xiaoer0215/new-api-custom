@@ -1149,8 +1149,20 @@ test.each(['create', 'edit'] as const)(
   'VolcEngine %s exposes upstream discovery and lets users select fetched models',
   async (mode) => {
     editingChannel.type = 45
-    const post = vi.spyOn(api, 'post').mockResolvedValue({
-      data: { success: true, data: ['upstream-model'] },
+    const post = vi.spyOn(api, 'post').mockImplementation(async (url) => {
+      if (url === '/api/channel/fetch_models') {
+        return { data: { success: true, data: ['upstream-model'] } }
+      }
+      return {
+        data: {
+          success: true,
+          data: {
+            results: [
+              { model: 'upstream-model', available: true, latency_ms: 1 },
+            ],
+          },
+        },
+      }
     })
     const user = userEvent.setup()
     render(
@@ -1170,10 +1182,10 @@ test.each(['create', 'edit'] as const)(
     const fetch = screen.getByRole('button', { name: 'Fetch from Upstream' })
     expect(fetch).toBeEnabled()
     await user.click(fetch)
-    await user.click(
-      await screen.findByRole('checkbox', { name: 'upstream-model' })
-    )
-    expect(screen.getByRole('button', { name: 'upstream-model' })).toBeVisible()
+    const model = await screen.findByRole('checkbox', {
+      name: 'upstream-model',
+    })
+    expect(model).toHaveAttribute('aria-disabled', 'true')
     if (mode === 'create') {
       expect(post).toHaveBeenCalledWith(
         '/api/channel/fetch_models',
@@ -1191,6 +1203,21 @@ test.each(['create', 'edit'] as const)(
       )
       expect(post).not.toHaveBeenCalled()
     }
+    await user.click(
+      screen.getByRole('button', { name: 'Test model availability' })
+    )
+    expect(post).toHaveBeenCalledWith(
+      mode === 'edit'
+        ? '/api/channel/42/models/probe'
+        : '/api/channel/models/probe',
+      expect.objectContaining({ models: ['upstream-model'] }),
+      expect.anything()
+    )
+    await waitFor(() =>
+      expect(model).not.toHaveAttribute('aria-disabled', 'true')
+    )
+    await user.click(model)
+    expect(screen.getByRole('button', { name: 'upstream-model' })).toBeVisible()
   }
 )
 

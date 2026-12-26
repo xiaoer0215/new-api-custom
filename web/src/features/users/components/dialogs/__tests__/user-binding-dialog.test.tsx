@@ -25,6 +25,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import {
   afterAll,
   afterEach,
@@ -68,7 +69,11 @@ function renderWithQueryClient(
   )
 }
 
-type ApiMethod = (url: string) => Promise<{ data: unknown }>
+type ApiMethod = (
+  url: string,
+  dataOrConfig?: unknown,
+  config?: unknown
+) => Promise<{ data: unknown }>
 type MockableApi = {
   get: ApiMethod
   post: ApiMethod
@@ -164,6 +169,8 @@ afterEach(() => {
 describe('UserBindingDialog built-in bindings', () => {
   test('submits every built-in provider type accepted by the backend', async () => {
     const deletedUrls: string[] = []
+    const deleteConfigs: unknown[] = []
+    const verifiedRequests: unknown[] = []
     apiClient.get = async (url) => {
       switch (url) {
         case '/api/user/7':
@@ -190,8 +197,9 @@ describe('UserBindingDialog built-in bindings', () => {
           throw new Error(`Unexpected GET ${url}`)
       }
     }
-    apiClient.post = async (url) => {
+    apiClient.post = async (url, data) => {
       if (url !== '/api/verify') throw new Error(`Unexpected POST ${url}`)
+      verifiedRequests.push(data)
       return {
         data: {
           success: true,
@@ -204,8 +212,9 @@ describe('UserBindingDialog built-in bindings', () => {
         },
       }
     }
-    apiClient.delete = async (url) => {
+    apiClient.delete = async (url, config) => {
       deletedUrls.push(url)
+      deleteConfigs.push(config)
       return { data: { success: true, message: 'success' } }
     }
 
@@ -231,6 +240,16 @@ describe('UserBindingDialog built-in bindings', () => {
       await waitFor(() => {
         expect(deletedUrls.at(-1)).toBe(`/api/user/7/bindings/${bindingType}`)
       })
+      expect(verifiedRequests.at(-1)).toEqual(
+        expect.objectContaining({
+          scope: 'admin.user.binding.clear',
+          context: { user_id: 7, binding_type: bindingType },
+        })
+      )
+      expect(deleteConfigs.at(-1)).toEqual({
+        headers: { 'X-Security-Proof': 'binding-proof' },
+        singleUseAuthorization: true,
+      })
       await waitFor(() => {
         expect(
           screen.queryByRole('button', { name: 'Confirm Unbind' })
@@ -239,6 +258,100 @@ describe('UserBindingDialog built-in bindings', () => {
     }
 
     expect(deletedUrls).toHaveLength(expectedBindings.length)
+  })
+
+  test('cancelling unbind verification leaves the binding intact', async () => {
+    apiClient.get = async (url) => {
+      if (url === '/api/user/7') return { data: { success: true, data: user } }
+      if (url === '/api/user/7/oauth/bindings') {
+        return { data: { success: true, data: [] } }
+      }
+      if (url === '/api/status') {
+        return { data: { success: true, data: { github_oauth: true } } }
+      }
+      if (url === '/api/verify/methods') return verificationMethods
+      throw new Error(`Unexpected GET ${url}`)
+    }
+    const post = vi.fn(async () => ({
+      data: {
+        success: true,
+        data: {
+          proof_token: 'binding-proof',
+          method: '2fa',
+          scope: 'admin.user.binding.clear',
+          expires_at: Math.floor(Date.now() / 1000) + 60,
+        },
+      },
+    }))
+    apiClient.post = post
+    const remove = vi.fn(async () => ({ data: { success: true } }))
+    apiClient.delete = remove
+    const actor = userEvent.setup()
+
+    renderWithQueryClient(
+      <UserBindingDialog open userId={7} onOpenChange={() => undefined} />
+    )
+
+    await screen.findByText('bound-user (ID: 7)')
+    await actor.click(findUnbindButton('Email'))
+    await actor.click(screen.getByRole('button', { name: 'Confirm Unbind' }))
+    await screen.findByLabelText('Authenticator code or backup code')
+    await actor.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(post).not.toHaveBeenCalled()
+    expect(remove).not.toHaveBeenCalled()
+    expect(screen.getByText('user@example.com')).toBeVisible()
+  })
+
+  test('does not reopen unbind confirmation while the verified request is pending', async () => {
+    apiClient.get = async (url) => {
+      if (url === '/api/user/7') return { data: { success: true, data: user } }
+      if (url === '/api/user/7/oauth/bindings') {
+        return { data: { success: true, data: [] } }
+      }
+      if (url === '/api/status') {
+        return { data: { success: true, data: { github_oauth: true } } }
+      }
+      if (url === '/api/verify/methods') return verificationMethods
+      throw new Error(`Unexpected GET ${url}`)
+    }
+    apiClient.post = async () => ({
+      data: {
+        success: true,
+        data: {
+          proof_token: 'binding-proof',
+          method: '2fa',
+          scope: 'admin.user.binding.clear',
+          expires_at: Math.floor(Date.now() / 1000) + 60,
+        },
+      },
+    })
+    let resolveDelete: (() => void) | undefined
+    apiClient.delete = async () =>
+      new Promise((resolve) => {
+        resolveDelete = () => resolve({ data: { success: true } })
+      })
+
+    renderWithQueryClient(
+      <UserBindingDialog open userId={7} onOpenChange={() => undefined} />
+    )
+
+    await screen.findByText('bound-user (ID: 7)')
+    fireEvent.click(findUnbindButton('Email'))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Unbind' }))
+    await completeUnbindVerification()
+
+    await waitFor(() => expect(resolveDelete).toBeDefined())
+    expect(
+      screen.queryByRole('button', { name: 'Confirm Unbind' })
+    ).not.toBeInTheDocument()
+
+    await act(async () => resolveDelete?.())
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: 'Confirm Unbind' })
+      ).not.toBeInTheDocument()
+    })
   })
 })
 
