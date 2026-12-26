@@ -385,6 +385,14 @@ export function CustomUpdateSection() {
                               disabled={version === status.current_version}
                             >
                               {version}
+                              {version === status.previous_version && (
+                                <Badge
+                                  variant='info'
+                                  className='ml-auto h-5 px-1.5 text-[0.7rem]'
+                                >
+                                  {t('Previously used')}
+                                </Badge>
+                              )}
                               {version === status.current_version
                                 ? ` · ${t('Currently installed')}`
                                 : ''}

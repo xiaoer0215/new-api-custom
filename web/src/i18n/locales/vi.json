@@ -8589,6 +8589,7 @@
     "Previous five custom releases": "Năm phiên bản tùy chỉnh trước đó",
     "Install selected custom version": "Cài đặt phiên bản tùy chỉnh đã chọn",
     "Currently installed": "Đang cài đặt",
+    "Previously used": "Phiên bản đã dùng trước đây",
     "Historical versions require the current custom update service. Install the latest release first, then check again.": "Cần phiên bản mới nhất của dịch vụ cập nhật tùy chỉnh để chọn bản cũ hơn. Hãy cài đặt bản phát hành mới nhất rồi kiểm tra lại.",
     "No earlier custom releases are available.": "Không có bản phát hành tùy chỉnh nào cũ hơn.",
     "Root": "Root",

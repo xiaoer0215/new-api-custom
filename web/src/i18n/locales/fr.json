@@ -8589,6 +8589,7 @@
     "Previous five custom releases": "Cinq versions personnalisées précédentes",
     "Install selected custom version": "Installer la version personnalisée sélectionnée",
     "Currently installed": "Actuellement installée",
+    "Previously used": "Version utilisée précédemment",
     "Historical versions require the current custom update service. Install the latest release first, then check again.": "Les versions précédentes nécessitent la version actuelle du service de mise à jour personnalisé. Installez d’abord la dernière version, puis vérifiez à nouveau.",
     "No earlier custom releases are available.": "Aucune version personnalisée antérieure n’est disponible.",
     "Root": "Root",

@@ -161,6 +161,14 @@ test('installs a selected version from the five previous custom releases', async
       })
     ).not.toBeInTheDocument()
     await actor.click(select)
+    expect(
+      screen.getByRole('option', {
+        name: /v1\.0\.5.*Previously used/,
+      })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('option', { name: 'v1.0.4' })
+    ).not.toHaveTextContent('Previously used')
     await actor.click(await screen.findByRole('option', { name: 'v1.0.8' }))
     await actor.click(
       screen.getByRole('button', { name: 'Install selected custom version' })

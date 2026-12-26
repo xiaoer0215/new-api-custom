@@ -8589,6 +8589,7 @@
     "Previous five custom releases": "最近五個歷史版本",
     "Install selected custom version": "安裝所選自訂版本",
     "Currently installed": "目前已安裝",
+    "Previously used": "上個使用版本",
     "Historical versions require the current custom update service. Install the latest release first, then check again.": "歷史版本需要目前版本的自訂更新服務支援。請先安裝最新版本，再重新檢查。",
     "No earlier custom releases are available.": "沒有更早的自訂發布版本。",
     "Root": "Root",
