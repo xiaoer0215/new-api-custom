@@ -8589,6 +8589,8 @@
     "Previous five custom releases": "直近5件の過去バージョン",
     "Install selected custom version": "選択したカスタムバージョンをインストール",
     "Currently installed": "現在インストール済み",
+    "Historical versions require the current custom update service. Install the latest release first, then check again.": "履歴バージョンを使うには、最新のカスタム更新サービスが必要です。先に最新バージョンをインストールして、再度確認してください。",
+    "No earlier custom releases are available.": "これより前のカスタムリリースはありません。",
     "Root": "Root",
     "Root Diagnostics": "Root 診断",
     "Rose Garden": "ローズガーデン",

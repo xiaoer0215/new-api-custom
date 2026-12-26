@@ -346,6 +346,21 @@ export function CustomUpdateSection() {
                     </div>
                   )}
                   <div className='flex w-full flex-wrap items-center gap-2'>
+                    {release?.update_available &&
+                      latest &&
+                      release.previous_releases === undefined &&
+                      !remote.isFetching && (
+                        <p className='text-muted-foreground w-full text-xs'>
+                          {t(
+                            'Historical versions require the current custom update service. Install the latest release first, then check again.'
+                          )}
+                        </p>
+                      )}
+                    {release?.previous_releases?.length === 0 && (
+                      <p className='text-muted-foreground w-full text-xs'>
+                        {t('No earlier custom releases are available.')}
+                      </p>
+                    )}
                     <Select
                       value={historicalVersion || null}
                       onValueChange={(value) =>

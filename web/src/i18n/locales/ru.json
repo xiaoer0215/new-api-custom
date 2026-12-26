@@ -8589,6 +8589,8 @@
     "Previous five custom releases": "Пять предыдущих пользовательских версий",
     "Install selected custom version": "Установить выбранную пользовательскую версию",
     "Currently installed": "Установлена сейчас",
+    "Historical versions require the current custom update service. Install the latest release first, then check again.": "Для выбора предыдущих версий требуется актуальная служба пользовательских обновлений. Сначала установите последний выпуск, затем проверьте снова.",
+    "No earlier custom releases are available.": "Более ранних пользовательских выпусков нет.",
     "Root": "Root",
     "Root Diagnostics": "Диагностика Root",
     "Rose Garden": "Розовый сад",

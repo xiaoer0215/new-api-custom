@@ -8589,6 +8589,8 @@
     "Previous five custom releases": "Previous five custom releases",
     "Install selected custom version": "Install selected custom version",
     "Currently installed": "Currently installed",
+    "Historical versions require the current custom update service. Install the latest release first, then check again.": "Historical versions require the current custom update service. Install the latest release first, then check again.",
+    "No earlier custom releases are available.": "No earlier custom releases are available.",
     "Root": "Root",
     "Root Diagnostics": "Root Diagnostics",
     "Rose Garden": "Rose Garden",

@@ -8589,6 +8589,8 @@
     "Previous five custom releases": "最近五个历史版本",
     "Install selected custom version": "安装所选自定义版本",
     "Currently installed": "当前已安装",
+    "Historical versions require the current custom update service. Install the latest release first, then check again.": "历史版本需要当前版本的自定义更新服务支持。请先安装最新版本，再重新检查。",
+    "No earlier custom releases are available.": "没有更早的自定义发布版本。",
     "Root": "Root",
     "Root Diagnostics": "Root 诊断",
     "Rose Garden": "玫瑰花园",

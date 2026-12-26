@@ -181,3 +181,87 @@ test('installs a selected version from the five previous custom releases', async
     client.clear()
   }
 })
+
+test('explains the prerequisite when the running service does not provide the release list', async () => {
+  const status = {
+    configured: true,
+    worker_ready: true,
+    repository: 'owner/repo',
+    current_version: 'v1.0.39',
+  }
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: status },
+  })
+  vi.spyOn(api, 'post').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        ...status,
+        latest_version: 'v1.0.40-beta.2',
+        update_available: true,
+      },
+    },
+  })
+  const client = new QueryClient()
+  const view = render(
+    <QueryClientProvider client={client}>
+      <CustomUpdateSection />
+    </QueryClientProvider>
+  )
+  try {
+    expect(
+      await screen.findByText(
+        'Historical versions require the current custom update service. Install the latest release first, then check again.'
+      )
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Install custom release' })
+    ).toBeEnabled()
+    expect(
+      screen.getByRole('button', { name: 'Install selected custom version' })
+    ).toBeDisabled()
+  } finally {
+    view.unmount()
+    client.clear()
+  }
+})
+
+test('reports when a supported release has no earlier custom releases', async () => {
+  const status = {
+    configured: true,
+    worker_ready: true,
+    repository: 'owner/repo',
+    current_version: 'v1.0.6',
+  }
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: status },
+  })
+  vi.spyOn(api, 'post').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        ...status,
+        latest_version: 'v1.0.6',
+        previous_releases: [],
+        update_available: false,
+      },
+    },
+  })
+  const client = new QueryClient()
+  const view = render(
+    <QueryClientProvider client={client}>
+      <CustomUpdateSection />
+    </QueryClientProvider>
+  )
+  try {
+    expect(
+      await screen.findByText('No earlier custom releases are available.')
+    ).toBeVisible()
+    expect(
+      screen.getByRole('combobox', { name: 'Previous five custom releases' })
+    ).toBeDisabled()
+  } finally {
+    view.unmount()
+    client.clear()
+  }
+})

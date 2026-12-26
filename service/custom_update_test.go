@@ -66,6 +66,16 @@ func TestCustomReleaseHistoryReturnsLatestAndFiveNewestPreviousVersions(t *testi
 	assert.Equal(t, []string{"v1.0.8", "v1.0.7", "v1.0.6", "v1.0.5", "v1.0.4"}, previous)
 }
 
+func TestCustomReleaseHistoryWithoutEarlierVersionsReturnsEmptyList(t *testing.T) {
+	latest, previous, err := selectCustomReleaseHistory(strings.NewReader(`[
+		{"tag_name":"v1.0.40-beta.2"}
+	]`))
+	require.NoError(t, err)
+	require.Equal(t, "v1.0.40-beta.2", latest.Tag)
+	require.NotNil(t, previous)
+	assert.Empty(t, previous)
+}
+
 func TestCustomReleaseApplyAllowsLatestAndFivePreviousOnly(t *testing.T) {
 	status := CustomUpdateStatus{
 		CurrentVersion:   "v1.0.3",

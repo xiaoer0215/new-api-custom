@@ -31,7 +31,7 @@ type CustomUpdateStatus struct {
 	CurrentVersion      string           `json:"current_version"`
 	LatestVersion       string           `json:"latest_version,omitempty"`
 	ReleaseNotes        string           `json:"release_notes,omitempty"`
-	PreviousReleases    []string         `json:"previous_releases,omitempty"`
+	PreviousReleases    []string         `json:"previous_releases"`
 	PreviousVersion     string           `json:"previous_version,omitempty"`
 	BackupStorage       *rollbackStorage `json:"backup_storage,omitempty"`
 	Phase               string           `json:"phase"`
@@ -222,7 +222,7 @@ func selectCustomReleaseHistory(body io.Reader) (customRelease, []string, error)
 	}
 	sort.Slice(valid, func(i, j int) bool { return newerRelease(valid[i].Tag, valid[j].Tag) })
 	if len(valid) == 0 {
-		return customRelease{}, nil, nil
+		return customRelease{}, []string{}, nil
 	}
 	latest := valid[0]
 	const previousReleaseLimit = 5
