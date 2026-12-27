@@ -18,6 +18,7 @@ import { Segments } from './controls'
 import { useMarginFormat } from './format'
 import { metrics, scale, type Report } from './ledger'
 import type { ChangeSearch, MarginSearch } from './search'
+import { UnallocatedCosts } from './unallocated-costs'
 
 type SummaryProps = {
   data: Report
@@ -166,6 +167,9 @@ export function MarginSummary({ data, search, change }: SummaryProps) {
             ready.length > 0 &&
             t('Only reconciled calls are included in the totals.')}
         </div>
+      )}
+      {data.unallocatedCosts.length > 0 && (
+        <UnallocatedCosts intervals={data.unallocatedCosts} />
       )}
     </Card>
   )

@@ -50,6 +50,55 @@ describe('cost equation', () => {
     expect(change).toHaveBeenCalledWith({ panel: 'compare' })
   })
 
+  it('shows unallocated amounts separately and leaves the initial baseline unknown', () => {
+    const interval = {
+      channel_id: 224,
+      channel_name: 'Example',
+      from_sampled_at: now,
+      to_sampled_at: now + 120,
+      amount: 0.00627662,
+      reason: 'multiple_pending_calls',
+      calls: 3,
+    }
+    const data = report(
+      {
+        items: [],
+        earliest: 0,
+        unallocatedCosts: [
+          interval,
+          {
+            ...interval,
+            from_sampled_at: 0,
+            to_sampled_at: now,
+            reason: 'baseline_unattributed_history',
+            amount: null,
+          },
+        ],
+      },
+      periods(now)[0]
+    )
+    render(<MarginSummary data={data} search={{}} change={vi.fn()} />)
+    const button = screen.getByRole('button', {
+      name: /Unallocated upstream cost/,
+    })
+    expect(button).toHaveTextContent('$0.00627662')
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      screen.getByText(/Excluded from per-call costs and margin/)
+    ).toBeVisible()
+    fireEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    const list = within(
+      screen.getByRole('list', { name: 'Unallocated upstream cost' })
+    )
+    expect(list.getByText('Multiple calls in one sample')).toBeVisible()
+    expect(list.getByText('History before the first sample')).toBeVisible()
+    expect(list.getByText('—')).toBeVisible()
+    expect(list.getByText('$0.00627662')).toBeVisible()
+    fireEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('shows known spend, leaves unknown costs blank and reports the pending count', () => {
     const data = report(
       { items: [{ ...call, cost: null, source: 'unknown' }], earliest: 0 },

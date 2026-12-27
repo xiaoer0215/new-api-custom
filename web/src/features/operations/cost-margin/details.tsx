@@ -303,6 +303,13 @@ function Allocation({ active }: { active: Entry }) {
                 calls: active.cost_batch.calls.toLocaleString(locale),
               }
             )}
+            {active.cost_batch.cross_channel && (
+              <span className='mt-1 block'>
+                {t(
+                  'This batch spans multiple channels. The amount cannot be assigned to any one channel.'
+                )}
+              </span>
+            )}
           </p>
         )}
       </section>

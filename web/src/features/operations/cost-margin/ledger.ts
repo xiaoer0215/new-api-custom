@@ -122,7 +122,10 @@ function summarizeWithBatches(rows: Entry[]) {
       }
     } else if (row.cost_batch) {
       const batch = row.cost_batch
-      const key = `${row.channel_id}:${batch.first_id}:${batch.last_id}`
+      // Older responses lack a batch ID. Log IDs are unique across channels.
+      const key = batch.id
+        ? `batch:${batch.id}`
+        : `${batch.first_id}:${batch.last_id}`
       const calls = batches.get(key)
       if (calls) calls.push(row)
       else batches.set(key, [row])
@@ -142,6 +145,8 @@ function summarizeWithBatches(rows: Entry[]) {
           row.id < batch.first_id ||
           row.id > batch.last_id ||
           row.cost_batch?.calls !== batch.calls ||
+          row.cost_batch.first_id !== batch.first_id ||
+          row.cost_batch.last_id !== batch.last_id ||
           row.cost_batch.cost !== batch.cost
       )
     ) {
@@ -216,6 +221,11 @@ export function report(data: Ledger, span: Interval) {
   return {
     span,
     entries,
+    // A shared ledger can supply several windows in a period comparison.
+    // Attribute each unsplit interval to the time its ending sample landed.
+    unallocatedCosts: (data.unallocatedCosts ?? []).filter(
+      (row) => row.to_sampled_at >= span.start && row.to_sampled_at < span.end
+    ),
     ready,
     partial,
     earliest: data.earliest,

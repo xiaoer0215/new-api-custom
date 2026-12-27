@@ -24,7 +24,7 @@ func usageLedgerDB(t *testing.T) *gorm.DB {
 		DB, LOG_DB = oldDB, oldLogDB
 		require.NoError(t, conn.Close())
 	})
-	require.NoError(t, db.AutoMigrate(&Log{}, &Sub2APIUsageCheckpoint{}, &Sub2APIUsageCostBatch{}, &OpenAIUsageCheckpoint{}))
+	require.NoError(t, db.AutoMigrate(&Log{}, &Sub2APIUsageCheckpoint{}, &Sub2APIUsageGroupCheckpoint{}, &Sub2APIUsageCostBatch{}, &Sub2APIUsageUnallocatedInterval{}, &OpenAIUsageCheckpoint{}, &OpenAIUsageUnallocatedInterval{}))
 	return db
 }
 
@@ -106,6 +106,71 @@ func TestReconcileOpenAIUsageKeepsSinglePendingLog(t *testing.T) {
 	cost, _ := ResolveMarginUpstreamCost(&call, nil)
 	require.NotNil(t, cost)
 	assert.InDelta(t, 0.05, *cost, 1e-12)
+}
+
+func TestReconcileOpenAIUsagePersistsUnallocatedMultiplePendingDeltaIdempotently(t *testing.T) {
+	db := usageLedgerDB(t)
+	ctx := context.Background()
+	start := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC).Unix()
+	require.False(t, func() bool {
+		matched, err := ReconcileOpenAIUsage(ctx, 11, start+10, "2026-12", 2)
+		require.NoError(t, err)
+		return matched
+	}())
+	require.NoError(t, db.Create(&[]Log{
+		{ChannelId: 11, Type: LogTypeConsume, CreatedAt: start + 11},
+		{ChannelId: 11, Type: LogTypeConsume, CreatedAt: start + 12},
+	}).Error)
+	matched, err := ReconcileOpenAIUsage(ctx, 11, start+20, "2026-12", 2.5)
+	require.NoError(t, err)
+	assert.False(t, matched)
+	var intervals []OpenAIUsageUnallocatedInterval
+	require.NoError(t, db.Find(&intervals).Error)
+	require.Len(t, intervals, 1)
+	assert.Equal(t, "multiple_pending_calls", intervals[0].Reason)
+	require.NotNil(t, intervals[0].Amount)
+	assert.InDelta(t, 0.5, *intervals[0].Amount, 1e-12)
+	assert.Equal(t, 2, intervals[0].Calls)
+	matched, err = ReconcileOpenAIUsage(ctx, 11, start+20, "2026-12", 2.5)
+	require.NoError(t, err)
+	assert.False(t, matched)
+	require.NoError(t, db.Find(&intervals).Error)
+	assert.Len(t, intervals, 1)
+	matched, err = ReconcileOpenAIUsage(ctx, 11, start+21, "2026-12", 2.7)
+	require.NoError(t, err)
+	assert.False(t, matched)
+	require.NoError(t, db.Order("id").Find(&intervals).Error)
+	require.Len(t, intervals, 2)
+	assert.Equal(t, "ambiguous_billing_window", intervals[1].Reason)
+	require.NotNil(t, intervals[1].Amount)
+	assert.InDelta(t, 0.2, *intervals[1].Amount, 1e-12)
+	var calls []Log
+	require.NoError(t, db.Find(&calls).Error)
+	for i := range calls {
+		cost, _ := ResolveMarginUpstreamCost(&calls[i], nil)
+		assert.Nil(t, cost, "an aggregate must not be assigned to a single call")
+	}
+}
+
+func TestReconcileOpenAIUsageRecordsBaselineHistoryAsUnallocated(t *testing.T) {
+	db := usageLedgerDB(t)
+	ctx := context.Background()
+	start := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC).Unix()
+	require.NoError(t, db.Create(&Log{ChannelId: 11, Type: LogTypeConsume, CreatedAt: start + 1}).Error)
+	matched, err := ReconcileOpenAIUsage(ctx, 11, start+10, "2026-12", 2)
+	require.NoError(t, err)
+	assert.False(t, matched)
+	var intervals []OpenAIUsageUnallocatedInterval
+	require.NoError(t, db.Find(&intervals).Error)
+	require.Len(t, intervals, 1)
+	assert.Equal(t, "baseline_unattributed_history", intervals[0].Reason)
+	assert.Equal(t, 1, intervals[0].Calls)
+	assert.Nil(t, intervals[0].Amount, "monthly cumulative usage is not a call-level bill")
+	matched, err = ReconcileOpenAIUsage(ctx, 11, start+10, "2026-12", 2)
+	require.NoError(t, err)
+	assert.False(t, matched)
+	require.NoError(t, db.Find(&intervals).Error)
+	assert.Len(t, intervals, 1)
 }
 
 func TestReconcileSub2APIUsageDailySkewRecoversWithoutSkippingLogs(t *testing.T) {
@@ -250,6 +315,12 @@ func TestReconcileSub2APIUsageLateChannelTestBill(t *testing.T) {
 	cost, _ := ResolveMarginUpstreamCost(&last, nil)
 	require.NotNil(t, cost)
 	assert.InDelta(t, 0.03, *cost, 1e-12, "a late test bill must not be added to user cost")
+	var intervals []Sub2APIUsageUnallocatedInterval
+	require.NoError(t, db.Find(&intervals).Error)
+	require.Len(t, intervals, 1)
+	assert.Equal(t, "channel_test", intervals[0].Reason)
+	assert.True(t, intervals[0].CostKnown)
+	assert.InDelta(t, 0.25, intervals[0].Cost, 1e-12)
 }
 
 func TestReconcileSub2APIUsageLateLogFromPreviousDay(t *testing.T) {

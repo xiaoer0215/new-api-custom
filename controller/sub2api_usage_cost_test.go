@@ -30,7 +30,7 @@ func TestActiveUsageRetriesFailedFirstSampleAndStopsAfterMatching(t *testing.T) 
 		model.DB, model.LOG_DB = oldDB, oldLogDB
 		require.NoError(t, conn.Close())
 	})
-	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Log{}, &model.Sub2APIUsageCheckpoint{}, &model.OpenAIUsageCheckpoint{}))
+	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Log{}, &model.Sub2APIUsageCheckpoint{}, &model.Sub2APIUsageGroupCheckpoint{}, &model.Sub2APIUsageCostBatch{}, &model.Sub2APIUsageUnallocatedInterval{}, &model.OpenAIUsageCheckpoint{}))
 	var ready atomic.Bool
 	var polls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

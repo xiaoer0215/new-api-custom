@@ -9,6 +9,47 @@ describe('cost report pages', () => {
   beforeEach(() => {
     get.mockReset()
   })
+  it('keeps first-page unallocated costs once when later pages only contain calls', async () => {
+    const interval = {
+      channel_id: 224,
+      channel_name: 'Example',
+      from_sampled_at: 155,
+      to_sampled_at: 165,
+      amount: 0.00627662,
+      calls: 2,
+      reason: 'multiple_pending_calls',
+    }
+    get
+      .mockResolvedValueOnce({
+        data: {
+          success: true,
+          data: {
+            items: [],
+            earliest: 120,
+            has_more: true,
+            next_id: 20,
+            unallocated_costs: [interval],
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          success: true,
+          data: { items: [], earliest: 120, has_more: false },
+        },
+      })
+    const pages: Ledger[] = []
+    const result = await fetchLedger(
+      150,
+      200,
+      new AbortController().signal,
+      (page) => pages.push(page)
+    )
+    expect(pages[0].unallocatedCosts).toEqual([interval])
+    expect(result.unallocatedCosts).toEqual([interval])
+    expect(result.items).toHaveLength(0)
+  })
+
   it('continues past a page containing only filtered channel tests', async () => {
     const signal = new AbortController().signal
     const call = {

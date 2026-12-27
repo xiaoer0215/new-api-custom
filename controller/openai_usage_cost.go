@@ -72,13 +72,23 @@ func sampleOpenAIUsage(ctx context.Context, channel *model.Channel, now time.Tim
 	// endpoint even though their channel type is OpenAI. Prefer it because it
 	// includes a request counter, which makes a single-call delta attributable.
 	if requests, actualCost, period, sub2Err := readSub2APIActualUsage(get, now); sub2Err == nil {
-		return model.ReconcileSub2APIUsage(ctx, channel.Id, now.Unix(), period, requests, actualCost)
+		return reconcileSub2APIUsageSample(ctx, channel, now, period, requests, actualCost)
 	} else {
 		// Once this key has a counted daily ledger, a temporary failure must
 		// not start a second, monthly ledger over the same calls.
+		groupKey, _, err := sub2APIUsageGroup(ctx, channel)
+		if err != nil {
+			return false, err
+		}
 		var existing int64
-		if err := model.DB.WithContext(ctx).Model(&model.Sub2APIUsageCheckpoint{}).
-			Where("channel_id = ?", channel.Id).Count(&existing).Error; err != nil {
+		if groupKey != "" {
+			err = model.DB.WithContext(ctx).Model(&model.Sub2APIUsageGroupCheckpoint{}).
+				Where("group_key = ?", groupKey).Count(&existing).Error
+		} else {
+			err = model.DB.WithContext(ctx).Model(&model.Sub2APIUsageCheckpoint{}).
+				Where("channel_id = ?", channel.Id).Count(&existing).Error
+		}
+		if err != nil {
 			return false, err
 		}
 		if existing != 0 {

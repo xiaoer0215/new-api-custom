@@ -190,6 +190,31 @@ describe('margin details', () => {
     ).toBeVisible()
   })
 
+  it('identifies a shared batch in the individual call sheet', async () => {
+    const shared: Entry = {
+      ...pending,
+      cost: null,
+      source: 'unknown',
+      cost_batch: {
+        id: 8,
+        cross_channel: true,
+        first_id: 91,
+        last_id: 92,
+        calls: 2,
+        cost: 0.08,
+      },
+    }
+    render(
+      <MarginDetails
+        data={report({ items: [shared], earliest: 0 }, today)}
+        search={{ panel: 'detail', call: 91 }}
+        change={vi.fn()}
+      />
+    )
+    const sheet = within(await screen.findByRole('dialog'))
+    expect(sheet.getByText(/This batch spans multiple channels/)).toBeVisible()
+  })
+
   it('shows compact summaries with a reachable details action on smaller screens', () => {
     const match = window.matchMedia.bind(window)
     vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({

@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"time"
 
@@ -78,7 +79,11 @@ func sampleChannelUpstreamCostLocked(ctx context.Context, channel *model.Channel
 		channel.IsMonitorManuallyBlocked() || channel.GetPriority() < 0 {
 		return false, nil
 	}
-	mutexValue, _ := upstreamCostSampler.channel.LoadOrStore(channel.Id, &sync.Mutex{})
+	lockKey := "channel:" + strconv.Itoa(channel.Id)
+	if groupKey := model.Sub2APIUsageGroupKey(channel); groupKey != "" {
+		lockKey = "sub2api-group:" + groupKey
+	}
+	mutexValue, _ := upstreamCostSampler.channel.LoadOrStore(lockKey, &sync.Mutex{})
 	mutex := mutexValue.(*sync.Mutex)
 	mutex.Lock()
 	defer mutex.Unlock()

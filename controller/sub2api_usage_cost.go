@@ -9,6 +9,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"gorm.io/gorm/clause"
 )
 
 // readSub2APIActualUsage reads the current API key's daily request count and
@@ -64,7 +65,50 @@ func sampleSub2APIUsage(ctx context.Context, channel *model.Channel, now time.Ti
 	if err != nil {
 		return false, err
 	}
-	return model.ReconcileSub2APIUsage(ctx, channel.Id, now.Unix(), period, requests, actualCost)
+	return reconcileSub2APIUsageSample(ctx, channel, now, period, requests, actualCost)
+}
+
+func reconcileSub2APIUsageSample(ctx context.Context, channel *model.Channel, now time.Time, period string, requests int64, actualCost float64) (bool, error) {
+	groupKey, channelIDs, err := sub2APIUsageGroup(ctx, channel)
+	if err != nil {
+		return false, err
+	}
+	sampledAt := now
+	age := time.Since(now)
+	if age >= 0 && age < 30*time.Second {
+		sampledAt = time.Now()
+		period = sampledAt.UTC().Format("2006-01-02")
+	}
+	if groupKey == "" {
+		return model.ReconcileSub2APIUsage(ctx, channel.Id, sampledAt.Unix(), period, requests, actualCost)
+	}
+	return model.ReconcileSub2APIUsageGroup(ctx, channel.Id, channelIDs, groupKey, sampledAt.Unix(), period, requests, actualCost)
+}
+
+func sub2APIUsageGroup(ctx context.Context, channel *model.Channel) (string, []int, error) {
+	if channel == nil {
+		return "", nil, nil
+	}
+	groupKey := model.Sub2APIUsageGroupKey(channel)
+	if groupKey == "" || model.DB == nil {
+		return "", []int{channel.Id}, nil
+	}
+	var channels []model.Channel
+	if err := model.DB.WithContext(ctx).
+		Where(clause.Eq{Column: clause.Column{Name: "key"}, Value: channel.Key}).
+		Find(&channels).Error; err != nil {
+		return "", nil, err
+	}
+	channelIDs := make([]int, 0, 2)
+	for i := range channels {
+		if !channels[i].ChannelInfo.IsMultiKey && model.Sub2APIUsageGroupKey(&channels[i]) == groupKey {
+			channelIDs = append(channelIDs, channels[i].Id)
+		}
+	}
+	if len(channelIDs) < 2 {
+		return "", []int{channel.Id}, nil
+	}
+	return groupKey, channelIDs, nil
 }
 
 func sampleSub2APIActualUsageForChannels(ctx context.Context, now time.Time) error {
@@ -72,10 +116,23 @@ func sampleSub2APIActualUsageForChannels(ctx context.Context, now time.Time) err
 	if err := model.DB.WithContext(ctx).Where("status = ?", common.ChannelStatusEnabled).Find(&channels).Error; err != nil {
 		return err
 	}
+	seenGroups := make(map[string]struct{})
 	for i := range channels {
 		if channels[i].MonitorBalanceProtocol() != "sub2api" {
 			continue
 		}
+		groupKey := model.Sub2APIUsageGroupKey(&channels[i])
+		if groupKey != "" && channels[i].ChannelInfo.IsMultiKey {
+			groupKey = ""
+		}
+		groupID := groupKey
+		if groupID == "" {
+			groupID = fmt.Sprintf("channel:%d", channels[i].Id)
+		}
+		if _, seen := seenGroups[groupID]; seen {
+			continue
+		}
+		seenGroups[groupID] = struct{}{}
 		matched, err := sampleChannelUpstreamCostLocked(ctx, &channels[i], now, false)
 		if err != nil {
 			common.SysError(common.LogText("Sub2API actual-cost sample failed for channel %d: %v", channels[i].Id, err))

@@ -68,7 +68,7 @@ func openCostMarginTestDB(t *testing.T) *gorm.DB {
 		DB, LOG_DB = oldDB, oldLogDB
 		assert.NoError(t, conn.Close())
 	})
-	require.NoError(t, db.AutoMigrate(&User{}, &TopUp{}, &AffiliateCommissionRecord{}, &Log{}, &Channel{}, &Sub2APIUsageCostBatch{}, &CostMarginWalletDebit{}))
+	require.NoError(t, db.AutoMigrate(&User{}, &TopUp{}, &AffiliateCommissionRecord{}, &Log{}, &Channel{}, &Sub2APIUsageCostBatch{}, &Sub2APIUsageUnallocatedInterval{}, &OpenAIUsageUnallocatedInterval{}, &CostMarginWalletDebit{}))
 	return db
 }
 
@@ -243,6 +243,52 @@ func TestGetCostMarginHidesBatchContainingChannelTests(t *testing.T) {
 	for _, item := range page.Items {
 		assert.Nil(t, item.CostBatch, "a batch containing channel tests must not be shown on call details")
 	}
+}
+
+func TestGetCostMarginReturnsUnallocatedIntervalsOnlyOnFirstPageAndInRange(t *testing.T) {
+	db := openCostMarginTestDB(t)
+	require.NoError(t, db.Create(&Channel{Id: 11, Name: "OpenAI channel"}).Error)
+	firstAmount, secondAmount := 0.5, 0.2
+	require.NoError(t, db.Create(&[]OpenAIUsageUnallocatedInterval{
+		{ChannelID: 11, Period: "2026-12", ToSampledAt: 20, Amount: &firstAmount, Reason: "multiple_pending_calls", Calls: 2},
+		{ChannelID: 11, Period: "2026-12", ToSampledAt: 30, Amount: &secondAmount, Reason: "unmatched_upstream_delta", Calls: 0},
+	}).Error)
+
+	page, err := GetCostMargin(context.Background(), 10, 30, 0)
+	require.NoError(t, err)
+	require.Len(t, page.UnallocatedCosts, 1)
+	assert.Equal(t, "OpenAI channel", page.UnallocatedCosts[0].ChannelName)
+	require.NotNil(t, page.UnallocatedCosts[0].Amount)
+	assert.InDelta(t, 0.5, *page.UnallocatedCosts[0].Amount, 1e-12)
+
+	continued, err := GetCostMargin(context.Background(), 10, 30, 1)
+	require.NoError(t, err)
+	assert.Empty(t, continued.UnallocatedCosts)
+}
+
+func TestGetCostMarginIncludesSub2APIUnallocatedIntervals(t *testing.T) {
+	db := openCostMarginTestDB(t)
+	require.NoError(t, db.Create(&[]Channel{
+		{Id: 11, Name: "Shared channel A"},
+		{Id: 12, Name: "Shared channel B"},
+	}).Error)
+	require.NoError(t, db.Create(&[]Sub2APIUsageUnallocatedInterval{
+		{ChannelID: 11, GroupKey: "shared", ChannelIDs: "[11,12]", Period: "2026-12-26", SampledAt: 20, FromSampledAt: 10, Cost: 0.4, CostKnown: true, Reason: "stable_usage_log_mismatch", LocalLogs: 2},
+		{ChannelID: 11, GroupKey: "shared", ChannelIDs: "[11,12]", Period: "2026-12-26", SampledAt: 30, FromSampledAt: 20, Cost: 0, CostKnown: false, Reason: "legacy_group_migration", LocalLogs: 1},
+	}).Error)
+
+	page, err := GetCostMargin(context.Background(), 10, 30, 0)
+	require.NoError(t, err)
+	require.Len(t, page.UnallocatedCosts, 1)
+	assert.Equal(t, "Shared channel A, Shared channel B", page.UnallocatedCosts[0].ChannelName)
+	assert.Equal(t, []int{11, 12}, page.UnallocatedCosts[0].ChannelIDs)
+	require.NotNil(t, page.UnallocatedCosts[0].Amount)
+	assert.InDelta(t, 0.4, *page.UnallocatedCosts[0].Amount, 1e-12)
+
+	page, err = GetCostMargin(context.Background(), 10, 31, 0)
+	require.NoError(t, err)
+	require.Len(t, page.UnallocatedCosts, 2)
+	assert.Nil(t, page.UnallocatedCosts[1].Amount, "a migration baseline has no attributable amount")
 }
 
 func TestCostMarginRetentionPreservesFIFOAndCommission(t *testing.T) {

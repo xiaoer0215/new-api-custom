@@ -2,10 +2,12 @@ package model
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 )
@@ -13,10 +15,11 @@ import (
 // CostMarginPage is the read-only response consumed by the cost and margin
 // report. Amounts are expressed in USD and rates are percentages.
 type CostMarginPage struct {
-	Items    []CostMarginItem `json:"items"`
-	Earliest int64            `json:"earliest"`
-	HasMore  bool             `json:"has_more"`
-	NextID   int              `json:"next_id"`
+	Items            []CostMarginItem        `json:"items"`
+	Earliest         int64                   `json:"earliest"`
+	HasMore          bool                    `json:"has_more"`
+	NextID           int                     `json:"next_id"`
+	UnallocatedCosts []CostMarginUnallocated `json:"unallocated_costs,omitempty"`
 }
 
 const costMarginPageSize = 200
@@ -38,10 +41,26 @@ type CostMarginItem struct {
 }
 
 type CostMarginCostBatch struct {
-	FirstID int     `json:"first_id"`
-	LastID  int     `json:"last_id"`
-	Calls   int     `json:"calls"`
-	Cost    float64 `json:"cost"`
+	ID           int     `json:"id"`
+	FirstID      int     `json:"first_id"`
+	LastID       int     `json:"last_id"`
+	Calls        int     `json:"calls"`
+	Cost         float64 `json:"cost"`
+	CrossChannel bool    `json:"cross_channel"`
+}
+
+// CostMarginUnallocated records an upstream cumulative-cost interval that
+// could not be attributed to one consume log. It is deliberately separate
+// from CostMarginItem.Cost so it cannot inflate a per-call margin.
+type CostMarginUnallocated struct {
+	ChannelID     int      `json:"channel_id"`
+	ChannelIDs    []int    `json:"channel_ids,omitempty"`
+	ChannelName   string   `json:"channel_name"`
+	FromSampledAt int64    `json:"from_sampled_at"`
+	ToSampledAt   int64    `json:"to_sampled_at"`
+	Amount        *float64 `json:"amount"`
+	Reason        string   `json:"reason"`
+	Calls         int      `json:"calls"`
 }
 
 type CostMarginPortion struct {
@@ -273,13 +292,103 @@ func GetCostMargin(ctx context.Context, start, end int64, beforeID int) (*CostMa
 		return nil, err
 	}
 	page := &CostMarginPage{Items: make([]CostMarginItem, 0, min(len(logs), costMarginPageSize))}
+	if beforeID == 0 {
+		var intervals []OpenAIUsageUnallocatedInterval
+		if err := DB.WithContext(ctx).
+			Where("to_sampled_at >= ? AND to_sampled_at < ?", start, end).
+			Order("to_sampled_at asc, id asc").Find(&intervals).Error; err != nil {
+			return nil, err
+		}
+		unallocated := make([]CostMarginUnallocated, 0, len(intervals))
+		channelIDs := make(map[int]struct{}, len(intervals))
+		for _, interval := range intervals {
+			if interval.ChannelID > 0 {
+				channelIDs[interval.ChannelID] = struct{}{}
+			}
+			unallocated = append(unallocated, CostMarginUnallocated{
+				ChannelID: interval.ChannelID, ChannelIDs: []int{interval.ChannelID},
+				FromSampledAt: interval.FromSampledAt, ToSampledAt: interval.ToSampledAt,
+				Amount: interval.Amount, Reason: interval.Reason, Calls: interval.Calls,
+			})
+		}
+		var sub2Intervals []Sub2APIUsageUnallocatedInterval
+		if err := DB.WithContext(ctx).
+			Where("sampled_at >= ? AND sampled_at < ?", start, end).
+			Order("sampled_at asc, id asc").Find(&sub2Intervals).Error; err != nil {
+			return nil, err
+		}
+		for _, interval := range sub2Intervals {
+			var ids []int
+			if interval.ChannelIDs != "" {
+				if err := common.UnmarshalJsonStr(interval.ChannelIDs, &ids); err != nil {
+					return nil, err
+				}
+			}
+			if len(ids) == 0 {
+				ids = []int{interval.ChannelID}
+			}
+			for _, id := range ids {
+				if id > 0 {
+					channelIDs[id] = struct{}{}
+				}
+			}
+			amount := interval.Cost
+			var knownAmount *float64
+			if interval.CostKnown {
+				knownAmount = &amount
+			}
+			unallocated = append(unallocated, CostMarginUnallocated{
+				ChannelID: interval.ChannelID, ChannelIDs: ids,
+				FromSampledAt: interval.FromSampledAt, ToSampledAt: interval.SampledAt,
+				Amount: knownAmount, Reason: interval.Reason, Calls: interval.LocalLogs,
+			})
+		}
+		channelNames := make(map[int]string, len(channelIDs))
+		allChannelIDs := make([]int, 0, len(channelIDs))
+		for id := range channelIDs {
+			allChannelIDs = append(allChannelIDs, id)
+		}
+		for ids := range slices.Chunk(allChannelIDs, 500) {
+			var channels []Channel
+			if err := DB.WithContext(ctx).Select("id", "name").Where("id IN ?", ids).Find(&channels).Error; err != nil {
+				return nil, err
+			}
+			for _, channel := range channels {
+				channelNames[channel.Id] = channel.Name
+			}
+		}
+		for i := range unallocated {
+			if len(unallocated[i].ChannelIDs) > 1 {
+				names := make([]string, 0, len(unallocated[i].ChannelIDs))
+				for _, id := range unallocated[i].ChannelIDs {
+					if name := channelNames[id]; name != "" {
+						names = append(names, name)
+					}
+				}
+				unallocated[i].ChannelName = strings.Join(names, ", ")
+			} else {
+				unallocated[i].ChannelName = channelNames[unallocated[i].ChannelID]
+			}
+		}
+		sort.SliceStable(unallocated, func(i, j int) bool {
+			if unallocated[i].ToSampledAt != unallocated[j].ToSampledAt {
+				return unallocated[i].ToSampledAt < unallocated[j].ToSampledAt
+			}
+			return unallocated[i].ChannelID < unallocated[j].ChannelID
+		})
+		page.UnallocatedCosts = unallocated
+	}
 	if len(logs) > costMarginPageSize {
 		page.HasMore = true
 		logs = logs[:costMarginPageSize]
 		page.NextID = logs[len(logs)-1].Id
 	}
-	if err := LOG_DB.WithContext(ctx).Model(&Log{}).Select("MIN(created_at)").Scan(&page.Earliest).Error; err != nil {
+	var earliest sql.NullInt64
+	if err := LOG_DB.WithContext(ctx).Model(&Log{}).Select("MIN(created_at)").Scan(&earliest).Error; err != nil {
 		return nil, err
+	}
+	if earliest.Valid {
+		page.Earliest = earliest.Int64
 	}
 	if len(logs) == 0 {
 		return page, nil
@@ -386,10 +495,12 @@ func GetCostMargin(ctx context.Context, start, end int64, beforeID int) (*CostMa
 		}
 		if batch, ok := costBatches[log.Id]; ok && !batch.ContainsTest {
 			item.CostBatch = &CostMarginCostBatch{
-				FirstID: batch.FirstLogID,
-				LastID:  batch.LastLogID,
-				Calls:   batch.Calls,
-				Cost:    batch.Cost,
+				ID:           batch.ID,
+				FirstID:      batch.FirstLogID,
+				LastID:       batch.LastLogID,
+				Calls:        batch.Calls,
+				Cost:         batch.Cost,
+				CrossChannel: batch.CrossChannel,
 			}
 		}
 		allocation, ok := allocations[log.Id]

@@ -20,6 +20,8 @@ const entry = z.object({
   commission: amount.nullable(),
   cost_batch: z
     .object({
+      id: id.positive().optional(),
+      cross_channel: z.boolean().optional(),
       first_id: id.positive(),
       last_id: id.positive(),
       calls: id.positive(),
@@ -42,15 +44,27 @@ const entry = z.object({
     .nullish()
     .transform((value) => value ?? []),
 })
+const unallocatedCost = z.object({
+  channel_id: id.positive(),
+  channel_name: z.string(),
+  from_sampled_at: id,
+  to_sampled_at: id.positive(),
+  amount: amount.nullable(),
+  calls: id,
+  reason: z.string(),
+})
 const page = z.object({
   items: z.array(entry).nullable(),
+  unallocated_costs: z.array(unallocatedCost).nullish(),
   earliest: id,
   has_more: z.boolean(),
   next_id: id.optional(),
 })
 export type Entry = z.infer<typeof entry>
+export type UnallocatedCost = z.infer<typeof unallocatedCost>
 export type Ledger = {
   items: Entry[]
+  unallocatedCosts?: UnallocatedCost[]
   earliest: number
   pagesLoaded?: number
   hasMore?: boolean
@@ -62,6 +76,7 @@ export async function fetchLedger(
   onProgress?: (ledger: Ledger) => void
 ): Promise<Ledger> {
   const items: Entry[] = []
+  let unallocatedCosts: UnallocatedCost[] = []
   let before: number | undefined
   let pagesLoaded = 0
   for (;;) {
@@ -77,6 +92,8 @@ export async function fetchLedger(
     })
     const result = page.parse(requireServerSuccess(response.data).data)
     const rows = result.items ?? []
+    // The server sends period-wide intervals on the first page only.
+    if (!before) unallocatedCosts = result.unallocated_costs ?? []
     if (
       result.has_more &&
       (!result.next_id || (before !== undefined && result.next_id >= before))
@@ -87,6 +104,7 @@ export async function fetchLedger(
     pagesLoaded += 1
     const ledger = {
       items: [...items],
+      unallocatedCosts,
       earliest: result.earliest,
       pagesLoaded,
       hasMore: result.has_more,

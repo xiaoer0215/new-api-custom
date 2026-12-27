@@ -104,6 +104,53 @@ describe('cost and margin report', () => {
     expect(second.cost).toBeNull()
   })
 
+  it('counts a shared upstream batch once without assigning it to either channel', () => {
+    const pair = [196, 280].map((channel_id, index): Entry => ({
+      ...line,
+      channel_id,
+      id: 21 + index,
+      cost: null,
+      source: 'unknown',
+      cost_batch: {
+        id: 8,
+        cross_channel: true,
+        first_id: 21,
+        last_id: 22,
+        calls: 2,
+        cost: 0.4,
+      },
+    }))
+    const data = report({ items: pair, earliest: 0 }, periods(now)[0])
+    expect(data.summary.cost).toBeCloseTo(0.4)
+    expect(data.summary.margin).toBeCloseTo(1.4)
+    expect(
+      groupRecords(pair, { dimension: 'channel' }).map((row) => row.cost)
+    ).toEqual([null, null])
+  })
+
+  it('selects unallocated costs by sample end and excludes them from the profit equation', () => {
+    const span = periods(now)[0]
+    const interval = {
+      channel_id: 224,
+      channel_name: 'Example',
+      from_sampled_at: span.start - 60,
+      to_sampled_at: span.start,
+      amount: 0.4,
+      calls: 2,
+      reason: 'multiple_pending_calls',
+    }
+    const unallocatedCosts = [
+      interval,
+      { ...interval, from_sampled_at: 0, to_sampled_at: span.start - 1 },
+      { ...interval, from_sampled_at: span.end - 60, to_sampled_at: span.end },
+    ]
+    const data = report({ items: [line], earliest: 0, unallocatedCosts }, span)
+    expect(data.unallocatedCosts).toEqual([interval])
+    expect(data.summary.cost).toBe(0.000102)
+    expect(data.summary.margin).toBeCloseTo(0.899898, 8)
+    expect(data.ready).toEqual([line])
+  })
+
   it('leaves batch costs pending when the selected range omits part of the batch', () => {
     const first: Entry = {
       ...line,
