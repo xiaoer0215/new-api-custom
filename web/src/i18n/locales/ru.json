@@ -10660,6 +10660,7 @@
     "Unable to load audit events": "Не удалось загрузить события аудита",
     "Unable to load compensation records": "Не удалось загрузить записи о компенсации",
     "Unable to load cost report.": "Не удалось загрузить отчёт о затратах.",
+    "Loaded {{count}} records; loading more…": "Загружено записей: {{count}}. Загружаем остальные…",
     "Unable to load crypto deposit settings.": "Не удалось загрузить настройки криптодепозитов.",
     "Unable to load groups": "Не удалось загрузить группы",
     "Unable to load login sessions": "Не удалось загрузить сеансы входа",

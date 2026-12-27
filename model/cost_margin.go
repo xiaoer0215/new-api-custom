@@ -19,6 +19,8 @@ type CostMarginPage struct {
 	NextID   int              `json:"next_id"`
 }
 
+const costMarginPageSize = 200
+
 type CostMarginItem struct {
 	ID          int                  `json:"id"`
 	CreatedAt   int64                `json:"created_at"`
@@ -267,13 +269,13 @@ func GetCostMargin(ctx context.Context, start, end int64, beforeID int) (*CostMa
 		query = query.Where("id < ?", beforeID)
 	}
 	var logs []Log
-	if err := query.Order("id desc").Limit(1001).Find(&logs).Error; err != nil {
+	if err := query.Order("id desc").Limit(costMarginPageSize + 1).Find(&logs).Error; err != nil {
 		return nil, err
 	}
-	page := &CostMarginPage{Items: make([]CostMarginItem, 0, min(len(logs), 1000))}
-	if len(logs) > 1000 {
+	page := &CostMarginPage{Items: make([]CostMarginItem, 0, min(len(logs), costMarginPageSize))}
+	if len(logs) > costMarginPageSize {
 		page.HasMore = true
-		logs = logs[:1000]
+		logs = logs[:costMarginPageSize]
 		page.NextID = logs[len(logs)-1].Id
 	}
 	if err := LOG_DB.WithContext(ctx).Model(&Log{}).Select("MIN(created_at)").Scan(&page.Earliest).Error; err != nil {

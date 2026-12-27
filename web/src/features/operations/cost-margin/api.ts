@@ -49,14 +49,21 @@ const page = z.object({
   next_id: id.optional(),
 })
 export type Entry = z.infer<typeof entry>
-export type Ledger = { items: Entry[]; earliest: number }
+export type Ledger = {
+  items: Entry[]
+  earliest: number
+  pagesLoaded?: number
+  hasMore?: boolean
+}
 export async function fetchLedger(
   start: number,
   end: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onProgress?: (ledger: Ledger) => void
 ): Promise<Ledger> {
   const items: Entry[] = []
   let before: number | undefined
+  let pagesLoaded = 0
   for (;;) {
     // This query can be canceled when the route/search changes. The shared GET
     // deduplicator reuses the first promise and its AbortSignal, so another
@@ -66,15 +73,29 @@ export async function fetchLedger(
       params: { start, end, before_id: before },
       signal,
       disableDuplicate: true,
+      timeout: 30_000,
     })
     const result = page.parse(requireServerSuccess(response.data).data)
     const rows = result.items ?? []
-    items.push(...rows)
-    if (!result.has_more) return { items, earliest: result.earliest }
-    // Channel tests are filtered after pagination, so an empty page can still advance.
-    if (!result.next_id || (before !== undefined && result.next_id >= before)) {
+    if (
+      result.has_more &&
+      (!result.next_id || (before !== undefined && result.next_id >= before))
+    ) {
       throw new Error('Invalid cost report cursor')
     }
+    items.push(...rows)
+    pagesLoaded += 1
+    const ledger = {
+      items: [...items],
+      earliest: result.earliest,
+      pagesLoaded,
+      hasMore: result.has_more,
+    }
+    if (pagesLoaded === 1 || pagesLoaded % 5 === 0 || !result.has_more) {
+      onProgress?.(ledger)
+    }
+    if (!result.has_more) return ledger
+    // Channel tests are filtered after pagination, so an empty page can still advance.
     before = result.next_id
   }
 }

@@ -157,6 +157,33 @@ func TestGetCostMarginSkipsChannelTestsWithoutConsumingWalletQuota(t *testing.T)
 	assert.InDelta(t, 1, byID[23].Portions[0].Remaining, 0.000001, "channel test must not consume the FIFO balance")
 }
 
+func TestGetCostMarginUsesSmallPagesForProgressiveLoading(t *testing.T) {
+	db := openCostMarginTestDB(t)
+	logs := make([]Log, costMarginPageSize+1)
+	for i := range logs {
+		logs[i] = Log{
+			Id:        i + 1,
+			UserId:    1,
+			Type:      LogTypeConsume,
+			CreatedAt: 20,
+			Quota:     1,
+		}
+	}
+	require.NoError(t, db.Create(&logs).Error)
+
+	first, err := GetCostMargin(context.Background(), 1, 30, 0)
+	require.NoError(t, err)
+	require.Len(t, first.Items, costMarginPageSize)
+	assert.True(t, first.HasMore)
+	assert.Equal(t, 2, first.NextID)
+
+	second, err := GetCostMargin(context.Background(), 1, 30, first.NextID)
+	require.NoError(t, err)
+	require.Len(t, second.Items, 1)
+	assert.False(t, second.HasMore)
+	assert.Equal(t, 1, second.Items[0].ID)
+}
+
 func TestGetCostMarginAttachesBatchToOnlyExplicitCallsAndKeepsCallCostsUnknown(t *testing.T) {
 	db := openCostMarginTestDB(t)
 	require.NoError(t, db.Create(&[]Log{

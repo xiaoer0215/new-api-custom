@@ -10660,6 +10660,7 @@
     "Unable to load audit events": "Unable to load audit events",
     "Unable to load compensation records": "Unable to load compensation records",
     "Unable to load cost report.": "Unable to load cost report.",
+    "Loaded {{count}} records; loading more…": "Loaded {{count}} records; loading more…",
     "Unable to load crypto deposit settings.": "Unable to load crypto deposit settings.",
     "Unable to load groups": "Unable to load groups",
     "Unable to load login sessions": "Unable to load login sessions",

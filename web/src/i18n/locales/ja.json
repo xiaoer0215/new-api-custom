@@ -10660,6 +10660,7 @@
     "Unable to load audit events": "監査イベントを読み込めません",
     "Unable to load compensation records": "補償記録を読み込めません",
     "Unable to load cost report.": "原価レポートを読み込めませんでした。",
+    "Loaded {{count}} records; loading more…": "{{count}}件を読み込みました。続きも読み込み中…",
     "Unable to load crypto deposit settings.": "暗号資産入金設定を読み込めません。",
     "Unable to load groups": "グループをロードできません",
     "Unable to load login sessions": "ログインセッションを読み込めません",

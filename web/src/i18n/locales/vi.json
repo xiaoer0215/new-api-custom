@@ -10660,6 +10660,7 @@
     "Unable to load audit events": "Không thể tải sự kiện kiểm toán",
     "Unable to load compensation records": "Không thể tải lịch sử bù",
     "Unable to load cost report.": "Không thể tải báo cáo chi phí.",
+    "Loaded {{count}} records; loading more…": "Đã tải {{count}} bản ghi, đang tải thêm…",
     "Unable to load crypto deposit settings.": "Không thể tải cài đặt nạp tiền mã hóa.",
     "Unable to load groups": "Không thể tải nhóm",
     "Unable to load login sessions": "Không thể tải các phiên đăng nhập",

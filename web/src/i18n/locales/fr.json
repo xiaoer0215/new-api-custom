@@ -10660,6 +10660,7 @@
     "Unable to load audit events": "Impossible de charger les événements d’audit",
     "Unable to load compensation records": "Impossible de charger les compensations",
     "Unable to load cost report.": "Impossible de charger le rapport sur les coûts.",
+    "Loaded {{count}} records; loading more…": "{{count}} enregistrements chargés, chargement en cours…",
     "Unable to load crypto deposit settings.": "Impossible de charger les paramètres de dépôt crypto.",
     "Unable to load groups": "Impossible de charger les groupes",
     "Unable to load login sessions": "Impossible de charger les sessions de connexion",

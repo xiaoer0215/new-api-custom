@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { CircleHelp, Download, Layers3, RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -10,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { downloadCsv, toCsvLine } from '@/features/usage-logs/lib/export'
 
-import { fetchLedger } from './api'
 import { MonthPicker, PeriodComparison } from './calendar'
 import { MarginCharts } from './charts'
 import { Segments } from './controls'
@@ -28,40 +26,19 @@ import {
 import { ReportFailure, ReportPanel } from './panels'
 import type { ChangeSearch, MarginSearch } from './search'
 import { MarginSummary } from './summary'
+import { useCostMarginLedger } from './use-cost-margin-ledger'
 
 import './margin.css'
 
 const route = getRouteApi('/_authenticated/admin/cost-margin')
 const shortcuts = ['today', 'week', 'month', 'current'] as const
 
-function useLedger(start: number, end: number, enabled = true) {
-  return useQuery({
-    queryKey: ['cost-margin', start, end],
-    queryFn: ({ signal }) => fetchLedger(start, end, signal),
-    staleTime: 30_000,
-    // Closed periods only need a manual refresh. Poll a live period more
-    // frequently while recent calls are awaiting their upstream bills.
-    refetchInterval: (query) => {
-      const now = Date.now() / 1000
-      if (end <= now || !query.state.data) return false
-      const pending = query.state.data.items.some(
-        (row) =>
-          row.created_at >= now - 120 && row.cost === null && !row.cost_batch
-      )
-      return pending ? 5_000 : 15_000
-    },
-    refetchIntervalInBackground: false,
-    enabled,
-    retry: false,
-    refetchOnWindowFocus: false,
-  })
-}
-
 function ReportActions(props: {
   result?: Report
   search: MarginSearch
   reload: () => void
   busy: boolean
+  complete: boolean
 }) {
   const { t } = useTranslation()
   const { metricLabels } = useMarginFormat()
@@ -124,7 +101,7 @@ function ReportActions(props: {
         size='icon-sm'
         aria-label={t('Export')}
         title={t('Export')}
-        disabled={!result?.entries.length}
+        disabled={!result?.entries.length || !props.complete}
         onClick={exportSummary}
       >
         <Download />
@@ -166,14 +143,14 @@ export function CostMargin() {
   let period = shortcuts.indexOf(search.period ?? 'week')
   if (search.month) period = spans[4] ? 4 : 3
   const span = spans[period]
-  const query = useLedger(span.start, span.end)
+  const query = useCostMarginLedger(span.start, span.end)
   const result = useMemo(
     () => query.data && report(query.data, span),
     [query.data, span]
   )
   const comparing = search.panel === 'compare'
   // A past month has its own ledger. Never fetch the intervening months.
-  const recent = useLedger(
+  const recent = useCostMarginLedger(
     Math.min(spans[2].start, spans[3].start),
     spans[0].end,
     comparing
@@ -232,6 +209,9 @@ export function CostMargin() {
               search={search}
               reload={reload}
               busy={query.isFetching}
+              complete={Boolean(
+                query.data && !query.data.hasMore && !query.isError
+              )}
             />
             <div className='margin-toolbar ml-auto'>
               <Segments
@@ -250,7 +230,7 @@ export function CostMargin() {
             <Button
               className='margin-open h-9 px-3'
               size='sm'
-              disabled={!call}
+              disabled={!call || query.data?.hasMore || query.isError}
               aria-haspopup='dialog'
               onClick={() =>
                 change({
@@ -275,6 +255,13 @@ export function CostMargin() {
           )}
           {query.isError && (
             <ReportFailure error={query.error} retry={reload} />
+          )}
+          {query.isFetching && query.data?.hasMore && (
+            <p role='status' className='text-muted-foreground text-sm'>
+              {t('Loaded {{count}} records; loading more…', {
+                count: query.data.items.length.toLocaleString(),
+              })}
+            </p>
           )}
           {query.isPending && (
             <div role='status' className='space-y-4' aria-label={t('Loading…')}>

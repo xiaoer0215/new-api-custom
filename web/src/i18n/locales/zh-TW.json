@@ -10660,6 +10660,7 @@
     "Unable to load audit events": "無法載入審核事件",
     "Unable to load compensation records": "無法載入補償記錄",
     "Unable to load cost report.": "無法載入成本報表。",
+    "Loaded {{count}} records; loading more…": "已載入 {{count}} 筆記錄，正在繼續載入…",
     "Unable to load crypto deposit settings.": "無法載入數位貨幣儲值設定。",
     "Unable to load groups": "無法載入分組",
     "Unable to load login sessions": "無法載入登入工作階段",

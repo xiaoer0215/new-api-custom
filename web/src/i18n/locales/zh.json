@@ -10660,6 +10660,7 @@
     "Unable to load audit events": "无法加载审核事件",
     "Unable to load compensation records": "无法加载补偿记录",
     "Unable to load cost report.": "无法加载成本报表。",
+    "Loaded {{count}} records; loading more…": "已加载 {{count}} 条记录，正在继续加载…",
     "Unable to load crypto deposit settings.": "无法加载数字货币充值设置。",
     "Unable to load groups": "无法加载分组",
     "Unable to load login sessions": "无法加载登录会话",
