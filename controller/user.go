@@ -80,6 +80,7 @@ func Login(c *gin.Context) {
 		}
 		password, err = common.DecryptPassword(loginRequest.PasswordEncrypted, loginRequest.EncryptionKeyID)
 		if err != nil {
+			middleware.RecordLoginCredentialFailure(c)
 			common.ApiErrorT(c, "Username or password is incorrect, or user has been banned")
 			return
 		}
@@ -100,12 +101,16 @@ func Login(c *gin.Context) {
 			common.ApiErrorT(c, "Database error, please contact the administrator")
 		case errors.Is(err, model.ErrUserEmptyCredentials):
 			common.ApiErrorT(c, "Invalid parameters")
+		case errors.Is(err, model.ErrInvalidCredentials):
+			middleware.RecordLoginCredentialFailure(c)
+			common.ApiErrorT(c, "Username or password is incorrect, or user has been banned")
 		default:
 			common.ApiErrorT(c, "Username or password is incorrect, or user has been banned")
 		}
 		return
 	}
 
+	middleware.ClearLoginCredentialFailures(c)
 	setupLogin(&user, nil, c)
 }
 

@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -36,6 +36,7 @@ function settingsResponse() {
       success: true,
       data: {
         ...defaultBotProtectionValues,
+        policy: { ...defaultBotProtectionValues.policy },
         secret_configured: true,
         site_key: 'public-site',
         enabled: true,
@@ -68,6 +69,159 @@ afterEach(() => {
 })
 
 describe('bot protection settings', () => {
+  it('shows independently protected domains and refreshes their state without discarding edits', async () => {
+    const user = userEvent.setup()
+    const response = settingsResponse()
+    const host = {
+      host: 'shop.example.org',
+      attempts: 148,
+      suspicious: 140,
+      failed_credentials: 2,
+      rejected: 139,
+      challenges: 3,
+      active: true,
+      active_until: 1800000000,
+    }
+    vi.mocked(api.get).mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          ...response.data.data,
+          login_flood_stats: [
+            host,
+            {
+              ...host,
+              host: 'safe.example.org',
+              active: false,
+              active_until: 0,
+            },
+          ],
+        },
+      },
+    })
+    render(<Fixture />)
+    const list = await screen.findByRole('list', {
+      name: 'Login flood protection',
+    })
+    const [protectedHost, normalHost] = within(list).getAllByRole('listitem')
+    expect(protectedHost).toHaveTextContent('shop.example.org')
+    expect(protectedHost).toHaveTextContent('Enhanced verification')
+    expect(protectedHost).toHaveTextContent('139')
+    expect(normalHost).toHaveTextContent('safe.example.org')
+    expect(normalHost).toHaveTextContent('Normal')
+    const excluded = screen.getByRole('textbox', { name: 'Excluded domains' })
+    await user.type(excluded, 'draft.example.org')
+    await user.click(screen.getByRole('button', { name: 'Refresh' }))
+    expect(
+      await screen.findByText('No login activity recorded yet')
+    ).toBeVisible()
+    expect(excluded).toHaveValue('draft.example.org')
+  })
+
+  it('prevents silent saves if a legacy server omits the flood policy', async () => {
+    const put = vi.spyOn(api, 'put')
+    const result = settingsResponse()
+    Reflect.deleteProperty(result.data.data.policy, 'login_flood_enabled')
+    vi.mocked(api.get).mockResolvedValueOnce(result)
+    const user = userEvent.setup()
+    render(<Fixture />)
+    expect(
+      await screen.findByText(
+        'Update the server to save login flood protection settings.'
+      )
+    ).toBeVisible()
+    expect(
+      screen.getByRole('spinbutton', { name: 'Suspicious request threshold' })
+    ).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    expect(put).not.toHaveBeenCalled()
+  })
+
+  it('rejects domains with paths and protects the saved configuration', async () => {
+    const put = vi.spyOn(api, 'put')
+    const user = userEvent.setup()
+    render(<Fixture />)
+    const excluded = await screen.findByRole('textbox', {
+      name: 'Excluded domains',
+    })
+    await user.type(excluded, 'shop.example.org/login')
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() =>
+      expect(excluded).toHaveAttribute('aria-invalid', 'true')
+    )
+    expect(put).not.toHaveBeenCalled()
+  })
+
+  it('can save early rejection with Turnstile off and explains why enhanced verification is unavailable', async () => {
+    const put = vi.spyOn(api, 'put').mockResolvedValue(settingsResponse())
+    const user = userEvent.setup()
+    render(<Fixture />)
+    await user.click(
+      await screen.findByRole('switch', { name: 'Enable Turnstile' })
+    )
+    expect(
+      screen.getByText(
+        'Enable and configure Turnstile to use enhanced verification.'
+      )
+    ).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith(
+        '/api/option/bot-protection',
+        expect.objectContaining({
+          enabled: false,
+          policy: expect.objectContaining({
+            login_flood_fast_reject: true,
+            login_flood_auto_challenge: true,
+          }),
+        })
+      )
+    )
+  })
+
+  it('saves domain flood controls independently of mandatory login verification', async () => {
+    const put = vi.spyOn(api, 'put').mockResolvedValue(settingsResponse())
+    const user = userEvent.setup()
+    render(<Fixture />)
+    const guard = await screen.findByRole('switch', {
+      name: 'Credential stuffing protection',
+    })
+    const threshold = screen.getByRole('spinbutton', {
+      name: 'Suspicious request threshold',
+    })
+    expect(guard).toBeChecked()
+    expect(threshold).toHaveValue(120)
+    guard.focus()
+    await user.keyboard('[Space]')
+    expect(threshold).toBeDisabled()
+    await user.keyboard('[Space]')
+    await user.clear(threshold)
+    await user.type(threshold, '75')
+    await user.type(
+      screen.getByRole('textbox', { name: 'Excluded domains' }),
+      'safe.example.org{Enter}shop.example.org'
+    )
+    await user.click(
+      screen.getByRole('switch', { name: 'Verify login and registration' })
+    )
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith(
+        '/api/option/bot-protection',
+        expect.objectContaining({
+          policy: expect.objectContaining({
+            login_register: false,
+            login_flood_threshold: 75,
+            login_flood_excluded_hosts: [
+              'safe.example.org',
+              'shop.example.org',
+            ],
+          }),
+        })
+      )
+    )
+  })
+
   it('saves independent verification scopes and rate rules together while retaining the configured secret', async () => {
     const put = vi.spyOn(api, 'put').mockResolvedValue(settingsResponse())
     const user = userEvent.setup()

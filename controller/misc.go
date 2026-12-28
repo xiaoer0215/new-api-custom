@@ -253,7 +253,7 @@ func GetStatus(c *gin.Context) {
 		"pause_api_call_enabled":           common.PauseAPICallEnabled,
 		"turnstile_check":                  common.TurnstileCheckEnabled,
 		"turnstile_site_key":               common.TurnstileSiteKey,
-		"turnstile_scopes":                 gin.H{"login_register": botProtection.LoginRegister, "account_security": botProtection.AccountSecurity, "checkin": botProtection.Checkin},
+		"turnstile_scopes":                 gin.H{"login_register": botProtection.LoginRegister, "login_failures": botProtection.LoginFailureChallenge, "account_security": botProtection.AccountSecurity, "checkin": botProtection.Checkin},
 		"docs_link":                        operation_setting.GetGeneralSetting().DocsLink,
 		"console_events_enabled":           true,
 		"pricing_revision":                 model.PricingRevision(),

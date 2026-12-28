@@ -10,6 +10,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestInMemoryRateLimiterCapacityRetainsRecentlyUsedLimits(t *testing.T) {
+	var limiter InMemoryRateLimiter
+	limiter.InitWithCapacity(0, 2)
+	require.True(t, limiter.Request("first", 1, 60))
+	require.True(t, limiter.Request("second", 1, 60))
+	require.False(t, limiter.Request("first", 1, 60))
+	require.True(t, limiter.Request("third", 1, 60))
+	assert.False(t, limiter.Request("first", 1, 60))
+	assert.True(t, limiter.Request("second", 1, 60))
+}
+
 func TestInMemoryRateLimiterAllocatesTimestampsOnDemand(t *testing.T) {
 	var limiter InMemoryRateLimiter
 	limiter.Init(0)

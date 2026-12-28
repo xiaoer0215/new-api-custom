@@ -68,6 +68,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
+  document.querySelector('#cf-turnstile')?.remove()
   queryClient.clear()
   useAuthStore.getState().auth.reset('idle')
   useSystemConfigStore.getState().setConfig(originalConfig)
@@ -296,6 +298,64 @@ describe('concept auth integration', () => {
     )
     await waitFor(() => expect(submit).toBeEnabled())
     expect(screen.getByRole('heading', { name: 'Welcome back.' })).toBeVisible()
+  })
+
+  it('honors a server login challenge even when normal and failed-login verification are both off', async () => {
+    const user = userEvent.setup()
+    const widget =
+      vi.fn<
+        (
+          el: HTMLElement,
+          options: { callback: (token: string) => void }
+        ) => void
+      >()
+    vi.stubGlobal('turnstile', { render: widget })
+    const post = vi
+      .spyOn(api, 'post')
+      .mockResolvedValueOnce({
+        data: {
+          success: false,
+          message_key: 'Complete Turnstile verification to continue.',
+          message: 'Verification required',
+        },
+      })
+      .mockResolvedValue({ data: { success: false, message: 'Login failed' } })
+    await renderAuth('/sign-in', {
+      turnstile_check: true,
+      turnstile_site_key: 'test-site',
+      turnstile_scopes: {
+        login_register: false,
+        login_failures: false,
+        account_security: false,
+        checkin: false,
+      },
+      google_oauth: true,
+    })
+    await user.type(screen.getByLabelText('Username or Email'), 'preview-user')
+    await user.type(
+      screen.getByLabelText('Password', { exact: true }),
+      'Example-password-42'
+    )
+    const submit = screen.getByRole('button', { name: 'Sign in' })
+    expect(widget).not.toHaveBeenCalled()
+    await user.click(submit)
+    await waitFor(() => expect(widget).toHaveBeenCalledOnce())
+    expect(
+      screen.getByRole('button', { name: 'Continue with Google' })
+    ).toBeEnabled()
+    await user.click(submit)
+    expect(post).toHaveBeenCalledOnce()
+    act(() => widget.mock.calls[0][1].callback('verified'))
+    await user.click(submit)
+    await waitFor(() =>
+      expect(post).toHaveBeenLastCalledWith(
+        '/api/user/login?turnstile=verified',
+        { username: 'preview-user', password: 'Example-password-42' },
+        { skipAuthRefresh: true }
+      )
+    )
+    await user.click(submit)
+    expect(post).toHaveBeenCalledTimes(2)
   })
 
   it('shows strength only while typing and enables password registration at Fair', async () => {

@@ -23,6 +23,8 @@ const (
 	TurnstileLoginRegister   = "login_register"
 	TurnstileAccountSecurity = "account_security"
 	TurnstileCheckin         = "checkin"
+	TurnstileLoginFailures   = "login_failures"
+	TurnstileLoginFlood      = "login_flood"
 )
 
 func TurnstileCheck(scopes ...string) gin.HandlerFunc {
@@ -36,6 +38,9 @@ func TurnstileCheck(scopes ...string) gin.HandlerFunc {
 
 // Also usable after decoding a mixed-purpose endpoint, such as PUT /user/self.
 func CheckTurnstile(c *gin.Context, scopes ...string) bool {
+	if len(scopes) > 0 && scopes[0] == TurnstileLoginRegister && c.GetString("turnstile_verified_scope") == TurnstileLoginFlood {
+		return true
+	}
 	config := system_setting.GetBotProtectionConfig()
 	scopeEnabled := true
 	if len(scopes) > 0 {
@@ -46,6 +51,8 @@ func CheckTurnstile(c *gin.Context, scopes ...string) bool {
 			scopeEnabled = config.AccountSecurity
 		case TurnstileCheckin:
 			scopeEnabled = config.Checkin
+		case TurnstileLoginFailures:
+			scopeEnabled = config.LoginFailureChallenge
 		}
 	}
 	common.OptionMapRWMutex.RLock()
@@ -64,6 +71,9 @@ func CheckTurnstile(c *gin.Context, scopes ...string) bool {
 		common.ApiErrorT(c, "Turnstile verification failed, please refresh and try again!")
 		c.Abort()
 		return false
+	}
+	if len(scopes) > 0 {
+		c.Set("turnstile_verified_scope", scopes[0])
 	}
 	return true
 }

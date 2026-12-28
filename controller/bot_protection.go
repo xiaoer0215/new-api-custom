@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
@@ -23,11 +24,18 @@ func GetBotProtectionSettings(c *gin.Context) {
 	common.OptionMapRWMutex.RLock()
 	enabled, siteKey, configured := common.TurnstileCheckEnabled, common.TurnstileSiteKey, common.TurnstileSecretKey != ""
 	common.OptionMapRWMutex.RUnlock()
-	common.ApiSuccess(c, gin.H{"enabled": enabled, "site_key": siteKey, "secret_configured": configured, "policy": system_setting.GetBotProtectionConfig()})
+	policy := system_setting.GetBotProtectionConfig()
+	common.ApiSuccess(c, gin.H{
+		"enabled": enabled, "site_key": siteKey, "secret_configured": configured,
+		"policy": policy, "login_stats": middleware.GetLoginProtectionStats(),
+		"login_flood_stats": middleware.GetLoginFloodStats(policy),
+	})
 }
 
 func UpdateBotProtectionSettings(c *gin.Context) {
-	var request botProtectionSettingsRequest
+	request := botProtectionSettingsRequest{
+		Policy: system_setting.DefaultBotProtectionConfig(),
+	}
 	if err := common.DecodeJson(c.Request.Body, &request); err != nil {
 		common.ApiErrorMsg(c, "Invalid bot protection configuration")
 		return
@@ -56,6 +64,10 @@ func UpdateBotProtectionSettings(c *gin.Context) {
 	request.SiteKey = strings.TrimSpace(request.SiteKey)
 	if request.Enabled && (request.SiteKey == "" || secret == "") {
 		common.ApiErrorMsg(c, "Configure both Turnstile Site Key and Secret Key before enabling verification")
+		return
+	}
+	if request.Policy.LoginFailureChallenge && (!request.Enabled || request.SiteKey == "" || secret == "") {
+		common.ApiErrorMsg(c, "Enable and configure Turnstile before enabling the failed-login challenge")
 		return
 	}
 	values := map[string]string{system_setting.BotProtectionOptionKey: string(policy), "TurnstileSiteKey": request.SiteKey, "TurnstileSecretKey": secret, "TurnstileCheckEnabled": "false"}

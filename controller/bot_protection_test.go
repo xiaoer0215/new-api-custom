@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
@@ -22,7 +23,7 @@ func TestBotProtectionSettingsPreserveSecretAndRejectPartialInvalidSaves(t *test
 	previousEnabled, previousSite, previousSecret := common.TurnstileCheckEnabled, common.TurnstileSiteKey, common.TurnstileSecretKey
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "options.db")), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&model.Option{}))
+	require.NoError(t, db.AutoMigrate(&model.Option{}, &model.SystemTask{}))
 	connection, err := db.DB()
 	require.NoError(t, err)
 	model.DB, common.OptionMap = db, map[string]string{}
@@ -49,11 +50,20 @@ func TestBotProtectionSettingsPreserveSecretAndRejectPartialInvalidSaves(t *test
 	secret := "private-turnstile-secret"
 	request.SecretKey = &secret
 	request.Policy.LoginRegister = false
+	request.Policy.LoginFloodExcludedHosts = []string{"safe.example"}
+	request.Policy.LoginFloodThreshold = 75
 	response := send()
 	assert.Contains(t, response, `"success":true`)
 	assert.Contains(t, response, `"secret_configured":true`)
 	assert.NotContains(t, response, secret)
 	assert.False(t, system_setting.GetBotProtectionConfig().LoginRegister)
+	assert.Contains(t, response, `"login_flood_stats":`)
+	assert.Contains(t, response, `"login_flood_threshold":75`)
+	assert.Equal(t, []string{"safe.example"}, system_setting.GetBotProtectionConfig().LoginFloodExcludedHosts)
+	request.Policy.LoginFloodExcludedHosts = []string{"https://invalid.example/path"}
+	assert.Contains(t, send(), `"success":false`)
+	assert.Equal(t, []string{"safe.example"}, system_setting.GetBotProtectionConfig().LoginFloodExcludedHosts)
+	request.Policy.LoginFloodExcludedHosts = []string{}
 	empty := ""
 	request.SecretKey, request.SiteKey = &empty, "new-public-site"
 	assert.Contains(t, send(), `"success":true`)
@@ -67,4 +77,53 @@ func TestBotProtectionSettingsPreserveSecretAndRejectPartialInvalidSaves(t *test
 	GetBotProtectionSettings(c)
 	assert.NotContains(t, responseRecorder.Body.String(), secret)
 	assert.Contains(t, responseRecorder.Body.String(), `"site_key":"new-public-site"`)
+}
+
+func TestLoginFloodBrowserCanStillCreateSession(t *testing.T) {
+	t.Setenv("TEST_SECURITY_DIALECT", "sqlite")
+	user, _ := setupSecurityEnrollmentTest(t)
+	prev, login, turnstile := common.OptionMap, common.PasswordLoginEnabled, common.TurnstileCheckEnabled
+	t.Cleanup(func() {
+		common.OptionMap, common.PasswordLoginEnabled, common.TurnstileCheckEnabled = prev, login, turnstile
+	})
+	common.OptionMap = map[string]string{system_setting.BotProtectionOptionKey: `{"login_register":false}`}
+	common.PasswordLoginEnabled, common.TurnstileCheckEnabled = true, true
+	router := gin.New()
+	router.POST("/api/user/login", middleware.LoginFloodProtection(), middleware.LoginRateLimit(),
+		middleware.AnonymousRequestBodyLimit(), middleware.TurnstileCheck(middleware.TurnstileLoginRegister),
+		middleware.LoginFailureChallengeCheck(), middleware.LoginValidationConcurrencyLimit(), Login)
+	var queries int
+	require.NoError(t, model.DB.Callback().Query().Before("gorm:query").Register("count_login_queries", func(tx *gorm.DB) { queries++ }))
+	t.Cleanup(func() { _ = model.DB.Callback().Query().Remove("count_login_queries") })
+	for _, browser := range []bool{false, true} {
+		request := httptest.NewRequest(http.MethodPost, "/api/user/login?turnstile=", strings.NewReader(`{"username":"enrollment-user","password":"enrollment-password"}`))
+		request.Host = "browser-flow.example"
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("User-Agent", "Mozilla/5.0")
+		if browser {
+			request.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0 Safari/537.36")
+			request.Header.Set("Referer", "https://browser-flow.example/login")
+		}
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		require.Equal(t, http.StatusOK, response.Code)
+		var result struct {
+			Success bool `json:"success"`
+			Data    struct {
+				AccessToken string `json:"access_token"`
+				User        struct {
+					ID int `json:"id"`
+				} `json:"user"`
+			} `json:"data"`
+		}
+		require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
+		require.Equal(t, browser, result.Success)
+		if !browser {
+			assert.Zero(t, queries)
+			assert.Empty(t, result.Data.AccessToken)
+			continue
+		}
+		assert.NotEmpty(t, result.Data.AccessToken)
+		assert.Equal(t, user.Id, result.Data.User.ID)
+	}
 }

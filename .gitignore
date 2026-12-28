@@ -60,6 +60,7 @@ node_modules/
 /web/public/1.html
 /.custom-update/
 /.tmp/
+/.runtime/
 /.local-tools/
 /bin/
 /artifacts/

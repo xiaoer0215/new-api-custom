@@ -140,5 +140,9 @@ jobs:
                 git log -1 --format='- %s' "$GITHUB_SHA" > "$notes"
               fi
             fi
-            gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$notes"
+            release_flags=()
+            if [[ "$GITHUB_REF_NAME" == *-beta.* ]]; then
+              release_flags+=(--prerelease --latest=false)
+            fi
+            gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$notes" "${release_flags[@]}"
           fi

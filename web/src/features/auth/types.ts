@@ -68,6 +68,7 @@ export interface BindEmailPayload {
 export interface LoginResponse {
   success: boolean
   message: string
+  message_key?: string
   data?: LoginResult
 }
 
@@ -216,6 +217,7 @@ export interface SystemStatus {
   turnstile_site_key?: string
   turnstile_scopes?: {
     login_register: boolean
+    login_failures?: boolean
     account_security: boolean
     checkin: boolean
   }

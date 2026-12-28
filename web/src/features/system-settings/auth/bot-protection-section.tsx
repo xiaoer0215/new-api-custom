@@ -48,10 +48,17 @@ import {
   saveBotProtectionSettings,
   type BotProtectionValues,
 } from './bot-protection-config'
+import { LoginFloodSettings, LoginFloodStats } from './login-flood-settings'
 
 const switches = [
   ['enabled', 'Enable Turnstile'],
   ['policy.login_register', 'Verify login and registration'],
+  ['policy.login_rate_limit_enabled', 'Limit password login attempts'],
+  ['policy.login_concurrency_enabled', 'Limit concurrent password logins'],
+  [
+    'policy.login_failure_challenge_enabled',
+    'Require Turnstile after repeated failed logins',
+  ],
   ['policy.account_security', 'Verify password recovery and account security'],
   ['policy.checkin', 'Verify daily check-in'],
   [
@@ -92,6 +99,31 @@ const numbers = [
     168,
   ],
   ['policy.recovery_block_hours', 'Recovery: block duration (hours)', 1, 168],
+  [
+    'policy.login_rate_limit_requests',
+    'Password login: maximum attempts',
+    1,
+    1000,
+  ],
+  [
+    'policy.login_rate_limit_seconds',
+    'Password login: rate limit window (seconds)',
+    1,
+    86400,
+  ],
+  [
+    'policy.login_max_concurrency',
+    'Password login: maximum concurrent validations',
+    1,
+    256,
+  ],
+  ['policy.login_failure_threshold', 'Failed logins before Turnstile', 1, 100],
+  [
+    'policy.login_failure_window_seconds',
+    'Failed login counting window (seconds)',
+    1,
+    86400,
+  ],
 ] as const
 
 export function BotProtectionSection() {
@@ -100,6 +132,7 @@ export function BotProtectionSection() {
   const query = useQuery({
     queryKey: ['bot-protection-settings'],
     queryFn: getBotProtectionSettings,
+    refetchInterval: 15000,
   })
   const form = useForm<BotProtectionValues>({
     resolver: zodResolver(botProtectionSchema),
@@ -118,10 +151,26 @@ export function BotProtectionSection() {
     onError: (error) => handleServerError(error),
   })
   useEffect(() => {
-    if (query.data) form.reset({ ...query.data, secret_key: '' })
-  }, [query.data, form])
+    if (query.data && !form.formState.isDirty) {
+      form.reset({ ...query.data, secret_key: '' })
+    }
+  }, [query.data, form, form.formState.isDirty])
   const onSubmit = (values: BotProtectionValues) => {
     if (!query.data || mutation.isPending) return
+    if (query.data.floodSupported === false) {
+      toast.error(
+        t('Update the server to save login flood protection settings.')
+      )
+      return
+    }
+    if (values.policy.login_failure_challenge_enabled && !values.enabled) {
+      toast.error(
+        t(
+          'Enable and configure Turnstile before enabling the failed-login challenge'
+        )
+      )
+      return
+    }
     if (
       values.enabled &&
       (!values.site_key.trim() ||
@@ -158,7 +207,17 @@ export function BotProtectionSection() {
           <div className='text-muted-foreground space-y-2 rounded-lg border p-4 text-sm'>
             <p>
               {t(
-                'The three verification switches use the Turnstile master switch. Rate limits and recovery risk protection work independently.'
+                'Turnstile is controlled by the master switch. When login and registration verification is enabled, every login and registration requires verification. When it is disabled, the failed-login challenge can require verification after its threshold.'
+              )}
+            </p>
+            <p>
+              {t(
+                'Login rate limits and failed-login counters are shared across instances when Redis is enabled. Without Redis, they are local to this process. Login requests are aggregated by client IP, so users sharing an exit IP share the limit. The password verification concurrency cap and statistics are process-wide, and statistics reset when the process restarts.'
+              )}
+            </p>
+            <p>
+              {t(
+                'For Cloudflare, set TRUSTED_PROXIES to the actual proxy addresses. The reverse proxy must overwrite X-Forwarded-For with the client IP from CF-Connecting-IP. The app trusts forwarded addresses only from configured proxies.'
               )}
             </p>
             <p>
@@ -193,6 +252,68 @@ export function BotProtectionSection() {
               )}
             />
           ))}
+          <LoginFloodSettings
+            settings={query.data}
+            saving={mutation.isPending}
+          />
+          <section
+            className='space-y-3 rounded-lg border p-4'
+            aria-label={t('Login protection statistics')}
+          >
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <h3 className='text-sm font-medium'>
+                {t('Login protection statistics')}
+              </h3>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                disabled={query.isFetching}
+                onClick={() => void query.refetch()}
+              >
+                {t('Refresh')}
+              </Button>
+            </div>
+            <dl className='grid grid-cols-2 gap-3 text-sm md:grid-cols-3'>
+              {[
+                [
+                  'Failed credential attempts',
+                  query.data?.login_stats?.failed_credentials,
+                ],
+                [
+                  'Login requests rate limited',
+                  query.data?.login_stats?.rate_limited,
+                ],
+                [
+                  'Concurrent login requests rejected',
+                  query.data?.login_stats?.concurrency_limited,
+                ],
+                [
+                  'Turnstile challenges required',
+                  query.data?.login_stats?.challenge_required,
+                ],
+                [
+                  'Turnstile challenges rejected',
+                  query.data?.login_stats?.challenge_rejected,
+                ],
+                [
+                  'Active password validations',
+                  query.data?.login_stats?.active_validations,
+                ],
+              ].map(([label, value]) => (
+                <div
+                  key={String(label)}
+                  className='bg-muted/50 rounded-md px-3 py-2'
+                >
+                  <dt className='text-muted-foreground'>{t(String(label))}</dt>
+                  <dd className='mt-1 font-semibold tabular-nums'>
+                    {value ?? '—'}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <LoginFloodStats settings={query.data} />
+          </section>
           {(['site_key', 'secret_key'] as const).map((name) => (
             <FormField
               key={name}
@@ -241,6 +362,7 @@ export function BotProtectionSection() {
                       max={max}
                       step={1}
                       {...field}
+                      value={Number.isFinite(field.value) ? field.value : ''}
                       onChange={(event) =>
                         field.onChange(
                           event.target.value === ''

@@ -76,10 +76,17 @@ type InMemoryRateLimiter struct {
 	reservations       map[string]int
 	mutex              sync.Mutex
 	expirationDuration time.Duration
+	capacity           int
 }
 
 // Init initializes the limiter once. Repeated calls leave the first configuration unchanged.
 func (l *InMemoryRateLimiter) Init(expirationDuration time.Duration) {
+	l.InitWithCapacity(expirationDuration, 0)
+}
+
+// InitWithCapacity additionally bounds the number of live keys for untrusted
+// high-cardinality input. A zero capacity retains the original TTL-only policy.
+func (l *InMemoryRateLimiter) InitWithCapacity(expirationDuration time.Duration, capacity int) {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
 
@@ -91,6 +98,7 @@ func (l *InMemoryRateLimiter) Init(expirationDuration time.Duration) {
 	l.lru = list.New()
 	l.reservations = make(map[string]int)
 	l.expirationDuration = expirationDuration
+	l.capacity = capacity
 	if expirationDuration > 0 {
 		go l.clearExpiredItems(time.NewTicker(expirationDuration).C)
 	}
@@ -135,6 +143,11 @@ func (l *InMemoryRateLimiter) deleteExpiredEntries(now time.Time) {
 func (l *InMemoryRateLimiter) touchEntry(key string, now time.Time) *rateLimitEntry {
 	entry, ok := l.store[key]
 	if !ok {
+		if l.capacity > 0 && len(l.store) >= l.capacity {
+			evicted := l.lru.Back()
+			delete(l.store, evicted.Value.(*rateLimitEntry).key)
+			l.lru.Remove(evicted)
+		}
 		entry = &rateLimitEntry{
 			key:        key,
 			lastActive: now,
@@ -163,6 +176,37 @@ func (l *InMemoryRateLimiter) Request(key string, maxRequestNum int, duration in
 	}
 
 	return allowed
+}
+
+// Count returns the number of accepted requests in key's current sliding
+// window. It does not add a request to the window.
+func (l *InMemoryRateLimiter) Count(key string, duration int64) int {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+
+	if l.store == nil {
+		return 0
+	}
+	entry, exists := l.store[key]
+	if !exists {
+		return 0
+	}
+	now := time.Now()
+	entry.lastActive = now
+	l.lru.MoveToFront(entry.element)
+	entry.requests.removeExpired(now.Unix(), duration)
+	return entry.requests.length
+}
+
+// Clear removes a key's sliding-window history.
+func (l *InMemoryRateLimiter) Clear(key string) {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	if entry, exists := l.store[key]; exists {
+		delete(l.store, key)
+		l.lru.Remove(entry.element)
+		entry.requests.clear()
+	}
 }
 
 // RateLimitReservation counts an active request towards admission until its

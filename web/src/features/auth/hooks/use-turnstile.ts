@@ -26,7 +26,11 @@ import { useStatus } from '@/hooks/use-status'
  * Hook for managing Turnstile verification
  */
 export function useTurnstile(
-  scope: 'login_register' | 'account_security' | 'checkin' = 'login_register'
+  scope:
+    | 'login_register'
+    | 'login_challenge'
+    | 'account_security'
+    | 'checkin' = 'login_register'
 ) {
   const { status } = useStatus()
   const [turnstileToken, setTurnstileToken] = useState('')
@@ -37,9 +41,12 @@ export function useTurnstile(
     setTurnstileWidgetKey((current) => current + 1)
   }, [clearToken])
 
+  // A challenge returned by the login API also covers temporary host protection.
+  // It takes precedence over the cached, site-wide login policy.
   const isTurnstileEnabled =
-    (status?.turnstile_check ?? status?.data?.turnstile_check ?? false) &&
-    status?.turnstile_scopes?.[scope] !== false
+    scope === 'login_challenge' ||
+    ((status?.turnstile_check ?? status?.data?.turnstile_check ?? false) &&
+      status?.turnstile_scopes?.[scope] !== false)
   const siteKey =
     status?.turnstile_site_key ?? status?.data?.turnstile_site_key ?? ''
   const turnstileReady =

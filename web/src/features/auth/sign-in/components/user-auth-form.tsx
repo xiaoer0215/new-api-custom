@@ -78,6 +78,7 @@ export function UserAuthForm({
     null
   )
   const [passkeyRPID, setPasskeyRPID] = useState<string>()
+  const [loginChallengeActive, setLoginChallengeActive] = useState(false)
   const passkeyOperation = useRef<AbortController | null>(null)
   useEffect(() => () => passkeyOperation.current?.abort(), [])
   const [isWeChatDialogOpen, setIsWeChatDialogOpen] = useState(false)
@@ -102,7 +103,7 @@ export function UserAuthForm({
     turnstileWidgetKey,
     turnstileProps,
     consumeTurnstileToken,
-  } = useTurnstile()
+  } = useTurnstile(loginChallengeActive ? 'login_challenge' : 'login_register')
   const { handleLoginResult } = useAuthRedirect()
 
   const hasUserAgreement = Boolean(status?.user_agreement_enabled)
@@ -124,14 +125,6 @@ export function UserAuthForm({
   )
   const hasAlternativeLogin =
     passkeyLoginEnabled || hasWeChatLogin || hasOAuthLogin
-
-  useEffect(() => {
-    if (requiresLegalConsent) {
-      setAgreedToLegal(false)
-    } else {
-      setAgreedToLegal(true)
-    }
-  }, [requiresLegalConsent])
 
   useEffect(() => {
     detectPasskeySupport()
@@ -181,11 +174,20 @@ export function UserAuthForm({
       })
 
       if (res.success) {
+        setLoginChallengeActive(false)
         form.setValue('password', '')
         if (await handleLoginResult(res.data, redirectTo)) {
           toast.success(t('Welcome back!'))
         }
       } else {
+        if (
+          res.message_key === 'Complete Turnstile verification to continue.' ||
+          res.message === 'Complete Turnstile verification to continue.'
+        ) {
+          setLoginChallengeActive(true)
+          toast.info(t('Complete the human verification, then submit again.'))
+          return
+        }
         handleServerError(createServerError(res, loginFailedMessage))
       }
     } catch (error: unknown) {
