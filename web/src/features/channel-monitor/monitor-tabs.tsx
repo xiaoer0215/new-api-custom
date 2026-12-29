@@ -33,7 +33,7 @@ const sections = [
   ['failed', 'Failed models', CircleAlert],
   ['priority', 'Channel dynamic priority optimization', ChevronsUp],
   ['diagnostics', 'Diagnostic center', Stethoscope],
-  ['dispatch', 'Dispatch control', SlidersHorizontal],
+  ['dispatch', 'Dispatch management', SlidersHorizontal],
   ['history', 'History trend', ChartNoAxesCombined],
   ['settings', 'Monitor settings', Settings],
   ['code', 'Code configuration', Braces],

@@ -301,8 +301,15 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 	if apiErr = checkResponsesWSModelAccess(c, modelName); apiErr != nil {
 		return apiErr
 	}
+	dispatch := service.CurrentChannelDispatch(c)
+	outputLimit := 0
 	if limit := create.Request.MaxOutputTokens; limit != nil {
-		service.CurrentChannelDispatch(c).OutputLimit = int(min(*limit, 1024))
+		outputLimit = int(min(*limit, 2_000_000_000))
+		dispatch.OutputLimit = min(outputLimit, 1024)
+	}
+	service.PrepareDispatchAdmission(c, modelName, outputLimit)
+	if dispatch.Policy.Enabled {
+		dispatch.ReserveTokens = int(min(int64(2_000_000_001), int64(outputLimit)+int64(len(create.Body)+3)/4))
 	}
 	common.SetContextKey(c, appconstant.ContextKeyOriginalModel, modelName)
 	common.SetContextKey(c, appconstant.ContextKeyRequestStartTime, time.Now())
@@ -330,6 +337,12 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			return apiErr
 		}
 		service.TrackLockedChannelDispatch(c, s.lockedChannelID, modelName, group)
+		dispatch.Group = s.lockedGroup
+		if why := dispatch.Admit(s.lockedChannelID, true); why != "" {
+			service.RecordDispatchReject(c, why)
+			return service.DispatchAdmissionError(why)
+		}
+		dispatch.Trace(s.lockedChannelID, "select", "pinned")
 		info = relaycommon.GenRelayInfoResponses(c, &create.Request)
 		info.IsStream = true
 		info.SetRequestPluginIngress(ingressSteps, ingressRecord)
@@ -345,6 +358,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			return apiErr
 		}
 		service.BeginDispatchAttempt(c, info)
+		dispatch.AttemptStarted = true
 		if err := s.writeTarget(websocket.TextMessage, payload); err != nil {
 			service.NoteDispatchFailure(c, s.lockedChannelID)
 			state.closeCode = websocket.CloseInternalServerErr
@@ -387,6 +401,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			adaptor.Init(info)
 			attempt++
 			service.BeginDispatchAttempt(c, info)
+			dispatch.AttemptStarted = true
 			target, dialErr := relaychannel.DoWssRequest(adaptor, c, info, nil)
 			if dialErr != nil {
 				apiErr = service.NormalizeCyberPolicyError(c, info, types.NewError(dialErr, types.ErrorCodeDoRequestFailed))
@@ -396,6 +411,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 				}
 				apiErr = service.NormalizeViolationFeeError(apiErr)
 				service.ResetStatusCode(apiErr, c.GetString("status_code_mapping"))
+				service.FinishDispatchRelay(c, apiErr)
 				info.LastError = apiErr
 				decision := service.DecideRelayRetry(c, apiErr, common.RetryTimes+1-attempt)
 				if decision.Action == "retry" || decision.Reason == "attempt_budget_exhausted" {
@@ -404,6 +420,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 				service.RecordPolicyFailure(c, channel.Id, apiErr, decision)
 				service.ProcessChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, info.ApiKey, channel.GetAutoBan()), apiErr, info)
 				if decision.Action == "retry" {
+					dispatch.Trace(channel.Id, "switch", "retry")
 					continue
 				}
 				return apiErr
@@ -495,6 +512,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 	defer func() {
 		if stopErr == nil && !cancelled {
 			service.FinishDispatchAttempt(c, info, apiErr)
+			service.FinishDispatchRelay(c, apiErr)
 		}
 	}()
 	for {
@@ -1167,6 +1185,7 @@ func selectResponsesWSChannel(c *gin.Context, modelName string, retryParam *serv
 	}
 	channel, _, selectErr := service.SelectChannelForRequest(c, modelName, retryParam)
 	if selectErr != nil {
+		service.RecordDispatchReject(c, "no_available_channel")
 		message := selectErr.Message
 		if selectErr.MessageID != "" {
 			message = i18n.T(c, selectErr.MessageID, selectErr.Params)
@@ -1178,6 +1197,7 @@ func selectResponsesWSChannel(c *gin.Context, modelName string, retryParam *serv
 		return nil, types.NewErrorWithStatusCode(errors.New(message), code, selectErr.StatusCode, types.ErrOptionWithSkipRetry())
 	}
 	if err := middleware.SetupContextForSelectedChannel(c, channel, modelName); err != nil {
+		service.RecordDispatchReject(c, "setup_failed")
 		return nil, err
 	}
 	return channel, nil

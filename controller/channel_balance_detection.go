@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +32,37 @@ func DetectChannelBalanceMethods(c *gin.Context) {
 }
 
 type detectBalanceMethodHandler struct{}
+
+type balanceHTTPError struct {
+	statusCode int
+	retryAfter time.Duration
+}
+
+func (e *balanceHTTPError) Error() string {
+	return fmt.Sprintf("balance endpoint returned %d", e.statusCode)
+}
+
+func balanceRetryAfter(value string, now time.Time) time.Duration {
+	const maxRetryAfter = 24 * time.Hour
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil && seconds >= 0 {
+		if seconds > int64(maxRetryAfter/time.Second) {
+			return maxRetryAfter
+		}
+		return time.Duration(seconds) * time.Second
+	}
+	if retryAt, err := http.ParseTime(value); err == nil {
+		wait := retryAt.Sub(now)
+		if wait <= 0 {
+			return 0
+		}
+		return min(wait, maxRetryAfter)
+	}
+	return 0
+}
 
 func (detectBalanceMethodHandler) Type() string { return model.SystemTaskTypeDetectBalanceMethod }
 
@@ -126,7 +158,10 @@ func newBalanceProbe(ctx context.Context, channel *model.Channel, settings dto.C
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("balance endpoint returned %d", resp.StatusCode)
+			return nil, &balanceHTTPError{
+				statusCode: resp.StatusCode,
+				retryAfter: balanceRetryAfter(resp.Header.Get("Retry-After"), time.Now()),
+			}
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, maxAdvancedCustomBalanceResponseBytes+1))
 		if len(body) > maxAdvancedCustomBalanceResponseBytes {

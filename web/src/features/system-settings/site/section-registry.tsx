@@ -49,6 +49,7 @@ const SITE_SECTIONS = [
           SystemDescription: settings.SystemDescription,
           SeoKeywords: settings.SeoKeywords,
           SeoDescription: settings.SeoDescription,
+          SitemapEnabled: settings.SitemapEnabled,
           Logo: settings.Logo,
           LogoDark: settings.LogoDark,
           Favicon: settings.Favicon,

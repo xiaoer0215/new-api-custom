@@ -89,6 +89,9 @@ func GetOptions(c *gin.Context) {
 	optionValues := make(map[string]string)
 	common.OptionMapRWMutex.Lock()
 	for k, v := range common.OptionMap {
+		if k == operation_setting.DispatchPolicyKey {
+			continue
+		}
 		if k == "theme.frontend" || k == "billing_setting.billing_mode" || k == "billing_setting.billing_expr" || k == "ResendKeyConfigured" {
 			continue
 		}
@@ -195,6 +198,10 @@ func UpdateOption(c *gin.Context) {
 			"success": false,
 			"message": "无效的参数",
 		})
+		return
+	}
+	if option.Key == operation_setting.DispatchPolicyKey {
+		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
 	if option.Key == console_setting.ContactMethodsOptionKey {

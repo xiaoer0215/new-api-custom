@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"math"
 	"sync"
 	"time"
@@ -135,11 +136,24 @@ type dispatchLoad struct {
 // DispatchRequest has the lifetime of a single relay, including its retries.
 // Session is an isolated digest, never the raw token or conversation id.
 type DispatchRequest struct {
-	UserID          int
-	OutputLimit     int
-	Session         string
-	channelID       int
-	reservedSession string
+	Context                 context.Context
+	Policy                  *operation_setting.DispatchPolicy
+	RequestID, Group, Model string
+	ReserveTokens           int
+	RequestedOutput         int
+	BlockedReason           string
+	Lease                   *DispatchLease
+	AdmittedID              int
+	AttemptStarted          bool
+	ActualTokens            int
+	Sticky                  bool
+	keySelected             bool
+	keyWeight               uint64
+	UserID                  int
+	OutputLimit             int
+	Session                 string
+	channelID               int
+	reservedSession         string
 }
 
 func (d *DispatchRequest) releaseLocked(rt *dispatchRuntime) {

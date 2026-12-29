@@ -16,6 +16,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/samber/hot"
 )
@@ -66,9 +67,17 @@ const dispatchRequestKey = "channel_dispatch_request"
 // BeginChannelDispatch owns the reservation across distribution, validation,
 // upstream attempts and settlement. Callers defer the returned cleanup.
 func BeginChannelDispatch(c *gin.Context) func() {
-	req := &model.DispatchRequest{UserID: c.GetInt("id")}
+	req := &model.DispatchRequest{UserID: c.GetInt("id"), Policy: operation_setting.GetDispatchPolicy(), RequestID: c.GetString(common.RequestIdKey)}
+	if c.Request != nil {
+		req.Context = c.Request.Context()
+	}
 	c.Set(dispatchRequestKey, req)
 	return func() {
+		if req.AttemptStarted {
+			req.EndAdmission("neutral")
+		} else {
+			req.EndAdmission("cancel")
+		}
 		req.Release()
 		ReleaseChannelAffinitySelection(c)
 	}
@@ -401,6 +410,10 @@ type ChannelSelectError struct {
 // filters. The group the channel was chosen from is returned for auto-group
 // callers. The caller still applies SetupContextForSelectedChannel.
 func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam) (*model.Channel, string, *ChannelSelectError) {
+	dispatch := CurrentChannelDispatch(c)
+	if dispatch != nil {
+		dispatch.Group, dispatch.Model = retry.TokenGroup, modelName
+	}
 	constraints := GetChannelConstraints(c)
 	if pin, found, overridden := constraints.ResolvedPin(); found {
 		for _, lost := range overridden {
@@ -435,11 +448,14 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 				Params:    map[string]any{"Group": retry.TokenGroup, "Model": modelName},
 			}
 		}
-		if retry.TokenGroup == "auto" && len(model.QualityBlockedGroups(channel.Id)) > 0 {
+		if retry.TokenGroup == "auto" && (len(model.QualityBlockedGroups(channel.Id)) > 0 || dispatch != nil && dispatch.Policy != nil && dispatch.Policy.Enabled && len(dispatch.Policy.Groups) > 0) {
 			userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
 			for _, g := range GetRequestAutoGroups(c, userGroup) {
 				if !model.IsQualityBlocked(channel.Id, g) && model.IsChannelEnabledForGroupModel(g, modelName, channel.Id) {
 					common.SetContextKey(c, constant.ContextKeyAutoGroup, g)
+					if dispatch != nil {
+						dispatch.Group = g
+					}
 					CurrentChannelDispatch(c).Reserve(channel.Id)
 					return channel, g, nil
 				}
@@ -490,7 +506,6 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 							common.SetContextKey(c, constant.ContextKeyAutoGroup, g)
 							channel = preferred
 							affinityUsable = true
-							MarkChannelAffinityUsed(c, g, preferred.Id)
 							break
 						}
 					}
@@ -498,18 +513,36 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 					channel = preferred
 					selectGroup = usingGroup
 					affinityUsable = true
-					MarkChannelAffinityUsed(c, usingGroup, preferred.Id)
 				}
+			}
+			if affinityUsable && dispatch != nil {
+				dispatch.Group = selectGroup
+				if reason := dispatch.Admit(preferred.Id, true); reason != "" {
+					if reason == "canceled" || HasResponsesContinuation(c) || RequestPolicy(c).SessionMode == "strict" {
+						return nil, selectGroup, dispatchLimitError(reason)
+					}
+					channel = nil
+					retry.avoidChannelID = preferred.Id
+					dispatch.Trace(preferred.Id, "switch", reason)
+				} else {
+					dispatch.Sticky = true
+				}
+			}
+			if affinityUsable && channel != nil {
+				MarkChannelAffinityUsed(c, selectGroup, preferred.Id)
+			}
+			if !affinityUsable && dispatch != nil {
+				dispatch.Trace(preferredChannelID, "skip", "affinity_unavailable")
 			}
 			if !affinityUsable && HasResponsesContinuation(c) {
 				return nil, "", &ChannelSelectError{StatusCode: http.StatusServiceUnavailable, Message: "stateful_session_binding_unavailable"}
 			}
 			// A temporary circuit must not drop a strict binding for the next request.
-			if !affinityUsable && !circuitOpen && !ShouldKeepChannelAffinityOnChannelDisabled() {
-				ClearCurrentChannelAffinityCache(c)
-			}
 			if !affinityUsable && RequestPolicy(c).SessionMode == "strict" {
 				return nil, "", &ChannelSelectError{StatusCode: http.StatusServiceUnavailable, Message: "strict_session_binding_unavailable"}
+			}
+			if !affinityUsable && !circuitOpen && !ShouldKeepChannelAffinityOnChannelDisabled() {
+				ClearCurrentChannelAffinityCache(c)
 			}
 		}
 	}
@@ -536,6 +569,9 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 			}
 		}
 		if channel == nil {
+			if dispatch != nil && dispatch.BlockedReason != "" {
+				return nil, selectGroup, dispatchLimitError(dispatch.BlockedReason)
+			}
 			status, messageID := http.StatusNotFound, i18n.MsgDistributorModelNotFound
 			if configured {
 				status, messageID = http.StatusServiceUnavailable, i18n.MsgDistributorNoAvailableChannel

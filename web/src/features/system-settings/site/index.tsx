@@ -47,6 +47,7 @@ const defaultSiteSettings: SiteSettings = {
   SeoTitle: '',
   SeoDescription: '',
   SeoKeywords: '',
+  SitemapEnabled: false,
   SeoTitleZh: '',
   SeoDescriptionZh: '',
   SeoKeywordsZh: '',

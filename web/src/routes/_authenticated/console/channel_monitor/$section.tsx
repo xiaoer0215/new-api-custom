@@ -1,5 +1,7 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { z } from 'zod'
 
+import { dispatchPages } from '@/features/channel-monitor/section-registry'
 import { lazyFeatureComponent } from '@/lib/lazy-route'
 
 const ChannelMonitorPage = lazyFeatureComponent(
@@ -23,6 +25,9 @@ const CHANNEL_MONITOR_SECTION_TABS = {
 export const Route = createFileRoute(
   '/_authenticated/console/channel_monitor/$section'
 )({
+  validateSearch: z.object({
+    panel: z.enum(dispatchPages).optional().catch(undefined),
+  }),
   beforeLoad: ({ params }) => {
     if (!(params.section in CHANNEL_MONITOR_SECTION_TABS)) {
       throw redirect({ to: '/console/channel_monitor' })

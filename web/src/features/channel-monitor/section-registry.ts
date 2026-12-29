@@ -1,3 +1,15 @@
+export const dispatchPages = [
+  'policy',
+  'channels',
+  'pools',
+  'load',
+  'rates',
+  'rejections',
+  'traces',
+  'health',
+] as const
+export type DispatchPage = (typeof dispatchPages)[number]
+
 export type ChannelMonitorTabKey =
   | 'stability'
   | 'groups'

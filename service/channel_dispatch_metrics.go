@@ -65,6 +65,11 @@ func captureDispatchUsage(c *gin.Context, usage *dto.Usage) {
 		return
 	}
 	attempt.received = time.Now()
+	if d := CurrentChannelDispatch(c); d != nil && usage != nil {
+		if tokens := usageTotalTokens(usage); tokens > 0 {
+			d.ActualTokens = tokens
+		}
+	}
 	if usage == nil || common.GetContextKeyBool(c, constant.ContextKeyLocalCountTokens) ||
 		usage.BillingUsage != nil && usage.BillingUsage.Estimated {
 		return

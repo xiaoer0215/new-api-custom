@@ -92,6 +92,7 @@ func UserConcurrencyLimit() func(c *gin.Context) {
 			defer func() { <-sem }()
 			c.Next()
 		default:
+			model.RecordDispatchRejection("user_concurrency")
 			abortWithOpenAiMessage(c, http.StatusTooManyRequests, defaultLimitMessage)
 		}
 	}
@@ -114,10 +115,14 @@ func UserRateLimitRPM() func(c *gin.Context) {
 		key := redisUserRateLimitKey("URL", userId)
 		if common.RedisEnabled {
 			userRedisRateLimiter(c, user.RateLimitRPM, 60, key)
+			if c.IsAborted() && c.Writer.Status() == http.StatusTooManyRequests {
+				model.RecordDispatchRejection("user_rpm")
+			}
 			return
 		}
 		inMemoryRateLimiter.Init(common.RateLimitKeyExpirationDuration)
 		if !inMemoryRateLimiter.Request(key, user.RateLimitRPM, 60) {
+			model.RecordDispatchRejection("user_rpm")
 			writeRateLimited(c, 60)
 			return
 		}

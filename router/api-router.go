@@ -106,6 +106,9 @@ func SetApiRouter(router *gin.Engine) {
 		channelMonitorRoute.Use(middleware.AdminAuth())
 		{
 			channelMonitorRoute.GET("/status", controller.GetChannelMonitorStatus)
+			channelMonitorRoute.GET("/dispatch/settings", middleware.DisableCache(), controller.GetDispatchSettings)
+			channelMonitorRoute.PUT("/dispatch/settings", controller.SaveDispatchSettings)
+			channelMonitorRoute.GET("/dispatch/status", middleware.DisableCache(), controller.GetDispatchStatus)
 			channelMonitorRoute.GET("/cache-usage", controller.GetChannelCacheUsage)
 			channelMonitorRoute.GET("/settings", controller.ChannelMonitorGetSettings)
 			channelMonitorRoute.PUT("/settings", controller.ChannelMonitorUpdateSettings)

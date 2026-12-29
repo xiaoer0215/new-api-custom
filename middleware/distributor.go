@@ -85,7 +85,8 @@ func Distribute() func(c *gin.Context) {
 			abortWithOpenAiMessage(c, invalidRequestStatus(err), i18n.T(c, i18n.MsgDistributorInvalidRequest, map[string]any{"Error": err.Error()}))
 			return
 		}
-		service.CurrentChannelDispatch(c).OutputLimit = modelRequest.outputLimit
+		service.CurrentChannelDispatch(c).OutputLimit = min(modelRequest.outputLimit, 1024)
+		service.PrepareDispatchAdmission(c, modelRequest.Model, modelRequest.outputLimit)
 		_, pinned, _ := constraints.ResolvedPin()
 		if !pinned {
 			// Select a channel for the user
@@ -151,6 +152,7 @@ func Distribute() func(c *gin.Context) {
 				Retry:       common.GetPointer(0),
 			})
 			if selectErr != nil {
+				service.RecordDispatchReject(c, "no_available_channel")
 				if selectErr.FilterKind == taskdto.FilterTaskPluginIdentity {
 					logTaskPluginChannelDecision(c, selectErr.Channel, modelRequest.Model, "channel_rejected", "identity_mismatch")
 				}
@@ -175,12 +177,14 @@ func Distribute() func(c *gin.Context) {
 		}
 		common.SetContextKey(c, constant.ContextKeyRequestStartTime, time.Now())
 		if err := SetupContextForSelectedChannel(c, channel, modelRequest.Model); err != nil && channel != nil {
+			service.RecordDispatchReject(c, "setup_failed")
 			abortWithOpenAiMessage(c, err.StatusCode, err.Error())
 			return
 		}
 		c.Next()
 		if channel != nil && c.Writer != nil && c.Writer.Status() >= http.StatusOK && c.Writer.Status() < http.StatusMultipleChoices &&
 			c.Request.Context().Err() == nil && service.DispatchBindingAllowed(c) {
+			service.CompleteDispatch(c, "success", false)
 			service.RecordChannelAffinity(c, channel.Id)
 		}
 	}
@@ -373,7 +377,7 @@ func getModelFromJSONBody(c *gin.Context) (*ModelRequest, error) {
 	outputLimit := 0
 	for _, value := range values[2:] {
 		if value.Type == ojson.Number && value.Num > 0 {
-			outputLimit = int(min(value.Num, 1024))
+			outputLimit = int(min(value.Num, 2_000_000_000))
 			break
 		}
 	}
@@ -568,7 +572,7 @@ func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 				if err == nil {
 					for _, field := range fields {
 						if field.Type == ojson.Number && field.Num > 0 {
-							modelRequest.outputLimit = int(min(field.Num, 1024))
+							modelRequest.outputLimit = int(min(field.Num, 2_000_000_000))
 							break
 						}
 					}
@@ -717,6 +721,9 @@ func SetupContextForSelectedChannel(c *gin.Context, channel *model.Channel, mode
 		logTaskPluginChannelDecision(c, nil, modelName, "channel_rejected", "nil_channel")
 		return types.NewError(errors.New("channel is nil"), types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry())
 	}
+	if err := service.AdmitSelectedChannel(c, channel.Id, modelName); err != nil {
+		return err
+	}
 	if expectedPlugin != "" && !channelMatchesExpectedTaskPlugin(c, channel, expectedPlugin) {
 		logTaskPluginChannelDecision(c, channel, modelName, "channel_rejected", "identity_mismatch")
 		return types.NewError(
@@ -807,7 +814,7 @@ func SetupContextForSelectedChannel(c *gin.Context, channel *model.Channel, mode
 	common.SetContextKey(c, constant.ContextKeyChannelModelMapping, channel.GetModelMapping())
 	common.SetContextKey(c, constant.ContextKeyChannelStatusCodeMapping, channel.GetStatusCodeMapping())
 
-	key, index, newAPIError := channel.GetNextEnabledKey()
+	key, index, newAPIError := service.DispatchChannelKey(c, channel)
 	if newAPIError != nil {
 		return newAPIError
 	}

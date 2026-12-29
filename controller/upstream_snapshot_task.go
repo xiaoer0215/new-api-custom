@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"math"
+	"net/url"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -11,7 +14,128 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"golang.org/x/sync/errgroup"
 )
+
+// Warm persisted holds before accepting requests. Polling is independent of
+// relay traffic so a price-blocked channel can recover without live requests.
+func startDispatchPriceMonitor() {
+	current := operation_setting.GetDispatchPolicy()
+	if current.Enabled && current.PriceEnabled {
+		if err := model.RefreshDispatchPrices(context.Background(), current); err != nil {
+			common.SysError(common.LogText("loading upstream price holds: %v", err))
+		}
+	}
+	go func() {
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for ; ; <-ticker.C {
+			policy := operation_setting.GetDispatchPolicy()
+			if !policy.Enabled || !policy.PriceEnabled {
+				continue
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			if err := model.RefreshDispatchPrices(ctx, policy); err != nil {
+				common.SysError(common.LogText("syncing upstream price holds: %v", err))
+			} else if common.IsMasterNode {
+				if err := sampleDispatchPrices(ctx, policy); err != nil {
+					common.SysError(common.LogText("saving upstream price observations: %v", err))
+				}
+			}
+			cancel()
+		}
+	}()
+}
+
+func sampleDispatchPrices(ctx context.Context, policy *operation_setting.DispatchPolicy) error {
+	ids := make([]int, 0)
+	for key, limit := range policy.Channels {
+		if limit.MaxRate > 0 {
+			id, _ := strconv.Atoi(key)
+			ids = append(ids, id)
+		}
+	}
+	// One probe for channels sharing a provider, base URL and credential.
+	sources := make(map[string][]*model.Channel)
+	now := time.Now().Unix()
+	for len(ids) > 0 {
+		n := min(len(ids), 500)
+		var channels []model.Channel
+		if err := model.DB.WithContext(ctx).Where("id IN ? AND status = ?", ids[:n], common.ChannelStatusEnabled).Find(&channels).Error; err != nil {
+			return err
+		}
+		ids = ids[n:]
+		for i := range channels {
+			ch := &channels[i]
+			if ch.IsMonitorManuallyBlocked() || ch.GetPriority() < 0 || !model.DispatchPriceDue(ch, now) ||
+				(len(policy.Groups) > 0 && !slices.ContainsFunc(ch.GetGroups(), policy.Applies)) {
+				continue
+			}
+			source := model.DispatchPriceSource(ch)
+			sources[source] = append(sources[source], ch)
+		}
+	}
+	var probes errgroup.Group
+	probes.SetLimit(4)
+	for _, channels := range sources {
+		if ctx.Err() != nil {
+			break
+		}
+		probes.Go(func() error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			ch := channels[0]
+			kind := ch.MonitorBalanceProtocol()
+			base := upstreamRateBase(ch, kind)
+			status := "unsupported"
+			var observation upstreamRateReading
+			var retryAfter time.Duration
+			if base != nil && model.DispatchPriceSource(ch) != "" {
+				probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+				get, err := upstreamRateGetter(probeCtx, ch, base, kind)
+				if err == nil {
+					observation, err = readUpstreamRate(kind, get, false)
+				}
+				cancel()
+				switch {
+				case err != nil:
+					status = "unavailable"
+					var rateErr *balanceHTTPError
+					if errors.As(err, &rateErr) {
+						retryAfter = max(5*time.Minute, rateErr.retryAfter)
+					}
+				case observation.effective == nil:
+					status = "unknown"
+				default:
+					status = "current"
+				}
+			}
+			var result error
+			for _, member := range channels {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if err := model.RecordDispatchPrice(ctx, member, observation.effective, status, retryAfter); err != nil {
+					result = err
+					continue
+				}
+				if observation.effective != nil {
+					err := model.RecordObservedUpstreamRate(ctx, model.ObservedUpstreamRate{
+						ChannelID: member.Id, ChannelName: member.Name, GroupName: observation.GroupName,
+						Origin: (&url.URL{Scheme: base.Scheme, Host: base.Host}).String(), Rate: *observation.effective,
+					})
+					if err != nil {
+						result = err
+					}
+				}
+			}
+			return result
+		})
+	}
+	return probes.Wait()
+}
 
 func refreshMonitoredBalance(ctx context.Context, channel *model.Channel, protocol string) (float64, error) {
 	get, err := newBalanceProbe(ctx, channel, channel.GetSetting())
@@ -66,6 +190,7 @@ func refreshScheduledBalance(ctx context.Context, channel *model.Channel) error 
 }
 
 func StartUpstreamSnapshotTask() {
+	startDispatchPriceMonitor()
 	if !common.IsMasterNode {
 		return
 	}

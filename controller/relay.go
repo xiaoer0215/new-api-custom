@@ -265,6 +265,9 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		// writes; without a reply instance nothing changes.
 		attempt++
 		service.BeginDispatchAttempt(c, relayInfo)
+		if d := service.CurrentChannelDispatch(c); d != nil {
+			d.AttemptStarted = true
+		}
 		finishReply := requestplugin.Reply(c, relayFormat, relayInfo)
 		switch relayFormat {
 		case types.RelayFormatOpenAIRealtime:
@@ -280,6 +283,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 		newAPIError = service.NormalizeCyberPolicyError(c, relayInfo, newAPIError)
 		service.FinishDispatchAttempt(c, relayInfo, newAPIError)
+		service.FinishDispatchRelay(c, newAPIError)
 		if newAPIError == nil {
 			service.MarkRequestPolicySuccess(c, relayInfo.StreamStatus)
 			relayInfo.LastError = nil
@@ -300,12 +304,18 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			retryParam.RetryableMultiKeyChannel = channel.Id
 		}
 		decision := service.DecideRelayRetry(c, newAPIError, retryLimit+1-attempt)
+		if decision.Action == "retry" {
+			service.CurrentChannelDispatch(c).Trace(channel.Id, "switch", "retry")
+		}
 		if decision.Action == "retry" && relayInfo.ChannelMeta == nil {
 			service.NoteDispatchFailure(c, channel.Id)
 		}
 		service.RecordPolicyFailure(c, channel.Id, newAPIError, decision)
 		// Persist the decision on this attempt, including the final failed attempt.
 		processChannelError(c, channelError, newAPIError, relayInfo)
+		if d := service.CurrentChannelDispatch(c); d != nil && d.Policy.Applies(d.Group) && newAPIError.StatusCode != http.StatusTooManyRequests && (model.IsChannelMonitorModelCircuitOpen(channel.Id, d.Model) || c.GetBool("channel_monitor_balance_dispatch_blocked")) {
+			model.CooldownDispatchCapacity(d.Policy, channel.Id, false)
+		}
 		if decision.Action != "retry" {
 			break
 		}
@@ -978,9 +988,19 @@ func executeTaskSubmissionWith(
 			channel = lockedCh
 			policy.BeginAttempt(channel, relayInfo.UsingGroup)
 			service.CurrentChannelDispatch(c).Reserve(channel.Id)
+			if attempt == 0 {
+				if d := service.CurrentChannelDispatch(c); d != nil && d.AdmittedID != channel.Id {
+					if setupErr := service.AdmitSelectedChannel(c, channel.Id, relayInfo.OriginModelName); setupErr != nil {
+						service.RecordDispatchReject(c, "setup_failed")
+						taskErr = service.TaskErrorWrapperLocal(setupErr.Err, "setup_locked_channel_failed", setupErr.StatusCode)
+						break
+					}
+				}
+			}
 			if attempt > 0 {
 				if setupErr := middleware.SetupContextForSelectedChannel(c, channel, relayInfo.OriginModelName); setupErr != nil {
-					taskErr = service.TaskErrorWrapperLocal(setupErr.Err, "setup_locked_channel_failed", http.StatusInternalServerError)
+					service.RecordDispatchReject(c, "setup_failed")
+					taskErr = service.TaskErrorWrapperLocal(setupErr.Err, "setup_locked_channel_failed", setupErr.StatusCode)
 					break
 				}
 			}
@@ -1009,7 +1029,17 @@ func executeTaskSubmissionWith(
 		c.Request.Body = io.NopCloser(bodyStorage)
 
 		stage = "submit"
+		if d := service.CurrentChannelDispatch(c); d != nil {
+			d.AttemptStarted = true
+		}
 		result, taskErr = submit(c, relayInfo)
+		if taskErr == nil {
+			service.CompleteDispatch(c, "success", false)
+		} else if taskErr.LocalError || c.Request.Context().Err() != nil || taskErr.StatusCode < 500 && taskErr.StatusCode != http.StatusTooManyRequests {
+			service.CompleteDispatch(c, "neutral", false)
+		} else {
+			service.CompleteDispatch(c, "failure", taskErr.StatusCode == http.StatusTooManyRequests)
+		}
 		if requestErr := c.Request.Context().Err(); requestErr != nil {
 			diagnostics.cancelled("after_submit", attempt+1)
 			taskErr = service.TaskErrorWrapperLocal(requestErr, "request_cancelled", http.StatusRequestTimeout)
@@ -1041,6 +1071,9 @@ func executeTaskSubmissionWith(
 		decision := decideTaskRetry(c, taskErr, retryLimit-attempt)
 		service.RecordPolicyFailure(c, channel.Id, taskAPIError, decision)
 		willRetry := decision.Action == "retry"
+		if willRetry {
+			service.CurrentChannelDispatch(c).Trace(channel.Id, "switch", "retry")
+		}
 		diagnostics.attemptFailed(attempt+1, channel, taskErr, willRetry)
 		if !willRetry {
 			break

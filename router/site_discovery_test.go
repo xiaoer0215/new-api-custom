@@ -22,9 +22,10 @@ func TestSiteDiscovery(t *testing.T) {
 		*system_setting.GetLegalSettings() = previousLegal
 	})
 	common.OptionMap = map[string]string{
-		"ServerAddress":    "https://site.example/",
-		"HeaderNavModules": `{"pricing":{"enabled":true,"requireAuth":true},"rankings":false}`,
-		"About":            "About our service",
+		"ServerAddress":                        "https://site.example/",
+		"HeaderNavModules":                     `{"pricing":{"enabled":true,"requireAuth":true},"rankings":false}`,
+		"About":                                "About our service",
+		system_setting.SitemapEnabledOptionKey: "true",
 	}
 	*system_setting.GetLegalSettings() = system_setting.LegalSettings{UserAgreement: "Terms"}
 	router := gin.New()
@@ -75,4 +76,28 @@ func TestSiteDiscovery(t *testing.T) {
 		common.OptionMap["ServerAddress"] = address
 		assert.Contains(t, request("GET", "/sitemap.xml").Body.String(), "https://internal.example/pricing")
 	}
+}
+
+func TestSiteDiscoverySitemapDisabledByDefault(t *testing.T) {
+	previousOptions := common.OptionMap
+	t.Cleanup(func() { common.OptionMap = previousOptions })
+	common.OptionMap = map[string]string{"ServerAddress": "https://site.example/"}
+	router := gin.New()
+	router.Use(serveSiteDiscovery())
+	request := func(method, path string) *httptest.ResponseRecorder {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(method, "https://site.example"+path, nil))
+		return response
+	}
+
+	assert.Equal(t, http.StatusNotFound, request("GET", "/sitemap.xml").Code)
+	assert.Equal(t, http.StatusNotFound, request("HEAD", "/sitemap.php").Code)
+	assert.NotContains(t, request("GET", "/robots.txt").Body.String(), "Sitemap:")
+
+	common.OptionMap[system_setting.SitemapEnabledOptionKey] = "true"
+	assert.Equal(t, http.StatusOK, request("GET", "/sitemap.xml").Code)
+	assert.Contains(t, request("GET", "/robots.txt").Body.String(), "Sitemap: https://site.example/sitemap.xml")
+	common.OptionMap[system_setting.SitemapEnabledOptionKey] = "false"
+	assert.Equal(t, http.StatusNotFound, request("GET", "/sitemap.xml").Code)
+	assert.NotContains(t, request("GET", "/robots.txt").Body.String(), "Sitemap:")
 }

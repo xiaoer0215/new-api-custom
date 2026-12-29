@@ -11,11 +11,16 @@ import (
 type dispatchCandidate struct {
 	id                             int
 	base, success, fallbackLatency float64
+	upstreamRatio                  float64
+	latencyMs                      int
+	hasUpstreamRatio               bool
 	inFlight, sessions             int
 	first, speed, complete, hit    float64
 	penalty                        float64
 	weight                         float64
 	tier                           int
+	capacityKnown                  bool
+	pressure                       float64
 }
 
 func dispatchHealth(candidate MainFlowDispatchCandidate, health channelModelHealthStat) dispatchCandidate {
@@ -44,9 +49,65 @@ func dispatchHealth(candidate MainFlowDispatchCandidate, health channelModelHeal
 		penalty *= math.Max(.01, math.Pow(success/.8, 2))
 	}
 	return dispatchCandidate{
-		id: candidate.ChannelId, base: math.Max(1, float64(candidate.Weight)+10),
+		id: candidate.ChannelId, base: math.Max(1, float64(candidate.Weight)+10), latencyMs: latency,
+		upstreamRatio: candidate.UpstreamRatio, hasUpstreamRatio: candidate.HasUpstreamRatio && candidate.UpstreamRatio > 0,
 		success: success, penalty: penalty, fallbackLatency: channelMonitorLatencyScore(latency) / 100,
 	}
+}
+
+const dispatchValueMaxLatencyMultiple = 3
+
+func dispatchStrategyOptions(candidates []dispatchCandidate, strategy string) []dispatchCandidate {
+	if strategy != operation_setting.DispatchGroupStrategyCost && strategy != operation_setting.DispatchGroupStrategyValue {
+		return candidates
+	}
+	viable := make([]dispatchCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		if candidate.penalty >= .36 {
+			viable = append(viable, candidate)
+		}
+	}
+	if len(viable) == 0 {
+		return candidates
+	}
+	if strategy == operation_setting.DispatchGroupStrategyValue {
+		fastestMs := 0
+		for _, candidate := range viable {
+			if candidate.latencyMs > 0 && (fastestMs == 0 || candidate.latencyMs < fastestMs) {
+				fastestMs = candidate.latencyMs
+			}
+		}
+		if fastestMs > 0 {
+			withinLatency := make([]dispatchCandidate, 0, len(viable))
+			for _, candidate := range viable {
+				if candidate.latencyMs <= 0 || candidate.latencyMs <= fastestMs*dispatchValueMaxLatencyMultiple {
+					withinLatency = append(withinLatency, candidate)
+				}
+			}
+			if len(withinLatency) > 0 {
+				viable = withinLatency
+			}
+		}
+	}
+	cheapest := math.MaxFloat64
+	for _, candidate := range viable {
+		if candidate.hasUpstreamRatio && candidate.upstreamRatio < cheapest {
+			cheapest = candidate.upstreamRatio
+		}
+	}
+	if cheapest == math.MaxFloat64 {
+		return candidates
+	}
+	selected := make([]dispatchCandidate, 0, len(viable))
+	for _, candidate := range viable {
+		if candidate.hasUpstreamRatio && candidate.upstreamRatio <= cheapest*1.01 {
+			selected = append(selected, candidate)
+		}
+	}
+	if len(selected) == 0 {
+		return candidates
+	}
+	return selected
 }
 
 type dispatchBaseline struct {
@@ -60,6 +121,9 @@ func (b dispatchBaseline) score(c dispatchCandidate) float64 {
 	// In the absence of vendor capacity limits compare actual pressure with
 	// the least loaded eligible peer, without inventing a hard request limit.
 	headroom := float64(1+b.minInFlight) / float64(1+c.inFlight)
+	if c.capacityKnown {
+		headroom = 1 - c.pressure
+	}
 	sessionRoom := float64(1+b.minSessions) / float64(1+c.sessions)
 	first, speed := c.fallbackLatency, c.fallbackLatency
 	firstWeight := .15
@@ -146,7 +210,7 @@ func (rt *dispatchRuntime) choose(req *DispatchRequest, scope dispatchScope, can
 		if customer.overTarget(c.id, healthy) {
 			c.tier++
 		}
-		if (1 + c.inFlight) > 2*(1+baseline.minInFlight) {
+		if !c.capacityKnown && (1+c.inFlight) > 2*(1+baseline.minInFlight) {
 			c.tier += 4
 		}
 		bestTier = min(bestTier, c.tier)
@@ -184,8 +248,13 @@ func (rt *dispatchRuntime) choose(req *DispatchRequest, scope dispatchScope, can
 
 func selectDispatchChannel(candidates []MainFlowDispatchCandidate, req *DispatchRequest) int {
 	setting := operation_setting.GetChannelMonitorSetting()
-	if !setting.DynamicPriorityEnabled || len(candidates) == 0 {
+	advanced := req != nil && req.Policy.Applies(req.Group)
+	if (!setting.DynamicPriorityEnabled && !advanced) || len(candidates) == 0 {
 		return 0
+	}
+	var pressure map[int]float64
+	if advanced {
+		candidates, pressure = dispatchEligible(candidates, req, setting, rand.Float64())
 	}
 	options := make([]dispatchCandidate, 0, len(candidates))
 	for _, c := range candidates {
@@ -195,17 +264,53 @@ func selectDispatchChannel(candidates []MainFlowDispatchCandidate, req *Dispatch
 		}
 		health := getChannelModelHealthStat(c.ChannelId, c.ModelName)
 		if health.HealthState != "empty_circuit" {
-			options = append(options, dispatchHealth(c, health))
+			option := dispatchHealth(c, health)
+			if load, ok := pressure[c.ChannelId]; ok {
+				option.capacityKnown, option.pressure = true, load
+			}
+			if advanced && req.Policy.PriorityEnabled && setting.DynamicPriorityEnabled && setting.PriorityStrategy == operation_setting.ChannelMonitorPriorityStrategyStability {
+				option.base *= 1 + float64(min(int64(100), c.EffectivePriority))/100
+			}
+			options = append(options, option)
+		} else {
+			req.Trace(c.ChannelId, "skip", "empty_circuit")
 		}
 	}
 	if len(options) == 0 {
 		return 0
+	}
+	if advanced {
+		strategy := req.Policy.StrategyForGroup(req.Group)
+		strategyOptions := dispatchStrategyOptions(options, strategy)
+		if len(strategyOptions) > 0 && len(strategyOptions) < len(options) {
+			selectedIDs := make(map[int]struct{}, len(strategyOptions))
+			for _, option := range strategyOptions {
+				selectedIDs[option.id] = struct{}{}
+			}
+			for _, option := range options {
+				if _, ok := selectedIDs[option.id]; !ok {
+					req.Trace(option.id, "skip", "group_strategy_"+strategy)
+				}
+			}
+			options = strategyOptions
+		}
 	}
 	if len(options) == 1 {
 		req.Reserve(options[0].id)
 		return options[0].id
 	}
 	scope := dispatchScope{group: candidates[0].Group, model: channelModelDispatchKey(candidates[0].ModelName)}
-	return liveDispatch.choose(req, scope, options, time.Now(), time.Duration(setting.DynamicPriorityWindowMinutes)*time.Minute,
+	selected := liveDispatch.choose(req, scope, options, time.Now(), time.Duration(setting.DynamicPriorityWindowMinutes)*time.Minute,
 		operation_setting.ChannelMonitorIsLatencyExemptModel(scope.model), rand.Float64())
+	for _, option := range options {
+		if option.id == selected {
+			continue
+		}
+		if option.weight == 0 {
+			req.Trace(option.id, "skip", "load_or_share")
+		} else {
+			req.Trace(option.id, "skip", "weighted_draw")
+		}
+	}
+	return selected
 }

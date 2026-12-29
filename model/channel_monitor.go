@@ -263,6 +263,8 @@ type MainFlowDispatchCandidate struct {
 	ModelName         string
 	Weight            int
 	EffectivePriority int64
+	UpstreamRatio     float64
+	HasUpstreamRatio  bool
 }
 
 type channelModelHealthKey struct {

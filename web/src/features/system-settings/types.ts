@@ -163,6 +163,7 @@ export type SiteSettings = {
   SeoTitle: string
   SeoDescription: string
   SeoKeywords: string
+  SitemapEnabled: boolean
   SeoTitleZh: string
   SeoDescriptionZh: string
   SeoKeywordsZh: string

@@ -232,6 +232,7 @@ func GetChannel(group string, model string, retry int, filters []dto.ChannelFilt
 		if ability.Priority != nil {
 			priority = *ability.Priority
 		}
+		pricing := getChannelMonitorPricingInfo(candidate, group, model)
 		enabledAbilities = append(enabledAbilities, ability)
 		dispatchCandidates = append(dispatchCandidates, MainFlowDispatchCandidate{
 			ChannelId:         candidate.Id,
@@ -240,6 +241,8 @@ func GetChannel(group string, model string, retry int, filters []dto.ChannelFilt
 			ModelName:         model,
 			Weight:            int(ability.Weight),
 			EffectivePriority: priority,
+			UpstreamRatio:     pricing.EffectiveCost,
+			HasUpstreamRatio:  pricing.Exists,
 		})
 	}
 	abilities = enabledAbilities
@@ -316,7 +319,6 @@ func getDynamicPriorityChannel(group string, modelName string, retry int, filter
 			return nil, err
 		}
 	}
-	abilities = filterAbilitiesByConstraints(abilities, modelName, filters)
 	if len(abilities) == 0 {
 		return nil, nil
 	}
@@ -339,16 +341,24 @@ func getDynamicPriorityChannel(group string, modelName string, retry int, filter
 	prioritySet := make(map[int64]struct{})
 	for _, ability := range abilities {
 		if _, tried := excludedChannelIDs[ability.ChannelId]; tried {
+			req.Trace(ability.ChannelId, "skip", "already_tried")
 			continue
 		}
 		if _, fused := GetChannelManualFuseState(ability.ChannelId); fused || IsQualityBlocked(ability.ChannelId, group) || IsChannelMonitorModelCircuitOpen(ability.ChannelId, modelName) {
+			req.Trace(ability.ChannelId, "skip", "disabled_or_circuit")
 			continue
 		}
 		channel := channelMap[ability.ChannelId]
 		if channel == nil || channel.GetPriority() < 0 {
+			req.Trace(ability.ChannelId, "skip", "priority_blocked")
+			continue
+		}
+		if ok, _ := ChannelSatisfiesFilters(channel, modelName, filters); !ok {
+			req.Trace(channel.Id, "skip", "unsupported")
 			continue
 		}
 		if _, blocked := channel.GetMonitorTempBlockInfo(); blocked {
+			req.Trace(ability.ChannelId, "skip", "cooldown")
 			continue
 		}
 		configPriority := int64(0)
@@ -356,7 +366,11 @@ func getDynamicPriorityChannel(group string, modelName string, retry int, filter
 			configPriority = *ability.Priority
 		}
 		effective := channelPriorityAfterRateLimit(ability.ChannelId, configPriority)
+		if req != nil && req.Policy.Applies(group) {
+			effective = GetChannelEffectivePriorityWithPriceBoost(channel.Id, channel.GetPriority(), 0)
+		}
 		if effective < 0 {
+			req.Trace(ability.ChannelId, "skip", "priority_blocked")
 			continue
 		}
 		candidates = append(candidates, candidate{
@@ -372,6 +386,7 @@ func getDynamicPriorityChannel(group string, modelName string, retry int, filter
 
 	dispatchCandidates := make([]MainFlowDispatchCandidate, 0, len(candidates))
 	for _, item := range candidates {
+		pricing := getChannelMonitorPricingInfo(item.channel, group, modelName)
 		dispatchCandidates = append(dispatchCandidates, MainFlowDispatchCandidate{
 			ChannelId:         item.channel.Id,
 			Group:             group,
@@ -379,9 +394,11 @@ func getDynamicPriorityChannel(group string, modelName string, retry int, filter
 			ModelName:         modelName,
 			Weight:            int(item.ability.Weight),
 			EffectivePriority: item.effectivePriority,
+			UpstreamRatio:     pricing.EffectiveCost,
+			HasUpstreamRatio:  pricing.Exists,
 		})
 	}
-	if req != nil && operation_setting.GetChannelMonitorSetting().DynamicPriorityEnabled {
+	if req != nil && (req.Policy.Applies(group) || operation_setting.GetChannelMonitorSetting().DynamicPriorityEnabled) {
 		return channelMap[selectDispatchChannel(dispatchCandidates, req)], nil
 	}
 	if allowedIds := SelectMainFlowDispatchChannelIDs(dispatchCandidates, retry); len(allowedIds) > 0 {

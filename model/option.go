@@ -100,6 +100,7 @@ func InitOptionMap() {
 	common.OptionMap["SystemDescription"] = common.SystemDescription
 	common.OptionMap["SeoKeywords"] = common.SeoKeywords
 	common.OptionMap["SeoDescription"] = common.SeoDescription
+	common.OptionMap[system_setting.SitemapEnabledOptionKey] = "false"
 	common.OptionMap["Logo"] = common.Logo
 	common.OptionMap["LogoDark"] = ""
 	common.OptionMap["Favicon"] = common.Favicon
@@ -571,6 +572,11 @@ func UpdateOption(key string, value string) error {
 // is touched — safe for callers that must commit a set of related options
 // atomically (e.g. payment gateway binding).
 func UpdateOptionsBulk(values map[string]string) error {
+	if raw, ok := values[operation_setting.DispatchPolicyKey]; ok {
+		if _, err := operation_setting.ParseDispatchPolicy(raw); err != nil {
+			return err
+		}
+	}
 	if len(values) == 0 {
 		return nil
 	}
@@ -720,6 +726,11 @@ func updateOptionMap(key string, value string) (err error) {
 				RecordPricingOption(key, value)
 			}
 		}()
+	}
+	if key == operation_setting.DispatchPolicyKey && common.OptionMap[key] != value {
+		if err := operation_setting.LoadDispatchPolicy(value); err != nil {
+			return err
+		}
 	}
 	common.OptionMap[key] = value
 	if key == "channel_affinity_setting.rules" {

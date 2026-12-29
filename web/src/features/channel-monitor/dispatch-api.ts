@@ -1,0 +1,139 @@
+import { z } from 'zod'
+
+import { api } from '@/lib/api'
+
+import type { ApiResponse, ChannelMonitorSettings } from './types'
+
+export function validFlowSettings(value: ChannelMonitorSettings) {
+  return [
+    [value.main_flow_healthy_share, 85],
+    [value.main_flow_degraded_share, 100],
+    [value.main_flow_critical_share, 1],
+  ].every(
+    ([share, max]) => Number.isInteger(share) && share >= 0 && share <= max
+  )
+}
+
+const boundedInt = (max: number, min = 0) => z.number().int().min(min).max(max)
+const limits = z.object({
+  concurrency: boundedInt(1_000_000),
+  rpm: boundedInt(100_000_000),
+  tpm: boundedInt(2_000_000_000),
+})
+const channelLimit = limits.extend({
+  pool: z.string(),
+  max_rate: z.number().min(0).max(1_000_000),
+  price_block: z.boolean(),
+  auto_resume: z.boolean(),
+})
+const groupStrategy = z.enum(['cost', 'stability', 'value'])
+
+export const policySchema = z
+  .object({
+    enabled: z.boolean(),
+    priority_enabled: z.boolean(),
+    capacity_enabled: z.boolean(),
+    load_enabled: z.boolean(),
+    sticky_key_enabled: z.boolean(),
+    pool_enabled: z.boolean(),
+    queue_enabled: z.boolean(),
+    recovery_enabled: z.boolean(),
+    price_enabled: z.boolean(),
+    rejections_enabled: z.boolean(),
+    trace_enabled: z.boolean(),
+    queue_size: boundedInt(1000),
+    wait_ms: boundedInt(30000),
+    recovery_success: boundedInt(1000, 1),
+    cooldown_seconds: boundedInt(86400, 1),
+    overflow_percent: boundedInt(100, 1),
+    groups: z.array(z.string()),
+    group_strategies: z.record(z.string(), groupStrategy).default({}),
+    channels: z.record(z.string(), channelLimit),
+    pools: z.record(z.string(), limits),
+  })
+  .refine((p) =>
+    Object.values(p.channels).every(
+      (c) => !c.pool || Object.hasOwn(p.pools, c.pool)
+    )
+  )
+export type DispatchPolicy = z.infer<typeof policySchema>
+export type Limit = z.infer<typeof limits>
+export type ChannelLimit = z.infer<typeof channelLimit>
+export type DispatchChannel = { id: number; name: string; group: string }
+export type DispatchSettings = {
+  policy: DispatchPolicy
+  channels: DispatchChannel[]
+  groups: string[]
+}
+
+export type DispatchStatus = {
+  capacity: Record<
+    string,
+    {
+      in_flight: number
+      waiting: number
+      rpm: number
+      tpm: number
+      effective_concurrency: number
+      cooldown_until: number
+      pool_in_flight: number
+      pool_rpm: number
+      pool_tpm: number
+    }
+  >
+  rejections: { reason: string; count: number; last_at: number }[]
+  traces: {
+    at: number
+    request_id: string
+    group: string
+    model: string
+    channel_id: number
+    reason: string
+    action: string
+  }[]
+  rates: {
+    channel_id: number
+    rate: number | null
+    threshold: number
+    blocked: boolean
+    at: number
+    alert: boolean
+    status: string
+  }[]
+}
+const endpoint = '/api/channel_monitor/dispatch'
+export async function readDispatchSettings() {
+  const { data } = await api.get<ApiResponse<DispatchSettings>>(
+    `${endpoint}/settings`
+  )
+  const parsedPolicy = data.data
+    ? policySchema.safeParse(data.data.policy)
+    : null
+  if (!data.success || !data.data || !parsedPolicy?.success) {
+    throw new Error(data.message)
+  }
+  const { data: settings } = data
+  return {
+    ...settings,
+    policy: parsedPolicy.data,
+    groups: settings.groups ?? [],
+    channels: settings.channels ?? [],
+  }
+}
+
+export async function saveDispatchSettings(policy: DispatchPolicy) {
+  const { data } = await api.put<ApiResponse<unknown>>(
+    `${endpoint}/settings`,
+    policy
+  )
+  if (!data.success) throw new Error(data.message)
+}
+
+export async function readDispatchStatus(requestId: string) {
+  const { data } = await api.get<ApiResponse<DispatchStatus>>(
+    `${endpoint}/status`,
+    { params: requestId ? { request_id: requestId } : undefined }
+  )
+  if (!data.success || !data.data) throw new Error(data.message)
+  return data.data
+}

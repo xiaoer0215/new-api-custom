@@ -50,13 +50,21 @@ func serveSiteDiscovery() gin.HandlerFunc {
 			return
 		}
 		c.Header("Cache-Control", "no-cache")
+		common.OptionMapRWMutex.RLock()
+		sitemapValue := common.OptionMap[system_setting.SitemapEnabledOptionKey]
+		sitemapEnabled := sitemapValue == "true" || sitemapValue == "1"
+		if (requestPath == "/sitemap.xml" || requestPath == "/sitemap.php") && !sitemapEnabled {
+			common.OptionMapRWMutex.RUnlock()
+			c.AbortWithStatus(http.StatusNotFound)
+			return
+		}
 		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+			common.OptionMapRWMutex.RUnlock()
 			c.Header("Allow", "GET, HEAD")
 			c.AbortWithStatus(http.StatusMethodNotAllowed)
 			return
 		}
 
-		common.OptionMapRWMutex.RLock()
 		address := strings.TrimSpace(common.OptionMap["ServerAddress"])
 		navJSON := common.OptionMap["HeaderNavModules"]
 		hasAbout := strings.TrimSpace(common.OptionMap["About"]) != ""
@@ -86,7 +94,11 @@ func serveSiteDiscovery() gin.HandlerFunc {
 		contentType := "application/xml; charset=utf-8"
 		if requestPath == "/robots.txt" {
 			contentType = "text/plain; charset=utf-8"
-			body = []byte("User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /v1/\nDisallow: /admin/\nDisallow: /system-settings/\nDisallow: /console/\n\nSitemap: " + origin + "/sitemap.xml\n")
+			robots := "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /v1/\nDisallow: /admin/\nDisallow: /system-settings/\nDisallow: /console/\n"
+			if sitemapEnabled {
+				robots += "\nSitemap: " + origin + "/sitemap.xml\n"
+			}
+			body = []byte(robots)
 		} else {
 			var nav map[string]any
 			if common.UnmarshalJsonStr(navJSON, &nav) != nil {

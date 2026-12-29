@@ -17,8 +17,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useRef, type ChangeEvent } from 'react'
-import type { Resolver } from 'react-hook-form'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useWatch, type Resolver } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import * as z from 'zod'
@@ -34,6 +34,7 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
 
@@ -43,6 +44,8 @@ import {
   SettingsForm,
   SettingsFormGrid,
   SettingsFormGridItem,
+  SettingsSwitchContent,
+  SettingsSwitchItem,
 } from '../components/settings-form-layout'
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
@@ -57,6 +60,7 @@ const _systemInfoSchema = z.object({
   SystemDescription: z.string().max(2000).optional(),
   SeoKeywords: z.string().max(1000).optional(),
   SeoDescription: z.string().max(320).optional(),
+  SitemapEnabled: z.boolean(),
   ServerAddress: z.string().optional(),
   TaskPublicAddress: z
     .string()
@@ -120,6 +124,7 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
     SystemDescription: normalizeValue(defaultValues.SystemDescription),
     SeoKeywords: normalizeValue(defaultValues.SeoKeywords),
     SeoDescription: normalizeValue(defaultValues.SeoDescription),
+    SitemapEnabled: Boolean(defaultValues.SitemapEnabled),
     ServerAddress: normalizeValue(defaultValues.ServerAddress),
     TaskPublicAddress: normalizeValue(defaultValues.TaskPublicAddress),
     Logo: normalizeValue(defaultValues.Logo),
@@ -170,6 +175,7 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
       .string()
       .max(320, { error: () => t('Invalid input') })
       .optional(),
+    SitemapEnabled: z.boolean(),
     ServerAddress: z.string().optional(),
     TaskPublicAddress: z
       .string()
@@ -237,6 +243,13 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
         }
       },
     })
+
+  const [sitemapEnabled, setSitemapEnabled] = useState(
+    normalizedDefaults.SitemapEnabled
+  )
+  useEffect(() => {
+    setSitemapEnabled(Boolean(defaultValues.SitemapEnabled))
+  }, [defaultValues.SitemapEnabled])
 
   const handleLogoFileChange = async (
     event: ChangeEvent<HTMLInputElement>,
@@ -307,483 +320,551 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
     }
   }
 
+  const serverAddress = useWatch({
+    control: form.control,
+    name: 'ServerAddress',
+  })
+  const sitemapUrl = (() => {
+    try {
+      const currentOrigin = window.location.origin
+      const configuredAddress = (serverAddress ?? '').trim()
+      const url = new URL(configuredAddress || currentOrigin, currentOrigin)
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        return `${currentOrigin}/sitemap.xml`
+      }
+      return `${url.origin}/sitemap.xml`
+    } catch {
+      return `${window.location.origin}/sitemap.xml`
+    }
+  })()
+
   return (
-    <>
+    <Form {...form}>
       <FormNavigationGuard when={isDirty} />
 
       <SettingsSection title={t('System Information')}>
-        <Form {...form}>
-          <SettingsForm onSubmit={handleSubmit}>
-            <SettingsPageFormActions
-              onSave={handleSubmit}
-              onReset={handleReset}
-              isSaving={isSubmitting || updateOption.isPending}
-              isResetDisabled={!isDirty}
+        <SettingsForm onSubmit={handleSubmit}>
+          <SettingsPageFormActions
+            onSave={handleSubmit}
+            onReset={() => {
+              handleReset()
+              setSitemapEnabled(normalizedDefaults.SitemapEnabled)
+            }}
+            isSaving={isSubmitting || updateOption.isPending}
+            isResetDisabled={!isDirty}
+          />
+          <FormDirtyIndicator isDirty={isDirty} />
+          <SettingsFormGrid>
+            <FormField
+              control={form.control}
+              name='SystemName'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('System Name')}</FormLabel>
+                  <FormControl>
+                    <Input placeholder={t('New API')} {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    {t('The name displayed across the application')}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-            <FormDirtyIndicator isDirty={isDirty} />
-            <SettingsFormGrid>
-              <FormField
-                control={form.control}
-                name='SystemName'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('System Name')}</FormLabel>
-                    <FormControl>
-                      <Input placeholder={t('New API')} {...field} />
-                    </FormControl>
-                    <FormDescription>
-                      {t('The name displayed across the application')}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
 
-              <FormField
-                control={form.control}
-                name='SystemSubtitle'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('Site subtitle')}</FormLabel>
-                    <FormControl>
-                      <Input maxLength={120} {...field} />
-                    </FormControl>
-                    <FormDescription>
-                      {t('Shown after the site name in the homepage title.')}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+            <FormField
+              control={form.control}
+              name='SystemSubtitle'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Site subtitle')}</FormLabel>
+                  <FormControl>
+                    <Input maxLength={120} {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    {t('Shown after the site name in the homepage title.')}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name='SystemDescription'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('Site description')}</FormLabel>
-                    <FormControl>
-                      <Textarea maxLength={2000} {...field} />
-                    </FormControl>
-                    <FormDescription>
-                      {t(
-                        'Shown on the built-in homepage. Custom homepage HTML is managed separately.'
-                      )}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+            <FormField
+              control={form.control}
+              name='SystemDescription'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Site description')}</FormLabel>
+                  <FormControl>
+                    <Textarea maxLength={2000} {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'Shown on the built-in homepage. Custom homepage HTML is managed separately.'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name='SeoKeywords'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('SEO keywords (Keywords)')}</FormLabel>
-                    <FormControl>
-                      <Input maxLength={1000} {...field} />
-                    </FormControl>
-                    <FormDescription>
-                      {t('Separate keywords with commas.')}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+            <FormField
+              control={form.control}
+              name='SeoKeywords'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('SEO keywords (Keywords)')}</FormLabel>
+                  <FormControl>
+                    <Input maxLength={1000} {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    {t('Separate keywords with commas.')}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name='SeoDescription'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('SEO description (Description)')}</FormLabel>
-                    <FormControl>
-                      <Textarea maxLength={320} {...field} />
-                    </FormControl>
-                    <FormDescription>
-                      {t(
-                        'Used in search and social previews. Falls back to the site description when empty.'
-                      )}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name='ServerAddress'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('Server Address')}</FormLabel>
-                    <FormControl>
-                      <Input placeholder='https://yourdomain.com' {...field} />
-                    </FormControl>
-                    <FormDescription>
-                      {t(
-                        'The public URL of your server, used for OAuth callbacks, webhooks, and other external integrations'
-                      )}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+            <FormField
+              control={form.control}
+              name='SeoDescription'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('SEO description (Description)')}</FormLabel>
+                  <FormControl>
+                    <Textarea maxLength={320} {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'Used in search and social previews. Falls back to the site description when empty.'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name='ServerAddress'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Server Address')}</FormLabel>
+                  <FormControl>
+                    <Input placeholder='https://yourdomain.com' {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'The public URL of your server, used for OAuth callbacks, webhooks, and other external integrations'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name='TaskPublicAddress'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('Async Task Public Address')}</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder='https://media.example.com/tasks'
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormDescription>
-                      {t(
-                        'Public base URL for async task media. Supports a dedicated media domain, port, or Nginx path prefix; falls back to Server Address when empty.'
-                      )}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+            <FormField
+              control={form.control}
+              name='TaskPublicAddress'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Async Task Public Address')}</FormLabel>
+                  <FormControl>
+                    <Input
+                      placeholder='https://media.example.com/tasks'
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'Public base URL for async task media. Supports a dedicated media domain, port, or Nginx path prefix; falls back to Server Address when empty.'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name='Logo'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('Light theme logo')}</FormLabel>
-                    <div className='flex gap-2'>
-                      <FormControl>
-                        <Input
-                          placeholder={t('https://example.com/logo.png')}
-                          {...field}
-                        />
-                      </FormControl>
-                      <input
-                        ref={logoFileInputRef}
-                        type='file'
-                        accept='image/png,image/jpeg,image/webp,image/svg+xml'
-                        className='hidden'
-                        onChange={(event) => void handleLogoFileChange(event)}
-                      />
-                      <Button
-                        type='button'
-                        variant='outline'
-                        onClick={() => logoFileInputRef.current?.click()}
-                      >
-                        {t('Upload')}
-                      </Button>
-                    </div>
-                    <FormDescription>
-                      {t(
-                        'When empty, the browser tab icon and site name are shown.'
-                      )}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name='LogoDark'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('Dark theme logo')}</FormLabel>
-                    <div className='flex gap-2'>
-                      <FormControl>
-                        <Input {...field} />
-                      </FormControl>
-                      <input
-                        ref={darkLogoFileInputRef}
-                        type='file'
-                        accept='image/png,image/jpeg,image/webp,image/svg+xml'
-                        className='hidden'
-                        onChange={(event) =>
-                          void handleLogoFileChange(event, 'LogoDark')
-                        }
-                      />
-                      <Button
-                        type='button'
-                        variant='outline'
-                        onClick={() => darkLogoFileInputRef.current?.click()}
-                      >
-                        {t('Upload')}
-                      </Button>
-                    </div>
-                    <FormDescription>
-                      {t(
-                        'Follows the current theme. When empty, the light theme logo is used.'
-                      )}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name='Favicon'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('Browser tab icon')}</FormLabel>
-                    <div className='flex gap-2'>
-                      <FormControl>
-                        <Input
-                          placeholder={t('https://example.com/favicon.png')}
-                          {...field}
-                        />
-                      </FormControl>
-                      <input
-                        ref={faviconFileInputRef}
-                        type='file'
-                        accept='image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon'
-                        className='hidden'
-                        onChange={handleFaviconFileChange}
-                      />
-                      <Button
-                        type='button'
-                        variant='outline'
-                        onClick={() => faviconFileInputRef.current?.click()}
-                      >
-                        {t('Upload')}
-                      </Button>
-                    </div>
-                    <FormDescription>
-                      {t(
-                        'Icon shown in the browser tab. When empty, the site logo is used.'
-                      )}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name='general_setting.docs_link'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('Documentation Link')}</FormLabel>
+            <FormField
+              control={form.control}
+              name='Logo'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Light theme logo')}</FormLabel>
+                  <div className='flex gap-2'>
                     <FormControl>
                       <Input
-                        placeholder={t('https://docs.example.com')}
+                        placeholder={t('https://example.com/logo.png')}
                         {...field}
                       />
                     </FormControl>
-                    <FormDescription>
-                      {t('Link to your documentation site')}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                    <input
+                      ref={logoFileInputRef}
+                      type='file'
+                      accept='image/png,image/jpeg,image/webp,image/svg+xml'
+                      className='hidden'
+                      onChange={(event) => void handleLogoFileChange(event)}
+                    />
+                    <Button
+                      type='button'
+                      variant='outline'
+                      onClick={() => logoFileInputRef.current?.click()}
+                    >
+                      {t('Upload')}
+                    </Button>
+                  </div>
+                  <FormDescription>
+                    {t(
+                      'When empty, the browser tab icon and site name are shown.'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name='Footer'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('Footer')}</FormLabel>
+            <FormField
+              control={form.control}
+              name='LogoDark'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Dark theme logo')}</FormLabel>
+                  <div className='flex gap-2'>
                     <FormControl>
-                      <Textarea
-                        placeholder={t(
-                          '© 2025 Your Company. All rights reserved.'
-                        )}
-                        rows={4}
-                        {...field}
-                      />
+                      <Input {...field} />
                     </FormControl>
-                    <FormDescription>
-                      {t('Footer text displayed at the bottom of pages')}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                    <input
+                      ref={darkLogoFileInputRef}
+                      type='file'
+                      accept='image/png,image/jpeg,image/webp,image/svg+xml'
+                      className='hidden'
+                      onChange={(event) =>
+                        void handleLogoFileChange(event, 'LogoDark')
+                      }
+                    />
+                    <Button
+                      type='button'
+                      variant='outline'
+                      onClick={() => darkLogoFileInputRef.current?.click()}
+                    >
+                      {t('Upload')}
+                    </Button>
+                  </div>
+                  <FormDescription>
+                    {t(
+                      'Follows the current theme. When empty, the light theme logo is used.'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name='About'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('About')}</FormLabel>
+            <FormField
+              control={form.control}
+              name='Favicon'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Browser tab icon')}</FormLabel>
+                  <div className='flex gap-2'>
                     <FormControl>
-                      <Textarea
-                        placeholder={t(
-                          'Enter HTML code (e.g., <p>About us...</p>) or a URL (e.g., https://example.com) to embed as iframe'
-                        )}
-                        rows={4}
+                      <Input
+                        placeholder={t('https://example.com/favicon.png')}
                         {...field}
                       />
                     </FormControl>
-                    <FormDescription>
-                      {t(
-                        'Supports HTML markup or iframe embedding. Enter HTML code directly, or provide a complete URL to automatically embed it as an iframe.'
+                    <input
+                      ref={faviconFileInputRef}
+                      type='file'
+                      accept='image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon'
+                      className='hidden'
+                      onChange={handleFaviconFileChange}
+                    />
+                    <Button
+                      type='button'
+                      variant='outline'
+                      onClick={() => faviconFileInputRef.current?.click()}
+                    >
+                      {t('Upload')}
+                    </Button>
+                  </div>
+                  <FormDescription>
+                    {t(
+                      'Icon shown in the browser tab. When empty, the site logo is used.'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name='general_setting.docs_link'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Documentation Link')}</FormLabel>
+                  <FormControl>
+                    <Input
+                      placeholder={t('https://docs.example.com')}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t('Link to your documentation site')}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name='Footer'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Footer')}</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      placeholder={t(
+                        '© 2025 Your Company. All rights reserved.'
                       )}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                      rows={4}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t('Footer text displayed at the bottom of pages')}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-              <SettingsFormGridItem span='full'>
-                <FormField
-                  control={form.control}
-                  name='HomePageContent'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('Home Page Content')}</FormLabel>
-                      <FormControl>
-                        <Textarea
-                          placeholder={t('Welcome to our New API...')}
-                          rows={6}
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormDescription>
-                        {t(
-                          'Content displayed on the home page (supports Markdown)'
-                        )}
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </SettingsFormGridItem>
+            <FormField
+              control={form.control}
+              name='About'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('About')}</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      placeholder={t(
+                        'Enter HTML code (e.g., <p>About us...</p>) or a URL (e.g., https://example.com) to embed as iframe'
+                      )}
+                      rows={4}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'Supports HTML markup or iframe embedding. Enter HTML code directly, or provide a complete URL to automatically embed it as an iframe.'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
+            <SettingsFormGridItem span='full'>
               <FormField
                 control={form.control}
-                name='legal.user_agreement'
+                name='HomePageContent'
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>{t('User Agreement')}</FormLabel>
+                    <FormLabel>{t('Home Page Content')}</FormLabel>
                     <FormControl>
                       <Textarea
-                        placeholder={t(
-                          'Provide Markdown, HTML, or an external URL for the user agreement'
-                        )}
+                        placeholder={t('Welcome to our New API...')}
                         rows={6}
                         {...field}
                       />
                     </FormControl>
                     <FormDescription>
                       {t(
-                        'Leave empty to disable the agreement requirement. Supports Markdown, HTML, or a full URL to redirect users.'
+                        'Content displayed on the home page (supports Markdown)'
                       )}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
               />
+            </SettingsFormGridItem>
 
-              <FormField
-                control={form.control}
-                name='legal.privacy_policy'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('Privacy Policy')}</FormLabel>
-                    <FormControl>
-                      <Textarea
-                        placeholder={t(
-                          'Provide Markdown, HTML, or an external URL for the privacy policy'
-                        )}
-                        rows={6}
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormDescription>
-                      {t(
-                        'Leave empty to disable the privacy policy requirement. Supports Markdown, HTML, or a full URL to redirect users.'
+            <FormField
+              control={form.control}
+              name='legal.user_agreement'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('User Agreement')}</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      placeholder={t(
+                        'Provide Markdown, HTML, or an external URL for the user agreement'
                       )}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name='legal.topup_refund_policy'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('Top-up and Refund Policy')}</FormLabel>
-                    <FormControl>
-                      <Textarea rows={6} {...field} />
-                    </FormControl>
-                    <FormDescription>
-                      {t(
-                        'Supports Markdown, HTML, or a URL. Leave blank to hide this policy.'
+                      rows={6}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'Leave empty to disable the agreement requirement. Supports Markdown, HTML, or a full URL to redirect users.'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name='legal.privacy_policy'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Privacy Policy')}</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      placeholder={t(
+                        'Provide Markdown, HTML, or an external URL for the privacy policy'
                       )}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </SettingsFormGrid>
-          </SettingsForm>
-        </Form>
+                      rows={6}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'Leave empty to disable the privacy policy requirement. Supports Markdown, HTML, or a full URL to redirect users.'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name='legal.topup_refund_policy'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Top-up and Refund Policy')}</FormLabel>
+                  <FormControl>
+                    <Textarea rows={6} {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'Supports Markdown, HTML, or a URL. Leave blank to hide this policy.'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </SettingsFormGrid>
+        </SettingsForm>
       </SettingsSection>
 
       <SettingsSection title={t('SEO Optimization')}>
-        <div className='bg-muted text-muted-foreground rounded-lg border p-4 text-sm leading-6'>
-          <div className='space-y-3'>
-            <div>
-              <div className='text-foreground font-medium'>
-                {t('For domestic search engines')}
+        <div className='space-y-4'>
+          <div className='bg-muted text-muted-foreground rounded-lg border p-4 text-sm leading-6'>
+            <div className='space-y-3'>
+              <div>
+                <div className='text-foreground font-medium'>
+                  {t('For domestic search engines')}
+                </div>
+                <ul className='mt-2 list-disc space-y-1 pl-5'>
+                  <li>
+                    {t(
+                      'Use a short keyword title, and keep the site name at the end.'
+                    )}
+                  </li>
+                  <li>
+                    {t(
+                      'Describe your service, region, and contact method clearly on the homepage and About page.'
+                    )}
+                  </li>
+                  <li>
+                    {t(
+                      'Enable the sitemap below to advertise public pages to search engines through robots.txt.'
+                    )}
+                  </li>
+                </ul>
               </div>
-              <ul className='mt-2 list-disc space-y-1 pl-5'>
-                <li>
-                  {t(
-                    'Use a short keyword title, and keep the site name at the end.'
-                  )}
-                </li>
-                <li>
-                  {t(
-                    'Describe your service, region, and contact method clearly on the homepage and About page.'
-                  )}
-                </li>
-                <li>
-                  {t(
-                    'Keep sitemap.xml and robots.txt publicly reachable, and submit the site to Bing Webmaster Tools.'
-                  )}
-                </li>
-              </ul>
-            </div>
 
-            <div>
-              <div className='text-foreground font-medium'>
-                {t('For Google and overseas search engines')}
+              <div>
+                <div className='text-foreground font-medium'>
+                  {t('For Google and overseas search engines')}
+                </div>
+                <ul className='mt-2 list-disc space-y-1 pl-5'>
+                  <li>
+                    {t(
+                      'Provide bilingual key pages when possible, especially the homepage, About page, and legal pages.'
+                    )}
+                  </li>
+                  <li>
+                    {t(
+                      'Use canonical URLs, stable titles, and descriptive meta descriptions.'
+                    )}
+                  </li>
+                  <li>
+                    {t(
+                      'Make sure the server address, favicon, and visible content are publicly accessible.'
+                    )}
+                  </li>
+                </ul>
               </div>
-              <ul className='mt-2 list-disc space-y-1 pl-5'>
-                <li>
-                  {t(
-                    'Provide bilingual key pages when possible, especially the homepage, About page, and legal pages.'
-                  )}
-                </li>
-                <li>
-                  {t(
-                    'Use canonical URLs, stable titles, and descriptive meta descriptions.'
-                  )}
-                </li>
-                <li>
-                  {t(
-                    'Make sure the server address, favicon, and visible content are publicly accessible.'
-                  )}
-                </li>
-              </ul>
-            </div>
 
-            <div className='bg-background text-foreground rounded-md p-3'>
-              {t('Recommended title format: Page name - Site name')}
+              <div className='bg-background text-foreground rounded-md p-3'>
+                {t('Recommended title format: Page name - Site name')}
+              </div>
+            </div>
+          </div>
+          <FormField
+            control={form.control}
+            name='SitemapEnabled'
+            render={({ field }) => (
+              <SettingsSwitchItem className='rounded-md border px-3 py-2'>
+                <SettingsSwitchContent>
+                  <FormLabel>{t('Enable sitemap')}</FormLabel>
+                  <FormDescription>
+                    {t(
+                      'When enabled, sitemap.xml lists public pages and robots.txt advertises its URL.'
+                    )}
+                  </FormDescription>
+                  <FormDescription>
+                    {t(
+                      'When disabled, the URL remains reserved but returns 404, and robots.txt does not advertise it.'
+                    )}
+                  </FormDescription>
+                </SettingsSwitchContent>
+                <FormControl>
+                  <Switch
+                    checked={sitemapEnabled}
+                    onCheckedChange={(enabled) => {
+                      field.onChange(enabled)
+                      setSitemapEnabled(enabled)
+                    }}
+                    aria-label={t('Enable sitemap')}
+                  />
+                </FormControl>
+              </SettingsSwitchItem>
+            )}
+          />
+          <div className='bg-muted/60 flex min-w-0 flex-col gap-1 rounded-md border px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between'>
+            <span className='text-muted-foreground'>{t('Sitemap URL')}</span>
+            <div className='flex min-w-0 flex-wrap items-center gap-2'>
+              <a
+                href={sitemapUrl}
+                target='_blank'
+                rel='noopener'
+                className='text-primary min-w-0 break-all underline underline-offset-4'
+              >
+                {sitemapUrl}
+              </a>
+              <span className='text-muted-foreground text-xs'>
+                {sitemapEnabled ? t('Enabled') : t('Disabled')}
+              </span>
             </div>
           </div>
         </div>
       </SettingsSection>
-    </>
+    </Form>
   )
 }

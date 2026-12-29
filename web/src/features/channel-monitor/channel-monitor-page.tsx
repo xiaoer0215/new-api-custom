@@ -87,6 +87,9 @@ import {
   StabilityPriority,
   SuccessRate,
 } from './channel-status'
+import { validFlowSettings } from './dispatch-api'
+import { FlowConfig } from './dispatch-options'
+import { DispatchPanel } from './dispatch-panel'
 import {
   EditableChannelName,
   RenameChannelDialog,
@@ -102,6 +105,10 @@ import {
   MonitorOverview,
   MonitorTrace,
 } from './monitor-overview'
+import {
+  MonitorSettingsGrid,
+  MonitorSettingsSection,
+} from './monitor-settings-section'
 import { MonitorTabs } from './monitor-tabs'
 import { getPageCount, getPageRows } from './pagination'
 import { QualityResult, useQualityResults } from './quality-result'
@@ -1181,6 +1188,10 @@ export function ChannelMonitorPage({
   }
   const saveSettings = () =>
     run(async () => {
+      if (!validFlowSettings(settings)) {
+        toast.error(t('Check limits before saving.'))
+        return
+      }
       const saved = await ensureSuccess(
         saveChannelMonitorSettings(settings),
         t('Failed to save settings')
@@ -1625,6 +1636,7 @@ export function ChannelMonitorPage({
                 <div
                   className={cn(
                     'grid grid-cols-2 items-center gap-2 p-3 sm:px-4 [&>div>*]:mb-0',
+                    tab === 'dispatch' && 'hidden',
                     tab === 'stability'
                       ? '@4xl:grid-cols-[1.5fr_1fr_1fr_6rem_auto_auto]'
                       : '@4xl:grid-cols-[1.5fr_1fr_1fr_6rem_auto]'
@@ -3218,187 +3230,204 @@ export function ChannelMonitorPage({
                   </Card>
                 </TabsContent>
 
-                <TabsContent value='dispatch' className='mt-4 space-y-4'>
-                  <div className='grid gap-4 md:grid-cols-3'>
-                    <Card>
-                      <CardHeader className='pb-2'>
-                        <CardTitle className='text-sm'>
-                          {t('Unified health dispatch')}
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <div className='text-2xl font-semibold tabular-nums'>
-                          {settings.dynamic_priority_enabled
-                            ? t('Enabled')
-                            : t('Disabled')}
-                        </div>
-                        <div className='text-muted-foreground text-xs'>
-                          {t('Success rate first, latency second')}
-                        </div>
-                      </CardContent>
-                    </Card>
-                    <Card>
-                      <CardHeader className='pb-2'>
-                        <CardTitle className='text-sm'>
-                          {t('Diverting')}
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent className='text-2xl font-semibold tabular-nums'>
-                        {dispatchingCount}
-                      </CardContent>
-                    </Card>
-                    <Card>
-                      <CardHeader className='pb-2'>
-                        <CardTitle className='text-sm'>
-                          {t('Manual fuse')}
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent className='text-2xl font-semibold tabular-nums'>
-                        {fusedCount}
-                      </CardContent>
-                    </Card>
-                  </div>
-                  <div className='overflow-x-auto rounded-lg border'>
-                    <Table className='console-table min-w-[1200px]'>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>{t('Channel')}</TableHead>
-                          <TableHead>{t('Health dispatch')}</TableHead>
-                          <TableHead>{t('Dispatch status')}</TableHead>
-                          <TableHead>{t('Traffic share')}</TableHead>
-                          <TableHead>{t('Dispatch score')}</TableHead>
-                          <TableHead>{t('Average response')}</TableHead>
-                          <TableHead>{t('Reason')}</TableHead>
-                          <TableHead className='text-right'>
-                            {t('Actions')}
-                          </TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {dispatchRows.map((item) => (
-                          <TableRow key={item.channel_id}>
-                            <TableCell>
-                              <div className='font-semibold'>
-                                #{item.channel_id} {item.channel_name || '-'}
-                              </div>
-                              <div className='text-muted-foreground max-w-60 truncate text-xs'>
-                                {item.group || '-'}
-                              </div>
-                            </TableCell>
-                            <TableCell>
-                              <FlowRole item={item} t={t} />
-                            </TableCell>
-                            <TableCell>
-                              <DispatchBadge item={item} t={t} />
-                            </TableCell>
-                            <TableCell>
-                              {Number(item.traffic_share || 0)}%
-                            </TableCell>
-                            <TableCell>
-                              <ScorePill
-                                value={
-                                  item.dispatch_score ?? item.effective_priority
-                                }
-                              />
-                            </TableCell>
-                            <TableCell>{fmtMs(item)}</TableCell>
-                            <TableCell className='max-w-xl truncate'>
-                              {item.dispatch_reason || '-'}
-                            </TableCell>
-                            <TableCell className='text-right'>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger
-                                  render={
-                                    <Button size='sm' variant='outline'>
-                                      {t('Actions')}
-                                    </Button>
-                                  }
-                                />
-                                <DropdownMenuContent align='end'>
-                                  {isDispatchExcluded(item) ? (
-                                    <DropdownMenuItem
-                                      variant='info'
-                                      onClick={() =>
-                                        handleChannelAction(
-                                          item,
-                                          isAutoDispatchBlocked(item)
-                                            ? 'reset'
-                                            : 'restore'
-                                        )
+                <TabsContent value='dispatch' className='min-w-0 p-3 sm:p-4'>
+                  {admin && tab === 'dispatch' && (
+                    <DispatchPanel
+                      openMonitor={() => selectMonitorTab('settings')}
+                    >
+                      <div className='grid gap-4 md:grid-cols-3'>
+                        <Card>
+                          <CardHeader className='pb-2'>
+                            <CardTitle className='text-sm'>
+                              {t('Unified health dispatch')}
+                            </CardTitle>
+                          </CardHeader>
+                          <CardContent>
+                            <div className='text-2xl font-semibold tabular-nums'>
+                              {settings.dynamic_priority_enabled
+                                ? t('Enabled')
+                                : t('Disabled')}
+                            </div>
+                            <div className='text-muted-foreground text-xs'>
+                              {t('Success rate first, latency second')}
+                            </div>
+                          </CardContent>
+                        </Card>
+                        <Card>
+                          <CardHeader className='pb-2'>
+                            <CardTitle className='text-sm'>
+                              {t('Diverting')}
+                            </CardTitle>
+                          </CardHeader>
+                          <CardContent className='text-2xl font-semibold tabular-nums'>
+                            {dispatchingCount}
+                          </CardContent>
+                        </Card>
+                        <Card>
+                          <CardHeader className='pb-2'>
+                            <CardTitle className='text-sm'>
+                              {t('Manual fuse')}
+                            </CardTitle>
+                          </CardHeader>
+                          <CardContent className='text-2xl font-semibold tabular-nums'>
+                            {fusedCount}
+                          </CardContent>
+                        </Card>
+                      </div>
+                      <div className='overflow-x-auto rounded-lg border'>
+                        <Table className='console-table min-w-[1200px]'>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>{t('Channel')}</TableHead>
+                              <TableHead>{t('Health dispatch')}</TableHead>
+                              <TableHead>{t('Dispatch status')}</TableHead>
+                              <TableHead>{t('Traffic share')}</TableHead>
+                              <TableHead>{t('Dispatch score')}</TableHead>
+                              <TableHead>{t('Average response')}</TableHead>
+                              <TableHead>{t('Reason')}</TableHead>
+                              <TableHead className='text-right'>
+                                {t('Actions')}
+                              </TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {dispatchRows.map((item) => (
+                              <TableRow key={item.channel_id}>
+                                <TableCell>
+                                  <div className='font-semibold'>
+                                    #{item.channel_id}{' '}
+                                    {item.channel_name || '-'}
+                                  </div>
+                                  <div className='text-muted-foreground max-w-60 truncate text-xs'>
+                                    {item.group || '-'}
+                                  </div>
+                                </TableCell>
+                                <TableCell>
+                                  <FlowRole item={item} t={t} />
+                                </TableCell>
+                                <TableCell>
+                                  <DispatchBadge item={item} t={t} />
+                                </TableCell>
+                                <TableCell>
+                                  {Number(item.traffic_share || 0)}%
+                                </TableCell>
+                                <TableCell>
+                                  <ScorePill
+                                    value={
+                                      item.dispatch_score ??
+                                      item.effective_priority
+                                    }
+                                  />
+                                </TableCell>
+                                <TableCell>{fmtMs(item)}</TableCell>
+                                <TableCell className='max-w-xl truncate'>
+                                  {item.dispatch_reason || '-'}
+                                </TableCell>
+                                <TableCell className='text-right'>
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger
+                                      render={
+                                        <Button size='sm' variant='outline'>
+                                          {t('Actions')}
+                                        </Button>
                                       }
-                                    >
-                                      {isAutoDispatchBlocked(item)
-                                        ? t('Reset and restore dispatch')
-                                        : t('Restore permanent block')}
-                                    </DropdownMenuItem>
-                                  ) : null}
-                                  {!isDispatchExcluded(item) &&
-                                  !item.manual_fused ? (
-                                    <>
-                                      <DropdownMenuItem
-                                        variant='warning'
-                                        onClick={() =>
-                                          handleChannelAction(item, 'fuse_5m')
-                                        }
-                                      >
-                                        {t('Fuse 5m')}
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem
-                                        variant='warning'
-                                        onClick={() =>
-                                          handleChannelAction(item, 'fuse_30m')
-                                        }
-                                      >
-                                        {t('Fuse 30m')}
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem
-                                        variant='warning'
-                                        onClick={() =>
-                                          handleChannelAction(item, 'fuse_1h')
-                                        }
-                                      >
-                                        {t('Fuse 1h')}
-                                      </DropdownMenuItem>
-                                    </>
-                                  ) : null}
-                                  {item.manual_fused ? (
-                                    <DropdownMenuItem
-                                      variant='info'
-                                      onClick={() =>
-                                        handleChannelAction(item, 'unfuse')
-                                      }
-                                    >
-                                      {t('Unfuse')}
-                                    </DropdownMenuItem>
-                                  ) : null}
-                                  {canPermanentlyBlock(item) ? (
-                                    <>
-                                      <DropdownMenuSeparator />
-                                      <DropdownMenuItem
-                                        variant='destructive'
-                                        onClick={() =>
-                                          handleChannelAction(item, 'block')
-                                        }
-                                      >
-                                        {t('Permanent block')}
-                                      </DropdownMenuItem>
-                                    </>
-                                  ) : null}
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                  <MonitorPagination
-                    page={tablePage('dispatch')}
-                    total={orderedChannels.length}
-                    pageSize={monitorPageSize}
-                    onPageChange={(page) => setTablePage('dispatch', page)}
-                    onPageSizeChange={updateMonitorPageSize}
-                  />
+                                    />
+                                    <DropdownMenuContent align='end'>
+                                      {isDispatchExcluded(item) ? (
+                                        <DropdownMenuItem
+                                          variant='info'
+                                          onClick={() =>
+                                            handleChannelAction(
+                                              item,
+                                              isAutoDispatchBlocked(item)
+                                                ? 'reset'
+                                                : 'restore'
+                                            )
+                                          }
+                                        >
+                                          {isAutoDispatchBlocked(item)
+                                            ? t('Reset and restore dispatch')
+                                            : t('Restore permanent block')}
+                                        </DropdownMenuItem>
+                                      ) : null}
+                                      {!isDispatchExcluded(item) &&
+                                      !item.manual_fused ? (
+                                        <>
+                                          <DropdownMenuItem
+                                            variant='warning'
+                                            onClick={() =>
+                                              handleChannelAction(
+                                                item,
+                                                'fuse_5m'
+                                              )
+                                            }
+                                          >
+                                            {t('Fuse 5m')}
+                                          </DropdownMenuItem>
+                                          <DropdownMenuItem
+                                            variant='warning'
+                                            onClick={() =>
+                                              handleChannelAction(
+                                                item,
+                                                'fuse_30m'
+                                              )
+                                            }
+                                          >
+                                            {t('Fuse 30m')}
+                                          </DropdownMenuItem>
+                                          <DropdownMenuItem
+                                            variant='warning'
+                                            onClick={() =>
+                                              handleChannelAction(
+                                                item,
+                                                'fuse_1h'
+                                              )
+                                            }
+                                          >
+                                            {t('Fuse 1h')}
+                                          </DropdownMenuItem>
+                                        </>
+                                      ) : null}
+                                      {item.manual_fused ? (
+                                        <DropdownMenuItem
+                                          variant='info'
+                                          onClick={() =>
+                                            handleChannelAction(item, 'unfuse')
+                                          }
+                                        >
+                                          {t('Unfuse')}
+                                        </DropdownMenuItem>
+                                      ) : null}
+                                      {canPermanentlyBlock(item) ? (
+                                        <>
+                                          <DropdownMenuSeparator />
+                                          <DropdownMenuItem
+                                            variant='destructive'
+                                            onClick={() =>
+                                              handleChannelAction(item, 'block')
+                                            }
+                                          >
+                                            {t('Permanent block')}
+                                          </DropdownMenuItem>
+                                        </>
+                                      ) : null}
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                      <MonitorPagination
+                        page={tablePage('dispatch')}
+                        total={orderedChannels.length}
+                        pageSize={monitorPageSize}
+                        onPageChange={(page) => setTablePage('dispatch', page)}
+                        onPageSizeChange={updateMonitorPageSize}
+                      />
+                    </DispatchPanel>
+                  )}
                 </TabsContent>
 
                 <TabsContent value='history' className='mt-4 space-y-4'>
@@ -3503,460 +3532,492 @@ export function ChannelMonitorPage({
                 </TabsContent>
 
                 <TabsContent value='settings' className='mt-4 space-y-4'>
-                  <div className='grid gap-4 md:grid-cols-4'>
-                    <div className='space-y-2'>
-                      <Label>{t('Priority strategy')}</Label>
-                      <Select
-                        value={settings.priority_strategy || 'stability'}
-                        onValueChange={(value) =>
-                          setSettings((s) => ({
-                            ...s,
-                            priority_strategy: String(value || 'stability'),
-                          }))
+                  <div className='grid min-w-0 gap-4 2xl:grid-cols-2'>
+                    <MonitorSettingsSection
+                      title={t('Routing and health')}
+                      description={t(
+                        'Set how channel health is measured and how quickly priority reacts to recent requests.'
+                      )}
+                    >
+                      <MonitorSettingsGrid>
+                        <div className='space-y-2'>
+                          <Label>{t('Priority strategy')}</Label>
+                          <Select
+                            value={settings.priority_strategy || 'stability'}
+                            onValueChange={(value) =>
+                              setSettings((s) => ({
+                                ...s,
+                                priority_strategy: String(value || 'stability'),
+                              }))
+                            }
+                          >
+                            <SelectTrigger>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value='stability'>
+                                {t('Stability priority')}
+                              </SelectItem>
+                              <SelectItem value='manual'>
+                                {t('Manual priority')}
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className='space-y-2'>
+                          <Label>{t('Enable dynamic priority')}</Label>
+                          <div className='flex h-10 items-center gap-2 rounded-lg border px-3'>
+                            <Switch
+                              checked={settings.dynamic_priority_enabled}
+                              onCheckedChange={(value) =>
+                                setSettings((s) => ({
+                                  ...s,
+                                  dynamic_priority_enabled: Boolean(value),
+                                }))
+                              }
+                            />
+                            <span className='text-sm'>
+                              {settings.dynamic_priority_enabled
+                                ? t('Enabled')
+                                : t('Disabled')}
+                            </span>
+                          </div>
+                        </div>
+                        <div className='space-y-2'>
+                          <Label>{t('Window minutes')}</Label>
+                          <Input
+                            type='number'
+                            min={1}
+                            value={settings.dynamic_priority_window_minutes}
+                            onChange={(e) =>
+                              setSettings((s) => ({
+                                ...s,
+                                dynamic_priority_window_minutes: Number(
+                                  e.target.value || 0
+                                ),
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className='space-y-2'>
+                          <Label>{t('Priority min samples')}</Label>
+                          <Input
+                            type='number'
+                            min={1}
+                            value={settings.dynamic_priority_min_samples}
+                            onChange={(e) =>
+                              setSettings((s) => ({
+                                ...s,
+                                dynamic_priority_min_samples: Number(
+                                  e.target.value || 1
+                                ),
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className='space-y-2'>
+                          <Label>{t('Priority min errors')}</Label>
+                          <Input
+                            type='number'
+                            min={1}
+                            value={settings.dynamic_priority_min_errors}
+                            onChange={(e) =>
+                              setSettings((s) => ({
+                                ...s,
+                                dynamic_priority_min_errors: Number(
+                                  e.target.value || 1
+                                ),
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className='space-y-2'>
+                          <Label>{t('Slow threshold seconds')}</Label>
+                          <Input
+                            type='number'
+                            min={1}
+                            value={settings.slow_threshold_seconds}
+                            onChange={(e) =>
+                              setSettings((s) => ({
+                                ...s,
+                                slow_threshold_seconds: Number(
+                                  e.target.value || 0
+                                ),
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className='space-y-2'>
+                          <Label>{t('Failure threshold')}</Label>
+                          <Input
+                            type='number'
+                            min={1}
+                            value={settings.failure_threshold}
+                            onChange={(e) =>
+                              setSettings((s) => ({
+                                ...s,
+                                failure_threshold: Number(e.target.value || 0),
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className='space-y-2'>
+                          <Label>{t('High balance USD')}</Label>
+                          <Input
+                            type='number'
+                            min={0}
+                            value={settings.high_balance_usd}
+                            onChange={(e) =>
+                              setSettings((s) => ({
+                                ...s,
+                                high_balance_usd: Number(e.target.value || 0),
+                              }))
+                            }
+                          />
+                        </div>
+                      </MonitorSettingsGrid>
+                    </MonitorSettingsSection>
+                    <MonitorSettingsSection
+                      title={t('Balance protection')}
+                      description={t(
+                        'Recognize insufficient balance responses, pause affected channels, and probe them for recovery.'
+                      )}
+                    >
+                      <MonitorSettingsGrid>
+                        <div className='space-y-2'>
+                          <Label>{t('Balance insufficient block')}</Label>
+                          <div className='flex h-10 items-center gap-2 rounded-lg border px-3'>
+                            <Switch
+                              checked={
+                                settings.balance_insufficient_block_enabled
+                              }
+                              onCheckedChange={(v) =>
+                                setSettings((s) => ({
+                                  ...s,
+                                  balance_insufficient_block_enabled:
+                                    Boolean(v),
+                                }))
+                              }
+                            />
+                            <span className='text-sm'>
+                              {settings.balance_insufficient_block_enabled
+                                ? t('Enabled')
+                                : t('Disabled')}
+                            </span>
+                          </div>
+                        </div>
+                        <div className='space-y-2 xl:col-span-2'>
+                          <Label>{t('Balance insufficient keywords')}</Label>
+                          <Textarea
+                            rows={3}
+                            className='min-h-24 resize-y rounded-[6px] text-xs whitespace-pre-wrap'
+                            value={(
+                              settings.balance_insufficient_keywords || []
+                            ).join('\n')}
+                            onChange={(e) =>
+                              updateBalanceInsufficientKeywords(
+                                parseEditableLines(e.target.value)
+                              )
+                            }
+                          />
+                          <p className='text-muted-foreground text-xs'>
+                            {t(
+                              'These keywords are included in HTTP 403 balance detection. Enter one keyword per line.'
+                            )}
+                          </p>
+                        </div>
+                        <div className='space-y-2'>
+                          <Label>{t('Balance 403 failure threshold')}</Label>
+                          <Input
+                            type='number'
+                            min={1}
+                            max={1000}
+                            value={settings.balance_403_failure_threshold}
+                            onChange={(e) =>
+                              setSettings((s) => ({
+                                ...s,
+                                balance_403_failure_threshold: Number(
+                                  e.target.value || 1
+                                ),
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className='space-y-2'>
+                          <Label>
+                            {t('Balance 403 failure window (seconds)')}
+                          </Label>
+                          <Input
+                            type='number'
+                            min={1}
+                            max={86400}
+                            value={settings.balance_403_failure_window_seconds}
+                            onChange={(e) =>
+                              setSettings((s) => ({
+                                ...s,
+                                balance_403_failure_window_seconds: Number(
+                                  e.target.value || 1
+                                ),
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className='space-y-2'>
+                          <Label>{t('Fast recovery probe attempts')}</Label>
+                          <Input
+                            type='number'
+                            min={1}
+                            max={1000}
+                            value={settings.balance_403_fast_probe_limit}
+                            onChange={(e) =>
+                              setSettings((s) => ({
+                                ...s,
+                                balance_403_fast_probe_limit: Number(
+                                  e.target.value || 1
+                                ),
+                              }))
+                            }
+                          />
+                          <p className='text-muted-foreground text-xs'>
+                            {t(
+                              'Sub2API and New API balances are checked after one minute and then every minute. A positive balance restores traffic. Other channels are tested immediately and every 5 seconds. Repeated failures extend the interval to 10 minutes.'
+                            )}
+                          </p>
+                        </div>
+                        <div className='space-y-2'>
+                          <Label>
+                            {t('Enable temporary blocking after HTTP 429')}
+                          </Label>
+                          <div className='flex h-10 items-center gap-2 rounded-lg border px-3'>
+                            <Switch
+                              checked={
+                                settings.rate_limit_429_temporary_block_enabled
+                              }
+                              onCheckedChange={(v) =>
+                                setSettings((s) => ({
+                                  ...s,
+                                  rate_limit_429_temporary_block_enabled:
+                                    Boolean(v),
+                                }))
+                              }
+                            />
+                            <span className='text-sm'>
+                              {settings.rate_limit_429_temporary_block_enabled
+                                ? t('Enabled')
+                                : t('Disabled')}
+                            </span>
+                          </div>
+                          <p className='text-muted-foreground text-xs'>
+                            {t(
+                              'The channel will be tested every 30 seconds and restored after a non-429 result'
+                            )}
+                          </p>
+                        </div>
+                      </MonitorSettingsGrid>
+                    </MonitorSettingsSection>
+                  </div>
+                  <MonitorSettingsSection
+                    title={t('Main and secondary flow')}
+                    description={t(
+                      'Choose which channels carry primary and overflow traffic for each flow role.'
+                    )}
+                  >
+                    <FlowConfig
+                      value={settings}
+                      onChange={setSettings}
+                      channels={channels}
+                    />
+                  </MonitorSettingsSection>
+                  <MonitorSettingsSection
+                    title={t('Slow response handling')}
+                    description={t(
+                      'Reduce traffic to slow channels in stages, then stop dispatch when the block threshold is reached.'
+                    )}
+                  >
+                    <MonitorSettingsGrid>
+                      <div className='space-y-2'>
+                        <Label>{t('Slow response level 1')}</Label>
+                        <Input
+                          type='number'
+                          min={1}
+                          value={secondsFromMs(
+                            settings.main_flow_slow_level1_ms,
+                            20
+                          )}
+                          onChange={(e) =>
+                            setSettings((s) => ({
+                              ...s,
+                              main_flow_slow_level1_ms: msFromSeconds(
+                                e.target.value,
+                                20
+                              ),
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className='space-y-2'>
+                        <Label>{t('Slow response level 2')}</Label>
+                        <Input
+                          type='number'
+                          min={1}
+                          value={secondsFromMs(
+                            settings.main_flow_slow_level2_ms,
+                            40
+                          )}
+                          onChange={(e) =>
+                            setSettings((s) => ({
+                              ...s,
+                              main_flow_slow_level2_ms: msFromSeconds(
+                                e.target.value,
+                                40
+                              ),
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className='space-y-2'>
+                        <Label>{t('Slow response level 3')}</Label>
+                        <Input
+                          type='number'
+                          min={1}
+                          value={secondsFromMs(
+                            settings.main_flow_slow_level3_ms,
+                            60
+                          )}
+                          onChange={(e) =>
+                            setSettings((s) => ({
+                              ...s,
+                              main_flow_slow_level3_ms: msFromSeconds(
+                                e.target.value,
+                                60
+                              ),
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className='space-y-2'>
+                        <Label>{t('Slow response level 4')}</Label>
+                        <Input
+                          type='number'
+                          min={1}
+                          value={secondsFromMs(
+                            settings.main_flow_slow_level4_ms,
+                            70
+                          )}
+                          onChange={(e) =>
+                            setSettings((s) => ({
+                              ...s,
+                              main_flow_slow_level4_ms: msFromSeconds(
+                                e.target.value,
+                                70
+                              ),
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className='space-y-2'>
+                        <Label>{t('Slow response block')}</Label>
+                        <Input
+                          type='number'
+                          min={1}
+                          value={secondsFromMs(
+                            settings.main_flow_slow_block_ms,
+                            100
+                          )}
+                          onChange={(e) =>
+                            setSettings((s) => ({
+                              ...s,
+                              main_flow_slow_block_ms: msFromSeconds(
+                                e.target.value,
+                                100
+                              ),
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className='space-y-2'>
+                        <Label>
+                          {t('Main flow slow response baseline (seconds)')}
+                        </Label>
+                        <Input
+                          type='number'
+                          min={1}
+                          value={secondsFromMs(
+                            settings.main_flow_slow_response_ms,
+                            60
+                          )}
+                          onChange={(e) =>
+                            setSettings((s) => ({
+                              ...s,
+                              main_flow_slow_response_ms: msFromSeconds(
+                                e.target.value,
+                                60
+                              ),
+                            }))
+                          }
+                        />
+                      </div>
+                    </MonitorSettingsGrid>
+                    <div className='grid gap-4 lg:grid-cols-2'>
+                      <div className='space-y-2'>
+                        <Label>{t('Latency exempt models')}</Label>
+                        <Textarea
+                          rows={4}
+                          value={listText(settings.latency_exempt_models)}
+                          onChange={(e) =>
+                            setSettings((s) => ({
+                              ...s,
+                              latency_exempt_models: parseEditableLines(
+                                e.target.value
+                              ),
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className='bg-muted/20 rounded-lg border p-3 text-sm'>
+                        <div className='font-semibold'>
+                          {t('Dispatch rules')}
+                        </div>
+                        <p className='text-muted-foreground mt-1'>
+                          {t(
+                            'Healthy channels are selected by flow role, load, and priority. Channels with high errors, insufficient balance, a matched block, or priority below 0 are excluded; slow responses reduce priority at 20/40/60/70 seconds and stop dispatch at 100 seconds.'
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <div className='flex flex-wrap gap-2'>
+                      <Button disabled={busy} onClick={saveSettings}>
+                        <Settings2 className='size-4' />
+                        {t('Save settings')}
+                      </Button>
+                      <Button
+                        tone='warning'
+                        variant='outline'
+                        disabled={busy}
+                        onClick={resetSettings}
+                      >
+                        <RotateCcw className='size-4' />
+                        {t('Reset to defaults')}
+                      </Button>
+                      <Button
+                        variant='outline'
+                        disabled={busy}
+                        onClick={() =>
+                          run(async () => {
+                            await ensureSuccess(
+                              fetchUpstreamRatios(),
+                              t('Operation failed')
+                            )
+                            toast.success(t('Upstream ratios fetched'))
+                            await refreshAll()
+                          })
                         }
                       >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value='stability'>
-                            {t('Stability priority')}
-                          </SelectItem>
-                          <SelectItem value='manual'>
-                            {t('Manual priority')}
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
+                        <RefreshCw className='size-4' />
+                        {t('Fetch upstream ratios')}
+                      </Button>
                     </div>
-                    <div className='space-y-2'>
-                      <Label>{t('Enable dynamic priority')}</Label>
-                      <div className='flex h-10 items-center gap-2 rounded-lg border px-3'>
-                        <Switch
-                          checked={settings.dynamic_priority_enabled}
-                          onCheckedChange={(value) =>
-                            setSettings((s) => ({
-                              ...s,
-                              dynamic_priority_enabled: Boolean(value),
-                            }))
-                          }
-                        />
-                        <span className='text-sm'>
-                          {settings.dynamic_priority_enabled
-                            ? t('Enabled')
-                            : t('Disabled')}
-                        </span>
-                      </div>
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>{t('Window minutes')}</Label>
-                      <Input
-                        type='number'
-                        min={1}
-                        value={settings.dynamic_priority_window_minutes}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            dynamic_priority_window_minutes: Number(
-                              e.target.value || 0
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>{t('Priority min samples')}</Label>
-                      <Input
-                        type='number'
-                        min={1}
-                        value={settings.dynamic_priority_min_samples}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            dynamic_priority_min_samples: Number(
-                              e.target.value || 1
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>{t('Priority min errors')}</Label>
-                      <Input
-                        type='number'
-                        min={1}
-                        value={settings.dynamic_priority_min_errors}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            dynamic_priority_min_errors: Number(
-                              e.target.value || 1
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>{t('Slow threshold seconds')}</Label>
-                      <Input
-                        type='number'
-                        min={1}
-                        value={settings.slow_threshold_seconds}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            slow_threshold_seconds: Number(e.target.value || 0),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>{t('Failure threshold')}</Label>
-                      <Input
-                        type='number'
-                        min={1}
-                        value={settings.failure_threshold}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            failure_threshold: Number(e.target.value || 0),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>{t('High balance USD')}</Label>
-                      <Input
-                        type='number'
-                        min={0}
-                        value={settings.high_balance_usd}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            high_balance_usd: Number(e.target.value || 0),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>{t('Balance insufficient block')}</Label>
-                      <div className='flex h-10 items-center gap-2 rounded-lg border px-3'>
-                        <Switch
-                          checked={settings.balance_insufficient_block_enabled}
-                          onCheckedChange={(v) =>
-                            setSettings((s) => ({
-                              ...s,
-                              balance_insufficient_block_enabled: Boolean(v),
-                            }))
-                          }
-                        />
-                        <span className='text-sm'>
-                          {settings.balance_insufficient_block_enabled
-                            ? t('Enabled')
-                            : t('Disabled')}
-                        </span>
-                      </div>
-                    </div>
-                    <div className='space-y-2 md:col-span-2'>
-                      <Label>{t('Balance insufficient keywords')}</Label>
-                      <Textarea
-                        rows={3}
-                        className='min-h-24 resize-y rounded-[6px] text-xs whitespace-pre-wrap'
-                        value={(
-                          settings.balance_insufficient_keywords || []
-                        ).join('\n')}
-                        onChange={(e) =>
-                          updateBalanceInsufficientKeywords(
-                            parseEditableLines(e.target.value)
-                          )
-                        }
-                      />
-                      <p className='text-muted-foreground text-xs'>
-                        {t(
-                          'These keywords are included in HTTP 403 balance detection. Enter one keyword per line.'
-                        )}
-                      </p>
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>{t('Balance 403 failure threshold')}</Label>
-                      <Input
-                        type='number'
-                        min={1}
-                        max={1000}
-                        value={settings.balance_403_failure_threshold}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            balance_403_failure_threshold: Number(
-                              e.target.value || 1
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>{t('Balance 403 failure window (seconds)')}</Label>
-                      <Input
-                        type='number'
-                        min={1}
-                        max={86400}
-                        value={settings.balance_403_failure_window_seconds}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            balance_403_failure_window_seconds: Number(
-                              e.target.value || 1
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>{t('Fast recovery probe attempts')}</Label>
-                      <Input
-                        type='number'
-                        min={1}
-                        max={1000}
-                        value={settings.balance_403_fast_probe_limit}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            balance_403_fast_probe_limit: Number(
-                              e.target.value || 1
-                            ),
-                          }))
-                        }
-                      />
-                      <p className='text-muted-foreground text-xs'>
-                        {t(
-                          'Sub2API and New API balances are checked after one minute and then every minute. A positive balance restores traffic. Other channels are tested immediately and every 5 seconds. Repeated failures extend the interval to 10 minutes.'
-                        )}
-                      </p>
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>
-                        {t('Enable temporary blocking after HTTP 429')}
-                      </Label>
-                      <div className='flex h-10 items-center gap-2 rounded-lg border px-3'>
-                        <Switch
-                          checked={
-                            settings.rate_limit_429_temporary_block_enabled
-                          }
-                          onCheckedChange={(v) =>
-                            setSettings((s) => ({
-                              ...s,
-                              rate_limit_429_temporary_block_enabled:
-                                Boolean(v),
-                            }))
-                          }
-                        />
-                        <span className='text-sm'>
-                          {settings.rate_limit_429_temporary_block_enabled
-                            ? t('Enabled')
-                            : t('Disabled')}
-                        </span>
-                      </div>
-                      <p className='text-muted-foreground text-xs'>
-                        {t(
-                          'The channel will be tested every 30 seconds and restored after a non-429 result'
-                        )}
-                      </p>
-                    </div>
-                  </div>
-                  <Card>
-                    <CardHeader className='pb-3'>
-                      <CardTitle className='text-base'>
-                        {t('Unified health dispatch')}
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <p className='text-muted-foreground text-sm'>
-                        {t(
-                          'All available channels enter one health pool. Scheduling uses smoothed success rate first and response latency second.'
-                        )}
-                      </p>
-                    </CardContent>
-                  </Card>
-                  <div className='grid gap-4 md:grid-cols-3'>
-                    <div className='space-y-2'>
-                      <Label>{t('Slow response level 1')}</Label>
-                      <Input
-                        type='number'
-                        min={1}
-                        value={secondsFromMs(
-                          settings.main_flow_slow_level1_ms,
-                          20
-                        )}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            main_flow_slow_level1_ms: msFromSeconds(
-                              e.target.value,
-                              20
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>{t('Slow response level 2')}</Label>
-                      <Input
-                        type='number'
-                        min={1}
-                        value={secondsFromMs(
-                          settings.main_flow_slow_level2_ms,
-                          40
-                        )}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            main_flow_slow_level2_ms: msFromSeconds(
-                              e.target.value,
-                              40
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>{t('Slow response level 3')}</Label>
-                      <Input
-                        type='number'
-                        min={1}
-                        value={secondsFromMs(
-                          settings.main_flow_slow_level3_ms,
-                          60
-                        )}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            main_flow_slow_level3_ms: msFromSeconds(
-                              e.target.value,
-                              60
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>{t('Slow response level 4')}</Label>
-                      <Input
-                        type='number'
-                        min={1}
-                        value={secondsFromMs(
-                          settings.main_flow_slow_level4_ms,
-                          70
-                        )}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            main_flow_slow_level4_ms: msFromSeconds(
-                              e.target.value,
-                              70
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>{t('Slow response block')}</Label>
-                      <Input
-                        type='number'
-                        min={1}
-                        value={secondsFromMs(
-                          settings.main_flow_slow_block_ms,
-                          100
-                        )}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            main_flow_slow_block_ms: msFromSeconds(
-                              e.target.value,
-                              100
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className='space-y-2'>
-                      <Label>
-                        {t('Main flow slow response baseline (seconds)')}
-                      </Label>
-                      <Input
-                        type='number'
-                        min={1}
-                        value={secondsFromMs(
-                          settings.main_flow_slow_response_ms,
-                          60
-                        )}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            main_flow_slow_response_ms: msFromSeconds(
-                              e.target.value,
-                              60
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                  </div>
-                  <div className='grid gap-4 md:grid-cols-2'>
-                    <div className='space-y-2'>
-                      <Label>{t('Latency exempt models')}</Label>
-                      <Textarea
-                        rows={4}
-                        value={listText(settings.latency_exempt_models)}
-                        onChange={(e) =>
-                          setSettings((s) => ({
-                            ...s,
-                            latency_exempt_models: parseEditableLines(
-                              e.target.value
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className='bg-muted/20 rounded-lg border p-3 text-sm'>
-                      <div className='font-semibold'>{t('Dispatch rules')}</div>
-                      <p className='text-muted-foreground mt-1'>
-                        {t(
-                          'Healthy channels are selected by flow role, load, and priority. Channels with high errors, insufficient balance, a matched block, or priority below 0 are excluded; slow responses reduce priority at 20/40/60/70 seconds and stop dispatch at 100 seconds.'
-                        )}
-                      </p>
-                    </div>
-                  </div>
-                  <div className='flex flex-wrap gap-2'>
-                    <Button disabled={busy} onClick={saveSettings}>
-                      <Settings2 className='size-4' />
-                      {t('Save settings')}
-                    </Button>
-                    <Button
-                      tone='warning'
-                      variant='outline'
-                      disabled={busy}
-                      onClick={resetSettings}
-                    >
-                      <RotateCcw className='size-4' />
-                      {t('Reset to defaults')}
-                    </Button>
-                    <Button
-                      variant='outline'
-                      disabled={busy}
-                      onClick={() =>
-                        run(async () => {
-                          await ensureSuccess(
-                            fetchUpstreamRatios(),
-                            t('Operation failed')
-                          )
-                          toast.success(t('Upstream ratios fetched'))
-                          await refreshAll()
-                        })
-                      }
-                    >
-                      <RefreshCw className='size-4' />
-                      {t('Fetch upstream ratios')}
-                    </Button>
-                  </div>
+                  </MonitorSettingsSection>
                 </TabsContent>
                 <TabsContent value='code' className='mt-4 space-y-3'>
                   <div className='space-y-3 rounded-md border border-blue-200 bg-blue-50/70 p-3 text-sm dark:border-blue-900 dark:bg-blue-950/20'>

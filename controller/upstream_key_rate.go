@@ -21,6 +21,7 @@ import (
 type upstreamRateReading struct {
 	keyName   string
 	group     string
+	effective *float64 // Only a key-level reading may activate a price hold.
 	GroupName string   `json:"group_name,omitempty"`
 	Rate      *float64 `json:"rate"`
 	UsedAt    int64    `json:"used_at,omitempty"`
@@ -41,36 +42,57 @@ func upstreamRateError(c *gin.Context, err error) {
 }
 
 func readUpstreamKeyRate(kind string, get func(string) ([]byte, error)) (upstreamRateReading, error) {
+	return readUpstreamRate(kind, get, true)
+}
+
+func readUpstreamRate(kind string, get func(string) ([]byte, error), includePublished bool) (upstreamRateReading, error) {
 	var result upstreamRateReading
 	if kind == "sub2api" {
 		var billing struct {
+			Success   *bool    `json:"success"`
 			GroupName string   `json:"group_name"`
 			Rate      *float64 `json:"effective_rate_multiplier"`
 		}
 		body, err := get("/v1/sub2api/billing")
-		if err == nil && common.Unmarshal(body, &billing) == nil && billing.Rate != nil && *billing.Rate >= 0 {
+		// Some providers expose the group list but disable billing. Keep the
+		// fallback unless this request was rate-limited or canceled.
+		var limited *balanceHTTPError
+		if errors.As(err, &limited) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return result, err
+		}
+		if err == nil && common.Unmarshal(body, &billing) == nil && (billing.Success == nil || *billing.Success) && billing.Rate != nil && *billing.Rate >= 0 {
 			result.Rate = billing.Rate
+			result.effective = billing.Rate
 			result.GroupName = billing.GroupName
 			return result, nil
 		}
 		var response struct {
-			Groups []struct {
+			Success *bool `json:"success"`
+			Groups  []struct {
 				Name    string   `json:"name"`
 				Bound   bool     `json:"bound_to_key"`
 				Primary bool     `json:"primary"`
 				Rate    *float64 `json:"effective_rate_multiplier"`
 			} `json:"groups"`
 		}
+		billingErr := err
 		body, err = get("/v1/sub2api/groups")
-		if err != nil || len(body) == 0 {
+		if err == nil && len(body) == 0 {
+			return result, billingErr
+		}
+		if err != nil {
 			return result, err
 		}
 		if err = common.Unmarshal(body, &response); err != nil {
 			return result, err
 		}
+		if response.Success != nil && !*response.Success {
+			return result, nil
+		}
 		for _, g := range response.Groups {
 			if g.Bound && g.Primary && g.Rate != nil && *g.Rate >= 0 {
 				result.Rate = g.Rate
+				result.effective = g.Rate
 				result.GroupName = g.Name
 				break
 			}
@@ -81,7 +103,8 @@ func readUpstreamKeyRate(kind string, get func(string) ([]byte, error)) (upstrea
 		return result, nil
 	}
 	var usage struct {
-		Data struct {
+		Success *bool `json:"success"`
+		Data    struct {
 			Name  string   `json:"name"`
 			Rate  *float64 `json:"group_ratio"`
 			Group string   `json:"group"`
@@ -94,13 +117,19 @@ func readUpstreamKeyRate(kind string, get func(string) ([]byte, error)) (upstrea
 	if err := common.Unmarshal(body, &usage); err != nil {
 		return result, err
 	}
+	if usage.Success != nil && !*usage.Success {
+		return result, nil
+	}
 	if usage.Data.Rate != nil && *usage.Data.Rate >= 0 {
 		result.Rate = usage.Data.Rate
 		result.GroupName = usage.Data.Group
+		if usage.Data.Group != "auto" {
+			result.effective = usage.Data.Rate
+		}
 	}
 	result.keyName = usage.Data.Name
 	result.group = usage.Data.Group
-	if usage.Data.Group == "" || usage.Data.Group == "auto" {
+	if !includePublished || usage.Data.Group == "" || usage.Data.Group == "auto" {
 		return result, nil
 	}
 	rate, err := newAPIPublishedGroupRate(usage.Data.Group, get)
@@ -123,29 +152,15 @@ func newAPIPublishedGroupRate(group string, get func(string) ([]byte, error)) (*
 	return nil, err
 }
 
-func GetUpstreamKeyRate(c *gin.Context) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil || id <= 0 {
-		c.AbortWithStatus(400)
-		return
-	}
-	ch, err := model.GetChannelById(id, true)
-	if err != nil {
-		c.AbortWithStatus(404)
-		return
-	}
-	kind := ch.MonitorBalanceProtocol()
+func upstreamRateBase(ch *model.Channel, kind string) *url.URL {
 	base, err := url.Parse(ch.GetBaseURL())
 	if err != nil || base.Scheme != "https" || base.Host == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" || (kind != "newapi" && kind != "sub2api") {
-		if strings.HasSuffix(c.FullPath(), "/groups") {
-			common.ApiSuccess(c, []channelRateGroup{})
-			return
-		}
-		common.ApiSuccess(c, upstreamRateReading{})
-		return
+		return nil
 	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
-	defer cancel()
+	return base
+}
+
+func upstreamRateGetter(ctx context.Context, ch *model.Channel, base *url.URL, kind string) (func(string) ([]byte, error), error) {
 	root := strings.TrimRight(base.String(), "/")
 	if kind == "sub2api" {
 		root = strings.TrimSuffix(root, "/v1")
@@ -156,8 +171,7 @@ func GetUpstreamKeyRate(c *gin.Context) {
 	dnsClient := service.UpstreamDNSClient(root)
 	if dnsClient == nil || ch.GetSetting().Proxy != "" {
 		if err := service.ValidateSSRFProtectedFetchURL(root); err != nil {
-			upstreamRateError(c, err)
-			return
+			return nil, err
 		}
 	}
 	client := service.GetSSRFProtectedHTTPClient()
@@ -165,14 +179,14 @@ func GetUpstreamKeyRate(c *gin.Context) {
 		client = dnsClient
 	}
 	if proxy := ch.GetSetting().Proxy; proxy != "" {
+		var err error
 		client, err = service.GetHttpClientWithProxy(proxy)
 		if err != nil {
-			upstreamRateError(c, err)
-			return
+			return nil, err
 		}
 	}
 	httpClient := &http.Client{Transport: client.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	get := func(path string) ([]byte, error) {
+	return func(path string) ([]byte, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, root+path, nil)
 		if err != nil {
 			return nil, err
@@ -195,7 +209,7 @@ func GetUpstreamKeyRate(c *gin.Context) {
 			case http.StatusUnauthorized:
 				return nil, common.NewMessage("401 Unauthorized")
 			case http.StatusTooManyRequests:
-				return nil, common.NewMessage("Too many requests")
+				return nil, errors.Join(common.NewMessage("Too many requests"), &balanceHTTPError{statusCode: res.StatusCode, retryAfter: balanceRetryAfter(res.Header.Get("Retry-After"), time.Now())})
 			default:
 				return nil, common.NewMessage("Invalid response")
 			}
@@ -206,6 +220,36 @@ func GetUpstreamKeyRate(c *gin.Context) {
 			return nil, errors.New("response too large")
 		}
 		return b, err
+	}, nil
+}
+
+func GetUpstreamKeyRate(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		c.AbortWithStatus(400)
+		return
+	}
+	ch, err := model.GetChannelById(id, true)
+	if err != nil {
+		c.AbortWithStatus(404)
+		return
+	}
+	kind := ch.MonitorBalanceProtocol()
+	base := upstreamRateBase(ch, kind)
+	if base == nil {
+		if strings.HasSuffix(c.FullPath(), "/groups") {
+			common.ApiSuccess(c, []channelRateGroup{})
+			return
+		}
+		common.ApiSuccess(c, upstreamRateReading{})
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
+	defer cancel()
+	get, err := upstreamRateGetter(ctx, ch, base, kind)
+	if err != nil {
+		upstreamRateError(c, err)
+		return
 	}
 	if strings.HasSuffix(c.FullPath(), "/groups") {
 		groups, err := readChannelGroups(kind, get)
@@ -244,6 +288,12 @@ func GetUpstreamKeyRate(c *gin.Context) {
 					}
 				}
 			}
+		}
+	}
+	if reading.effective != nil {
+		if err := model.RecordDispatchPrice(ctx, ch, reading.effective, "current", 0); err != nil {
+			common.ApiError(c, err)
+			return
 		}
 	}
 	if reading.Rate != nil {

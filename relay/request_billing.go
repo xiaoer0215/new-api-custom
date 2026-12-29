@@ -56,6 +56,11 @@ func PrepareRequestBilling(c *gin.Context, info *relaycommon.RelayInfo) *types.N
 		return types.NewError(err, types.ErrorCodeCountTokenFailed)
 	}
 	info.SetEstimatePromptTokens(tokens)
+	if meta != nil {
+		if admissionErr := service.RefineDispatchAdmission(c, tokens, meta.MaxTokens); admissionErr != nil {
+			return admissionErr
+		}
+	}
 
 	priceData, err := helper.ModelPriceHelper(c, info, tokens, meta)
 	if err != nil {

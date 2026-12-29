@@ -138,8 +138,38 @@ func GetRandomSatisfiedChannel(group string, model string, retry int, filters []
 // SelectDispatchChannel keeps diagnostic lookups (nil request) out of actual
 // request pressure, and shares one routing policy with the database path.
 func SelectDispatchChannel(group string, model string, retry int, filters []dto.ChannelFilter, excludedChannelIDs map[int]struct{}, req *DispatchRequest) (*Channel, error) {
+	if req != nil {
+		req.Group, req.Model = group, model
+	}
+	if req == nil || !req.Policy.Applies(group) {
+		return pickDispatchChannel(group, model, retry, filters, excludedChannelIDs, req)
+	}
+	// Acquire outside the channel cache lock. Concurrent requests may have
+	// taken the last slot after scoring. Retry only remaining candidates.
+	excluded := make(map[int]struct{}, len(excludedChannelIDs))
+	for id := range excludedChannelIDs {
+		excluded[id] = struct{}{}
+	}
+	for {
+		ch, err := pickDispatchChannel(group, model, retry, filters, excluded, req)
+		if err != nil || ch == nil {
+			return ch, err
+		}
+		if req.Admit(ch.Id, false) == "" {
+			return ch, nil
+		}
+		req.Release()
+		if req.BlockedReason == "canceled" {
+			return nil, nil
+		}
+		excluded[ch.Id] = struct{}{}
+	}
+}
+
+func pickDispatchChannel(group string, model string, retry int, filters []dto.ChannelFilter, excludedChannelIDs map[int]struct{}, req *DispatchRequest) (*Channel, error) {
+	advanced := req != nil && req.Policy.Applies(group)
 	if !common.MemoryCacheEnabled {
-		if req != nil && operation_setting.GetChannelMonitorSetting().DynamicPriorityEnabled {
+		if advanced || req != nil && operation_setting.GetChannelMonitorSetting().DynamicPriorityEnabled {
 			return getDynamicPriorityChannel(group, model, retry, filters, excludedChannelIDs, req)
 		}
 		return GetChannel(group, model, retry, filters, excludedChannelIDs)
@@ -149,16 +179,33 @@ func SelectDispatchChannel(group string, model string, retry int, filters []dto.
 	defer channelSyncLock.RUnlock()
 
 	// First, try to find channels with the exact model name.
-	channels, _ := filterCandidateIDs(group2model2channels[group][model], model, filters)
+	original := group2model2channels[group][model]
+	channels, _ := filterCandidateIDs(original, model, filters)
+	if advanced && req.Policy.TraceEnabled && len(channels) != len(original) {
+		req.traceFiltered(original, channels)
+	}
 
 	// If no channels found, try to find channels with the normalized model name.
 	if len(channels) == 0 {
 		normalizedModel := ratio_setting.RoutingMatchModelName(model)
-		channels, _ = filterCandidateIDs(group2model2channels[group][normalizedModel], model, filters)
+		if normalizedModel != model {
+			original = group2model2channels[group][normalizedModel]
+			channels, _ = filterCandidateIDs(original, model, filters)
+			if advanced && req.Policy.TraceEnabled && len(channels) != len(original) {
+				req.traceFiltered(original, channels)
+			}
+		}
 	}
 
 	if len(channels) == 0 {
 		return nil, nil
+	}
+	if advanced {
+		for _, id := range channels {
+			if _, ok := GetChannelManualFuseState(id); ok {
+				req.Trace(id, "skip", "manual_fuse")
+			}
+		}
 	}
 	channels = filterChannelMonitorManualFusedIDs(channels)
 	if len(channels) == 0 {
@@ -181,13 +228,16 @@ func SelectDispatchChannel(group string, model string, retry int, filters []dto.
 		// A channel temporarily blocked after an upstream 429 is reserved for
 		// the recovery probe. It must never be selected for a real request.
 		if _, tried := excludedChannelIDs[channel.Id]; tried {
+			req.Trace(channel.Id, "skip", "already_tried")
 			continue
 		}
 		if channel.Status != common.ChannelStatusEnabled || IsQualityBlocked(channel.Id, group) || IsChannelMonitorModelCircuitOpen(channel.Id, model) {
+			req.Trace(channel.Id, "skip", "disabled_or_circuit")
 			continue
 		}
 		priority := GetChannelEffectivePriorityWithPriceBoost(channel.Id, channel.GetPriority(), priceBoosts[channel.Id])
 		if priority < 0 {
+			req.Trace(channel.Id, "skip", "priority_blocked")
 			continue
 		}
 		priorities[channel.Id] = priority
@@ -199,13 +249,14 @@ func SelectDispatchChannel(group string, model string, retry int, filters []dto.
 	}
 	channels = filteredChannels
 	candidateChannels = filteredCandidates
-	if len(channels) == 1 {
+	if len(channels) == 1 && !advanced {
 		req.Reserve(candidateChannels[0].Id)
 		return candidateChannels[0], nil
 	}
 
 	dispatchCandidates := make([]MainFlowDispatchCandidate, 0, len(candidateChannels))
 	for _, channel := range candidateChannels {
+		pricing := getChannelMonitorPricingInfo(channel, group, model)
 		dispatchCandidates = append(dispatchCandidates, MainFlowDispatchCandidate{
 			ChannelId:         channel.Id,
 			Group:             group,
@@ -213,9 +264,11 @@ func SelectDispatchChannel(group string, model string, retry int, filters []dto.
 			ModelName:         model,
 			Weight:            channel.GetWeight(),
 			EffectivePriority: priorities[channel.Id],
+			UpstreamRatio:     pricing.EffectiveCost,
+			HasUpstreamRatio:  pricing.Exists,
 		})
 	}
-	if req != nil && operation_setting.GetChannelMonitorSetting().DynamicPriorityEnabled {
+	if advanced || req != nil && operation_setting.GetChannelMonitorSetting().DynamicPriorityEnabled {
 		return channelsIDM[selectDispatchChannel(dispatchCandidates, req)], nil
 	}
 	if allowedIds := SelectMainFlowDispatchChannelIDs(dispatchCandidates, retry); len(allowedIds) > 0 {
