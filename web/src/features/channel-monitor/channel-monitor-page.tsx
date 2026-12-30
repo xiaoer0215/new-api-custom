@@ -109,6 +109,7 @@ import {
   MonitorSettingsGrid,
   MonitorSettingsSection,
 } from './monitor-settings-section'
+import { MonitorProtectionSettings } from './monitor-protection-settings'
 import { MonitorTabs } from './monitor-tabs'
 import { getPageCount, getPageRows } from './pagination'
 import { QualityResult, useQualityResults } from './quality-result'
@@ -3233,6 +3234,7 @@ export function ChannelMonitorPage({
                 <TabsContent value='dispatch' className='min-w-0 p-3 sm:p-4'>
                   {admin && tab === 'dispatch' && (
                     <DispatchPanel
+                      monitoredChannels={model ? undefined : channels}
                       openMonitor={() => selectMonitorTab('settings')}
                     >
                       <div className='grid gap-4 md:grid-cols-3'>
@@ -3532,290 +3534,15 @@ export function ChannelMonitorPage({
                 </TabsContent>
 
                 <TabsContent value='settings' className='mt-4 space-y-4'>
-                  <div className='grid min-w-0 gap-4 2xl:grid-cols-2'>
-                    <MonitorSettingsSection
-                      title={t('Routing and health')}
-                      description={t(
-                        'Set how channel health is measured and how quickly priority reacts to recent requests.'
-                      )}
-                    >
-                      <MonitorSettingsGrid>
-                        <div className='space-y-2'>
-                          <Label>{t('Priority strategy')}</Label>
-                          <Select
-                            value={settings.priority_strategy || 'stability'}
-                            onValueChange={(value) =>
-                              setSettings((s) => ({
-                                ...s,
-                                priority_strategy: String(value || 'stability'),
-                              }))
-                            }
-                          >
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value='stability'>
-                                {t('Stability priority')}
-                              </SelectItem>
-                              <SelectItem value='manual'>
-                                {t('Manual priority')}
-                              </SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className='space-y-2'>
-                          <Label>{t('Enable dynamic priority')}</Label>
-                          <div className='flex h-10 items-center gap-2 rounded-lg border px-3'>
-                            <Switch
-                              checked={settings.dynamic_priority_enabled}
-                              onCheckedChange={(value) =>
-                                setSettings((s) => ({
-                                  ...s,
-                                  dynamic_priority_enabled: Boolean(value),
-                                }))
-                              }
-                            />
-                            <span className='text-sm'>
-                              {settings.dynamic_priority_enabled
-                                ? t('Enabled')
-                                : t('Disabled')}
-                            </span>
-                          </div>
-                        </div>
-                        <div className='space-y-2'>
-                          <Label>{t('Window minutes')}</Label>
-                          <Input
-                            type='number'
-                            min={1}
-                            value={settings.dynamic_priority_window_minutes}
-                            onChange={(e) =>
-                              setSettings((s) => ({
-                                ...s,
-                                dynamic_priority_window_minutes: Number(
-                                  e.target.value || 0
-                                ),
-                              }))
-                            }
-                          />
-                        </div>
-                        <div className='space-y-2'>
-                          <Label>{t('Priority min samples')}</Label>
-                          <Input
-                            type='number'
-                            min={1}
-                            value={settings.dynamic_priority_min_samples}
-                            onChange={(e) =>
-                              setSettings((s) => ({
-                                ...s,
-                                dynamic_priority_min_samples: Number(
-                                  e.target.value || 1
-                                ),
-                              }))
-                            }
-                          />
-                        </div>
-                        <div className='space-y-2'>
-                          <Label>{t('Priority min errors')}</Label>
-                          <Input
-                            type='number'
-                            min={1}
-                            value={settings.dynamic_priority_min_errors}
-                            onChange={(e) =>
-                              setSettings((s) => ({
-                                ...s,
-                                dynamic_priority_min_errors: Number(
-                                  e.target.value || 1
-                                ),
-                              }))
-                            }
-                          />
-                        </div>
-                        <div className='space-y-2'>
-                          <Label>{t('Slow threshold seconds')}</Label>
-                          <Input
-                            type='number'
-                            min={1}
-                            value={settings.slow_threshold_seconds}
-                            onChange={(e) =>
-                              setSettings((s) => ({
-                                ...s,
-                                slow_threshold_seconds: Number(
-                                  e.target.value || 0
-                                ),
-                              }))
-                            }
-                          />
-                        </div>
-                        <div className='space-y-2'>
-                          <Label>{t('Failure threshold')}</Label>
-                          <Input
-                            type='number'
-                            min={1}
-                            value={settings.failure_threshold}
-                            onChange={(e) =>
-                              setSettings((s) => ({
-                                ...s,
-                                failure_threshold: Number(e.target.value || 0),
-                              }))
-                            }
-                          />
-                        </div>
-                        <div className='space-y-2'>
-                          <Label>{t('High balance USD')}</Label>
-                          <Input
-                            type='number'
-                            min={0}
-                            value={settings.high_balance_usd}
-                            onChange={(e) =>
-                              setSettings((s) => ({
-                                ...s,
-                                high_balance_usd: Number(e.target.value || 0),
-                              }))
-                            }
-                          />
-                        </div>
-                      </MonitorSettingsGrid>
-                    </MonitorSettingsSection>
-                    <MonitorSettingsSection
-                      title={t('Balance protection')}
-                      description={t(
-                        'Recognize insufficient balance responses, pause affected channels, and probe them for recovery.'
-                      )}
-                    >
-                      <MonitorSettingsGrid>
-                        <div className='space-y-2'>
-                          <Label>{t('Balance insufficient block')}</Label>
-                          <div className='flex h-10 items-center gap-2 rounded-lg border px-3'>
-                            <Switch
-                              checked={
-                                settings.balance_insufficient_block_enabled
-                              }
-                              onCheckedChange={(v) =>
-                                setSettings((s) => ({
-                                  ...s,
-                                  balance_insufficient_block_enabled:
-                                    Boolean(v),
-                                }))
-                              }
-                            />
-                            <span className='text-sm'>
-                              {settings.balance_insufficient_block_enabled
-                                ? t('Enabled')
-                                : t('Disabled')}
-                            </span>
-                          </div>
-                        </div>
-                        <div className='space-y-2 xl:col-span-2'>
-                          <Label>{t('Balance insufficient keywords')}</Label>
-                          <Textarea
-                            rows={3}
-                            className='min-h-24 resize-y rounded-[6px] text-xs whitespace-pre-wrap'
-                            value={(
-                              settings.balance_insufficient_keywords || []
-                            ).join('\n')}
-                            onChange={(e) =>
-                              updateBalanceInsufficientKeywords(
-                                parseEditableLines(e.target.value)
-                              )
-                            }
-                          />
-                          <p className='text-muted-foreground text-xs'>
-                            {t(
-                              'These keywords are included in HTTP 403 balance detection. Enter one keyword per line.'
-                            )}
-                          </p>
-                        </div>
-                        <div className='space-y-2'>
-                          <Label>{t('Balance 403 failure threshold')}</Label>
-                          <Input
-                            type='number'
-                            min={1}
-                            max={1000}
-                            value={settings.balance_403_failure_threshold}
-                            onChange={(e) =>
-                              setSettings((s) => ({
-                                ...s,
-                                balance_403_failure_threshold: Number(
-                                  e.target.value || 1
-                                ),
-                              }))
-                            }
-                          />
-                        </div>
-                        <div className='space-y-2'>
-                          <Label>
-                            {t('Balance 403 failure window (seconds)')}
-                          </Label>
-                          <Input
-                            type='number'
-                            min={1}
-                            max={86400}
-                            value={settings.balance_403_failure_window_seconds}
-                            onChange={(e) =>
-                              setSettings((s) => ({
-                                ...s,
-                                balance_403_failure_window_seconds: Number(
-                                  e.target.value || 1
-                                ),
-                              }))
-                            }
-                          />
-                        </div>
-                        <div className='space-y-2'>
-                          <Label>{t('Fast recovery probe attempts')}</Label>
-                          <Input
-                            type='number'
-                            min={1}
-                            max={1000}
-                            value={settings.balance_403_fast_probe_limit}
-                            onChange={(e) =>
-                              setSettings((s) => ({
-                                ...s,
-                                balance_403_fast_probe_limit: Number(
-                                  e.target.value || 1
-                                ),
-                              }))
-                            }
-                          />
-                          <p className='text-muted-foreground text-xs'>
-                            {t(
-                              'Sub2API and New API balances are checked after one minute and then every minute. A positive balance restores traffic. Other channels are tested immediately and every 5 seconds. Repeated failures extend the interval to 10 minutes.'
-                            )}
-                          </p>
-                        </div>
-                        <div className='space-y-2'>
-                          <Label>
-                            {t('Enable temporary blocking after HTTP 429')}
-                          </Label>
-                          <div className='flex h-10 items-center gap-2 rounded-lg border px-3'>
-                            <Switch
-                              checked={
-                                settings.rate_limit_429_temporary_block_enabled
-                              }
-                              onCheckedChange={(v) =>
-                                setSettings((s) => ({
-                                  ...s,
-                                  rate_limit_429_temporary_block_enabled:
-                                    Boolean(v),
-                                }))
-                              }
-                            />
-                            <span className='text-sm'>
-                              {settings.rate_limit_429_temporary_block_enabled
-                                ? t('Enabled')
-                                : t('Disabled')}
-                            </span>
-                          </div>
-                          <p className='text-muted-foreground text-xs'>
-                            {t(
-                              'The channel will be tested every 30 seconds and restored after a non-429 result'
-                            )}
-                          </p>
-                        </div>
-                      </MonitorSettingsGrid>
-                    </MonitorSettingsSection>
-                  </div>
+                  <MonitorProtectionSettings
+                    value={settings}
+                    onChange={(patch) =>
+                      setSettings((current) => ({ ...current, ...patch }))
+                    }
+                    onKeywordsChange={(text) =>
+                      updateBalanceInsufficientKeywords(parseEditableLines(text))
+                    }
+                  />
                   <MonitorSettingsSection
                     title={t('Main and secondary flow')}
                     description={t(

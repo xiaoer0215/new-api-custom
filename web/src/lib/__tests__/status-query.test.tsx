@@ -94,6 +94,41 @@ afterEach(() => {
   useSystemConfigStore.setState(useSystemConfigStore.getInitialState(), true)
 })
 
+test('applies the cached translation policy to portals and restores translation after a status refresh', async () => {
+  const client = createQueryClient()
+  const root = document.createElement('div')
+  root.id = 'root'
+  document.body.append(root)
+  const html = document.documentElement
+  const meta = 'meta[name="google"][content="notranslate"]'
+  try {
+    localStorage.setItem(
+      'status',
+      JSON.stringify({ browser_translate_disabled: true })
+    )
+    hydrateCachedStatus(client)
+    expect(html).toHaveAttribute('translate', 'no')
+    expect(html).toHaveClass('notranslate')
+    expect(root).toHaveAttribute('translate', 'no')
+    expect(document.head.querySelectorAll(meta)).toHaveLength(1)
+
+    apiClient.get = async () => ({
+      data: { success: true, data: { browser_translate_disabled: false } },
+    })
+    await client.fetchQuery({ ...statusQueryOptions, staleTime: 0 })
+    for (const element of [html, root]) {
+      expect(element).not.toHaveAttribute('translate')
+      expect(element).not.toHaveClass('notranslate')
+    }
+    expect(document.head.querySelector(meta)).toBeNull()
+  } finally {
+    root.remove()
+    html.removeAttribute('translate')
+    html.classList.remove('notranslate')
+    document.head.querySelector(meta)?.remove()
+  }
+})
+
 describe('site branding fallback', () => {
   test('switches logo with the theme and falls back when dark logo is cleared', () => {
     const client = createQueryClient()

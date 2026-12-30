@@ -113,18 +113,15 @@ func sub2APIUsageGroup(ctx context.Context, channel *model.Channel) (string, []i
 
 func sampleSub2APIActualUsageForChannels(ctx context.Context, now time.Time) error {
 	var channels []model.Channel
-	if err := model.DB.WithContext(ctx).Where("status = ?", common.ChannelStatusEnabled).Find(&channels).Error; err != nil {
+	if err := model.DB.WithContext(ctx).Where("status = ?", common.ChannelStatusEnabled).Order("id asc").Find(&channels).Error; err != nil {
 		return err
 	}
 	seenGroups := make(map[string]struct{})
 	for i := range channels {
-		if channels[i].MonitorBalanceProtocol() != "sub2api" {
+		if channels[i].MonitorBalanceProtocol() != "sub2api" || !canSampleChannelUpstreamCost(&channels[i]) {
 			continue
 		}
 		groupKey := model.Sub2APIUsageGroupKey(&channels[i])
-		if groupKey != "" && channels[i].ChannelInfo.IsMultiKey {
-			groupKey = ""
-		}
 		groupID := groupKey
 		if groupID == "" {
 			groupID = fmt.Sprintf("channel:%d", channels[i].Id)

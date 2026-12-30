@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 )
 
@@ -38,13 +39,20 @@ func RecordDispatchRejection(reason string) {
 	if !p.Enabled || !p.RejectionsEnabled {
 		return
 	}
+	reason = normalizeDispatchHistoryReason(reason)
 	dispatchEvents.Lock()
-	defer dispatchEvents.Unlock()
 	r := dispatchEvents.rejects[reason]
 	r.Reason = reason
 	r.Count++
 	r.LastAt = time.Now().Unix()
 	dispatchEvents.rejects[reason] = r
+	dispatchEvents.Unlock()
+	enqueueDispatchHistoryEvent(DispatchHistoryEvent{
+		At:       r.LastAt,
+		NodeName: sanitizeDispatchHistoryLabel(common.NodeName, 128),
+		Action:   "reject",
+		Reason:   normalizeDispatchHistoryReason(reason),
+	})
 }
 
 func (d *DispatchRequest) Trace(id int, action, reason string) {
@@ -68,10 +76,13 @@ func (d *DispatchRequest) Trace(id int, action, reason string) {
 	}
 	row := DispatchEvent{At: time.Now().Unix(), RequestID: strings.Clone(requestID), Group: strings.Clone(group), Model: strings.Clone(name), ChannelID: id, Action: action, Reason: reason}
 	dispatchEvents.Lock()
-	defer dispatchEvents.Unlock()
 	dispatchEvents.rows[dispatchEvents.next] = row
 	dispatchEvents.next = (dispatchEvents.next + 1) % len(dispatchEvents.rows)
 	dispatchEvents.count = min(dispatchEvents.count+1, len(dispatchEvents.rows))
+	dispatchEvents.Unlock()
+	if persistent, ok := dispatchHistoryEventFromTrace(row); ok && d.historyEventCount.Add(1) <= maxDispatchHistoryEventsPerRequest {
+		enqueueDispatchHistoryEvent(persistent)
+	}
 }
 
 func (d *DispatchRequest) traceFiltered(original, kept []int) {

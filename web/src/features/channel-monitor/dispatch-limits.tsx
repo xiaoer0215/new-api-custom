@@ -1,16 +1,27 @@
 import { Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
-import type {
-  DispatchPolicy,
-  DispatchChannel,
-  Limit,
-  ChannelLimit,
+import { ChannelGroups } from './channel-groups'
+import {
+  channelLimitSchema,
+  sameChannelLimit,
+  type DispatchChannel,
+  type DispatchPolicy,
+  type Limit,
+  type ChannelLimit,
 } from './dispatch-api'
 import { NumberField, Toggle } from './dispatch-options'
 
@@ -18,6 +29,7 @@ const unlimited: Limit = { concurrency: 0, rpm: 0, tpm: 0 }
 const defaultChannel: ChannelLimit = {
   ...unlimited,
   pool: '',
+  auto_pool: false,
   max_rate: 0,
   price_block: false,
   auto_resume: false,
@@ -57,100 +69,100 @@ function CapacityFields(props: {
   )
 }
 
-export function DispatchChannelLimits(
-  props: Props & { channels: DispatchChannel[] }
+export function ChannelLimitDialog(
+  props: Props & {
+    channel: DispatchChannel
+    finalFocus: RefObject<HTMLButtonElement | null>
+    onClose: () => void
+  }
 ) {
   const { t } = useTranslation()
-  const [filter, setFilter] = useState('')
-  const [selected, setSelected] = useState('')
-  const p = props.policy
-  const ids = new Set(props.channels.map((c) => String(c.id)))
-  const missing = Object.keys(p.channels)
-    .filter((id) => !ids.has(id))
-    .map((id) => ({ id: Number(id), name: t('Unknown'), group: '' }))
-  const options = [...props.channels, ...missing].filter((c) =>
-    [c.id, c.name, c.group]
-      .join(' ')
-      .toLowerCase()
-      .includes(filter.trim().toLowerCase())
-  )
-  const current = options.find((c) => String(c.id) === selected) ?? options[0]
-  const id = current ? String(current.id) : ''
-  const value = p.channels[id] ?? defaultChannel
+  const { channel, policy: p } = props
+  const id = String(channel.id)
+  const original = p.channels[id]
+  const [draft, setDraft] = useState<ChannelLimit | undefined>(original)
+  const value = draft ?? defaultChannel
   const pools = Object.keys(p.pools)
+  const canApply =
+    !props.disabled &&
+    !sameChannelLimit(draft, original) &&
+    channelLimitSchema.safeParse(value).success &&
+    (!value.pool || Object.hasOwn(p.pools, value.pool))
+
   function update(patch: Partial<ChannelLimit>) {
-    props.onChange({
-      ...p,
-      channels: { ...p.channels, [id]: { ...value, ...patch } },
-    })
+    setDraft({ ...value, ...patch })
   }
-  function clear() {
+
+  function apply() {
+    if (!canApply) return
     const channels = { ...p.channels }
-    delete channels[id]
-    props.onChange({ ...p, channels })
+    const autoPools = { ...p.auto_pools }
+    if (!draft) {
+      delete channels[id]
+    } else if (draft.pool !== (original?.pool ?? '')) {
+      // Pool membership changes affect peer channels only after confirmation.
+      for (const pool of [original?.pool, draft.pool]) {
+        if (!pool || !Object.hasOwn(autoPools, pool) || !autoPools[pool]) {
+          continue
+        }
+        for (const [channelId, member] of Object.entries(channels)) {
+          if (member.pool === pool) {
+            channels[channelId] = { ...member, auto_pool: false }
+          }
+        }
+        delete autoPools[pool]
+      }
+      channels[id] = { ...draft, auto_pool: false }
+    } else {
+      channels[id] = draft
+    }
+    props.onChange({ ...p, channels, auto_pools: autoPools })
+    props.onClose()
   }
+
   return (
-    <div className='space-y-4'>
-      <div className='grid min-w-0 gap-3 @2xl:grid-cols-[1fr_2fr]'>
-        <Input
-          aria-label={t('Channel name or ID')}
-          placeholder={t('Channel name or ID')}
-          className='border-foreground/50 h-9'
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
-        <NativeSelect
-          aria-label={t('Select channel')}
-          className='[&>select]:border-foreground/50 w-full min-w-0 [&>select]:h-9 [&>select]:rounded-md'
-          value={id}
-          onChange={(e) => setSelected(e.target.value)}
-        >
-          {options.map((c) => (
-            <NativeSelectOption value={c.id} key={c.id}>
-              #{c.id} · {c.name}{' '}
-              {p.channels[c.id] ? ` · ${t('Configured')}` : ''}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </div>
-      {!current ? (
-        <p>{t('No matching items')}</p>
-      ) : (
-        <>
-          <div className='flex flex-wrap items-center justify-between gap-2'>
-            <div className='min-w-0 break-all'>
-              <b>
-                #{id} · {current.name}
-              </b>
-              <p className='text-muted-foreground text-xs'>{current.group}</p>
-            </div>
-            {!props.disabled && (
-              <Button
-                type='button'
-                size='sm'
-                variant='outline'
-                onClick={clear}
-                disabled={!p.channels[id]}
-              >
-                <RotateCcw />
-                {t('Reset')}
-              </Button>
-            )}
-          </div>
-          <fieldset className='min-w-0 space-y-4' disabled={props.disabled}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) props.onClose()
+      }}
+    >
+      <DialogContent
+        initialFocus={(method) => method === 'keyboard'}
+        finalFocus={props.finalFocus}
+        className='flex min-w-0 flex-col gap-0 overflow-hidden rounded-md p-0 sm:max-w-xl'
+      >
+        <DialogHeader className='min-w-0 gap-1.5 border-b px-5 py-4 pe-12'>
+          <DialogTitle className='leading-snug'>
+            {t('Channel limits')}
+          </DialogTitle>
+          <DialogDescription className='flex min-w-0 items-center gap-2 text-sm'>
+            <span className='truncate' title={channel.name}>
+              {channel.name || t('Unknown')}
+            </span>
+            <span className='shrink-0 text-xs tabular-nums'>#{id}</span>
+          </DialogDescription>
+        </DialogHeader>
+        <div className='@container flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4'>
+          {channel.group && <ChannelGroups group={channel.group} />}
+          <fieldset className='min-w-0 space-y-3' disabled={props.disabled}>
             <CapacityFields value={value} onChange={update} />
-            <div className='grid gap-3 @xl:grid-cols-2'>
+            <div className='grid min-w-0 gap-3 @md:grid-cols-2'>
               <label className='flex min-w-0 flex-col gap-1.5 text-xs font-medium'>
                 {t('Shared pool')}
                 <NativeSelect
                   className='[&>select]:border-foreground/50 mt-auto w-full min-w-0 [&>select]:h-9 [&>select]:rounded-md'
+                  aria-label={t('Shared pool')}
                   value={value.pool}
                   onChange={(e) => update({ pool: e.target.value })}
                 >
                   <NativeSelectOption value=''>{t('None')}</NativeSelectOption>
                   {pools.map((name) => (
                     <NativeSelectOption key={name} value={name}>
-                      {name}
+                      {name}{' '}
+                      {p.auto_pools[name]
+                        ? `· ${t('Automatically grouped')}`
+                        : ''}
                     </NativeSelectOption>
                   ))}
                 </NativeSelect>
@@ -185,9 +197,38 @@ export function DispatchChannelLimits(
               />
             </div>
           </fieldset>
-        </>
-      )}
-    </div>
+        </div>
+        <DialogFooter className='m-0 flex-row flex-wrap items-center justify-end rounded-none px-4 py-3'>
+          <Button
+            type='button'
+            size='sm'
+            variant='ghost'
+            className='text-muted-foreground me-auto h-9 gap-1.5'
+            onClick={() => setDraft(undefined)}
+            disabled={props.disabled || !draft}
+          >
+            <RotateCcw aria-hidden />
+            {t('Reset')}
+          </Button>
+          <Button
+            type='button'
+            variant='outline'
+            className='h-9'
+            onClick={props.onClose}
+          >
+            {t('Cancel')}
+          </Button>
+          <Button
+            type='button'
+            className='h-9'
+            onClick={apply}
+            disabled={!canApply}
+          >
+            {t('Apply changes')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -202,6 +243,7 @@ export function PoolLimits(props: Props) {
     .filter(([, c]) => c.pool === current)
     .map(([id]) => `#${id}`)
   const trimmed = name.trim()
+  const isAutomatic = Boolean(p.auto_pools[current])
   const conflict =
     trimmed !== '' &&
     (Object.hasOwn(p.pools, trimmed) ||
@@ -218,8 +260,21 @@ export function PoolLimits(props: Props) {
     if (members.length) return
     const pools = { ...p.pools }
     delete pools[current]
-    props.onChange({ ...p, pools })
+    const autoPools = { ...p.auto_pools }
+    delete autoPools[current]
+    props.onChange({ ...p, pools, auto_pools: autoPools })
     setSelected('')
+  }
+  function makeManual() {
+    const channels = { ...p.channels }
+    for (const [id, channel] of Object.entries(channels)) {
+      if (channel.pool === current) {
+        channels[id] = { ...channel, auto_pool: false }
+      }
+    }
+    const autoPools = { ...p.auto_pools }
+    delete autoPools[current]
+    props.onChange({ ...p, channels, auto_pools: autoPools })
   }
   return (
     <div className='space-y-4'>
@@ -274,10 +329,16 @@ export function PoolLimits(props: Props) {
             >
               {poolNames.map((pool) => (
                 <NativeSelectOption key={pool} value={pool}>
-                  {pool}
+                  {pool}{' '}
+                  {p.auto_pools[pool] ? `· ${t('Automatically grouped')}` : ''}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
+            {isAutomatic && !props.disabled && (
+              <Button variant='outline' type='button' onClick={makeManual}>
+                {t('Make pool manual')}
+              </Button>
+            )}
             {!props.disabled && (
               <Button
                 variant='outline'
@@ -293,7 +354,14 @@ export function PoolLimits(props: Props) {
           <p className='text-muted-foreground text-xs break-words'>
             {t('Channels')} · {members.join(', ') || t('None')}
           </p>
-          <fieldset disabled={props.disabled}>
+          {isAutomatic && (
+            <p className='text-muted-foreground text-xs'>
+              {t(
+                'Each automatic pool uses the smallest non-zero limit across current members. Zero means unset.'
+              )}
+            </p>
+          )}
+          <fieldset disabled={props.disabled || isAutomatic}>
             <CapacityFields
               value={p.pools[current]}
               onChange={(patch) =>

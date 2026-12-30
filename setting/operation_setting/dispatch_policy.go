@@ -3,6 +3,8 @@ package operation_setting
 import (
 	"errors"
 	"math"
+	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,11 +22,14 @@ const (
 	DispatchGroupStrategyValue     = "value"
 )
 
+const autoDispatchPoolPrefix = "auto-upstream-"
+
 type DispatchLimit struct {
 	Concurrency int     `json:"concurrency"`
 	RPM         int     `json:"rpm"`
 	TPM         int     `json:"tpm"`
 	Pool        string  `json:"pool"`
+	AutoPool    bool    `json:"auto_pool"`
 	MaxRate     float64 `json:"max_rate"`
 	PriceBlock  bool    `json:"price_block"`
 	AutoResume  bool    `json:"auto_resume"`
@@ -37,6 +42,7 @@ type DispatchPolicy struct {
 	LoadEnabled       bool                     `json:"load_enabled"`
 	StickyKeyEnabled  bool                     `json:"sticky_key_enabled"`
 	PoolEnabled       bool                     `json:"pool_enabled"`
+	AutoPoolEnabled   bool                     `json:"auto_pool_enabled"`
 	QueueEnabled      bool                     `json:"queue_enabled"`
 	RecoveryEnabled   bool                     `json:"recovery_enabled"`
 	PriceEnabled      bool                     `json:"price_enabled"`
@@ -51,15 +57,16 @@ type DispatchPolicy struct {
 	OverflowPercent   int                      `json:"overflow_percent"`
 	Channels          map[string]DispatchLimit `json:"channels"`
 	Pools             map[string]DispatchLimit `json:"pools"`
+	AutoPools         map[string]bool          `json:"auto_pools"`
 }
 
 func DefaultDispatchPolicy() DispatchPolicy {
 	return DispatchPolicy{
 		PriorityEnabled: true, CapacityEnabled: true, LoadEnabled: true, StickyKeyEnabled: true,
-		PoolEnabled: true, QueueEnabled: true, RecoveryEnabled: true, RejectionsEnabled: true, TraceEnabled: true,
+		PoolEnabled: true, AutoPoolEnabled: true, QueueEnabled: true, RecoveryEnabled: true, RejectionsEnabled: true, TraceEnabled: true,
 		Groups: []string{}, QueueSize: 5, WaitMs: 2000, RecoverySuccess: 3, CooldownSeconds: 60, OverflowPercent: 95,
 		GroupStrategies: map[string]string{},
-		Channels:        map[string]DispatchLimit{}, Pools: map[string]DispatchLimit{},
+		Channels:        map[string]DispatchLimit{}, Pools: map[string]DispatchLimit{}, AutoPools: map[string]bool{},
 	}
 }
 
@@ -82,7 +89,7 @@ func (p *DispatchPolicy) Validate() error {
 	if p.QueueSize < 0 || p.QueueSize > 1000 || p.WaitMs < 0 || p.WaitMs > 30000 || p.RecoverySuccess < 1 || p.RecoverySuccess > 1000 || p.CooldownSeconds < 1 || p.CooldownSeconds > 86400 || p.OverflowPercent < 1 || p.OverflowPercent > 100 {
 		return errors.New("invalid dispatch queue, recovery or overflow limits")
 	}
-	if len(p.Groups) > 4096 || len(p.GroupStrategies) > 4096 || len(p.Channels) > 20000 || len(p.Pools) > 4096 {
+	if len(p.Groups) > 4096 || len(p.GroupStrategies) > 4096 || len(p.Channels) > 20000 || len(p.Pools) > 20000 || len(p.AutoPools) > 20000 {
 		return errors.New("dispatch policy is too large")
 	}
 	if p.Groups == nil {
@@ -96,6 +103,9 @@ func (p *DispatchPolicy) Validate() error {
 	}
 	if p.Pools == nil {
 		p.Pools = map[string]DispatchLimit{}
+	}
+	if p.AutoPools == nil {
+		p.AutoPools = map[string]bool{}
 	}
 	validName := func(s string) bool {
 		return len(s) > 0 && len(s) <= 128 && strings.TrimSpace(s) == s && strings.IndexFunc(s, unicode.IsControl) < 0
@@ -117,8 +127,16 @@ func (p *DispatchPolicy) Validate() error {
 		}
 	}
 	for name, l := range p.Pools {
-		if !validName(name) || !validLimits(l) || l.Pool != "" || l.MaxRate != 0 || l.PriceBlock || l.AutoResume {
+		if !validName(name) || !validLimits(l) || l.Pool != "" || l.AutoPool || l.MaxRate != 0 || l.PriceBlock || l.AutoResume {
 			return errors.New("invalid shared pool")
+		}
+	}
+	for name, generated := range p.AutoPools {
+		if !generated || !validName(name) || !strings.HasPrefix(name, autoDispatchPoolPrefix) {
+			return errors.New("invalid automatic shared pool")
+		}
+		if _, exists := p.Pools[name]; !exists {
+			return errors.New("automatic shared pool has no limits")
 		}
 	}
 	for k, l := range p.Channels {
@@ -129,8 +147,162 @@ func (p *DispatchPolicy) Validate() error {
 		if _, ok := p.Pools[l.Pool]; l.Pool != "" && !ok {
 			return errors.New("channel references an unknown pool")
 		}
+		if l.AutoPool && (l.Pool == "" || !p.AutoPools[l.Pool]) {
+			return errors.New("automatic channel pool has an invalid name")
+		}
 	}
 	return nil
+}
+
+// DispatchUpstreamIdentity contains only the fields needed for safe automatic
+// pool classification. Key is processed in memory and never returned or stored.
+type DispatchUpstreamIdentity struct {
+	ChannelID int
+	Type      int
+	BaseURL   string
+	Key       string
+	MultiKey  bool
+}
+
+func normalizeDispatchUpstreamBaseURL(raw string) string {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || parsed.Host == "" || parsed.User != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return ""
+	}
+	parsed.Scheme = strings.ToLower(parsed.Scheme)
+	parsed.Host = strings.ToLower(parsed.Host)
+	parsed.Path = strings.TrimRight(parsed.Path, "/")
+	parsed.RawPath = ""
+	parsed.Fragment = ""
+	return parsed.String()
+}
+
+// DispatchUpstreamPoolName returns a stable, irreversible pool ID for one
+// channel type, normalized endpoint, and single credential. Multi-key or
+// incomplete identities deliberately do not produce a pool name.
+func DispatchUpstreamPoolName(identity DispatchUpstreamIdentity) string {
+	key := strings.TrimSpace(identity.Key)
+	baseURL := normalizeDispatchUpstreamBaseURL(identity.BaseURL)
+	if identity.ChannelID <= 0 || identity.Type <= 0 || identity.MultiKey || key == "" || baseURL == "" || strings.ContainsAny(key, "\r\n\x00") {
+		return ""
+	}
+	fingerprint := common.GenerateHMAC("dispatch-upstream-pool\n" + strconv.Itoa(identity.Type) + "\n" + baseURL + "\n" + key)
+	return autoDispatchPoolPrefix + fingerprint
+}
+
+// ReconcileAutomaticDispatchPools rebuilds generated memberships while
+// retaining manual pool assignments. Generated pool limits are derived from
+// the current member channel limits, so deleted or changed members cannot
+// leave stale limits behind.
+func ReconcileAutomaticDispatchPools(policy *DispatchPolicy, identities []DispatchUpstreamIdentity) (*DispatchPolicy, bool) {
+	if policy == nil {
+		return nil, false
+	}
+	updated := *policy
+	updated.Channels = make(map[string]DispatchLimit, len(policy.Channels)+len(identities))
+	for id, limit := range policy.Channels {
+		updated.Channels[id] = limit
+	}
+	updated.Pools = make(map[string]DispatchLimit, len(policy.Pools))
+	for name, limit := range policy.Pools {
+		updated.Pools[name] = limit
+	}
+	updated.AutoPools = make(map[string]bool, len(policy.AutoPools))
+	for name, generated := range policy.AutoPools {
+		updated.AutoPools[name] = generated
+	}
+	previousAutoPools := make(map[string]bool, len(policy.AutoPools))
+	for pool := range policy.AutoPools {
+		previousAutoPools[pool] = true
+	}
+	for id, limit := range updated.Channels {
+		if !limit.AutoPool {
+			continue
+		}
+		limit.Pool = ""
+		limit.AutoPool = false
+		updated.Channels[id] = limit
+	}
+	manualReferencedPools := make(map[string]bool)
+	for _, limit := range updated.Channels {
+		if limit.Pool != "" && !limit.AutoPool {
+			manualReferencedPools[limit.Pool] = true
+		}
+	}
+	manualSources := make(map[string]bool)
+	for _, identity := range identities {
+		pool := DispatchUpstreamPoolName(identity)
+		if pool == "" {
+			continue
+		}
+		id := strconv.Itoa(identity.ChannelID)
+		if updated.Channels[id].Pool != "" && !updated.Channels[id].AutoPool {
+			manualSources[pool] = true
+		}
+	}
+	// Drop generated pools before rebuilding them. A generated name that is
+	// explicitly referenced by a manually assigned channel becomes a manual
+	// pool and keeps its configured limits.
+	updated.AutoPools = make(map[string]bool)
+	for pool := range previousAutoPools {
+		if !manualReferencedPools[pool] {
+			delete(updated.Pools, pool)
+		}
+	}
+	if !updated.AutoPoolEnabled {
+		return &updated, !reflect.DeepEqual(updated, *policy)
+	}
+
+	groups := make(map[string][]int)
+	for _, identity := range identities {
+		pool := DispatchUpstreamPoolName(identity)
+		if pool == "" {
+			continue
+		}
+		id := strconv.Itoa(identity.ChannelID)
+		if updated.Channels[id].Pool != "" && !updated.Channels[id].AutoPool {
+			continue
+		}
+		groups[pool] = append(groups[pool], identity.ChannelID)
+	}
+	for pool, channelIDs := range groups {
+		if manualSources[pool] {
+			continue
+		}
+		if _, exists := updated.Pools[pool]; exists && !updated.AutoPools[pool] {
+			continue
+		}
+		if len(channelIDs) < 2 {
+			continue
+		}
+		limit := DispatchLimit{}
+		for _, channelID := range channelIDs {
+			channelLimit := updated.Channels[strconv.Itoa(channelID)]
+			limit.Concurrency = tighterDispatchLimit(limit.Concurrency, channelLimit.Concurrency)
+			limit.RPM = tighterDispatchLimit(limit.RPM, channelLimit.RPM)
+			limit.TPM = tighterDispatchLimit(limit.TPM, channelLimit.TPM)
+		}
+		updated.Pools[pool] = DispatchLimit{Concurrency: limit.Concurrency, RPM: limit.RPM, TPM: limit.TPM}
+		updated.AutoPools[pool] = true
+		for _, channelID := range channelIDs {
+			id := strconv.Itoa(channelID)
+			channelLimit := updated.Channels[id]
+			channelLimit.Pool = pool
+			channelLimit.AutoPool = true
+			updated.Channels[id] = channelLimit
+		}
+	}
+	return &updated, !reflect.DeepEqual(updated, *policy)
+}
+
+func tighterDispatchLimit(current, next int) int {
+	if current == 0 {
+		return next
+	}
+	if next == 0 {
+		return current
+	}
+	return min(current, next)
 }
 
 var dispatchPolicy atomic.Pointer[DispatchPolicy]

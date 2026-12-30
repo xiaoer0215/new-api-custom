@@ -98,6 +98,7 @@ export function DispatchOptions(props: {
     ['load_enabled', t('Capacity-based routing')],
     ['sticky_key_enabled', t('Reuse the upstream key per session')],
     ['pool_enabled', t('Shared pools')],
+    ['auto_pool_enabled', t('Automatically group shared upstream quotas')],
     ['queue_enabled', t('Queue existing sessions')],
     ['recovery_enabled', t('Gradual recovery')],
     ['price_enabled', t('Upstream price protection')],
@@ -239,6 +240,11 @@ export function DispatchOptions(props: {
           </div>
         ))}
       </div>
+      <p className='text-muted-foreground -mt-3 text-xs'>
+        {t(
+          'Automatic grouping requires the same provider type, normalized upstream URL, and single API key. Manual pool assignments stay unchanged.'
+        )}
+      </p>
       <div className='grid grid-cols-2 gap-4 @2xl:grid-cols-3 @5xl:grid-cols-5'>
         {fields.map(([key, label, min, max]) => (
           <NumberField

@@ -73,6 +73,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/channel_monitor/dispatch/settings":            accessTokenLegacyRule,
 	"PUT /api/channel_monitor/dispatch/settings":            accessTokenLegacyRule,
 	"GET /api/channel_monitor/dispatch/status":              accessTokenLegacyRule,
+	"GET /api/channel_monitor/dispatch/history":             accessTokenLegacyRule,
 	"GET /api/channel_monitor/settings":                     accessTokenLegacyRule,
 	"GET /api/channel_monitor/status":                       accessTokenLegacyRule,
 	"GET /api/channel_monitor/users":                        accessTokenLegacyRule,
@@ -319,6 +320,9 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 
 	// router/api-router.go: /api/option
 	"GET /api/option/":                                           accessTokenScopeRule("option:read"),
+	"GET /api/option/email-pool":                                 accessTokenScopeRule("option:read"),
+	"PUT /api/option/email-pool":                                 accessTokenScopeRule("option:write"),
+	"POST /api/option/email-pool/test":                           accessTokenSessionRule,
 	"GET /api/option/request_policy":                             accessTokenScopeRule("option:read"),
 	"PATCH /api/option/request_policy":                           accessTokenScopeRule("option:write"),
 	"PUT /api/option/":                                           accessTokenScopeRule("option:write"),

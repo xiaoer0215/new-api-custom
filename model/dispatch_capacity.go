@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 )
 
@@ -19,6 +20,10 @@ type capacityLedger struct {
 }
 
 var dispatchCapacity = capacityLedger{states: make(map[capacityKey]*capacityState)}
+
+// Bound how long implicit channels can retain recovery state after deletion.
+// Unlike explicit limits, their existence cannot be inferred from the policy.
+const dispatchCapacityStateTTL = 48 * time.Hour
 
 type capacityKey struct {
 	channel int
@@ -100,7 +105,7 @@ func (rt *capacityLedger) sweep(p *operation_setting.DispatchPolicy, now time.Ti
 			if key.pool != "" {
 				_, configured = p.Pools[key.pool]
 			}
-			if configured {
+			if configured || (key.channel > 0 && now.Sub(s.last) < dispatchCapacityStateTTL) {
 				continue
 			}
 		}
@@ -209,6 +214,9 @@ func DispatchAvailability(p *operation_setting.DispatchPolicy, channelID, reserv
 	if p == nil || !p.Enabled || channelID <= 0 {
 		return -1, ""
 	}
+	if common.RedisEnabled {
+		return dispatchRedisHint(p, channelID, reserveTokens)
+	}
 	dispatchCapacity.Lock()
 	defer dispatchCapacity.Unlock()
 	now := time.Now()
@@ -216,17 +224,54 @@ func DispatchAvailability(p *operation_setting.DispatchPolicy, channelID, reserv
 	return pair.pressure(p, now, int64(max(0, reserveTokens)))
 }
 
+type dispatchAvailability struct {
+	load   float64
+	reason string
+}
+
+// DispatchAvailabilityBatch limits Redis network round trips when a model has
+// many candidate channels. Redis still evaluates each candidate atomically,
+// while the whole hint set is sent in one pipeline before the final acquire.
+func DispatchAvailabilityBatch(p *operation_setting.DispatchPolicy, channelIDs []int, reserveTokens int) map[int]dispatchAvailability {
+	result := make(map[int]dispatchAvailability, len(channelIDs))
+	if p == nil || !p.Enabled {
+		for _, id := range channelIDs {
+			result[id] = dispatchAvailability{load: -1}
+		}
+		return result
+	}
+	if common.RedisEnabled {
+		return dispatchRedisHintsBatch(p, channelIDs, reserveTokens)
+	}
+	for _, id := range channelIDs {
+		load, reason := DispatchAvailability(p, id, reserveTokens)
+		result[id] = dispatchAvailability{load: load, reason: reason}
+	}
+	return result
+}
+
 // DispatchLease records the exact resources reserved, even when an administrator
 // changes the pool mapping during a stream. Finish may safely be deferred.
 type DispatchLease struct {
 	once                              sync.Once
+	redisMu                           sync.Mutex
 	finished                          bool
 	pair                              capacityPair
+	redisState                        *dispatchRedisLease
 	start                             time.Time
 	tokens                            int64
 	channelGeneration, poolGeneration uint64
 	cooldown                          time.Duration
 	recoverySuccess                   int
+}
+
+// Context is canceled if an active shared Redis lease can no longer be renewed.
+// Local single-instance leases do not replace the request context.
+func (l *DispatchLease) Context() context.Context {
+	if l == nil || l.redisState == nil {
+		return nil
+	}
+	return l.redisState.context
 }
 
 func (s *capacityState) subscribe() <-chan struct{} {
@@ -273,14 +318,15 @@ func AcquireDispatchCapacity(ctx context.Context, p *operation_setting.DispatchP
 		ctx = context.Background()
 	}
 	tokens := int64(min(math.MaxInt32, max(0, reserveTokens)))
+	if common.RedisEnabled {
+		return acquireDispatchCapacityRedis(ctx, p, channelID, int(tokens), wait)
+	}
 	dispatchCapacity.Lock()
 	defer dispatchCapacity.Unlock()
 	now := time.Now()
 	dispatchCapacity.sweep(p, now)
-	_, configured := p.Channels[strconv.Itoa(channelID)]
-	if !configured && dispatchCapacity.states[capacityKey{channel: channelID}] == nil {
-		return nil, ""
-	}
+	// An absent override is an unlimited channel, still tracked for live
+	// usage and subject to cooldown and recovery like an explicit zero limit.
 	pair := dispatchCapacity.pair(p, channelID, now, true)
 	var timer *time.Timer
 	var deadline time.Time
@@ -349,6 +395,10 @@ func (s *capacityState) cooldown(now time.Time, duration time.Duration, recovery
 // the failed attempt. Only a shared upstream rejection should cool the pool.
 func CooldownDispatchCapacity(p *operation_setting.DispatchPolicy, channelID int, shared bool) {
 	if p == nil || !p.Enabled || channelID <= 0 || (!p.RecoveryEnabled && !(shared && p.PoolEnabled)) {
+		return
+	}
+	if common.RedisEnabled {
+		cooldownDispatchCapacityRedis(p, channelID, shared)
 		return
 	}
 	dispatchCapacity.Lock()
@@ -423,6 +473,15 @@ func (l *DispatchLease) Reestimate(tokens int) string {
 	if l == nil {
 		return ""
 	}
+	if l.redisState != nil {
+		l.redisMu.Lock()
+		defer l.redisMu.Unlock()
+		if l.finished {
+			return "canceled"
+		}
+		next := int64(min(math.MaxInt32, max(0, tokens)))
+		return reestimateDispatchCapacityRedis(l.redisState, next)
+	}
 	dispatchCapacity.Lock()
 	defer dispatchCapacity.Unlock()
 	if l.finished {
@@ -470,6 +529,13 @@ func (l *DispatchLease) Finish(actualTokens int, outcome string) {
 		return
 	}
 	l.once.Do(func() {
+		if l.redisState != nil {
+			l.redisMu.Lock()
+			l.finished = true
+			finishDispatchCapacityRedis(l.redisState, actualTokens, outcome)
+			l.redisMu.Unlock()
+			return
+		}
 		dispatchCapacity.Lock()
 		defer dispatchCapacity.Unlock()
 		l.finished = true
@@ -480,6 +546,7 @@ func (l *DispatchLease) Finish(actualTokens int, outcome string) {
 }
 
 type DispatchCapacityStatus struct {
+	StateAvailable       bool  `json:"state_available"`
 	InFlight             int   `json:"in_flight"`
 	Waiting              int   `json:"waiting"`
 	RPM                  int   `json:"rpm"`
@@ -496,6 +563,9 @@ func DispatchCapacitySnapshot(p *operation_setting.DispatchPolicy) map[string]Di
 	if p == nil || !p.Enabled {
 		return result
 	}
+	if common.RedisEnabled {
+		return dispatchRedisCapacitySnapshot(p)
+	}
 	dispatchCapacity.Lock()
 	defer dispatchCapacity.Unlock()
 	now := time.Now()
@@ -506,7 +576,7 @@ func DispatchCapacitySnapshot(p *operation_setting.DispatchPolicy) map[string]Di
 			continue
 		}
 		pair := dispatchCapacity.pair(p, channelID, now, false)
-		row := DispatchCapacityStatus{EffectiveConcurrency: pair.channel.concurrency(p.RecoveryEnabled)}
+		row := DispatchCapacityStatus{EffectiveConcurrency: pair.channel.concurrency(p.RecoveryEnabled), StateAvailable: true}
 		if s := pair.channel.state; s != nil {
 			row.InFlight, row.Waiting, row.RPM, row.TPM = s.inFlight, s.waiting, s.window.requests, s.window.tokens
 			if p.RecoveryEnabled && now.Before(s.until) {

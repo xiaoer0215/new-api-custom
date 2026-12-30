@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/service/authz"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
@@ -26,20 +28,26 @@ func setupTaskPluginBindChannelTest(t *testing.T) {
 	previousRedisEnabled := common.RedisEnabled
 	common.RedisEnabled = false
 	originalDB, originalLogDB := model.DB, model.LOG_DB
+	originalOptionMap := common.OptionMap
+	originalDispatchPolicy, err := common.Marshal(operation_setting.GetDispatchPolicy())
+	require.NoError(t, err)
 	database, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	sqlDB, err := database.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
-	require.NoError(t, database.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.CasbinRule{}, &model.AuthzRole{}, &model.Log{}, &model.AuditLog{}, &model.User{}, &model.ChannelModelMaintenanceLock{}, &model.ChannelModelBlock{}, &model.ChannelModelOperation{}))
+	require.NoError(t, database.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.CasbinRule{}, &model.AuthzRole{}, &model.Log{}, &model.AuditLog{}, &model.User{}, &model.ChannelModelMaintenanceLock{}, &model.ChannelModelBlock{}, &model.ChannelModelOperation{}, &model.Option{}))
 	model.DB = database
 	model.LOG_DB = database
+	common.OptionMap = make(map[string]string)
 	require.NoError(t, authz.Init(database))
 	t.Cleanup(func() {
 		common.IsMasterNode = wasMaster
 		common.RedisEnabled = previousRedisEnabled
 		model.DB = originalDB
 		model.LOG_DB = originalLogDB
+		common.OptionMap = originalOptionMap
+		require.NoError(t, operation_setting.LoadDispatchPolicy(string(originalDispatchPolicy)))
 	})
 }
 
@@ -84,6 +92,7 @@ func TestCopyChannelOverridesNameAndKeyWithoutChangingSource(t *testing.T) {
 	assert.Equal(t, "gpt-test", copied.Models)
 	assert.Equal(t, 1, copied.ChannelInfo.MultiKeySize)
 	assert.Empty(t, copied.ChannelInfo.MultiKeyStatusList)
+	assert.Equal(t, operation_setting.DispatchLimit{}, operation_setting.GetDispatchPolicy().Channels[strconv.Itoa(copied.Id)])
 
 	var original model.Channel
 	require.NoError(t, model.DB.First(&original, origin.Id).Error)

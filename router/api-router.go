@@ -114,6 +114,7 @@ func SetApiRouter(router *gin.Engine) {
 			channelMonitorRoute.GET("/dispatch/settings", middleware.DisableCache(), controller.GetDispatchSettings)
 			channelMonitorRoute.PUT("/dispatch/settings", controller.SaveDispatchSettings)
 			channelMonitorRoute.GET("/dispatch/status", middleware.DisableCache(), controller.GetDispatchStatus)
+			channelMonitorRoute.GET("/dispatch/history", middleware.DisableCache(), controller.GetDispatchHistory)
 			channelMonitorRoute.GET("/cache-usage", controller.GetChannelCacheUsage)
 			channelMonitorRoute.GET("/settings", controller.ChannelMonitorGetSettings)
 			channelMonitorRoute.PUT("/settings", controller.ChannelMonitorUpdateSettings)
@@ -411,6 +412,9 @@ func SetApiRouter(router *gin.Engine) {
 		optionRoute.Use(middleware.RootAuth())
 		{
 			optionRoute.GET("/", controller.GetOptions)
+			optionRoute.GET("/email-pool", middleware.DisableCache(), controller.GetEmailPool)
+			optionRoute.PUT("/email-pool", middleware.DisableCache(), controller.UpdateEmailPool)
+			optionRoute.POST("/email-pool/test", middleware.DisableCache(), middleware.UserCriticalRateLimit("email-pool-test"), controller.TestEmailPoolChannel)
 			optionRoute.GET("/bot-protection", middleware.DisableCache(), controller.GetBotProtectionSettings)
 			optionRoute.PUT("/bot-protection", middleware.DisableCache(), controller.UpdateBotProtectionSettings)
 			optionRoute.GET("/request_policy", controller.GetRequestPolicy)

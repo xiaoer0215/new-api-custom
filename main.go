@@ -84,6 +84,8 @@ func main() {
 			common.FatalLog("failed to close database: " + err.Error())
 		}
 	}()
+	model.StartDispatchHistoryWriter()
+	defer model.StopDispatchHistoryWriter()
 
 	if common.RedisEnabled {
 		// for compatibility with old versions

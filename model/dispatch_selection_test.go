@@ -84,6 +84,48 @@ func TestDispatchSpeedAndPressure(t *testing.T) {
 	assert.Empty(t, rt.active)
 }
 
+func TestDispatchGroupStrategyUsesPriceAndLatency(t *testing.T) {
+	candidates := []dispatchCandidate{
+		{id: 1, upstreamRatio: .1, hasUpstreamRatio: true, latencyMs: 1000, penalty: 1},
+		{id: 2, upstreamRatio: .2, hasUpstreamRatio: true, latencyMs: 2000, penalty: 1},
+		{id: 3, upstreamRatio: .08, hasUpstreamRatio: true, latencyMs: 3000, penalty: 1},
+		{id: 4, upstreamRatio: .01, hasUpstreamRatio: true, latencyMs: 6000, penalty: 1},
+	}
+
+	value := dispatchStrategyOptions(candidates, operation_setting.DispatchGroupStrategyValue)
+	require.Len(t, value, 1)
+	assert.Equal(t, 3, value[0].id, "value strategy skips the very slow candidate, then prefers the lowest known cost")
+
+	cost := dispatchStrategyOptions(candidates, operation_setting.DispatchGroupStrategyCost)
+	require.Len(t, cost, 1)
+	assert.Equal(t, 4, cost[0].id, "cost strategy picks the cheapest healthy candidate regardless of latency")
+
+	stability := dispatchStrategyOptions(candidates, operation_setting.DispatchGroupStrategyStability)
+	assert.Equal(t, candidates, stability, "stability strategy leaves selection to health and speed scoring")
+}
+
+func TestDispatchGroupStrategyDoesNotTreatUnknownAsFree(t *testing.T) {
+	candidates := []dispatchCandidate{
+		{id: 1, upstreamRatio: .2, hasUpstreamRatio: true, latencyMs: 1000, penalty: 1},
+		{id: 2, hasUpstreamRatio: false, latencyMs: 1000, penalty: 1},
+	}
+
+	selected := dispatchStrategyOptions(candidates, operation_setting.DispatchGroupStrategyCost)
+	require.Len(t, selected, 1)
+	assert.Equal(t, 1, selected[0].id)
+
+	unknownOnly := []dispatchCandidate{{id: 3, hasUpstreamRatio: false, penalty: 1}, {id: 4, hasUpstreamRatio: false, penalty: 1}}
+	assert.Equal(t, unknownOnly, dispatchStrategyOptions(unknownOnly, operation_setting.DispatchGroupStrategyValue))
+}
+
+func TestDispatchGroupStrategyLeavesAllDegradedCandidatesToHealthScoring(t *testing.T) {
+	candidates := []dispatchCandidate{
+		{id: 1, upstreamRatio: .01, hasUpstreamRatio: true, penalty: .09},
+		{id: 2, upstreamRatio: .1, hasUpstreamRatio: true, penalty: .04},
+	}
+	assert.Equal(t, candidates, dispatchStrategyOptions(candidates, operation_setting.DispatchGroupStrategyCost))
+}
+
 func TestDispatchNewSessionDistribution(t *testing.T) {
 	now := time.Unix(3000, 0)
 	scope := dispatchScope{group: "group", model: "model"}

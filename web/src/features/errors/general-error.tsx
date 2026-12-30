@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useNavigate, useRouter } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -26,7 +26,12 @@ import { cn } from '@/lib/utils'
 type GeneralErrorProps = React.HTMLAttributes<HTMLDivElement> & {
   minimal?: boolean
   error?: unknown
+  reset?: () => void
 }
+
+// TanStack's reset callback is stable for the lifetime of its catch boundary.
+// Limit recovery across remounts, including StrictMode's repeated effects.
+const domRecovery = new WeakMap<() => void, number>()
 
 function getHttpStatus(error: unknown): number | undefined {
   if (typeof error !== 'object' || error === null) return undefined
@@ -40,10 +45,30 @@ export function GeneralError({
   className,
   minimal = false,
   error,
+  reset,
 }: GeneralErrorProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { history } = useRouter()
+  useLayoutEffect(() => {
+    if (
+      !reset ||
+      !(error instanceof DOMException) ||
+      error.name !== 'NotFoundError' ||
+      (!/\b(insertBefore|removeChild)\b/.test(error.message) &&
+        error.message !== 'The child can not be found in the parent.' &&
+        error.message !== 'The node to be removed is not a child of this node.')
+    ) {
+      return
+    }
+    const now = Date.now()
+    const last = domRecovery.get(reset)
+    if (last !== undefined && now - last < 30_000) return
+    domRecovery.set(reset, now)
+    // Remount the current route only. Do not reload or replay user actions.
+    reset()
+  }, [error, reset])
+
   useEffect(() => {
     if (
       !(error instanceof Error) ||

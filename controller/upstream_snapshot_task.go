@@ -190,6 +190,11 @@ func refreshScheduledBalance(ctx context.Context, channel *model.Channel) error 
 }
 
 func StartUpstreamSnapshotTask() {
+	if common.IsMasterNode {
+		if err := reconcileAutomaticDispatchPools(context.Background()); err != nil {
+			common.SysError(common.LogText("could not reconcile automatic upstream quota pools during startup: %v", err))
+		}
+	}
 	startDispatchPriceMonitor()
 	if !common.IsMasterNode {
 		return
@@ -242,6 +247,9 @@ func StartUpstreamSnapshotTask() {
 				}
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			if err := reconcileAutomaticDispatchPools(ctx); err != nil {
+				common.SysError(common.LogText("reconciling automatic upstream quota pools: %v", err))
+			}
 			err = model.SampleUpstreamBalances(ctx, time.Now().Truncate(5*time.Minute))
 			cancel()
 			if err != nil {

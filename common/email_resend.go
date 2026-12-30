@@ -3,7 +3,9 @@ package common
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -37,9 +39,9 @@ func ValidateResendConfiguration(apiKey, from string) error {
 // OWASP Authentication / Session Management / Forgot Password cheat sheets:
 // do not expose credentials, verification codes or reset links in errors/logs.
 // This transport does not change token expiry, single-use or session rules.
-func sendResendEmail(apiKey, from, systemName, subject, receiver, content string) error {
+func sendResendEmail(apiKey, from, systemName, subject, receiver, content string) (string, error) {
 	if err := ValidateResendConfiguration(apiKey, from); err != nil {
-		return err
+		return "auth", err
 	}
 	apiKey = strings.TrimSpace(apiKey)
 	sender, _ := mail.ParseAddress(strings.TrimSpace(from))
@@ -50,7 +52,7 @@ func sendResendEmail(apiKey, from, systemName, subject, receiver, content string
 	for address := range strings.SplitSeq(receiver, ";") {
 		recipient, err := mail.ParseAddress(strings.TrimSpace(address))
 		if err != nil || len(to) >= 50 {
-			return NewMessage("Invalid email address")
+			return "recipient", NewMessage("Invalid email address")
 		}
 		to = append(to, recipient.Address)
 	}
@@ -61,38 +63,43 @@ func sendResendEmail(apiKey, from, systemName, subject, receiver, content string
 		HTML    string   `json:"html"`
 	}{sender.String(), to, subject, content})
 	if err != nil {
-		return NewMessage("Resend request failed")
+		return "failed", NewMessage("Resend request failed")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.resend.com/emails", bytes.NewReader(payload))
 	if err != nil {
-		return NewMessage("Resend request failed")
+		return "failed", NewMessage("Resend request failed")
 	}
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := resendEmailClient.Do(req)
 	if err != nil {
-		SysError(LogText("Resend request failed: error=%q", err))
-		return NewMessage("Resend request failed")
+		var op *net.OpError
+		if errors.As(err, &op) && op.Op == "dial" {
+			return "failed", NewMessage("Resend request failed")
+		}
+		return "unknown", NewMessage("Resend request failed")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		// The reason (unverified domain, invalid key, quota) goes to the server
-		// log only, because the error may reach whoever asked for the email.
-		var failure struct {
-			Name    string `json:"name"`
-			Message string `json:"message"`
+		// Do not log provider response bodies. They can echo personal data.
+		outcome := "unknown"
+		switch resp.StatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			outcome = "auth"
+		case http.StatusTooManyRequests:
+			outcome = "failed"
+		case http.StatusBadRequest, http.StatusUnprocessableEntity:
+			outcome = "recipient"
 		}
-		_ = DecodeJson(io.LimitReader(resp.Body, 4096), &failure)
-		SysError(LogText("Resend rejected the email: status=%d name=%q message=%q", resp.StatusCode, failure.Name, failure.Message))
-		return NewMessage("Resend email delivery failed (HTTP {{status}})", map[string]any{"status": resp.StatusCode})
+		return outcome, NewMessage("Resend email delivery failed (HTTP {{status}})", map[string]any{"status": resp.StatusCode})
 	}
 	var result struct {
 		ID string `json:"id"`
 	}
 	if err := DecodeJson(io.LimitReader(resp.Body, 4096), &result); err != nil || strings.TrimSpace(result.ID) == "" {
-		return NewMessage("Invalid Resend delivery response")
+		return "unknown", NewMessage("Invalid Resend delivery response")
 	}
-	return nil
+	return "success", nil
 }

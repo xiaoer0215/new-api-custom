@@ -21,6 +21,8 @@ import { cva, type VariantProps } from 'class-variance-authority'
 
 import { cn } from '@/lib/utils'
 
+import { stableControlLabels } from './control-label'
+
 function Tabs({
   className,
   orientation = 'horizontal',
@@ -77,7 +79,11 @@ function TabsList({
   )
 }
 
-function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
+function TabsTrigger({
+  className,
+  children,
+  ...props
+}: TabsPrimitive.Tab.Props) {
   return (
     <TabsPrimitive.Tab
       data-slot='tabs-trigger'
@@ -89,7 +95,9 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
         className
       )}
       {...props}
-    />
+    >
+      {stableControlLabels(children)}
+    </TabsPrimitive.Tab>
   )
 }
 

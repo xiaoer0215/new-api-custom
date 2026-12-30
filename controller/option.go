@@ -201,7 +201,7 @@ func UpdateOption(c *gin.Context) {
 		return
 	}
 	// Use the dedicated, revision-checked editor with self-lockout protection.
-	if option.Key == system_setting.IPRiskOptionKey || option.Key == operation_setting.DispatchPolicyKey {
+	if option.Key == system_setting.IPRiskOptionKey || option.Key == operation_setting.DispatchPolicyKey || strings.EqualFold(option.Key, common.EmailPoolOptionKey) {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}

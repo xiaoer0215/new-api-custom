@@ -5,12 +5,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -19,16 +21,22 @@ import (
 func setupChannelCreateTest(t *testing.T) int {
 	t.Helper()
 	previousDB, previousLogDB := model.DB, model.LOG_DB
+	previousOptionMap := common.OptionMap
+	previousDispatchPolicy, err := common.Marshal(operation_setting.GetDispatchPolicy())
+	require.NoError(t, err)
 	previousType, previousLogType := common.MainDatabaseType(), common.LogDatabaseType()
 	previousMaster, previousCache, previousRedis, previousSQLite := common.IsMasterNode, common.MemoryCacheEnabled, common.RedisEnabled, common.SQLitePath
 	t.Cleanup(func() {
 		model.DB, model.LOG_DB = previousDB, previousLogDB
+		common.OptionMap = previousOptionMap
+		require.NoError(t, operation_setting.LoadDispatchPolicy(string(previousDispatchPolicy)))
 		common.SetDatabaseTypes(previousType, previousLogType)
 		common.IsMasterNode, common.MemoryCacheEnabled, common.RedisEnabled, common.SQLitePath = previousMaster, previousCache, previousRedis, previousSQLite
 	})
 	t.Setenv("SQL_DSN", os.Getenv("TEST_CHANNEL_SQL_DSN"))
 	t.Setenv("LOG_SQL_DSN", "")
 	common.IsMasterNode, common.MemoryCacheEnabled, common.RedisEnabled = false, false, false
+	common.OptionMap = make(map[string]string)
 	common.SQLitePath = filepath.Join(t.TempDir(), "channel.db")
 	require.NoError(t, model.InitDB())
 	database := model.DB
@@ -37,7 +45,7 @@ func setupChannelCreateTest(t *testing.T) int {
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
 	model.LOG_DB = database
 	common.SetLogDatabaseType(common.MainDatabaseType())
-	require.NoError(t, database.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.User{}, &model.Log{}, &model.AuditLog{}))
+	require.NoError(t, database.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.User{}, &model.Log{}, &model.AuditLog{}, &model.Option{}))
 	root := &model.User{Username: "channel-create-review-root", Role: common.RoleRootUser, Status: common.UserStatusEnabled}
 	require.NoError(t, database.Create(root).Error)
 	t.Cleanup(func() { require.NoError(t, database.Unscoped().Delete(root).Error) })
@@ -190,6 +198,59 @@ func TestAddChannelInvalidVertexBatchDoesNotReturnResults(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestAddChannelInitializesNeutralDispatchEntry(t *testing.T) {
+	rootID := setupChannelCreateTest(t)
+	originalPolicy, err := common.Marshal(operation_setting.GetDispatchPolicy())
+	require.NoError(t, err)
+	originalOptionMap := common.OptionMap
+	originalDispatchOption, hadDispatchOption := originalOptionMap[operation_setting.DispatchPolicyKey]
+	t.Cleanup(func() {
+		common.OptionMap = originalOptionMap
+		if hadDispatchOption {
+			common.OptionMap[operation_setting.DispatchPolicyKey] = originalDispatchOption
+		} else {
+			delete(common.OptionMap, operation_setting.DispatchPolicyKey)
+		}
+		require.NoError(t, operation_setting.LoadDispatchPolicy(string(originalPolicy)))
+	})
+	require.NoError(t, model.DB.AutoMigrate(&model.Option{}))
+	common.OptionMap = make(map[string]string)
+
+	policy := operation_setting.DefaultDispatchPolicy()
+	policy.Enabled = true
+	policy.Channels["70001"] = operation_setting.DispatchLimit{Concurrency: 8, RPM: 120, MaxRate: 0.1, PriceBlock: true}
+	policyJSON, err := common.Marshal(policy)
+	require.NoError(t, err)
+	require.NoError(t, model.UpdateOptionsBulk(map[string]string{operation_setting.DispatchPolicyKey: string(policyJSON)}))
+
+	request, err := common.Marshal(AddChannelRequest{Mode: "single", Channel: &model.Channel{
+		Name: "dispatch-neutral-entry", Type: constant.ChannelTypeOpenAI, Key: "sk-dispatch-neutral-entry",
+		Models: "test-model", Group: "default",
+	}})
+	require.NoError(t, err)
+	response := postAddChannel(t, rootID, common.RoleRootUser, string(request))
+	require.Equal(t, http.StatusOK, response.Code)
+	var result struct {
+		Success bool `json:"success"`
+		Data    struct {
+			ID int `json:"id"`
+		} `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
+	require.True(t, result.Success, response.Body.String())
+	require.Positive(t, result.Data.ID)
+
+	updated := operation_setting.GetDispatchPolicy()
+	assert.Equal(t, policy.Channels["70001"], updated.Channels["70001"], "existing administrator settings must be preserved")
+	assert.Equal(t, operation_setting.DispatchLimit{}, updated.Channels[strconv.Itoa(result.Data.ID)])
+
+	var saved model.Option
+	require.NoError(t, model.DB.First(&saved, "key = ?", operation_setting.DispatchPolicyKey).Error)
+	persisted, err := operation_setting.ParseDispatchPolicy(saved.Value)
+	require.NoError(t, err)
+	assert.Equal(t, operation_setting.DispatchLimit{}, persisted.Channels[strconv.Itoa(result.Data.ID)])
 }
 
 func TestAddChannelRollbackDoesNotReturnIDs(t *testing.T) {

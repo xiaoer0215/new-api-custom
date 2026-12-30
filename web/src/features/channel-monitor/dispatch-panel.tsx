@@ -10,12 +10,13 @@ import {
   SlidersHorizontal,
   Waypoints,
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
@@ -24,19 +25,25 @@ import {
   saveDispatchSettings,
   type DispatchPolicy,
 } from './dispatch-api'
+import {
+  DispatchChannelLimits,
+  type ChannelTableOptions,
+} from './dispatch-channel-table'
 import { DispatchEvents } from './dispatch-events'
-import { DispatchChannelLimits, PoolLimits } from './dispatch-limits'
+import { PoolLimits } from './dispatch-limits'
 import { DispatchOptions, Toggle } from './dispatch-options'
-import type { DispatchPage } from './section-registry'
+import { dispatchPages, type DispatchPage } from './section-registry'
 
 const route = '/_authenticated/console/channel_monitor/$section'
 
-export function DispatchPanel(props: {
-  children: ReactNode
-  openMonitor: () => void
-}) {
+export function DispatchPanel(
+  props: {
+    children: ReactNode
+    openMonitor: () => void
+  } & Pick<ChannelTableOptions, 'monitoredChannels'>
+) {
   const navigate = useNavigate({ from: '/console/channel_monitor/$section' })
-  const { panel } = useSearch({ from: route })
+  const { panel, ...filters } = useSearch({ from: route })
   const page = panel ?? 'policy'
   const userId = useAuthStore((s) => s.auth.user?.id)
   const [dirty, setDirty] = useState(false)
@@ -53,11 +60,31 @@ export function DispatchPanel(props: {
       <DispatchWorkspace
         key={userId}
         userId={userId}
+        monitoredChannels={props.monitoredChannels}
+        filters={filters}
+        changeFilters={(next, replace) =>
+          void navigate({
+            to: '.',
+            search: { ...next, panel: page },
+            replace,
+            resetScroll: false,
+          })
+        }
         openMonitor={props.openMonitor}
         page={page}
         setDirty={setDirty}
         changePage={(panel) =>
-          void navigate({ to: '.', search: { panel }, resetScroll: false })
+          void navigate({
+            to: '.',
+            search: {
+              panel,
+              channelGroup:
+                panel === 'channels' || panel === 'load' || panel === 'rates'
+                  ? filters.channelGroup
+                  : undefined,
+            },
+            resetScroll: false,
+          })
         }
       >
         {props.children}
@@ -77,14 +104,16 @@ export function DispatchPanel(props: {
   )
 }
 
-export function DispatchWorkspace(props: {
-  page: DispatchPage
-  userId: number
-  setDirty: (dirty: boolean) => void
-  changePage: (page: DispatchPage) => void
-  openMonitor: () => void
-  children: ReactNode
-}) {
+export function DispatchWorkspace(
+  props: {
+    page: DispatchPage
+    userId: number
+    setDirty: (dirty: boolean) => void
+    changePage: (page: DispatchPage) => void
+    openMonitor: () => void
+    children: ReactNode
+  } & ChannelTableOptions
+) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const [draft, setDraft] = useState<DispatchPolicy | null>(null)
@@ -109,20 +138,33 @@ export function DispatchWorkspace(props: {
     traces: ListTree,
     health: Waypoints,
   } satisfies Record<DispatchPage, typeof Route>
-  const sections: { title: string; pages: DispatchPage[] }[] = [
-    { title: t('Configuration'), pages: ['policy', 'channels', 'pools'] },
-    {
-      title: t('Observability'),
-      pages: ['load', 'rates', 'rejections', 'traces', 'health'],
-    },
-  ]
-  const activeSection = sections.find((section) =>
-    section.pages.includes(props.page)
-  )
+  const tabStrip = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const viewport = tabStrip.current
+    const active = viewport?.querySelector<HTMLElement>(
+      '[aria-selected="true"]'
+    )
+    if (!viewport || !active) return
+    const bounds = viewport.getBoundingClientRect()
+    const item = active.getBoundingClientRect()
+    if (item.left < bounds.left) {
+      viewport.scrollLeft += item.left - bounds.left
+    } else if (item.right > bounds.right) {
+      viewport.scrollLeft += item.right - bounds.right
+    }
+  }, [props.page])
+  const [localGroup, setLocalGroup] = useState('')
+  const group = props.filters ? (props.filters.channelGroup ?? '') : localGroup
   const queryKey = ['dispatch-settings', props.userId]
   const query = useQuery({
     queryKey,
     queryFn: readDispatchSettings,
+    refetchInterval:
+      ['channels', 'load', 'rates'].includes(props.page) &&
+      !props.filters?.channelEdit &&
+      !draft
+        ? 30000
+        : false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     gcTime: 0,
@@ -157,142 +199,144 @@ export function DispatchWorkspace(props: {
     props.page === 'channels' ||
     props.page === 'pools'
   const disabled = save.isPending
-  const ActiveIcon = icons[props.page]
   return (
     <div className='min-w-0 space-y-4'>
-      <div className='grid min-w-0 gap-4 lg:grid-cols-[minmax(190px,230px)_minmax(0,1fr)]'>
-        <nav
-          aria-label={t('Dispatch management')}
-          className='grid min-w-0 gap-3 sm:grid-cols-2 lg:block lg:space-y-3'
+      <Tabs
+        value={props.page}
+        className='min-w-0 gap-4'
+        onValueChange={(next) => props.changePage(next as DispatchPage)}
+      >
+        <div
+          className='no-scrollbar bg-muted min-w-0 overflow-x-auto rounded-md'
+          ref={tabStrip}
         >
-          {sections.map((section) => (
-            <section
-              key={section.title}
-              className='min-w-0 rounded-md border p-2'
-            >
-              <h3 className='text-muted-foreground px-2 pb-1 text-[11px] font-semibold tracking-wide uppercase'>
-                {section.title}
-              </h3>
-              <div className='grid gap-1'>
-                {section.pages.map((page) => {
-                  const Icon = icons[page]
-                  const active = page === props.page
-                  return (
-                    <Button
-                      key={page}
-                      type='button'
-                      size='sm'
-                      aria-current={active ? 'page' : undefined}
-                      variant={active ? 'secondary' : 'ghost'}
-                      className='h-9 min-w-0 justify-start gap-2 rounded-md px-2.5 text-left text-xs'
-                      onClick={() => props.changePage(page)}
-                    >
-                      <Icon aria-hidden className='size-4 shrink-0' />
-                      <span className='truncate'>{labels[page]}</span>
-                    </Button>
-                  )
-                })}
-              </div>
-            </section>
-          ))}
-        </nav>
-
-        <div className='min-w-0 space-y-4'>
-          <header className='bg-muted/25 flex min-w-0 items-start gap-3 rounded-md border px-4 py-3'>
-            <span className='bg-primary/10 text-primary mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md'>
-              <ActiveIcon aria-hidden className='size-4' />
-            </span>
-            <div className='min-w-0'>
-              <h2 className='text-sm font-semibold'>{labels[props.page]}</h2>
-              <span className='text-muted-foreground mt-1 inline-block text-xs'>
-                {activeSection?.title}
-              </span>
-            </div>
-          </header>
-          <div className='min-w-0 space-y-4'>
-            {props.page === 'health' ? (
-              props.children
-            ) : (
-              <>
-                {query.isPending && (
-                  <p role='status'>{t('Loading settings...')}</p>
-                )}
-                {query.isError && (
-                  <div
-                    role='alert'
-                    className='text-destructive flex flex-wrap items-center gap-3 break-words'
-                  >
-                    <span>{query.error.message || t('Loading failed')}</span>
-                    <Button
-                      variant='outline'
-                      onClick={() => void query.refetch()}
-                    >
-                      {t('Retry')}
-                    </Button>
-                  </div>
-                )}
-                {policy && settings && (
-                  <>
-                    {editor && (
-                      <div className='bg-muted/30 flex flex-wrap items-center justify-between gap-x-5 gap-y-1 rounded-md border px-3 py-2'>
-                        <div className='min-w-0'>
-                          <Toggle
-                            label={t('Advanced dispatch')}
-                            checked={policy.enabled}
-                            disabled={disabled}
-                            onChange={(enabled) =>
-                              change({ ...policy, enabled })
-                            }
-                          />
-                        </div>
-                        <span className='text-muted-foreground min-w-0 text-xs break-all'>
-                          {policy.enabled
-                            ? policy.groups.join(', ') || t('All groups')
-                            : t('Original routing is active when disabled.')}
-                        </span>
-                      </div>
-                    )}
-                    {props.page === 'policy' && (
-                      <fieldset className='min-w-0' disabled={disabled}>
-                        <DispatchOptions
-                          value={policy}
-                          groups={settings.groups}
-                          onChange={change}
-                          disabled={disabled}
-                          openMonitor={props.openMonitor}
-                        />
-                      </fieldset>
-                    )}
-                    {props.page === 'channels' && (
-                      <DispatchChannelLimits
-                        policy={policy}
-                        channels={settings.channels}
-                        onChange={change}
-                        disabled={disabled}
-                      />
-                    )}
-                    {props.page === 'pools' && (
-                      <PoolLimits
-                        policy={policy}
-                        onChange={change}
-                        disabled={disabled}
-                      />
-                    )}
-                    {!editor && (
-                      <DispatchEvents
-                        key={props.page}
-                        page={props.page}
-                        userId={props.userId}
-                        settings={settings}
-                      />
-                    )}
-                  </>
-                )}
-              </>
-            )}
-          </div>
+          <TabsList
+            aria-label={t('Dispatch management')}
+            className='flex w-max min-w-full justify-start gap-1 p-1 group-data-horizontal/tabs:h-11'
+          >
+            {dispatchPages.map((page) => {
+              const Icon = icons[page]
+              return (
+                <TabsTrigger
+                  key={page}
+                  value={page}
+                  className='data-active:text-primary dark:data-active:text-primary h-9 shrink-0 gap-1.5 rounded-sm px-3 text-xs focus-visible:outline-none focus-visible:ring-inset'
+                >
+                  <Icon aria-hidden className='size-3.5' />
+                  {labels[page]}
+                </TabsTrigger>
+              )
+            })}
+          </TabsList>
         </div>
-      </div>
+        <TabsContent
+          key={props.page}
+          value={props.page}
+          className='min-w-0 space-y-4'
+        >
+          {props.page === 'health' ? (
+            props.children
+          ) : (
+            <>
+              {query.isPending && (
+                <p role='status'>{t('Loading settings...')}</p>
+              )}
+              {query.isError && (
+                <div
+                  role='alert'
+                  className='text-destructive flex flex-wrap items-center gap-3 break-words'
+                >
+                  <span>{query.error.message || t('Loading failed')}</span>
+                  <Button
+                    variant='outline'
+                    onClick={() => void query.refetch()}
+                  >
+                    {t('Retry')}
+                  </Button>
+                </div>
+              )}
+              {policy && settings && (
+                <>
+                  {editor && (
+                    <div className='bg-muted/30 flex flex-wrap items-center justify-between gap-x-5 gap-y-1 rounded-md border px-3 py-2'>
+                      <div className='min-w-0'>
+                        <Toggle
+                          label={t('Advanced dispatch')}
+                          checked={policy.enabled}
+                          disabled={disabled}
+                          onChange={(enabled) => change({ ...policy, enabled })}
+                        />
+                      </div>
+                      <span className='text-muted-foreground min-w-0 text-xs break-all'>
+                        {policy.enabled
+                          ? policy.groups.join(', ') || t('All groups')
+                          : t('Original routing is active when disabled.')}
+                      </span>
+                    </div>
+                  )}
+                  {props.page === 'policy' && (
+                    <fieldset className='min-w-0' disabled={disabled}>
+                      <DispatchOptions
+                        value={policy}
+                        groups={settings.groups}
+                        onChange={change}
+                        disabled={disabled}
+                        openMonitor={props.openMonitor}
+                      />
+                    </fieldset>
+                  )}
+                  {props.page === 'channels' && (
+                    <DispatchChannelLimits
+                      userId={props.userId}
+                      saved={settings.policy}
+                      filters={props.filters}
+                      changeFilters={props.changeFilters}
+                      monitoredChannels={props.monitoredChannels}
+                      refresh={() => {
+                        void query.refetch()
+                        void client.invalidateQueries({
+                          queryKey: ['channel-monitor'],
+                          type: 'active',
+                        })
+                      }}
+                      refreshing={query.isFetching}
+                      policy={policy}
+                      channels={settings.channels}
+                      onChange={change}
+                      disabled={disabled}
+                    />
+                  )}
+                  {props.page === 'pools' && (
+                    <PoolLimits
+                      policy={policy}
+                      onChange={change}
+                      disabled={disabled}
+                    />
+                  )}
+                  {!editor && (
+                    <DispatchEvents
+                      key={props.page}
+                      page={props.page}
+                      userId={props.userId}
+                      settings={settings}
+                      group={group}
+                      onGroupChange={(value) => {
+                        if (props.changeFilters) {
+                          props.changeFilters({
+                            channelGroup: value || undefined,
+                          })
+                        } else {
+                          setLocalGroup(value)
+                        }
+                      }}
+                    />
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </TabsContent>
+      </Tabs>
       {policy && (editor || draft) && (
         <div className='bg-background/95 sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t py-3 backdrop-blur-sm'>
           <span className='text-muted-foreground text-xs' role='status'>

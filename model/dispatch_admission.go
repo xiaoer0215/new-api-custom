@@ -73,6 +73,14 @@ func dispatchEligible(input []MainFlowDispatchCandidate, d *DispatchRequest, s *
 	flowInfo := make(map[int]ChannelMainFlowScheduleInfo)
 	var overflow []MainFlowDispatchCandidate
 	pressures := make(map[int]float64, len(input))
+	candidateIDs := make([]int, 0, len(input))
+	for _, candidate := range input {
+		if candidate.ChannelId <= 0 || candidate.EffectivePriority < 0 || IsChannelMonitorModelCircuitOpen(candidate.ChannelId, candidate.ModelName) || DispatchPriceBlocked(p, candidate.ChannelId) {
+			continue
+		}
+		candidateIDs = append(candidateIDs, candidate.ChannelId)
+	}
+	availability := DispatchAvailabilityBatch(p, candidateIDs, d.ReserveTokens)
 	for _, c := range input {
 		id := c.ChannelId
 		if id <= 0 || c.EffectivePriority < 0 || IsChannelMonitorModelCircuitOpen(id, c.ModelName) {
@@ -84,7 +92,8 @@ func dispatchEligible(input []MainFlowDispatchCandidate, d *DispatchRequest, s *
 			d.Trace(id, "skip", d.BlockedReason)
 			continue
 		}
-		load, why := DispatchAvailability(p, id, d.ReserveTokens)
+		hint := availability[id]
+		load, why := hint.load, hint.reason
 		if why != "" {
 			d.BlockedReason = why
 			d.Trace(id, "skip", why)

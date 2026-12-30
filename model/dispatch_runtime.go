@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/QuantumNous/new-api/setting/operation_setting"
@@ -154,6 +155,7 @@ type DispatchRequest struct {
 	Session                 string
 	channelID               int
 	reservedSession         string
+	historyEventCount       atomic.Uint32
 }
 
 func (d *DispatchRequest) releaseLocked(rt *dispatchRuntime) {

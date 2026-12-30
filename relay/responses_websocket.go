@@ -342,6 +342,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			service.RecordDispatchReject(c, why)
 			return service.DispatchAdmissionError(why)
 		}
+		service.AttachDispatchLeaseContext(c)
 		dispatch.Trace(s.lockedChannelID, "select", "pinned")
 		info = relaycommon.GenRelayInfoResponses(c, &create.Request)
 		info.IsStream = true

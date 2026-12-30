@@ -74,9 +74,9 @@ func BeginChannelDispatch(c *gin.Context) func() {
 	c.Set(dispatchRequestKey, req)
 	return func() {
 		if req.AttemptStarted {
-			req.EndAdmission("neutral")
+			endDispatchAdmission(c, req, "neutral")
 		} else {
-			req.EndAdmission("cancel")
+			endDispatchAdmission(c, req, "cancel")
 		}
 		req.Release()
 		ReleaseChannelAffinitySelection(c)
@@ -525,6 +525,7 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 					retry.avoidChannelID = preferred.Id
 					dispatch.Trace(preferred.Id, "switch", reason)
 				} else {
+					AttachDispatchLeaseContext(c)
 					dispatch.Sticky = true
 				}
 			}

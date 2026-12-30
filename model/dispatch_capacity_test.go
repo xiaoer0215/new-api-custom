@@ -6,6 +6,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,6 +14,9 @@ import (
 
 func dispatchCapacityFixture(t *testing.T, channel, pool operation_setting.DispatchLimit) *operation_setting.DispatchPolicy {
 	t.Helper()
+	oldRedisEnabled := common.RedisEnabled
+	common.RedisEnabled = false
+	t.Cleanup(func() { common.RedisEnabled = oldRedisEnabled })
 	// Scope the ledger (including any queue wakeup channels) to this test's clock.
 	dispatchCapacity.Lock()
 	previous, next := dispatchCapacity.states, dispatchCapacity.nextSweep
@@ -33,6 +37,62 @@ func dispatchCapacityFixture(t *testing.T, channel, pool operation_setting.Dispa
 	p.QueueSize = 1
 	p.RecoverySuccess = 2
 	return &p
+}
+
+func TestDispatchCapacityWithoutChannelOverrides(t *testing.T) {
+	for _, backend := range []string{"local", "redis"} {
+		t.Run(backend, func(t *testing.T) {
+			p := dispatchCapacityFixture(t, operation_setting.DispatchLimit{}, operation_setting.DispatchLimit{})
+			p.Channels = map[string]operation_setting.DispatchLimit{}
+			if backend == "redis" {
+				setupDispatchRedisTest(t)
+			}
+			// The dashboard supplies the eligible channel IDs when reading load.
+			view := *p
+			view.Channels = map[string]operation_setting.DispatchLimit{"7": {}}
+
+			first, reason := AcquireDispatchCapacity(t.Context(), p, 7, 30, false)
+			require.Empty(t, reason)
+			require.NotNil(t, first)
+			defer first.Finish(0, "cancel")
+			second, reason := AcquireDispatchCapacity(t.Context(), p, 7, 20, false)
+			require.Empty(t, reason)
+			require.NotNil(t, second)
+			defer second.Finish(0, "cancel")
+			row := DispatchCapacitySnapshot(&view)["7"]
+			assert.Equal(t, 2, row.InFlight)
+			assert.Zero(t, row.EffectiveConcurrency)
+			assert.Equal(t, 2, row.RPM)
+			assert.Equal(t, int64(50), row.TPM)
+
+			first.Finish(12, "success")
+			second.Finish(0, "cancel")
+			row = DispatchCapacitySnapshot(&view)["7"]
+			assert.Zero(t, row.InFlight)
+			assert.Equal(t, 1, row.RPM)
+			assert.Equal(t, int64(12), row.TPM)
+			assert.Empty(t, p.Channels)
+
+			CooldownDispatchCapacity(p, 7, false)
+			blocked, reason := AcquireDispatchCapacity(t.Context(), p, 7, 1, false)
+			assert.Nil(t, blocked)
+			assert.Equal(t, "cooldown", reason)
+		})
+	}
+}
+
+func TestDispatchCapacityDefaultChannelRetainsRecoveryProbe(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := dispatchCapacityFixture(t, operation_setting.DispatchLimit{}, operation_setting.DispatchLimit{})
+		CooldownDispatchCapacity(p, 7, false)
+		<-time.After(time.Hour)
+		probe, reason := AcquireDispatchCapacity(t.Context(), p, 7, 1, false)
+		require.Empty(t, reason)
+		require.NotNil(t, probe)
+		defer probe.Finish(1, "success")
+		_, reason = AcquireDispatchCapacity(t.Context(), p, 7, 1, false)
+		assert.Equal(t, "concurrency", reason)
+	})
 }
 
 func TestDispatchCapacityLastSlot(t *testing.T) {

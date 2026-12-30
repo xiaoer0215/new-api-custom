@@ -48,6 +48,7 @@ const STATUS_STORAGE_UPDATED_AT_KEY = 'status:updated-at'
 
 /** Status payload shape — loose on purpose; the backend map is open-ended. */
 export type StatusData = Record<string, unknown> & {
+  browser_translate_disabled?: boolean
   quota_remind_threshold?: number
   log_max_range_days?: number
   log_user_export_enabled?: boolean
@@ -124,6 +125,36 @@ export function mapStatusDataToConfig(
   }
 }
 
+// Dialogs and menus can be portaled outside #root. Apply the same policy
+// before mounting and on every status refresh, including stale cache updates.
+function applyBrowserTranslationSetting(status: StatusData) {
+  if (typeof document === 'undefined') return
+  const disabled = status.browser_translate_disabled === true
+  const roots = [document.documentElement, document.querySelector('#root')]
+  for (const root of roots) {
+    if (!root) continue
+    root.classList.toggle('notranslate', disabled)
+    if (disabled) {
+      if (root.getAttribute('translate') !== 'no') {
+        root.setAttribute('translate', 'no')
+      }
+    } else {
+      root.removeAttribute('translate')
+    }
+  }
+  const meta = document.head.querySelector(
+    'meta[name="google"][content="notranslate"]'
+  )
+  if (!disabled) {
+    meta?.remove()
+  } else if (!meta) {
+    const tag = document.createElement('meta')
+    tag.name = 'google'
+    tag.content = 'notranslate'
+    document.head.append(tag)
+  }
+}
+
 /** Read the last known status from localStorage (survives reload, may be stale). */
 export function readCachedStatus(): StatusData | null {
   try {
@@ -171,9 +202,12 @@ export function readCachedStatusUpdatedAt(): number | null {
  * branding, navigation flags, and the root route guard. The normal query
  * still revalidates in the background when the snapshot is stale.
  */
-export function hydrateCachedStatus(queryClient: QueryClient): StatusData | null {
+export function hydrateCachedStatus(
+  queryClient: QueryClient
+): StatusData | null {
   const cached = readCachedStatus()
   if (!cached) return null
+  applyBrowserTranslationSetting(cached)
 
   const updatedAt = readCachedStatusUpdatedAt() ?? Date.now()
   queryClient.setQueryData(STATUS_QUERY_KEY, cached, { updatedAt })
@@ -188,13 +222,13 @@ export function hydrateCachedStatus(queryClient: QueryClient): StatusData | null
 /**
  * The single `/api/status` request.
  *
- * Owns both side effects of a successful read — syncing the system-config store
- * and writing the localStorage snapshot — so consumers never repeat either one.
+ * Keep the document policy, system-config store and local snapshot in sync.
  */
 async function fetchStatus(): Promise<StatusData | null> {
   const status = (await getStatus()) as StatusData | null
 
   if (status) {
+    applyBrowserTranslationSetting(status)
     try {
       useSystemConfigStore.getState().setConfig(mapStatusDataToConfig(status))
     } catch (err) {

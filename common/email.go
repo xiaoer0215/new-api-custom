@@ -3,10 +3,13 @@ package common
 import (
 	"crypto/tls"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"mime"
 	"net"
 	"net/smtp"
+	"net/textproto"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -28,6 +31,10 @@ type smtpSettings struct {
 func smtpSettingsSnapshot() smtpSettings {
 	OptionMapRWMutex.RLock()
 	defer OptionMapRWMutex.RUnlock()
+	return smtpSettingsLocked()
+}
+
+func smtpSettingsLocked() smtpSettings {
 	return smtpSettings{
 		server:             SMTPServer,
 		port:               SMTPPort,
@@ -87,31 +94,25 @@ func (s smtpSettings) newClient(addr string) (*smtp.Client, error) {
 }
 
 func SendEmail(subject string, receiver string, content string) error {
-	OptionMapRWMutex.RLock()
-	provider := OptionMap["EmailProvider"]
-	resendKey := OptionMap["ResendApiKey"]
-	resendFrom := OptionMap["ResendFrom"]
-	systemName := SystemName
-	OptionMapRWMutex.RUnlock()
-	// One selector controls delivery. Never fall back to a second provider:
-	// a failed response does not prove that the first provider did not send.
-	switch provider {
-	case "resend":
-		return sendResendEmail(resendKey, resendFrom, systemName, subject, receiver, content)
-	case "", "smtp": // Preserve existing installations without a selector.
-	default:
-		return NewMessage("Email sending method must be SMTP or Resend")
-	}
-	settings := smtpSettingsSnapshot()
+	return sendSiteEmail("notification", subject, receiver, content)
+}
+
+// SendAuthEmail marks verification and reset messages explicitly. Translated
+// subject lines must never decide whether a message is eligible for Cloudflare.
+func SendAuthEmail(subject, receiver, content string) error {
+	return sendSiteEmail("auth", subject, receiver, content)
+}
+
+func (settings smtpSettings) deliver(systemName, subject, receiver, content string) (string, error) {
 	if settings.from == "" { // for compatibility
 		settings.from = settings.username
 	}
 	id, err := generateMessageID(settings.from)
 	if err != nil {
-		return err
+		return "auth", err
 	}
 	if settings.server == "" && settings.username == "" {
-		return NewMessage("SMTP server is not configured")
+		return "auth", NewMessage("SMTP server is not configured")
 	}
 	encodedSubject := fmt.Sprintf("=?UTF-8?B?%s?=", base64.StdEncoding.EncodeToString([]byte(subject)))
 	encodedFromName := mime.QEncoding.Encode("utf-8", systemName)
@@ -122,41 +123,51 @@ func SendEmail(subject string, receiver string, content string) error {
 		"Message-ID: %s\r\n"+ // 添加 Message-ID 头
 		"Content-Type: text/html; charset=UTF-8\r\n\r\n%s\r\n",
 		receiver, encodedFromName, settings.from, encodedSubject, time.Now().Format(time.RFC1123Z), id, content))
-	addr := fmt.Sprintf("%s:%d", settings.server, settings.port)
+	addr := net.JoinHostPort(strings.Trim(settings.server, "[]"), strconv.Itoa(settings.port))
 	client, err := settings.newClient(addr)
 	if err != nil {
-		return err
+		return "failed", err
 	}
 	defer client.Close()
 	if settings.username != "" && settings.password != "" {
 		if err = client.Auth(&smtpAutoAuth{smtpSettings: settings}); err != nil {
-			return err
+			return "auth", err
 		}
 	}
 	if err = client.Mail(settings.from); err != nil {
-		return err
+		return "failed", err
 	}
 	for receiver := range strings.SplitSeq(receiver, ";") {
 		if err = client.Rcpt(receiver); err != nil {
-			return err
+			var reply *textproto.Error
+			if errors.As(err, &reply) && reply.Code >= 500 {
+				return "recipient", err
+			}
+			return "failed", err
 		}
 	}
 	w, err := client.Data()
 	if err != nil {
-		return err
+		return "failed", err
 	}
 	_, err = w.Write(mail)
 	if err != nil {
-		return err
+		return "failed", err
 	}
 	err = w.Close()
 	if err != nil {
-		return err
+		// Only an explicit SMTP negative reply proves that the server
+		// declined the message. A lost final acknowledgement can mean success.
+		var reply *textproto.Error
+		if errors.As(err, &reply) && reply.Code >= 400 && reply.Code < 600 {
+			return "failed", err
+		}
+		return "unknown", err
 	}
 	// The server acknowledged DATA. A subsequent QUIT error cannot undo
 	// delivery and must not invite callers to send the same message again.
 	if err = client.Quit(); err != nil {
 		SysError(fmt.Sprintf("SMTP QUIT after message acceptance: %v", err))
 	}
-	return nil
+	return "success", nil
 }

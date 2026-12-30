@@ -64,7 +64,7 @@ func SendRedPacketVerificationCode(c *gin.Context) {
 		return
 	}
 	content := buildEmailVerificationContent(common.SystemName, common.Logo, code, common.VerificationValidMinutes, requestEmailOrigin(c))
-	if err := common.SendEmail("Confirm a large wallet balance transfer", email, content); err != nil {
+	if err := common.SendAuthEmail("Confirm a large wallet balance transfer", email, content); err != nil {
 		common.ApiErrorMsg(c, "failed to send verification email")
 		return
 	}
@@ -117,7 +117,7 @@ func SendSecurityKeyCode(c *gin.Context) {
 		return
 	}
 	content := buildEmailVerificationContent(common.SystemName, common.Logo, code, common.VerificationValidMinutes, requestEmailOrigin(c))
-	if err := common.SendEmail("Security key verification code", email, content); err != nil {
+	if err := common.SendAuthEmail("Security key verification code", email, content); err != nil {
 		_ = model.DeleteSecurityKeyCode(user.Id, code)
 		common.ApiErrorMsg(c, "failed to send verification email")
 		return

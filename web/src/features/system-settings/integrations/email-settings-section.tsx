@@ -51,6 +51,7 @@ import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useResetForm } from '../hooks/use-reset-form'
 import { useUpdateOption } from '../hooks/use-update-option'
+import { EmailPoolPanel } from './email-pool-panel'
 import {
   createEmailSchema,
   parseResendSender,
@@ -239,6 +240,14 @@ export function EmailSettingsSection({
 
   return (
     <SettingsSection title={t('Email & Notifications')}>
+      <EmailPoolPanel
+        provider={defaultValues.EmailProvider}
+        configured={
+          defaultValues.EmailProvider === 'resend'
+            ? defaultValues.ResendKeyConfigured
+            : !!defaultValues.SMTPServer
+        }
+      />
       <Form {...form}>
         <SettingsForm onSubmit={form.handleSubmit(onSubmit)} autoComplete='off'>
           <SettingsPageFormActions
@@ -279,7 +288,7 @@ export function EmailSettingsSection({
                 </FormControl>
                 <FormDescription>
                   {t(
-                    'Only the selected method sends email. The other method keeps its settings.'
+                    'The selected method is the primary channel. When the pool is off, only this channel sends email.'
                   )}
                 </FormDescription>
                 <FormMessage />

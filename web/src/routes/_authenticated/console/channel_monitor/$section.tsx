@@ -27,6 +27,22 @@ export const Route = createFileRoute(
 )({
   validateSearch: z.object({
     panel: z.enum(dispatchPages).optional().catch(undefined),
+    channelGroup: z.string().max(256).optional().catch(undefined),
+    channelState: z
+      .enum([
+        'all',
+        'configured',
+        'enabled',
+        'manual',
+        'auto',
+        'blocked',
+        'unknown',
+      ])
+      .optional()
+      .catch(undefined),
+    channelSearch: z.string().max(256).optional().catch(undefined),
+    channelPage: z.coerce.number().int().positive().optional().catch(undefined),
+    channelEdit: z.coerce.number().int().positive().optional().catch(undefined),
   }),
   beforeLoad: ({ params }) => {
     if (!(params.section in CHANNEL_MONITOR_SECTION_TABS)) {

@@ -538,7 +538,7 @@ func deliverRegistrationEmail(email, lang, requestID, origin, affCode string, in
 	subject := i18n.Translate(lang, i18n.MsgEmailVerificationSubject, map[string]any{"SystemName": name})
 	content := buildEmailVerificationContent(name, logo, code, common.VerificationValidMinutes, origin)
 	common.RegisterVerificationCodeWithKey(email, code, common.EmailVerificationPurpose)
-	if err := common.SendEmail(subject, email, content); err != nil {
+	if err := common.SendAuthEmail(subject, email, content); err != nil {
 		// A later delivery may already have replaced this code.
 		common.ConsumeCodeWithKey(email, code, common.EmailVerificationPurpose)
 		common.SysError(common.LogText("Registration email delivery failed (request %s, error %T)", requestID, err))
@@ -588,7 +588,7 @@ func deliverPasswordResetEmail(email, lang, requestID string) {
 	content := buildPasswordResetContent(name, logo, link, common.VerificationValidMinutes, serverAddress)
 	// Keep the mailbox spelling on file for delivery, including legacy mixed-case local parts.
 	common.RegisterVerificationCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
-	if err := common.SendEmail(subject, strings.TrimSpace(user.Email), content); err != nil {
+	if err := common.SendAuthEmail(subject, strings.TrimSpace(user.Email), content); err != nil {
 		common.ConsumeCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
 		common.SysError(common.LogText("Password reset email delivery failed (request %s, error %T)", requestID, err))
 	}

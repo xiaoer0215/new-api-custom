@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strconv"
 	"sync"
 	"time"
@@ -12,12 +13,28 @@ import (
 )
 
 const upstreamCostSampleQueueSize = 256
+const upstreamCostSampleMinInterval = 30 * time.Second
+const upstreamCostSampleTransientRetry = upstreamCostSampleMinInterval
+const upstreamCostSamplePermanentFailureRetry = 5 * time.Minute
+const upstreamCost429InitialBackoff = 2 * time.Minute
+const upstreamCost429MaxBackoff = 30 * time.Minute
 
 var upstreamCostSampler struct {
-	once    sync.Once
-	queue   chan int
-	queued  sync.Map
-	channel sync.Map
+	once   sync.Once
+	queue  chan int
+	queued sync.Map
+	gates  sync.Map
+}
+
+type upstreamCostSampleGate struct {
+	mu              sync.Mutex
+	nextAllowedAt   time.Time
+	consecutive429s int
+}
+
+func canSampleChannelUpstreamCost(channel *model.Channel) bool {
+	return channel != nil && channel.Status == common.ChannelStatusEnabled && !channel.ChannelInfo.IsMultiKey &&
+		!channel.IsMonitorManuallyBlocked() && channel.GetPriority() >= 0
 }
 
 func enqueueUpstreamCostSample(log *model.Log) {
@@ -75,29 +92,76 @@ func sampleChannelUpstreamCost(ctx context.Context, channelID int, now time.Time
 }
 
 func sampleChannelUpstreamCostLocked(ctx context.Context, channel *model.Channel, now time.Time, allowOpenAIFallback bool) (bool, error) {
-	if channel == nil || channel.Status != common.ChannelStatusEnabled || channel.ChannelInfo.IsMultiKey ||
-		channel.IsMonitorManuallyBlocked() || channel.GetPriority() < 0 {
+	if !canSampleChannelUpstreamCost(channel) {
 		return false, nil
 	}
 	lockKey := "channel:" + strconv.Itoa(channel.Id)
 	if groupKey := model.Sub2APIUsageGroupKey(channel); groupKey != "" {
-		lockKey = "sub2api-group:" + groupKey
+		lockKey = "upstream-usage-key:" + groupKey
 	}
-	mutexValue, _ := upstreamCostSampler.channel.LoadOrStore(lockKey, &sync.Mutex{})
-	mutex := mutexValue.(*sync.Mutex)
-	mutex.Lock()
-	defer mutex.Unlock()
+	gateValue, _ := upstreamCostSampler.gates.LoadOrStore(lockKey, &upstreamCostSampleGate{})
+	gate := gateValue.(*upstreamCostSampleGate)
+	gate.mu.Lock()
+	defer gate.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	if channel.MonitorBalanceProtocol() == "sub2api" {
-		return sampleSub2APIActualUsage(ctx, channel, now)
-	}
-	if !shouldSampleOpenAIUsage(channel) {
+	startedAt := time.Now()
+	if startedAt.Before(gate.nextAllowedAt) {
 		return false, nil
 	}
-	if allowOpenAIFallback {
-		return sampleOpenAIUsage(ctx, channel, now)
+	// Immediate and scheduled cost samplers share this gate. The interval is
+	// keyed by the normalized upstream URL and credential fingerprint, so
+	// channels sharing one usage counter cannot multiply its polling rate.
+	gate.nextAllowedAt = startedAt.Add(upstreamCostSampleMinInterval)
+
+	var matched bool
+	var err error
+	if channel.MonitorBalanceProtocol() == "sub2api" {
+		matched, err = sampleSub2APIActualUsage(ctx, channel, now)
+	} else if shouldSampleOpenAIUsage(channel) && allowOpenAIFallback {
+		matched, err = sampleOpenAIUsage(ctx, channel, now)
+	} else if shouldSampleOpenAIUsage(channel) {
+		matched, err = sampleSub2APIUsage(ctx, channel, now)
 	}
-	return sampleSub2APIUsage(ctx, channel, now)
+	updateUpstreamCostSampleGate(gate, err, time.Now())
+	return matched, err
+}
+
+func updateUpstreamCostSampleGate(gate *upstreamCostSampleGate, err error, now time.Time) {
+	if err == nil {
+		gate.consecutive429s = 0
+		return
+	}
+	var rateLimitErr *balanceHTTPError
+	if errors.As(err, &rateLimitErr) && rateLimitErr.statusCode == http.StatusTooManyRequests {
+		gate.consecutive429s++
+		gate.nextAllowedAt = now.Add(upstreamCost429RetryDelay(gate.consecutive429s, rateLimitErr.retryAfter))
+		return
+	}
+	// Keep transient failures retryable without letting every new consume log
+	// immediately repeat the same upstream request. Permanent client failures
+	// usually need an operator or configuration change, so probe them less often.
+	delay := upstreamCostSampleTransientRetry
+	if errors.As(err, &rateLimitErr) && rateLimitErr.statusCode >= http.StatusBadRequest && rateLimitErr.statusCode < http.StatusInternalServerError &&
+		rateLimitErr.statusCode != http.StatusRequestTimeout && rateLimitErr.statusCode != http.StatusTooEarly {
+		delay = upstreamCostSamplePermanentFailureRetry
+	}
+	gate.nextAllowedAt = now.Add(delay)
+	gate.consecutive429s = 0
+}
+
+func upstreamCost429Backoff(consecutive int) time.Duration {
+	if consecutive < 1 {
+		consecutive = 1
+	}
+	backoff := upstreamCost429InitialBackoff
+	for attempt := 1; attempt < consecutive && backoff < upstreamCost429MaxBackoff; attempt++ {
+		backoff *= 2
+	}
+	return min(backoff, upstreamCost429MaxBackoff)
+}
+
+func upstreamCost429RetryDelay(consecutive int, retryAfter time.Duration) time.Duration {
+	return max(upstreamCost429Backoff(consecutive), retryAfter)
 }

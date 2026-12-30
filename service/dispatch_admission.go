@@ -54,7 +54,7 @@ func RefineDispatchAdmission(c *gin.Context, input, output int) *types.NewAPIErr
 
 func dispatchLimitError(reason string) *ChannelSelectError {
 	status := http.StatusTooManyRequests
-	if reason == "price_guard" || reason == "cooldown" || reason == "pool_cooldown" {
+	if reason == "price_guard" || reason == "cooldown" || reason == "pool_cooldown" || reason == "shared_state_unavailable" {
 		status = http.StatusServiceUnavailable
 	}
 	if reason == "canceled" {
@@ -94,6 +94,7 @@ func AdmitSelectedChannel(c *gin.Context, id int, name string) *types.NewAPIErro
 	if why := d.Admit(id, false); why != "" {
 		return DispatchAdmissionError(why)
 	}
+	AttachDispatchLeaseContext(c)
 	reason := "weighted_draw"
 	if _, pinned, _ := GetChannelConstraints(c).ResolvedPin(); pinned {
 		reason = "pinned"
@@ -102,6 +103,20 @@ func AdmitSelectedChannel(c *gin.Context, id int, name string) *types.NewAPIErro
 	}
 	d.Trace(id, "select", reason)
 	return nil
+}
+
+// AttachDispatchLeaseContext lets a failed Redis lease renewal cancel the
+// current upstream request through the normal request context chain.
+func AttachDispatchLeaseContext(c *gin.Context) {
+	d := CurrentChannelDispatch(c)
+	if c == nil || c.Request == nil || d == nil || d.Lease == nil {
+		return
+	}
+	leaseContext := d.Lease.Context()
+	if leaseContext == nil || c.Request.Context() == leaseContext {
+		return
+	}
+	c.Request = c.Request.WithContext(leaseContext)
 }
 
 // The binding is updated only after a successful attempt.
@@ -121,6 +136,17 @@ func DispatchChannelKey(c *gin.Context, ch *model.Channel) (string, int, *types.
 	return key, index, err
 }
 
+// The lease belongs to one attempt. Detach it before Finish cancels its
+// context so task settlement and the next channel can still use the request.
+// A cancellation that already happened (e.g. lost lease) must remain visible.
+func endDispatchAdmission(c *gin.Context, d *model.DispatchRequest, outcome string) {
+	if ctx := d.Lease.Context(); ctx != nil && d.Context != nil && c.Request != nil &&
+		c.Request.Context() == ctx && ctx.Err() == nil {
+		c.Request = c.Request.WithContext(d.Context)
+	}
+	d.EndAdmission(outcome)
+}
+
 func CompleteDispatch(c *gin.Context, outcome string, shared bool) {
 	d := CurrentChannelDispatch(c)
 	if d == nil || d.AdmittedID == 0 {
@@ -129,7 +155,7 @@ func CompleteDispatch(c *gin.Context, outcome string, shared bool) {
 	if shared {
 		model.CooldownDispatchCapacity(d.Policy, d.AdmittedID, true)
 	}
-	d.EndAdmission(outcome)
+	endDispatchAdmission(c, d, outcome)
 	d.Sticky = false
 }
 

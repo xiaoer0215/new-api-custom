@@ -22,6 +22,8 @@ import { isValidElement } from 'react'
 
 import { cn } from '@/lib/utils'
 
+import { stableControlLabels } from './control-label'
+
 const primaryAction =
   'bg-action-solid text-primary-foreground hover:brightness-95 focus-visible:border-primary focus-visible:ring-primary/30'
 
@@ -97,6 +99,7 @@ function isNativeButtonRender(render: ButtonPrimitive.Props['render']) {
 
 function Button({
   className,
+  children,
   variant = 'default',
   size = 'default',
   nativeButton,
@@ -113,7 +116,9 @@ function Button({
       nativeButton={nativeButton ?? isNativeButtonRender(render)}
       render={render}
       {...props}
-    />
+    >
+      {stableControlLabels(children)}
+    </ButtonPrimitive>
   )
 }
 

@@ -144,22 +144,6 @@ declare module '@tanstack/react-router' {
   }
 }
 
-function applyBrowserTranslationSetting(status: Record<string, unknown>) {
-  const disabled = Boolean(status.browser_translate_disabled)
-  const root = document.querySelector<HTMLElement>('#root')
-  const meta = document.querySelector('meta[name="google"]')
-  if (root) {
-    if (disabled) {
-      root.setAttribute('translate', 'no')
-      root.classList.add('notranslate')
-    } else {
-      root.removeAttribute('translate')
-      root.classList.remove('notranslate')
-    }
-  }
-  if (meta) meta.setAttribute('content', disabled ? 'notranslate' : 'translate')
-}
-
 // Render the app
 const rootElement = document.querySelector<HTMLElement>('#root')
 if (!rootElement) {
@@ -202,9 +186,6 @@ const bootScreenFallbackTimer = window.setTimeout(dismissBootScreen, 10_000)
     if (cached?.system_name) {
       apply(String(cached.system_name), String(cached.system_subtitle || ''))
     }
-    if (cached) {
-      applyBrowserTranslationSetting(cached)
-    }
     if (cached?.favicon || cached?.logo) {
       applyFaviconToDom((cached.favicon || cached.logo) as string)
     }
@@ -216,7 +197,6 @@ const bootScreenFallbackTimer = window.setTimeout(dismissBootScreen, 10_000)
         if (s?.system_name) {
           apply(String(s.system_name), String(s.system_subtitle || ''))
         }
-        applyBrowserTranslationSetting(s)
         if (s?.favicon || s?.logo) {
           applyFaviconToDom((s.favicon || s.logo) as string)
         }

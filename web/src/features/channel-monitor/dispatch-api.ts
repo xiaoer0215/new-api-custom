@@ -20,8 +20,9 @@ const limits = z.object({
   rpm: boundedInt(100_000_000),
   tpm: boundedInt(2_000_000_000),
 })
-const channelLimit = limits.extend({
+export const channelLimitSchema = limits.extend({
   pool: z.string(),
+  auto_pool: z.boolean().default(false),
   max_rate: z.number().min(0).max(1_000_000),
   price_block: z.boolean(),
   auto_resume: z.boolean(),
@@ -36,6 +37,7 @@ export const policySchema = z
     load_enabled: z.boolean(),
     sticky_key_enabled: z.boolean(),
     pool_enabled: z.boolean(),
+    auto_pool_enabled: z.boolean().default(true),
     queue_enabled: z.boolean(),
     recovery_enabled: z.boolean(),
     price_enabled: z.boolean(),
@@ -48,8 +50,9 @@ export const policySchema = z
     overflow_percent: boundedInt(100, 1),
     groups: z.array(z.string()),
     group_strategies: z.record(z.string(), groupStrategy).default({}),
-    channels: z.record(z.string(), channelLimit),
+    channels: z.record(z.string(), channelLimitSchema),
     pools: z.record(z.string(), limits),
+    auto_pools: z.record(z.string(), z.boolean()).default({}),
   })
   .refine((p) =>
     Object.values(p.channels).every(
@@ -58,8 +61,23 @@ export const policySchema = z
   )
 export type DispatchPolicy = z.infer<typeof policySchema>
 export type Limit = z.infer<typeof limits>
-export type ChannelLimit = z.infer<typeof channelLimit>
-export type DispatchChannel = { id: number; name: string; group: string }
+export type ChannelLimit = z.infer<typeof channelLimitSchema>
+
+export function sameChannelLimit(a?: ChannelLimit, b?: ChannelLimit) {
+  if (!a || !b) return a === b
+  return (Object.keys(a) as (keyof ChannelLimit)[]).every(
+    (key) => a[key] === b[key]
+  )
+}
+export type DispatchChannel = {
+  id: number
+  name: string
+  group: string
+  status?: number
+  priority?: number
+  traffic_blocked?: boolean
+  block_reason?: string
+}
 export type DispatchSettings = {
   policy: DispatchPolicy
   channels: DispatchChannel[]
@@ -70,6 +88,7 @@ export type DispatchStatus = {
   capacity: Record<
     string,
     {
+      state_available: boolean
       in_flight: number
       waiting: number
       rpm: number
@@ -85,6 +104,7 @@ export type DispatchStatus = {
   traces: {
     at: number
     request_id: string
+    node_name?: string
     group: string
     model: string
     channel_id: number
@@ -134,6 +154,16 @@ export async function readDispatchStatus(requestId: string) {
     `${endpoint}/status`,
     { params: requestId ? { request_id: requestId } : undefined }
   )
+  if (!data.success || !data.data) throw new Error(data.message)
+  return data.data
+}
+
+export async function readDispatchHistory(requestId: string) {
+  const { data } = await api.get<
+    ApiResponse<Pick<DispatchStatus, 'rejections' | 'traces'>>
+  >(`${endpoint}/history`, {
+    params: requestId ? { request_id: requestId } : undefined,
+  })
   if (!data.success || !data.data) throw new Error(data.message)
   return data.data
 }

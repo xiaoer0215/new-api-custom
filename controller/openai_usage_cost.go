@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -74,6 +75,10 @@ func sampleOpenAIUsage(ctx context.Context, channel *model.Channel, now time.Tim
 	if requests, actualCost, period, sub2Err := readSub2APIActualUsage(get, now); sub2Err == nil {
 		return reconcileSub2APIUsageSample(ctx, channel, now, period, requests, actualCost)
 	} else {
+		var rateLimitErr *balanceHTTPError
+		if errors.As(sub2Err, &rateLimitErr) && rateLimitErr.statusCode == http.StatusTooManyRequests {
+			return false, sub2Err
+		}
 		// Once this key has a counted daily ledger, a temporary failure must
 		// not start a second, monthly ledger over the same calls.
 		groupKey, _, err := sub2APIUsageGroup(ctx, channel)

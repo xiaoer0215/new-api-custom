@@ -993,6 +993,11 @@ func AddChannel(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	createdChannelIDs := make([]int, 0, len(channels))
+	for i := range channels {
+		createdChannelIDs = append(createdChannelIDs, channels[i].Id)
+	}
+	initializeDispatchChannelEntries(createdChannelIDs)
 	createAudit := map[string]any{
 		"name":  addChannelRequest.Channel.Name,
 		"type":  addChannelRequest.Channel.Type,
@@ -1045,6 +1050,9 @@ func DeleteChannel(c *gin.Context) {
 		service.RevokeDeletedChannelCredentials([]*model.Channel{existing})
 	}
 	model.InitChannelCache()
+	if err := reconcileAutomaticDispatchPools(c.Request.Context()); err != nil {
+		common.SysError(common.LogText("could not reconcile automatic upstream quota pools after channel deletion: %v", err))
+	}
 	if channelLookupFailed {
 		service.ResetProxyClientCache()
 	} else {
@@ -1083,6 +1091,11 @@ func DeleteDisabledChannel(c *gin.Context) {
 	}
 	service.RevokeDeletedChannelCredentials(revoked)
 	model.InitChannelCache()
+	if rows > 0 {
+		if err := reconcileAutomaticDispatchPools(c.Request.Context()); err != nil {
+			common.SysError(common.LogText("could not reconcile automatic upstream quota pools after disabled-channel deletion: %v", err))
+		}
+	}
 	if rows > 0 {
 		service.ResetProxyClientCache()
 	}
@@ -1236,6 +1249,9 @@ func DeleteChannelBatch(c *gin.Context) {
 	service.RevokeDeletedChannelCredentials(revoked)
 	model.InitChannelCache()
 	if deletedCount > 0 {
+		if err := reconcileAutomaticDispatchPools(c.Request.Context()); err != nil {
+			common.SysError(common.LogText("could not reconcile automatic upstream quota pools after channel batch deletion: %v", err))
+		}
 		service.ResetProxyClientCache()
 	}
 	recordManageAudit(c, "channel.delete_batch", map[string]any{
@@ -1501,6 +1517,11 @@ func UpdateChannel(c *gin.Context) {
 		return
 	}
 	model.InitChannelCache()
+	if keyChanged || channel.Type != originChannel.Type || !equalStringPtr(channel.BaseURL, originChannel.BaseURL) {
+		if err := reconcileAutomaticDispatchPools(c.Request.Context()); err != nil {
+			common.SysError(common.LogText("could not reconcile automatic upstream quota pools after channel update: %v", err))
+		}
+	}
 	if proxyChanged {
 		service.InvalidateProxyClient(originProxy)
 	}
@@ -1962,6 +1983,7 @@ func CopyChannel(c *gin.Context) {
 		common.ApiErrorT(c, "Failed to copy channel. Please try again later")
 		return
 	}
+	initializeDispatchChannelEntries([]int{clone.Id})
 	model.InitChannelCache()
 	recordManageAudit(c, "channel.copy", map[string]any{
 		"sourceId": id,
