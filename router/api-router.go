@@ -17,12 +17,17 @@ import (
 func SetApiRouter(router *gin.Engine) {
 	apiRouter := router.Group("/api")
 	apiRouter.Use(middleware.RouteTag("api"))
+	apiRouter.Use(middleware.IPRiskProtection())
 	apiRouter.Use(middleware.LoginFloodProtection())
 	apiRouter.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{"/api/user/self/events"})))
 	apiRouter.Use(middleware.AccessTokenAudit())
 	apiRouter.Use(middleware.BodyStorageCleanup()) // 清理请求体存储
 	apiRouter.Use(middleware.GlobalAPIRateLimit())
 	anonymousRequestBodyLimit := middleware.AnonymousRequestBodyLimit()
+	ipRisk := apiRouter.Group("/admin/ip-risk", middleware.IPRiskPageAccess(), middleware.DisableCache())
+	ipRisk.GET("", middleware.AdminAuth(), controller.GetIPRisk)
+	ipRisk.PUT("/rules", middleware.RootAuth(), controller.UpdateIPRiskRules)
+	ipRisk.POST("/release", middleware.RootAuth(), controller.ReleaseIPRiskBan)
 	for _, module := range []string{"risk-control", "prompt-audit"} {
 		audit := apiRouter.Group("/admin/"+module, middleware.AdminAuth())
 		audit.GET("/config", controller.SecurityAuditHandler(module, "config"))

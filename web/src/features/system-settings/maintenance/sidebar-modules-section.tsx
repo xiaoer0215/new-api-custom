@@ -178,6 +178,10 @@ export function SidebarModulesSection({
       },
     },
     admin: {
+      ip_risk: {
+        title: t('IP risk control'),
+        description: t('Manage login restrictions and review risk events.'),
+      },
       channel: {
         title: t('Channels'),
         description: t('Configure upstream providers and routing.'),

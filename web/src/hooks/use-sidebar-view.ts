@@ -45,9 +45,8 @@ const ROOT_VIEW_KEY = '__root'
  *     · admin-only group visibility (role-based);
  *     · `useSidebarConfig` (admin × user `sidebar_modules` overlay).
  *
- * Nested views are intentionally NOT passed through `useSidebarConfig`
- * — those filters target known dashboard URLs only, and gating is
- * already enforced at the route level (`beforeLoad` redirects).
+ * Operations and security workspaces also contain configurable modules.
+ * System settings remain available to the root user for restoring access.
  */
 export function useSidebarView(): ResolvedSidebarView {
   const { t } = useTranslation()
@@ -72,18 +71,17 @@ export function useSidebarView(): ResolvedSidebarView {
   }, [configFilteredRoot, userRole])
 
   const view = resolveSidebarView(pathname)
-  const operationsGroups = useSidebarConfig(
-    view?.id === 'operations' ? view.getNavGroups(t, badges) : []
+  const configurable =
+    view?.id === 'operations' || view?.id === 'security-audit'
+  const filteredGroups = useSidebarConfig(
+    configurable ? view.getNavGroups(t, badges) : []
   )
 
   if (view) {
     return {
       key: view.id,
       view,
-      navGroups:
-        view.id === 'operations'
-          ? operationsGroups
-          : view.getNavGroups(t, badges),
+      navGroups: configurable ? filteredGroups : view.getNavGroups(t, badges),
     }
   }
 

@@ -44,6 +44,9 @@ func accessTokenScopeRule(scope string) accessTokenRouteRule {
 // Casbin-guarded routes declare themselves through
 // DeclareAccessTokenPermissionRoute when they are registered.
 var accessTokenRouteRules = map[string]accessTokenRouteRule{
+	"GET /api/admin/ip-risk":           accessTokenLegacyRule,
+	"PUT /api/admin/ip-risk/rules":     accessTokenLegacyRule,
+	"POST /api/admin/ip-risk/release":  accessTokenLegacyRule,
 	"GET /api/custom-update/":          accessTokenSessionRule,
 	"POST /api/custom-update/check":    accessTokenSessionRule,
 	"POST /api/custom-update/apply":    accessTokenSessionRule,

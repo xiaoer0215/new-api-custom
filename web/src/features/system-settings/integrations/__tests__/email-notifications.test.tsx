@@ -49,6 +49,8 @@ function Fixture() {
             SMTPInsecureSkipVerify: false,
             SMTPForceAuthLogin: false,
             QuotaRemindEnabled: true,
+            QuotaTimeWarning30mEnabled: true,
+            QuotaTimeWarning10mEnabled: true,
             QuotaRemindThreshold: '1000',
           }}
         />
@@ -109,10 +111,33 @@ test('an edited default threshold is saved in quota units', async () => {
   expect(api.put).toHaveBeenCalledTimes(1)
 })
 
+test('the two site-wide time reminders start enabled and save independently', async () => {
+  const user = userEvent.setup()
+  renderSettings()
+  const early = screen.getByRole('checkbox', { name: '30 minutes' })
+  const late = screen.getByRole('checkbox', { name: '10 minutes' })
+  expect(early).toBeChecked()
+  expect(late).toBeChecked()
+  await user.click(early)
+  expect(early).not.toBeChecked()
+  expect(late).toBeChecked()
+  await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+  await waitFor(() =>
+    expect(api.put).toHaveBeenCalledWith('/api/option/', {
+      key: 'QuotaTimeWarning30mEnabled',
+      value: false,
+    })
+  )
+  expect(api.put).toHaveBeenCalledTimes(1)
+})
+
 test('turning the reminder off hides the default threshold and saves the switch', async () => {
   const user = userEvent.setup()
   renderSettings()
   await user.click(screen.getByRole('switch', { name: 'Low balance reminder' }))
+  expect(
+    screen.queryByRole('checkbox', { name: /^(10|30) minutes$/ })
+  ).not.toBeInTheDocument()
   expect(
     screen.queryByRole('spinbutton', {
       name: 'Default reminder threshold (USD)',

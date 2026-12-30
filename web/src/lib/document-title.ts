@@ -41,6 +41,7 @@ const EXACT_ROUTE_TITLES: Record<string, string> = {
   '/security': 'Security & Access',
   '/channels': 'Channels',
   '/admin/cost-margin': 'Cost and margin',
+  '/admin/ip-risk': 'IP risk control',
   '/users': 'Users',
   '/redemption-codes': 'Redemption Codes',
   '/subscriptions': 'Subscriptions',

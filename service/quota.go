@@ -479,24 +479,23 @@ func postConsumeQuotaWithResult(relayInfo *relaycommon.RelayInfo, quota int, pre
 		result.TokenApplied = true
 	}
 
-	if sendEmail {
-		if (quota + preConsumedQuota) != 0 {
-			checkAndSendQuotaNotify(relayInfo)
+	if sendEmail && (quota+preConsumedQuota) > 0 {
+		if relayInfo.BillingSource == BillingSourceSubscription {
+			checkAndSendSubscriptionQuotaNotify(relayInfo)
+		} else {
+			checkAndSendQuotaNotify(relayInfo, quota+preConsumedQuota)
 		}
 	}
 
 	return result, nil
 }
 
-func checkAndSendQuotaNotify(relayInfo *relaycommon.RelayInfo) {
+func checkAndSendQuotaNotify(relayInfo *relaycommon.RelayInfo, actualQuota int) {
 	if relayInfo == nil {
 		return
 	}
 	userSetting := relayInfo.UserSetting
 	userID, email, before := relayInfo.UserId, relayInfo.UserEmail, relayInfo.UserQuota
-	threshold := common.ResolveQuotaWarningThreshold(userSetting.QuotaWarningThreshold)
-	warningsOn := userSetting.QuotaWarningEnabled == nil || *userSetting.QuotaWarningEnabled
-	sendReminder := common.QuotaRemindEnabled && warningsOn
 	gopool.Go(func() {
 		balanceAfter, err := model.GetSettledUserQuota(userID)
 		if err != nil {
@@ -507,15 +506,20 @@ func checkAndSendQuotaNotify(relayInfo *relaycommon.RelayInfo) {
 		if crossedQuotaWarning(userSetting, int64(before), int64(balanceAfter)) || (before > 0 && balanceAfter <= 0) {
 			model.NotifyWalletThreshold(userID)
 		}
-		if !sendReminder {
+		amountEnabled, warn30, warn10 := walletReminderPolicy(userSetting)
+		var due bool
+		if amountEnabled {
+			threshold := common.ResolveQuotaWarningThreshold(userSetting.QuotaWarningThreshold)
+			due, err = model.ClaimWalletQuotaReminder(userID, float64(balanceAfter) < threshold)
+			if err != nil {
+				common.SysError(common.LogText("failed to record the quota reminder of user %d: %s", userID, err.Error()))
+			}
+		}
+		// A time warning includes the balance. Avoid two messages for one charge.
+		if (warn30 || warn10) && sendWalletTimeWarning(userID, email, userSetting, actualQuota, balanceAfter, warn30, warn10) {
 			return
 		}
-		due, err := model.ClaimWalletQuotaReminder(userID, float64(balanceAfter) < threshold)
-		if err != nil {
-			common.SysError(common.LogText("failed to record the quota reminder of user %d: %s", userID, err.Error()))
-			return
-		}
-		if !due {
+		if !due || err != nil {
 			return
 		}
 		lang := userSetting.Language
@@ -531,6 +535,55 @@ func checkAndSendQuotaNotify(relayInfo *relaycommon.RelayInfo) {
 			common.SysError(common.LogText("failed to send quota notify to user %d: %s", userID, err.Error()))
 		}
 	})
+}
+
+// The personal switch only controls the fixed amount reminder. Existing users
+// follow the same time tiers as new users, without updating their saved settings.
+func walletReminderPolicy(settings dto.UserSetting) (amount, warn30, warn10 bool) {
+	common.OptionMapRWMutex.RLock()
+	defer common.OptionMapRWMutex.RUnlock()
+	if !common.QuotaRemindEnabled {
+		return false, false, false
+	}
+	amount = settings.QuotaWarningEnabled == nil || *settings.QuotaWarningEnabled
+	warn30 = common.OptionMap["QuotaTimeWarning30mEnabled"] != "false"
+	warn10 = common.OptionMap["QuotaTimeWarning10mEnabled"] != "false"
+	return
+}
+
+func sendWalletTimeWarning(userID int, email string, settings dto.UserSetting, charge, balance int, warn30, warn10 bool) bool {
+	warning, err := model.RecordWalletSpend(userID, charge, balance, warn30, warn10, time.Now())
+	if err != nil {
+		common.SysError(common.LogText("failed to estimate remaining wallet time for user %d: %s", userID, err.Error()))
+		return false
+	}
+	if warning.Tier == 0 {
+		return false
+	}
+	err = NotifyUser(userID, email, settings, walletTimeNotice(settings.Language, warning))
+	if err == nil {
+		return true
+	}
+	common.SysError(common.LogText("failed to send wallet time warning for user %d: %s", userID, err.Error()))
+	if !errors.Is(err, errNotificationLimitExceeded) {
+		if clearErr := model.ResetWalletTimeWarning(userID, warning.Tier); clearErr != nil {
+			common.SysError(common.LogText("failed to release wallet time warning for user %d: %s", userID, clearErr.Error()))
+		}
+	}
+	return false
+}
+
+func walletTimeNotice(lang string, warning model.WalletTimeWarning) dto.Notify {
+	values := map[string]any{
+		"Rate":    fmt.Sprintf("$%.2f", warning.RateUSD),
+		"Balance": fmt.Sprintf("$%.2f", warning.BalanceUSD),
+		"Minutes": warning.Minutes,
+		"Tier":    warning.Tier,
+	}
+	return dto.NewNotify("quota_time_warning",
+		i18n.Translate(lang, i18n.MsgNotifyQuotaTimeTitle, values),
+		i18n.Translate(lang, i18n.MsgNotifyQuotaTimeContent, values),
+		[]any{warning.RateUSD, warning.BalanceUSD, warning.Minutes, warning.Tier})
 }
 
 func checkAndSendSubscriptionQuotaNotify(relayInfo *relaycommon.RelayInfo) {
@@ -563,7 +616,10 @@ func checkAndSendSubscriptionQuotaNotify(relayInfo *relaycommon.RelayInfo) {
 }
 
 func quotaReminderDue(userSetting dto.UserSetting, before int64, after int64) bool {
-	return common.QuotaRemindEnabled && crossedQuotaWarning(userSetting, before, after)
+	common.OptionMapRWMutex.RLock()
+	enabled := common.QuotaRemindEnabled
+	common.OptionMapRWMutex.RUnlock()
+	return enabled && crossedQuotaWarning(userSetting, before, after)
 }
 
 // The console warning follows the user's threshold independently of outbound notifications.

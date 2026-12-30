@@ -19,6 +19,7 @@ describe('sidebar view registry', () => {
 
   it('keeps unrelated admin routes in the root sidebar', () => {
     expect(resolveSidebarView('/admin/risk-control')?.id).toBe('security-audit')
+    expect(resolveSidebarView('/admin/ip-risk')?.id).toBe('security-audit')
     expect(resolveSidebarView('/users')).toBeNull()
   })
 })

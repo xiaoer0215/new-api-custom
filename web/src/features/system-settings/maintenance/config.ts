@@ -83,6 +83,7 @@ export const SIDEBAR_MODULES_DEFAULT: SidebarModulesAdminConfig = {
   },
   admin: {
     enabled: true,
+    ip_risk: true,
     channel: true,
     models: true,
     redemption: true,

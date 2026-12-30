@@ -341,6 +341,28 @@ describe('notifications a user receives', () => {
     expect(sentBody(put)).toMatchObject({ quota_warning_enabled: false })
   })
 
+  it('leaves time reminders to the site even for profiles with saved tiers', async () => {
+    const setting = {
+      notify_type: 'email',
+      quota_warning_threshold: 1500000,
+      quota_time_warning_30m_enabled: false,
+      quota_time_warning_10m_enabled: true,
+    }
+    const put = mockSave(ROLE.USER, setting)
+    const onUpdate = renderNotificationTab(ROLE.USER, setting)
+    expect(
+      screen.queryByRole('checkbox', { name: /^(10|30) minutes$/ })
+    ).not.toBeInTheDocument()
+    await save(onUpdate)
+    const body = sentBody(put)
+    expect(body).toMatchObject({
+      notify_type: 'email',
+      quota_warning_threshold: 1500000,
+    })
+    expect(body).not.toHaveProperty('quota_time_warning_30m_enabled')
+    expect(body).not.toHaveProperty('quota_time_warning_10m_enabled')
+  })
+
   it('switches root never touched stay unset when it saves', async () => {
     const put = mockSave(ROLE.SUPER_ADMIN, { notify_type: 'email' })
     const onUpdate = renderNotificationTab(ROLE.SUPER_ADMIN, {

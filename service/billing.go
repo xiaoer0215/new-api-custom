@@ -94,7 +94,7 @@ func SettleBilling(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, actualQuo
 			if relayInfo.BillingSource == BillingSourceSubscription {
 				checkAndSendSubscriptionQuotaNotify(relayInfo)
 			} else {
-				checkAndSendQuotaNotify(relayInfo)
+				checkAndSendQuotaNotify(relayInfo, actualQuota)
 			}
 		}
 		return nil
@@ -104,6 +104,9 @@ func SettleBilling(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, actualQuo
 	quotaDelta := actualQuota - relayInfo.FinalPreConsumedQuota
 	if quotaDelta != 0 {
 		return PostConsumeQuota(relayInfo, quotaDelta, relayInfo.FinalPreConsumedQuota, true)
+	}
+	if actualQuota > 0 && relayInfo.BillingSource != BillingSourceSubscription {
+		checkAndSendQuotaNotify(relayInfo, actualQuota)
 	}
 	return nil
 }

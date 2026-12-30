@@ -96,6 +96,8 @@ const (
 // Low-quota notices, in the recipient's saved language
 const (
 	MsgNotifyQuotaLowTitle             = "notify.quota_low_title"
+	MsgNotifyQuotaTimeTitle            = "notify.quota_time_title"
+	MsgNotifyQuotaTimeContent          = "notify.quota_time_content"
 	MsgNotifySubscriptionQuotaLowTitle = "notify.subscription_quota_low_title"
 	MsgNotifyQuotaLowBark              = "notify.quota_low_bark"
 	MsgNotifyQuotaLowGotify            = "notify.quota_low_gotify"

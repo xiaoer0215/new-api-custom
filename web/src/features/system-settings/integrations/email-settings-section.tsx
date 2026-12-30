@@ -22,6 +22,7 @@ import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
 import { PasswordInput } from '@/components/password-input'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Form,
   FormControl,
@@ -199,11 +200,14 @@ export function EmailSettingsSection({
       }
     }
 
-    if (values.QuotaRemindEnabled !== defaultValues.QuotaRemindEnabled) {
-      updates.push({
-        key: 'QuotaRemindEnabled',
-        value: values.QuotaRemindEnabled,
-      })
+    for (const key of [
+      'QuotaRemindEnabled',
+      'QuotaTimeWarning30mEnabled',
+      'QuotaTimeWarning10mEnabled',
+    ] as const) {
+      if (values[key] !== defaultValues[key]) {
+        updates.push({ key, value: values[key] })
+      }
     }
 
     const threshold = values.QuotaRemindThreshold.trim()
@@ -608,7 +612,7 @@ export function EmailSettingsSection({
             />
 
             {quotaRemindEnabled && (
-              <SettingsControlChildren>
+              <SettingsControlChildren className='space-y-3'>
                 <FormField
                   control={form.control}
                   name='QuotaRemindThreshold'
@@ -633,6 +637,45 @@ export function EmailSettingsSection({
                     </FormItem>
                   )}
                 />
+                <fieldset
+                  className='min-w-0 space-y-2'
+                  aria-describedby='time-reminder-help'
+                >
+                  <legend className='text-sm font-medium'>
+                    {t('Estimated time remaining')}
+                  </legend>
+                  <div className='flex flex-wrap gap-x-5 gap-y-2'>
+                    {([30, 10] as const).map((minutes) => (
+                      <FormField
+                        key={minutes}
+                        control={form.control}
+                        name={`QuotaTimeWarning${minutes}mEnabled`}
+                        render={({ field }) => (
+                          <FormItem className='flex min-h-8 items-center gap-2 space-y-0'>
+                            <FormControl>
+                              <Checkbox
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                                className='border-foreground/60'
+                              />
+                            </FormControl>
+                            <FormLabel className='cursor-pointer'>
+                              {t('{{minutes}} minutes', { minutes })}
+                            </FormLabel>
+                          </FormItem>
+                        )}
+                      />
+                    ))}
+                  </div>
+                  <p
+                    id='time-reminder-help'
+                    className='text-muted-foreground text-xs leading-relaxed'
+                  >
+                    {t(
+                      'Use recent spending to alert all users at the selected times, regardless of their personal balance threshold.'
+                    )}
+                  </p>
+                </fieldset>
               </SettingsControlChildren>
             )}
           </SettingsControlGroup>

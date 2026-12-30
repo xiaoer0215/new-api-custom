@@ -23,7 +23,6 @@ import {
   createRoute,
   createRouter,
   RouterProvider,
-  useSearch,
 } from '@tanstack/react-router'
 import {
   cleanup,
@@ -143,7 +142,7 @@ async function renderPage(path = '/security') {
     path: '/profile',
     validateSearch: ProfilePage.options.validateSearch,
     component: function SettingsPage() {
-      const { tab } = useSearch({ strict: false })
+      const { tab } = personal.useSearch()
       return <AccountSettings tab={tab} />
     },
   })

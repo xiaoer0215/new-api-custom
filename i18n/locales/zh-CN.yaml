@@ -77,6 +77,8 @@ email.security_event.wechat_linked: "已绑定微信账号"
 
 # Low-quota notices
 notify.quota_low_title: "您的额度即将用尽"
+notify.quota_time_title: "余额预计可用时间提醒 · {{.Tier}} 分钟"
+notify.quota_time_content: "按近期消耗速率 {{.Rate}}/小时估算，您当前余额 {{.Balance}} 预计还可使用约 {{.Minutes}} 分钟（已触发 {{.Tier}} 分钟预警档位）。请提前充值以免服务中断。"
 notify.subscription_quota_low_title: "您的订阅额度即将用尽"
 notify.quota_low_bark: "{{.Prompt}}，剩余额度：{{.Quota}}，请及时充值"
 notify.quota_low_gotify: "{{.Prompt}}，当前剩余额度为 {{.Quota}}，请及时充值。"

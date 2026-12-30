@@ -36,6 +36,8 @@ export const createEmailSchema = (t: (key: string) => string) =>
       SMTPInsecureSkipVerify: z.boolean(),
       SMTPForceAuthLogin: z.boolean(),
       QuotaRemindEnabled: z.boolean(),
+      QuotaTimeWarning30mEnabled: z.boolean(),
+      QuotaTimeWarning10mEnabled: z.boolean(),
       // Entered as a display amount; stored in quota units.
       QuotaRemindThreshold: z.string().refine((value) => {
         const trimmed = value.trim()

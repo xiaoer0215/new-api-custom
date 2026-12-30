@@ -505,6 +505,8 @@ export type OperationsSettings = {
   MemberBalanceConversionContentEn: string
   QuotaRemindThreshold: string
   QuotaRemindEnabled: boolean
+  QuotaTimeWarning30mEnabled: boolean
+  QuotaTimeWarning10mEnabled: boolean
   EmailProvider: 'smtp' | 'resend'
   ResendApiKey: string
   ResendKeyConfigured: boolean

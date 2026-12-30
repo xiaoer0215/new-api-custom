@@ -92,6 +92,7 @@ func InitOptionMap() {
 	common.OptionMap["HomePageContent"] = ""
 	common.OptionMap[system_setting.AuthArtworkOptionKey] = ""
 	common.OptionMap[system_setting.BotProtectionOptionKey] = ""
+	common.OptionMap[system_setting.IPRiskOptionKey] = ""
 	common.OptionMap[system_setting.WebRegionRestrictionOptionKey] = "false"
 	common.OptionMap[system_setting.WebRegionCountriesOptionKey] = ""
 	common.OptionMap["Footer"] = common.Footer
@@ -192,6 +193,9 @@ func InitOptionMap() {
 	common.OptionMap["InvitationFirstTopupThreshold"] = strconv.FormatFloat(operation_setting.InvitationFirstTopupThreshold, 'f', -1, 64)
 	common.OptionMap["InvitationFirstTopupReward"] = strconv.FormatFloat(operation_setting.InvitationFirstTopupReward, 'f', -1, 64)
 	common.OptionMap["InvitationRewardRule"] = operation_setting.InvitationRewardRule
+	common.OptionMap["QuotaRemindEnabled"] = strconv.FormatBool(common.QuotaRemindEnabled)
+	common.OptionMap["QuotaTimeWarning30mEnabled"] = "true"
+	common.OptionMap["QuotaTimeWarning10mEnabled"] = "true"
 	common.OptionMap["QuotaRemindThreshold"] = strconv.Itoa(common.QuotaRemindThreshold)
 	common.OptionMap["PreConsumedQuota"] = strconv.Itoa(common.PreConsumedQuota)
 	common.OptionMap["ModelRequestRateLimitCount"] = strconv.Itoa(setting.ModelRequestRateLimitCount)
@@ -440,6 +444,12 @@ func SyncOptions(frequency int) {
 }
 
 func validateOptionValue(key string, value string) error {
+	switch key {
+	case "QuotaRemindEnabled", "QuotaTimeWarning30mEnabled", "QuotaTimeWarning10mEnabled":
+		if value != "true" && value != "false" {
+			return fmt.Errorf("%s must be true or false", key)
+		}
+	}
 	if key == "AffiliateHoldDays" {
 		days, err := strconv.Atoi(value)
 		if err != nil || days < 0 || days > 365 {
@@ -458,6 +468,10 @@ func validateOptionValue(key string, value string) error {
 	}
 	if key == system_setting.BotProtectionOptionKey {
 		_, err := system_setting.ParseBotProtectionConfig(value)
+		return err
+	}
+	if key == system_setting.IPRiskOptionKey {
+		_, err := system_setting.ParseIPRiskConfig(value)
 		return err
 	}
 	if key == system_setting.AuthArtworkOptionKey {
@@ -519,6 +533,10 @@ func validateOptionValue(key string, value string) error {
 }
 
 func UpdateOption(key string, value string) error {
+	switch key {
+	case "QuotaRemindEnabled", "QuotaTimeWarning30mEnabled", "QuotaTimeWarning10mEnabled":
+		return UpdateOptionsBulk(map[string]string{key: value})
+	}
 	if key == "SidebarModulesAdmin" {
 		return UpdateOptionsBulk(map[string]string{key: value})
 	}
@@ -531,7 +549,7 @@ func UpdateOption(key string, value string) error {
 	if key == system_setting.WebRegionRestrictionOptionKey || key == system_setting.WebRegionCountriesOptionKey {
 		return UpdateOptionsBulk(map[string]string{key: value})
 	}
-	if key == system_setting.BotProtectionOptionKey {
+	if key == system_setting.BotProtectionOptionKey || key == system_setting.IPRiskOptionKey {
 		return UpdateOptionsBulk(map[string]string{key: value})
 	}
 	if key == system_setting.AuthArtworkOptionKey || key == system_setting.SiteThemeOptionKey {
@@ -762,6 +780,8 @@ func updateOptionMap(key string, value string) (err error) {
 		switch key {
 		case "PasswordRegisterEnabled":
 			common.PasswordRegisterEnabled = boolValue
+		case "QuotaRemindEnabled":
+			common.QuotaRemindEnabled = boolValue
 		case "RegisterPageDisabled":
 			common.RegisterPageDisabled = boolValue
 		case "PasswordLoginEnabled":

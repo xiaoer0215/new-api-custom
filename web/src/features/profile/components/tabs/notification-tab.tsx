@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Bell, Loader2, Mail, Server, Webhook } from 'lucide-react'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -65,6 +65,14 @@ interface NotificationTabProps {
   quotaRemindThreshold: number
 }
 
+function notificationSettingsForForm(setting?: string) {
+  const values = normalizeUserSettings(setting)
+  values.quota_warning_threshold = getQuotaWarningThreshold(
+    values.quota_warning_threshold
+  )
+  return values
+}
+
 export function NotificationTab({
   profile,
   onUpdate,
@@ -74,9 +82,20 @@ export function NotificationTab({
   const role = profile?.role ?? 0
   const isAdmin = role >= ROLE.ADMIN
   const [loading, setLoading] = useState(false)
-  const [settings, setSettings] = useState(() => normalizeUserSettings())
+  const [source, setSource] = useState(profile?.setting)
+  const [settings, setSettings] = useState(() =>
+    notificationSettingsForForm(source)
+  )
   const minimumThreshold = quotaUnitsToDollars(getQuotaWarningThreshold())
-  const [thresholdInput, setThresholdInput] = useState(String(minimumThreshold))
+  const [thresholdInput, setThresholdInput] = useState(() =>
+    String(quotaUnitsToDollars(settings.quota_warning_threshold))
+  )
+  if (source !== profile?.setting) {
+    const next = notificationSettingsForForm(profile?.setting)
+    setSource(profile?.setting)
+    setSettings(next)
+    setThresholdInput(String(quotaUnitsToDollars(next.quota_warning_threshold)))
+  }
   const thresholdInvalid =
     thresholdInput.trim() !== '' &&
     (!Number.isFinite(Number(thresholdInput)) ||
@@ -92,19 +111,6 @@ export function NotificationTab({
     },
     []
   )
-
-  useEffect(() => {
-    if (profile) {
-      const next = normalizeUserSettings(profile.setting)
-      next.quota_warning_threshold = getQuotaWarningThreshold(
-        next.quota_warning_threshold
-      )
-      setSettings(next)
-      setThresholdInput(
-        String(quotaUnitsToDollars(next.quota_warning_threshold))
-      )
-    }
-  }, [profile])
 
   const handleSave = async () => {
     if (thresholdInvalid && (settings.quota_warning_enabled ?? true)) return

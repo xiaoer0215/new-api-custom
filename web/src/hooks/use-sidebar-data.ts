@@ -231,7 +231,11 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           {
             title: t('Security audit'),
             url: '/admin/risk-control',
-            activeUrls: ['/admin/risk-control', '/admin/prompt-audit'],
+            activeUrls: [
+              '/admin/risk-control',
+              '/admin/prompt-audit',
+              '/admin/ip-risk',
+            ],
             icon: ShieldCheck,
             requiredRole: ROLE.ADMIN,
           },

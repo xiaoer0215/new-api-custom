@@ -258,6 +258,7 @@ func GetStatus(c *gin.Context) {
 		"console_events_enabled":           true,
 		"pricing_revision":                 model.PricingRevision(),
 		"quota_per_unit":                   common.QuotaPerUnit,
+		"quota_remind_enabled":             common.QuotaRemindEnabled,
 		// 鍏煎鏃у墠绔細淇濈暀 display_in_currency锛屽悓鏃舵彁渚涙柊鐨?quota_display_type
 		"display_in_currency":                     operation_setting.IsCurrencyDisplay(),
 		"quota_display_type":                      operation_setting.GetQuotaDisplayType(),

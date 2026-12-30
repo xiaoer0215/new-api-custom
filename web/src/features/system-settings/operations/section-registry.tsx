@@ -155,6 +155,10 @@ const OPERATIONS_SECTIONS = [
           ResendKeyConfigured: settings.ResendKeyConfigured ?? false,
           ResendFrom: settings.ResendFrom ?? '',
           QuotaRemindEnabled: settings.QuotaRemindEnabled ?? true,
+          QuotaTimeWarning30mEnabled:
+            settings.QuotaTimeWarning30mEnabled ?? true,
+          QuotaTimeWarning10mEnabled:
+            settings.QuotaTimeWarning10mEnabled ?? true,
           QuotaRemindThreshold: settings.QuotaRemindThreshold,
           SMTPServer: settings.SMTPServer,
           SMTPPort: settings.SMTPPort,

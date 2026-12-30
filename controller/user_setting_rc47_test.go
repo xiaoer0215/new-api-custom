@@ -72,6 +72,32 @@ func TestUserSettingPreservesExplicitIPRecordingChoice(t *testing.T) {
 	}
 }
 
+func TestUserSettingIgnoresLegacyWalletTimeWarnings(t *testing.T) {
+	db := setupManageUserTestDB(t)
+	user := model.User{
+		Username: "time-warning", AffCode: "time-warning", Role: common.RoleCommonUser, Status: common.UserStatusEnabled,
+		Setting: `{"quota_time_warning_30m_enabled":false,"quota_time_warning_10m_enabled":true,"quota_warning_enabled":false}`,
+	}
+	require.NoError(t, db.Create(&user).Error)
+	for _, body := range []string{
+		`{"notify_type":"email","quota_time_warning_30m_enabled":true,"quota_time_warning_10m_enabled":false}`,
+		`{"notify_type":"email","record_ip_log":false}`,
+	} {
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/user/setting", strings.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Set("id", user.Id)
+		UpdateUserSetting(c)
+		require.Contains(t, recorder.Body.String(), `"success":true`)
+		require.NoError(t, db.First(&user, user.Id).Error)
+		assert.NotContains(t, user.Setting, "quota_time_warning_30m_enabled")
+		assert.NotContains(t, user.Setting, "quota_time_warning_10m_enabled")
+		require.NotNil(t, user.GetSetting().QuotaWarningEnabled)
+		assert.False(t, *user.GetSetting().QuotaWarningEnabled)
+	}
+}
+
 func TestUserSettingEnforcesMinimumBalanceReminder(t *testing.T) {
 	db := setupManageUserTestDB(t)
 	user := model.User{Username: "reminder-minimum", AffCode: "reminder-minimum", Role: common.RoleCommonUser, Status: common.UserStatusEnabled}

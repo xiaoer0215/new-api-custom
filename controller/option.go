@@ -89,7 +89,7 @@ func GetOptions(c *gin.Context) {
 	optionValues := make(map[string]string)
 	common.OptionMapRWMutex.Lock()
 	for k, v := range common.OptionMap {
-		if k == operation_setting.DispatchPolicyKey {
+		if k == system_setting.IPRiskOptionKey || k == operation_setting.DispatchPolicyKey {
 			continue
 		}
 		if k == "theme.frontend" || k == "billing_setting.billing_mode" || k == "billing_setting.billing_expr" || k == "ResendKeyConfigured" {
@@ -200,7 +200,8 @@ func UpdateOption(c *gin.Context) {
 		})
 		return
 	}
-	if option.Key == operation_setting.DispatchPolicyKey {
+	// Use the dedicated, revision-checked editor with self-lockout protection.
+	if option.Key == system_setting.IPRiskOptionKey || option.Key == operation_setting.DispatchPolicyKey {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}

@@ -31,6 +31,8 @@ import { EmailSettingsSection } from '../email-settings-section'
 type EmailValues = ComponentProps<typeof EmailSettingsSection>['defaultValues']
 const defaults: EmailValues = {
   QuotaRemindEnabled: true,
+  QuotaTimeWarning30mEnabled: true,
+  QuotaTimeWarning10mEnabled: true,
   QuotaRemindThreshold: '0',
   EmailProvider: 'smtp',
   ResendApiKey: '',
@@ -70,6 +72,28 @@ function renderEmail(values: Partial<EmailValues> = {}) {
 afterEach(() => vi.restoreAllMocks())
 
 describe('email delivery settings', () => {
+  it('loads the saved time tiers and only saves the one that changed', async () => {
+    const request = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ data: { success: true } })
+    const user = renderEmail({
+      EmailProvider: 'resend',
+      QuotaTimeWarning10mEnabled: false,
+    })
+    const late = screen.getByRole('checkbox', { name: '10 minutes' })
+    expect(late).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: '30 minutes' })).toBeChecked()
+    await user.click(late)
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('/api/option/', {
+        key: 'QuotaTimeWarning10mEnabled',
+        value: true,
+      })
+    )
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps balance notifications editable when Resend is selected', async () => {
     const request = vi
       .spyOn(api, 'put')

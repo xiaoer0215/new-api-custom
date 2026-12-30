@@ -195,6 +195,13 @@ func syncCreditUserQuotaCache(userId int, quota int, operation string) {
 		common.SysLog(common.LogText("failed to sync %s credit to user quota cache: %s", operation, err.Error()))
 	}
 	rearmWalletQuotaReminderIfRecovered(userId)
+	// Reservation refunds also use the wallet credit path. Only confirmed
+	// replenishments should re-arm time-based warnings.
+	if operation == "top-up" || operation == "redemption" || operation == "affiliate withdrawal" {
+		if err := ResetWalletTimeWarning(userId, 0); err != nil {
+			common.SysLog(common.LogText("failed to rearm wallet time warnings for user %d: %s", userId, err.Error()))
+		}
+	}
 }
 
 // Helper functions to get individual fields if needed

@@ -76,6 +76,8 @@ email.security_event.wechat_linked: "WeChat account linked"
 
 # Low-quota notices
 notify.quota_low_title: "Your quota is running low"
+notify.quota_time_title: "Estimated balance time · {{.Tier}}-minute warning"
+notify.quota_time_content: "At your recent spending rate of {{.Rate}}/hour, your balance of {{.Balance}} should last about {{.Minutes}} minutes. This triggered your {{.Tier}}-minute warning. Top up soon to avoid an interruption."
 notify.subscription_quota_low_title: "Your subscription quota is running low"
 notify.quota_low_bark: "{{.Prompt}}, remaining quota: {{.Quota}}. Please top up soon"
 notify.quota_low_gotify: "{{.Prompt}}. Your remaining quota is {{.Quota}}. Please top up soon."

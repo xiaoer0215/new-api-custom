@@ -89,6 +89,10 @@ func Login(c *gin.Context) {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
+	if middleware.IPRiskAccountBlocked(c, username) {
+		common.ApiErrorT(c, "Too many requests")
+		return
+	}
 	user := model.User{
 		Username: username,
 		Password: password,
@@ -102,6 +106,7 @@ func Login(c *gin.Context) {
 		case errors.Is(err, model.ErrUserEmptyCredentials):
 			common.ApiErrorT(c, "Invalid parameters")
 		case errors.Is(err, model.ErrInvalidCredentials):
+			middleware.RecordIPRiskCredentials(c, false)
 			middleware.RecordLoginCredentialFailure(c)
 			common.ApiErrorT(c, "Username or password is incorrect, or user has been banned")
 		default:
@@ -110,6 +115,7 @@ func Login(c *gin.Context) {
 		return
 	}
 
+	middleware.RecordIPRiskCredentials(c, true)
 	middleware.ClearLoginCredentialFailures(c)
 	setupLogin(&user, nil, c)
 }

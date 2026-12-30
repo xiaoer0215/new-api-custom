@@ -29,6 +29,8 @@ type WebAssets struct {
 	IndexPage []byte
 }
 
+var ipRiskPagePath = regexp.MustCompile(`(?i)^/(?:(?:en|zh|zh-tw|ru|fr|ja|vi)/)?admin/ip-risk/?$`)
+
 func SetWebRouter(router *gin.Engine, assets WebAssets, pluginDispatcher gin.HandlerFunc) {
 	frontendFS := common.EmbedFolder(assets.BuildFS, "web/dist")
 
@@ -77,6 +79,11 @@ func SetWebRouter(router *gin.Engine, assets WebAssets, pluginDispatcher gin.Han
 	router.Use(static.Serve("/", frontendFS))
 	router.NoRoute(func(c *gin.Context) {
 		c.Set(middleware.RouteTagKey, "web")
+		if ipRiskPagePath.MatchString(c.Request.URL.Path) && !middleware.IPRiskPageEnabled() {
+			c.Header("Cache-Control", "no-store")
+			c.AbortWithStatus(http.StatusNotFound)
+			return
+		}
 		if strings.HasPrefix(c.Request.RequestURI, "/v1") || strings.HasPrefix(c.Request.RequestURI, "/api") || strings.HasPrefix(c.Request.RequestURI, "/assets") || strings.HasPrefix(c.Request.RequestURI, "/static/") || strings.HasPrefix(c.Request.URL.Path, "/uploads/") {
 			controller.RelayNotFound(c)
 			return

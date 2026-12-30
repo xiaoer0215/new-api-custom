@@ -68,6 +68,7 @@ const DEFAULT_SIDEBAR_MODULES: SidebarModulesAdminConfig = {
   },
   admin: {
     enabled: true,
+    ip_risk: true,
     channel: true,
     models: true,
     redemption: true,
@@ -126,6 +127,7 @@ const URL_TO_CONFIG_MAP: Record<string, { section: string; module: string }> = {
   '/affiliate': { section: 'personal', module: 'affiliate' },
   '/profile': { section: 'personal', module: 'personal' },
   '/security': { section: 'personal', module: 'security' },
+  '/admin/ip-risk': { section: 'admin', module: 'ip_risk' },
   '/channels': { section: 'admin', module: 'channel' },
   '/models': { section: 'admin', module: 'models' },
   '/models/metadata': { section: 'admin', module: 'models' },
@@ -197,6 +199,7 @@ function isModuleEnabled(
   }
 
   const { section, module } = mapping
+  if (url === '/admin/ip-risk' && !isAdmin) return false
   if (url === '/group-quality' && isAdmin) return true
   const adminSection = adminConfig[section]
   const adminAllowed = Boolean(

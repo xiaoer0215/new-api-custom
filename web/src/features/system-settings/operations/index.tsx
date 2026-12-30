@@ -84,6 +84,8 @@ const defaultOperationsSettings: OperationsSettings = {
   ResendFrom: '',
   ResendSenderName: '',
   QuotaRemindEnabled: true,
+  QuotaTimeWarning30mEnabled: true,
+  QuotaTimeWarning10mEnabled: true,
   SMTPStartTLSEnabled: false,
   SMTPInsecureSkipVerify: false,
   SMTPForceAuthLogin: false,
