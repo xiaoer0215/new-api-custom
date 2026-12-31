@@ -36,6 +36,34 @@ func TestChannelMonitorPricingFallsBackToScalarRatioWithModelList(t *testing.T) 
 	assert.True(t, pricing.Exists)
 }
 
+func TestChannelMonitorPricingUsesLatestObservedUpstreamGroupRatio(t *testing.T) {
+	truncateTables(t)
+	require.NoError(t, DB.AutoMigrate(&ObservedUpstreamRate{}))
+	channel := &Channel{
+		Id:        27001,
+		Name:      "observed-group-rate",
+		Models:    "gpt-test",
+		OtherInfo: `{}`,
+	}
+	require.NoError(t, DB.Create(channel).Error)
+	require.NoError(t, DB.Create(&ObservedUpstreamRate{
+		ChannelID:   channel.Id,
+		SampledAt:   time.Now().Unix(),
+		Rate:        0.065,
+		GroupName:   "Codex-Pro",
+		ChannelName: channel.Name,
+	}).Error)
+
+	pricing := getChannelMonitorPricingInfo(channel, "", "")
+
+	assert.Equal(t, "upstream_group", pricing.Source)
+	assert.Equal(t, "upstream_ratio", pricing.CostMode)
+	assert.Equal(t, "Codex-Pro", pricing.PricingModel)
+	assert.InDelta(t, 0.065, pricing.ModelRatio, 1e-9)
+	assert.InDelta(t, 0.065, pricing.EffectiveCost, 1e-9)
+	assert.True(t, pricing.Exists)
+}
+
 func TestChannelMonitorBalance403ThresholdAndRecoveryBackoff(t *testing.T) {
 	truncateTables(t)
 	originalMemoryCacheEnabled := common.MemoryCacheEnabled

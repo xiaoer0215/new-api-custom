@@ -55,6 +55,12 @@ export function ChannelLimitRow(props: {
   } else if (limit?.max_rate) {
     maximumRateLabel = `${bound(limit.max_rate)}×`
   }
+  const duplicateCurrentRate =
+    !limit?.price_basis &&
+    limit?.max_rate != null &&
+    limit.max_rate > 0 &&
+    channel.upstream_ratio != null &&
+    Math.abs(limit.max_rate - channel.upstream_ratio) < 1e-9
   return (
     <TableRow className='@max-2xl/limits:grid @max-2xl/limits:h-auto! @max-2xl/limits:grid-cols-[minmax(0,1fr)_auto] @max-2xl/limits:items-start @max-2xl/limits:gap-x-2 @max-2xl/limits:gap-y-2 @max-2xl/limits:p-3 @max-2xl/limits:[&>td]:p-0'>
       <TableCell className='ps-3 [overflow-wrap:anywhere] whitespace-normal'>
@@ -125,12 +131,14 @@ export function ChannelLimitRow(props: {
         >
           {t('Upstream rate')} {formatUpstreamRatio(channel.upstream_ratio)}
         </span>
-        <span className='text-muted-foreground block text-xs'>
-          <span className='me-2 @2xl/limits:hidden'>
-            {t('Maximum upstream multiplier')}
+        {!duplicateCurrentRate && (
+          <span className='text-muted-foreground block text-xs'>
+            <span className='me-2 @2xl/limits:hidden'>
+              {t('Maximum upstream multiplier')}
+            </span>
+            {maximumRateLabel}
           </span>
-          {maximumRateLabel}
-        </span>
+        )}
       </TableCell>
       <TableCell className='pe-3 text-end whitespace-normal'>
         {missing ? (

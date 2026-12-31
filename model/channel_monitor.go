@@ -1583,6 +1583,45 @@ func getChannelMonitorStoredUpstreamRatio(channel *Channel, modelName string) (f
 	return 0, "none", false
 }
 
+// getChannelMonitorObservedUpstreamRatio returns the most recent multiplier
+// read directly from the upstream account. It is kept separate from the
+// gateway's local group ratio because the two values describe different
+// billing layers.
+func getChannelMonitorObservedUpstreamRatio(channelID int) (float64, string, bool) {
+	if DB == nil || channelID <= 0 {
+		return 0, "none", false
+	}
+	var observation ObservedUpstreamRate
+	query := DB.Where("channel_id = ?", channelID).
+		Order("sampled_at DESC, id DESC").
+		Limit(1).
+		First(&observation)
+	if query.Error != nil || observation.SampledAt <= 0 || observation.Rate < 0 ||
+		math.IsNaN(observation.Rate) || math.IsInf(observation.Rate, 0) {
+		return 0, "none", false
+	}
+	if time.Now().Unix()-observation.SampledAt > 32*24*60*60 {
+		return 0, "none", false
+	}
+	return observation.Rate, observation.GroupName, true
+}
+
+func getChannelMonitorDispatchUpstreamRatio(channelID int) (float64, bool) {
+	if DB == nil || channelID <= 0 {
+		return 0, false
+	}
+	var state DispatchPriceState
+	query := DB.Where("channel_id = ?", channelID).Limit(1).Find(&state)
+	if query.Error != nil || state.Rate == nil || state.SampledAt <= 0 ||
+		*state.Rate < 0 || math.IsNaN(*state.Rate) || math.IsInf(*state.Rate, 0) {
+		return 0, false
+	}
+	if time.Now().Unix()-state.SampledAt > 32*24*60*60 {
+		return 0, false
+	}
+	return *state.Rate, true
+}
+
 func getChannelMonitorPricingInfo(channel *Channel, group string, modelName string) ChannelMonitorPricingInfo {
 	info := ChannelMonitorPricingInfo{
 		GroupRatio: 1,
@@ -1612,7 +1651,6 @@ func getChannelMonitorPricingInfo(channel *Channel, group string, modelName stri
 			info.EffectiveCost = value
 			info.Exists = true
 		}
-		return info
 	}
 
 	bestSet := false
@@ -1652,6 +1690,24 @@ func getChannelMonitorPricingInfo(channel *Channel, group string, modelName stri
 			info.Source = source
 			info.ModelRatio = value
 			info.EffectiveCost = value
+			info.Exists = true
+		}
+	}
+	if !info.Exists {
+		if ratio, source, exists := getChannelMonitorObservedUpstreamRatio(channel.Id); exists {
+			info.CostMode = "upstream_ratio"
+			info.Source = "upstream_group"
+			info.ModelRatio = ratio
+			info.EffectiveCost = ratio
+			info.Exists = true
+			if source != "" {
+				info.PricingModel = source
+			}
+		} else if ratio, exists := getChannelMonitorDispatchUpstreamRatio(channel.Id); exists {
+			info.CostMode = "upstream_ratio"
+			info.Source = "dispatch_price"
+			info.ModelRatio = ratio
+			info.EffectiveCost = ratio
 			info.Exists = true
 		}
 	}
