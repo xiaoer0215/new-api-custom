@@ -1639,7 +1639,13 @@ func getChannelMonitorPricingInfo(channel *Channel, group string, modelName stri
 // among a channel's mapped models, along with the model that supplied it.
 func GetChannelMonitorUpstreamRatio(channel *Channel) (float64, string, bool) {
 	pricing := getChannelMonitorPricingInfo(channel, "", "")
-	return pricing.ModelRatio, pricing.PricingModel, pricing.Exists
+	if pricing.Exists {
+		return pricing.ModelRatio, pricing.PricingModel, true
+	}
+	// A legacy channel may store one scalar ratio without a model list.
+	// Keep that value visible instead of treating the channel as unconfigured.
+	ratio, _, exists := getChannelMonitorStoredUpstreamRatio(channel, "")
+	return ratio, "", exists
 }
 
 func calculateChannelPricePriorityBoosts(channels []*Channel, group string, modelName string) map[int]int64 {
