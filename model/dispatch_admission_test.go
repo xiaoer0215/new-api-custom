@@ -131,7 +131,7 @@ func TestDispatchKeyContinuity(t *testing.T) {
 	ch.ChannelInfo.IsMultiKey = true
 	d := &DispatchRequest{Session: t.Name(), AdmittedID: ch.Id}
 	scope := d.keyScope()
-	t.Cleanup(func() { dispatchKeyBindings.Delete(scope) })
+	t.Cleanup(func() { deleteDispatchKeyBinding(scope) })
 	key, _, e := d.GetSessionEnabledKey(ch, "")
 	require.Nil(t, e)
 	ch.Key = "example-b\nexample-a"
