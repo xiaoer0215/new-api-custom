@@ -66,7 +66,7 @@ func (d *DispatchRequest) EndAdmission(result string) {
 	}
 	d.Lease.Finish(d.ActualTokens, result)
 	if result == "success" && d.keySelected {
-		dispatchKeyBindings.Set(d.keyScope(), d.keyWeight)
+		setDispatchKeyBinding(d.keyScope(), d.keyWeight)
 	}
 	d.keySelected = false
 	d.TraceWithDetails(d.AdmittedID, "finish", result, DispatchDetails{CacheHit: d.CacheHit})
