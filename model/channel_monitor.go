@@ -1642,6 +1642,19 @@ func getChannelMonitorPricingInfo(channel *Channel, group string, modelName stri
 			bestSet = true
 		}
 	}
+	if !bestSet {
+		// Some legacy channels have a model list but only a single scalar
+		// upstream ratio. Keep that value visible when no model-specific entry
+		// matches the configured models.
+		value, source, exists := getChannelMonitorStoredUpstreamRatio(channel, "")
+		if exists {
+			info.CostMode = "upstream_ratio"
+			info.Source = source
+			info.ModelRatio = value
+			info.EffectiveCost = value
+			info.Exists = true
+		}
+	}
 	return info
 }
 
