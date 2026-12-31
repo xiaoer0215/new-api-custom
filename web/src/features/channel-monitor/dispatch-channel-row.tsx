@@ -11,6 +11,7 @@ import {
   channelStateLabels,
   type ChannelRow,
 } from './dispatch-channel-rows'
+import { formatUpstreamRatio } from './format-upstream-ratio'
 
 const tones = {
   enabled: 'success',
@@ -45,6 +46,14 @@ export function ChannelLimitRow(props: {
   const bound = (value?: number) => {
     if (value === undefined || value === 0) return '—'
     return Number.isFinite(value) ? String(value) : t('Invalid input')
+  }
+  let maximumRateLabel = '—'
+  if (limit?.price_basis === 'margin') {
+    maximumRateLabel = `${t('Margin after commission')} < ${limit.min_margin ?? 0}%`
+  } else if (limit?.price_basis === 'sale') {
+    maximumRateLabel = t('Cost exceeds sale price')
+  } else if (limit?.max_rate) {
+    maximumRateLabel = `${bound(limit.max_rate)}×`
   }
   return (
     <TableRow className='@max-2xl/limits:grid @max-2xl/limits:h-auto! @max-2xl/limits:grid-cols-[minmax(0,1fr)_auto] @max-2xl/limits:items-start @max-2xl/limits:gap-x-2 @max-2xl/limits:gap-y-2 @max-2xl/limits:p-3 @max-2xl/limits:[&>td]:p-0'>
@@ -110,17 +119,17 @@ export function ChannelLimitRow(props: {
         ) : (
           '—'
         )}
+        <span
+          className='text-muted-foreground block text-xs'
+          title={channel.pricing_model || undefined}
+        >
+          {t('Upstream rate')} {formatUpstreamRatio(channel.upstream_ratio)}
+        </span>
         <span className='text-muted-foreground block text-xs'>
           <span className='me-2 @2xl/limits:hidden'>
             {t('Maximum upstream multiplier')}
           </span>
-          {limit?.price_basis === 'margin'
-            ? `${t('Margin after commission')} < ${limit.min_margin ?? 0}%`
-            : limit?.price_basis === 'sale'
-              ? t('Cost exceeds sale price')
-              : limit?.max_rate
-                ? `${bound(limit.max_rate)}×`
-                : '—'}
+          {maximumRateLabel}
         </span>
       </TableCell>
       <TableCell className='pe-3 text-end whitespace-normal'>

@@ -27,7 +27,11 @@ func TestDispatchSettingsDistinguishDisabledAndBlockedChannels(t *testing.T) {
 	operation_setting.UpdateChannelMonitorSetting(settings)
 	negative := int64(-1)
 	rows := []*model.Channel{
-		{Id: 1, Name: "primary", Group: "alpha, beta", Key: "sensitive-key"},
+		{
+			Id: 1, Name: "primary", Group: "alpha, beta", Key: "sensitive-key",
+			Models:    "gpt-test",
+			OtherInfo: `{"channel_monitor_upstream_model_ratios":{"gpt-test":0.08}}`,
+		},
 		{Id: 2, Status: common.ChannelStatusManuallyDisabled},
 		{Id: 3, Status: common.ChannelStatusAutoDisabled},
 		{Id: 4, Priority: &negative},
@@ -65,6 +69,9 @@ func TestDispatchSettingsDistinguishDisabledAndBlockedChannels(t *testing.T) {
 	assert.Equal(t, "balance_insufficient", response.Data.Channels[6]["block_reason"])
 	assert.Equal(t, "manual_fuse", response.Data.Channels[7]["block_reason"])
 	assert.NotContains(t, response.Data.Channels[8], "block_reason")
+	assert.Equal(t, 0.08, response.Data.Channels[0]["upstream_ratio"])
+	assert.Equal(t, "gpt-test", response.Data.Channels[0]["pricing_model"])
+	assert.NotContains(t, response.Data.Channels[1], "upstream_ratio")
 	for i, row := range rows {
 		channel := response.Data.Channels[i]
 		assert.EqualValues(t, row.Id, channel["id"])
