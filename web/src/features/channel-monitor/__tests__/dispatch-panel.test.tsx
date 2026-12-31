@@ -372,6 +372,27 @@ it('edits in a separate dialog and discards canceled or dismissed changes', asyn
   expect(put).not.toHaveBeenCalled()
 })
 
+it('shows the current upstream ratio separately from its protection limit', async () => {
+  setup('channels', {}, [
+    {
+      id: 21,
+      group: 'A',
+      name: 'Main',
+      status: 1,
+      upstream_ratio: 0.08,
+      pricing_model: 'gpt-test',
+    },
+  ])
+
+  const table = await screen.findByRole('table', { name: 'Channel limits' })
+  const row = within(table).getByRole('row', { name: /Main/ })
+  expect(within(row).getByText('Upstream rate 0.08×')).toBeInTheDocument()
+  expect(
+    within(row).getByText('Maximum upstream multiplier')
+  ).toBeInTheDocument()
+  expect(within(row).getByText('0.06×')).toBeInTheDocument()
+})
+
 it('retains channel limits across tabs and only submits valid settings after confirmation', async () => {
   const { put, user } = setup()
   await screen.findByText('Advanced dispatch')

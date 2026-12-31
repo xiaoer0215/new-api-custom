@@ -85,7 +85,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function renderChannelsPage(searchGate: () => Promise<void>) {
+async function renderChannelsPage(
+  searchGate: () => Promise<void>,
+  monitorChannels: object[] = []
+) {
   const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url === '/api/channel/search') {
       await searchGate()
@@ -93,6 +96,14 @@ async function renderChannelsPage(searchGate: () => Promise<void>) {
         data: {
           success: true,
           data: { items: [channel('prod')], total: 1, type_counts: {} },
+        },
+      }
+    }
+    if (url === '/api/channel_monitor/status') {
+      return {
+        data: {
+          success: true,
+          data: { channels: monitorChannels },
         },
       }
     }
@@ -152,4 +163,21 @@ it('refetches the channel list with the current filters and marks Refresh busy w
   expect(refresh).toHaveAttribute('aria-busy', 'true')
   release()
   await waitFor(() => expect(refresh).toHaveAttribute('aria-busy', 'false'))
+})
+
+it('shows the configured upstream ratio beside a channel name', async () => {
+  await renderChannelsPage(
+    () => Promise.resolve(),
+    [
+      {
+        channel_id: 3,
+        channel_status: 1,
+        cost_mode: 'upstream_ratio',
+        model_ratio: 0.065,
+        pricing_model: 'gpt-4o',
+      },
+    ]
+  )
+
+  expect(await screen.findByText('Upstream rate 0.065×')).toBeInTheDocument()
 })

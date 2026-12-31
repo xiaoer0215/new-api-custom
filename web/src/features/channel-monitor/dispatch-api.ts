@@ -100,6 +100,8 @@ export type DispatchChannel = {
   group: string
   status?: number
   priority?: number
+  upstream_ratio?: number
+  pricing_model?: string
   traffic_blocked?: boolean
   block_reason?: string
 }
@@ -194,8 +196,9 @@ export async function readPoolSummary(name: string) {
       }[]
     }>
   >(`${endpoint}/pool`, { params: { name } })
-  if (!data.success || !data.data || !Array.isArray(data.data.members))
+  if (!data.success || !data.data || !Array.isArray(data.data.members)) {
     throw new Error(data.message)
+  }
   return data.data
 }
 export async function readDispatchSettings() {

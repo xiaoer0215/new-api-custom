@@ -61,6 +61,7 @@ import {
 } from '@/lib/server-error-message'
 import { truncateText } from '@/lib/utils'
 
+import { formatUpstreamRatio } from '../../channel-monitor/format-upstream-ratio'
 import type { ChannelMonitorChannelStats } from '../../channel-monitor/types'
 import { getCodexUsage, updateChannelBalance } from '../api'
 import {
@@ -928,6 +929,17 @@ export function useChannelsColumns(
                     </TooltipProvider>
                   ) : null}
                   <ChannelMonitorRoleBadge monitor={monitor} t={t} />
+                  <StatusBadge
+                    label={`${t('Upstream rate')} ${formatUpstreamRatio(
+                      monitor?.cost_mode === 'upstream_ratio'
+                        ? monitor.model_ratio
+                        : undefined
+                    )}`}
+                    variant='neutral'
+                    size='sm'
+                    copyable={false}
+                    className='shrink-0 font-mono'
+                  />
                   {isPassThrough && (
                     <TooltipProvider delay={100}>
                       <Tooltip>

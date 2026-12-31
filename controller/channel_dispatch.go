@@ -19,19 +19,23 @@ import (
 // Keep diagnostics and credentials out of the admin response. The same
 // eligibility checks drive the settings list and live load snapshots.
 type dispatchChannel struct {
-	ID             int    `json:"id"`
-	Name           string `json:"name"`
-	Group          string `json:"group"`
-	Status         int    `json:"status"`
-	Priority       int64  `json:"priority"`
-	TrafficBlocked bool   `json:"traffic_blocked"`
-	BlockReason    string `json:"block_reason,omitempty"`
+	ID             int      `json:"id"`
+	Name           string   `json:"name"`
+	Group          string   `json:"group"`
+	Status         int      `json:"status"`
+	Priority       int64    `json:"priority"`
+	UpstreamRatio  *float64 `json:"upstream_ratio,omitempty"`
+	PricingModel   string   `json:"pricing_model,omitempty"`
+	TrafficBlocked bool     `json:"traffic_blocked"`
+	BlockReason    string   `json:"block_reason,omitempty"`
 }
 
 func listDispatchChannels(ctx context.Context) ([]dispatchChannel, error) {
 	var rows []model.Channel
 	if err := model.DB.WithContext(ctx).
-		Select([]string{"id", "name", "group", "status", "priority", "other_info"}).
+		Select([]string{
+			"id", "name", "group", "status", "priority", "models", "model_mapping", "other_info",
+		}).
 		Order("id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -57,11 +61,16 @@ func listDispatchChannels(ctx context.Context) ([]dispatchChannel, error) {
 				reason = "manual_block"
 			}
 		}
-		channels = append(channels, dispatchChannel{
+		item := dispatchChannel{
 			ID: ch.Id, Name: ch.Name, Group: ch.Group,
 			Status: ch.Status, Priority: ch.GetPriority(),
 			TrafficBlocked: reason != "", BlockReason: reason,
-		})
+		}
+		if ratio, pricingModel, exists := model.GetChannelMonitorUpstreamRatio(ch); exists {
+			item.UpstreamRatio = &ratio
+			item.PricingModel = pricingModel
+		}
+		channels = append(channels, item)
 	}
 	return channels, nil
 }

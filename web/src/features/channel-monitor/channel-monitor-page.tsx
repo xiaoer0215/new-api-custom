@@ -94,6 +94,7 @@ import {
   EditableChannelName,
   RenameChannelDialog,
 } from './editable-channel-name'
+import { formatUpstreamRatio } from './format-upstream-ratio'
 import {
   isMonitorBalanceEligible,
   type MonitorBalanceSort,
@@ -105,11 +106,11 @@ import {
   MonitorOverview,
   MonitorTrace,
 } from './monitor-overview'
+import { MonitorProtectionSettings } from './monitor-protection-settings'
 import {
   MonitorSettingsGrid,
   MonitorSettingsSection,
 } from './monitor-settings-section'
-import { MonitorProtectionSettings } from './monitor-protection-settings'
 import { MonitorTabs } from './monitor-tabs'
 import { getPageCount, getPageRows } from './pagination'
 import { QualityResult, useQualityResults } from './quality-result'
@@ -133,6 +134,7 @@ const STABILITY_COLUMNS = [
   { label: 'Channel name', width: 208, mobile: true },
   { label: 'ID', width: 64, mobile: true },
   { label: 'Group', width: 112, mobile: true },
+  { label: 'Upstream rate', width: 112, mobile: true },
   { label: 'Balance', width: 154, mobile: true },
   { label: 'Health', width: 88, mobile: true },
   { label: '5-minute success rate', width: 138, mobile: true },
@@ -1829,6 +1831,19 @@ export function ChannelMonitorPage({
                                   {isVisible('Group') && (
                                     <ChannelGroups group={item.group} compact />
                                   )}
+                                  {isVisible('Upstream rate') && (
+                                    <span
+                                      className='text-muted-foreground tabular-nums'
+                                      title={item.pricing_model || undefined}
+                                    >
+                                      {t('Upstream rate')} ·{' '}
+                                      {formatUpstreamRatio(
+                                        item.cost_mode === 'upstream_ratio'
+                                          ? item.model_ratio
+                                          : undefined
+                                      )}
+                                    </span>
+                                  )}
                                   {isVisible('Balance') && balances.allowed && (
                                     <ChannelBalance
                                       lastRequestAt={
@@ -2164,6 +2179,18 @@ export function ChannelMonitorPage({
                                   </div>
                                 )}
                               </TableCell>
+                              {isVisible('Upstream rate') && (
+                                <TableCell
+                                  className='tabular-nums'
+                                  title={item.pricing_model || undefined}
+                                >
+                                  {formatUpstreamRatio(
+                                    item.cost_mode === 'upstream_ratio'
+                                      ? item.model_ratio
+                                      : undefined
+                                  )}
+                                </TableCell>
+                              )}
                               {isVisible('Balance') && (
                                 <TableCell>
                                   <ChannelBalance
@@ -3540,7 +3567,9 @@ export function ChannelMonitorPage({
                       setSettings((current) => ({ ...current, ...patch }))
                     }
                     onKeywordsChange={(text) =>
-                      updateBalanceInsufficientKeywords(parseEditableLines(text))
+                      updateBalanceInsufficientKeywords(
+                        parseEditableLines(text)
+                      )
                     }
                   />
                   <MonitorSettingsSection

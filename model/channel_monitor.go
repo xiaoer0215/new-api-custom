@@ -1635,6 +1635,13 @@ func getChannelMonitorPricingInfo(channel *Channel, group string, modelName stri
 	return info
 }
 
+// GetChannelMonitorUpstreamRatio returns the lowest configured upstream ratio
+// among a channel's mapped models, along with the model that supplied it.
+func GetChannelMonitorUpstreamRatio(channel *Channel) (float64, string, bool) {
+	pricing := getChannelMonitorPricingInfo(channel, "", "")
+	return pricing.ModelRatio, pricing.PricingModel, pricing.Exists
+}
+
 func calculateChannelPricePriorityBoosts(channels []*Channel, group string, modelName string) map[int]int64 {
 	setting := operation_setting.GetChannelMonitorSetting()
 	boosts := make(map[int]int64, len(channels))
