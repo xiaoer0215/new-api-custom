@@ -190,6 +190,7 @@ func GetChannel(group string, model string, retry int, filters []dto.ChannelFilt
 	abilities = lo.Filter(abilities, func(a Ability, _ int) bool { return !IsQualityBlocked(a.ChannelId, group) })
 	availableAbilities := make([]Ability, 0, len(abilities))
 	for _, ability := range abilities {
+		if AutomationRejection(ability.ChannelId,false)!=""{continue}
 		// HTTP 429 temporary blocks are only cleared by the recovery test.
 		// Never let the normal request path dispatch to such a channel.
 		if ability.Priority != nil && *ability.Priority < 0 || IsChannelMonitorChannelFused(ability.ChannelId) || IsChannelMonitorBalanceBlocked(ability.ChannelId) || IsChannelMonitorModelCircuitOpen(ability.ChannelId, model) {
@@ -235,9 +236,10 @@ func GetChannel(group string, model string, retry int, filters []dto.ChannelFilt
 		pricing := getChannelMonitorPricingInfo(candidate, group, model)
 		enabledAbilities = append(enabledAbilities, ability)
 		dispatchCandidates = append(dispatchCandidates, MainFlowDispatchCandidate{
-			ChannelId:         candidate.Id,
-			Group:             group,
-			ResponseTimeMs:    candidate.ResponseTime,
+			ChannelId:      candidate.Id,
+			Group:          group,
+			ResponseTimeMs: candidate.ResponseTime,
+			Balance:        candidate.Balance, BalanceUpdatedTime: candidate.BalanceUpdatedTime,
 			ModelName:         model,
 			Weight:            int(ability.Weight),
 			EffectivePriority: priority,
@@ -278,13 +280,14 @@ func GetChannel(group string, model string, retry int, filters []dto.ChannelFilt
 	if len(abilities) > 0 {
 		// Randomly choose one
 		weightSum := uint(0)
-		for _, ability_ := range abilities {
-			weightSum += ability_.Weight + 10
+		for i, ability_ := range abilities {
+			abilities[i].Weight = uint(automationWeight(ability_.ChannelId, int(ability_.Weight)+10))
+			weightSum += abilities[i].Weight
 		}
 		// Randomly choose one
 		weight := common.GetRandomInt(int(weightSum))
 		for _, ability_ := range abilities {
-			weight -= int(ability_.Weight) + 10
+			weight -= int(ability_.Weight)
 			//log.Printf("weight: %d, ability weight: %d", weight, *ability_.Weight)
 			if weight < 0 {
 				channel.Id = ability_.ChannelId
@@ -340,6 +343,10 @@ func getDynamicPriorityChannel(group string, modelName string, retry int, filter
 	candidates := make([]candidate, 0, len(abilities))
 	prioritySet := make(map[int64]struct{})
 	for _, ability := range abilities {
+		if why:=AutomationRejection(ability.ChannelId,false);why!=""{
+			req.Trace(ability.ChannelId,"skip",why)
+			continue
+		}
 		if _, tried := excludedChannelIDs[ability.ChannelId]; tried {
 			req.Trace(ability.ChannelId, "skip", "already_tried")
 			continue
@@ -388,9 +395,10 @@ func getDynamicPriorityChannel(group string, modelName string, retry int, filter
 	for _, item := range candidates {
 		pricing := getChannelMonitorPricingInfo(item.channel, group, modelName)
 		dispatchCandidates = append(dispatchCandidates, MainFlowDispatchCandidate{
-			ChannelId:         item.channel.Id,
-			Group:             group,
-			ResponseTimeMs:    item.channel.ResponseTime,
+			ChannelId:      item.channel.Id,
+			Group:          group,
+			ResponseTimeMs: item.channel.ResponseTime,
+			Balance:        item.channel.Balance, BalanceUpdatedTime: item.channel.BalanceUpdatedTime,
 			ModelName:         modelName,
 			Weight:            int(item.ability.Weight),
 			EffectivePriority: item.effectivePriority,
@@ -431,15 +439,16 @@ func getDynamicPriorityChannel(group string, modelName string, retry int, filter
 		if item.effectivePriority != targetPriority {
 			continue
 		}
+		item.ability.Weight=uint(automationWeight(item.channel.Id,int(item.ability.Weight)+10))
 		targetCandidates = append(targetCandidates, item)
-		totalWeight += int(item.ability.Weight) + 10
+		totalWeight += int(item.ability.Weight)
 	}
 	if len(targetCandidates) == 0 || totalWeight <= 0 {
 		return nil, errors.New("channel not found")
 	}
 	randomWeight := common.GetRandomInt(totalWeight)
 	for _, item := range targetCandidates {
-		randomWeight -= int(item.ability.Weight) + 10
+		randomWeight -= int(item.ability.Weight)
 		if randomWeight < 0 {
 			return item.channel, nil
 		}

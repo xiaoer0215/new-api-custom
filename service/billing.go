@@ -7,6 +7,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/gin-gonic/gin"
@@ -21,7 +22,18 @@ const (
 // 会话存储在 relayInfo.Billing 上，供后续 Settle / Refund 使用。
 // 会话已存在时（任务重试换到另一个渠道）把预扣补到 preConsumedQuota，
 // 和首次预扣一样必须由余额覆盖。
-func PreConsumeBilling(c *gin.Context, preConsumedQuota int, relayInfo *relaycommon.RelayInfo) *types.NewAPIError {
+func PreConsumeBilling(c *gin.Context, preConsumedQuota int, relayInfo *relaycommon.RelayInfo) (apiErr *types.NewAPIError) {
+	defer func() {
+		if apiErr == nil {
+			return
+		}
+		switch apiErr.GetErrorCode() {
+		case types.ErrorCodeInsufficientUserQuota:
+			RecordGatewayRejection(c, "insufficient_balance", apiErr.StatusCode)
+		case types.ErrorCodePreConsumeTokenQuotaFailed:
+			RecordGatewayRejection(c, "token_quota", apiErr.StatusCode)
+		}
+	}()
 	if relayInfo != nil && relayInfo.QuotaClamp != nil {
 		return types.NewErrorWithStatusCode(
 			relayInfo.QuotaClamp,
@@ -63,6 +75,16 @@ func PreConsumeBilling(c *gin.Context, preConsumedQuota int, relayInfo *relaycom
 // SettleBilling 执行计费结算。如果 RelayInfo 上有 BillingSession 则通过 session 结算，
 // 否则回退到旧的 PostConsumeQuota 路径（兼容按次计费等场景）。
 func SettleBilling(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, actualQuota int) error {
+	if err := settleBillingQuota(ctx, relayInfo, actualQuota); err != nil {
+		return err
+	}
+	if d := CurrentChannelDispatch(ctx); d != nil {
+		d.TraceWithDetails(d.AdmittedID, "settle", "success", model.DispatchDetails{Quota: &actualQuota})
+	}
+	return nil
+}
+
+func settleBillingQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, actualQuota int) error {
 	if relayInfo.Billing != nil {
 		preConsumed := relayInfo.Billing.GetPreConsumedQuota()
 		delta := actualQuota - preConsumed

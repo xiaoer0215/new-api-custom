@@ -43,12 +43,14 @@ import {
   startLogCleanupTask,
 } from '../api'
 import type { LogCleanupTask } from '../types'
+import { LogCleanupEstimate, LogCleanupSummary } from './log-cleanup-preview'
 import {
   getLogCleanupDateDaysAgo,
   getLogCleanupMaxDate,
   isLogCleanupTimestampAllowed,
   LOG_RETENTION_DAYS,
 } from './log-retention'
+import { useLogCleanupPreview } from './use-log-cleanup-preview'
 
 const quickSelectOptions = [
   { label: '90 days ago', days: 90 },
@@ -101,6 +103,7 @@ export function HistoryLogCleanup() {
     if (!purgeDate) return null
     return Math.floor(purgeDate.getTime() / 1000)
   }, [purgeDate])
+  const preview = useLogCleanupPreview(showConfirmDialog, purgeTimestamp)
   const maxDateTime = getLogCleanupMaxDate()
   const canCleanLogs =
     purgeTimestamp !== null && isLogCleanupTimestampAllowed(purgeTimestamp)
@@ -177,9 +180,12 @@ export function HistoryLogCleanup() {
       return
     }
 
+    if (!preview.data?.expected_rows || preview.isFetching || preview.isError) {
+      return
+    }
     setIsStartingLogCleanup(true)
     try {
-      const res = await startLogCleanupTask(purgeTimestamp)
+      const res = await startLogCleanupTask(purgeTimestamp, preview.data)
       if (!res.success) {
         throw createServerError(res, t('Failed to clean logs'))
       }
@@ -257,6 +263,7 @@ export function HistoryLogCleanup() {
               total: logCleanupTotal,
             })}
           </div>
+          <LogCleanupSummary task={logCleanupTask} />
           {logCleanupTask.status === 'failed' && logCleanupTask.error && (
             <div className='text-destructive mt-2 text-xs'>
               {logCleanupTask.error}
@@ -281,6 +288,7 @@ export function HistoryLogCleanup() {
               {t('Only logs older than 90 days can be deleted.')}{' '}
               {t('This action cannot be undone.')}
             </AlertDialogDescription>
+            <LogCleanupEstimate query={preview} date={formattedPurgeDate} />
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isStartingLogCleanup}>
@@ -289,7 +297,13 @@ export function HistoryLogCleanup() {
             <AlertDialogAction
               variant='destructive'
               onClick={handleCleanLogs}
-              disabled={isStartingLogCleanup || !canCleanLogs}
+              disabled={
+                isStartingLogCleanup ||
+                !canCleanLogs ||
+                preview.isFetching ||
+                preview.isError ||
+                !preview.data?.expected_rows
+              }
             >
               {isStartingLogCleanup ? t('Cleaning...') : t('Delete logs')}
             </AlertDialogAction>

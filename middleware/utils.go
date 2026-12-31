@@ -8,6 +8,7 @@ import (
 	"github.com/QuantumNous/new-api/logger"
 	pluginruntime "github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
 )
 
@@ -38,6 +39,11 @@ func abortWithOpenAiMessage(c *gin.Context, statusCode int, message string, code
 // uniquely owned native task route with meta.earlyNativeError customize only
 // the JSON response body while keeping the host's HTTP status.
 func abortTokenAuthMessage(c *gin.Context, statusCode int, message string, code ...types.ErrorCode) {
+	reason := "access_denied"
+	if statusCode == http.StatusUnauthorized {
+		reason = "invalid_token"
+	}
+	service.RecordGatewayRejection(c, reason, statusCode)
 	codeStr := ""
 	if len(code) > 0 {
 		codeStr = string(code[0])

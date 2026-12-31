@@ -227,6 +227,10 @@ func pickDispatchChannel(group string, model string, retry int, filters []dto.Ch
 	for _, channel := range candidateChannels {
 		// A channel temporarily blocked after an upstream 429 is reserved for
 		// the recovery probe. It must never be selected for a real request.
+		if why:=AutomationRejection(channel.Id,false);why!=""{
+			req.Trace(channel.Id,"skip",why)
+			continue
+		}
 		if _, tried := excludedChannelIDs[channel.Id]; tried {
 			req.Trace(channel.Id, "skip", "already_tried")
 			continue
@@ -258,9 +262,10 @@ func pickDispatchChannel(group string, model string, retry int, filters []dto.Ch
 	for _, channel := range candidateChannels {
 		pricing := getChannelMonitorPricingInfo(channel, group, model)
 		dispatchCandidates = append(dispatchCandidates, MainFlowDispatchCandidate{
-			ChannelId:         channel.Id,
-			Group:             group,
-			ResponseTimeMs:    channel.ResponseTime,
+			ChannelId:      channel.Id,
+			Group:          group,
+			ResponseTimeMs: channel.ResponseTime,
+			Balance:        channel.Balance, BalanceUpdatedTime: channel.BalanceUpdatedTime,
 			ModelName:         model,
 			Weight:            channel.GetWeight(),
 			EffectivePriority: priorities[channel.Id],
@@ -350,13 +355,26 @@ func PickWeightedChannel(targetChannels []*Channel) (*Channel, error) {
 
 	// Calculate the total weight of all channels up to endIdx
 	totalWeight := sumWeight * smoothingFactor
+	var adjusted []int
+	if snapshot:=automationControlSnapshot.Load();snapshot!=nil && len(*snapshot)>0 {
+		adjusted=make([]int,len(targetChannels))
+		totalWeight=0
+		for i,channel:=range targetChannels {
+			adjusted[i]=automationWeight(channel.Id,channel.GetWeight()*smoothingFactor+smoothingAdjustment)
+			totalWeight+=adjusted[i]
+		}
+	}
 
 	// Generate a random value in the range [0, totalWeight)
 	randomWeight := rand.Intn(totalWeight)
 
 	// Find a channel based on its weight
-	for _, channel := range targetChannels {
-		randomWeight -= channel.GetWeight()*smoothingFactor + smoothingAdjustment
+	for i, channel := range targetChannels {
+		if adjusted!=nil{
+			randomWeight-=adjusted[i]
+		}else{
+			randomWeight -= channel.GetWeight()*smoothingFactor + smoothingAdjustment
+		}
 		if randomWeight < 0 {
 			return channel, nil
 		}

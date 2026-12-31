@@ -52,4 +52,22 @@ func TestGetDispatchHistoryReadsPersistedRequestEvents(t *testing.T) {
 	var invalid struct{ Success bool }
 	require.NoError(t, common.Unmarshal(bad.Body.Bytes(), &invalid))
 	assert.False(t, invalid.Success)
+	for _, query := range []string{"days=0", "days=31", "action=other", "group=A%0AB", "reason=" + strings.Repeat("r", 49)} {
+		bad = httptest.NewRecorder()
+		route.ServeHTTP(bad, httptest.NewRequest(http.MethodGet, "/history?"+query, nil))
+		require.NoError(t, common.Unmarshal(bad.Body.Bytes(), &invalid))
+		assert.False(t, invalid.Success, query)
+	}
+	filtered := httptest.NewRecorder()
+	route.ServeHTTP(filtered, httptest.NewRequest(http.MethodGet, "/history?action=reject&days=7&reason=user_rpm", nil))
+	var history struct {
+		Success bool                        `json:"success"`
+		Data    model.DispatchHistoryResult `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(filtered.Body.Bytes(), &history))
+	require.True(t, history.Success)
+	require.Len(t, history.Data.Traces, 1)
+	assert.Equal(t, "user_rpm", history.Data.Traces[0].Reason)
+	require.Len(t, history.Data.Trend, 1)
+	assert.Equal(t, int64(1), history.Data.Trend[0].Count)
 }

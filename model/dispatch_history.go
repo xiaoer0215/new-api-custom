@@ -16,7 +16,7 @@ import (
 const (
 	dispatchHistoryRetentionDays       = 30
 	dispatchHistoryQueueSize           = 4096
-	dispatchHistoryBatchSize           = 100
+	dispatchHistoryBatchSize           = 32 // stays under SQLite's 999-parameter limit
 	dispatchHistoryMaxRows             = 300
 	maxDispatchHistoryEventsPerRequest = 32
 	dispatchHistoryFlushInterval       = 250 * time.Millisecond
@@ -25,6 +25,7 @@ const (
 
 var dispatchHistoryActions = map[string]struct{}{
 	"select": {}, "switch": {}, "reject": {}, "finish": {},
+	"skip": {}, "queue": {}, "key": {}, "candidate": {}, "settle": {},
 }
 
 var dispatchHistoryReasons = map[string]struct{}{
@@ -35,6 +36,16 @@ var dispatchHistoryReasons = map[string]struct{}{
 	"user_rpm": {}, "model_rate": {}, "system_cpu_overloaded": {}, "system_memory_overloaded": {},
 	"system_disk_overloaded": {}, "other": {},
 	"success": {}, "failure": {}, "neutral": {},
+	"invalid_token": {}, "ip_restricted": {}, "access_denied": {}, "api_paused": {},
+	"insufficient_balance": {}, "token_quota": {}, "shared_state_unavailable": {},
+	"unsupported": {}, "manual_fuse": {}, "priority_blocked": {}, "lower_priority": {},
+	"already_tried": {}, "disabled_or_circuit": {}, "overflow": {}, "empty_circuit": {},
+	"flow_share": {}, "load_or_share": {}, "session_key": {}, "channel_key": {},
+	"group_strategy_stability": {}, "group_strategy_cost": {}, "group_strategy_value": {},
+	"scored": {}, "single_candidate": {},
+	"session_key_changed": {}, "session_key_unavailable": {}, "affinity_updated": {}, "recent_failure": {},
+	"stateful_session_binding_unavailable": {}, "strict_session_binding_unavailable": {},
+	"automation_block": {}, "automation_pause": {},
 }
 
 func normalizeDispatchHistoryReason(reason string) string {
@@ -57,6 +68,8 @@ type DispatchHistoryEvent struct {
 	ChannelID int    `json:"channel_id" gorm:"index"`
 	Action    string `json:"action" gorm:"size:16;index:idx_dispatch_history_action_time,priority:1"`
 	Reason    string `json:"reason" gorm:"size:48"`
+	DispatchDetails
+	LiveOnly bool `json:"live_only,omitempty" gorm:"-"`
 }
 
 type DispatchHistorySummary struct {
@@ -240,14 +253,15 @@ func dispatchHistoryEventFromTrace(event DispatchEvent) (DispatchHistoryEvent, b
 	}
 	reason := normalizeDispatchHistoryReason(event.Reason)
 	return DispatchHistoryEvent{
-		At:        event.At,
-		RequestID: sanitizeDispatchHistoryLabel(event.RequestID, 128),
-		NodeName:  sanitizeDispatchHistoryLabel(common.NodeName, 128),
-		Group:     sanitizeDispatchHistoryLabel(event.Group, 128),
-		Model:     sanitizeDispatchHistoryLabel(event.Model, 200),
-		ChannelID: max(event.ChannelID, 0),
-		Action:    event.Action,
-		Reason:    reason,
+		At:              event.At,
+		RequestID:       sanitizeDispatchHistoryLabel(event.RequestID, 128),
+		NodeName:        sanitizeDispatchHistoryLabel(common.NodeName, 128),
+		Group:           sanitizeDispatchHistoryLabel(event.Group, 128),
+		Model:           sanitizeDispatchHistoryLabel(event.Model, 200),
+		ChannelID:       max(event.ChannelID, 0),
+		Action:          event.Action,
+		Reason:          reason,
+		DispatchDetails: event.DispatchDetails,
 	}, true
 }
 
@@ -281,33 +295,129 @@ func ReadDispatchHistory(ctx context.Context, requestID string) ([]DispatchHisto
 }
 
 func readDispatchHistory(ctx context.Context, db *gorm.DB, requestID string, now time.Time) ([]DispatchHistorySummary, []DispatchHistoryEvent, error) {
+	result, err := queryDispatchHistory(ctx, db, DispatchHistoryFilter{RequestID: requestID}, now)
+	return result.Rejections, result.Traces, err
+}
+
+type DispatchHistoryFilter struct {
+	RequestID, Group, Reason string
+	Days                     int
+	RejectionsOnly           bool
+}
+
+type DispatchTrendPoint struct {
+	At    int64 `json:"at" gorm:"column:bucket_start"`
+	Count int64 `json:"count"`
+}
+
+type DispatchHistoryResult struct {
+	Rejections []DispatchHistorySummary `json:"rejections"`
+	Traces     []DispatchHistoryEvent   `json:"traces"`
+	Trend      []DispatchTrendPoint     `json:"trend,omitempty"`
+}
+
+func QueryDispatchHistory(ctx context.Context, filter DispatchHistoryFilter) (DispatchHistoryResult, error) {
+	return queryDispatchHistory(ctx, DB, filter, time.Now())
+}
+
+func queryDispatchHistory(ctx context.Context, db *gorm.DB, filter DispatchHistoryFilter, now time.Time) (DispatchHistoryResult, error) {
+	var result DispatchHistoryResult
 	if db == nil {
-		return nil, nil, gorm.ErrInvalidDB
+		return result, gorm.ErrInvalidDB
 	}
-	cutoff := now.Add(-dispatchHistoryRetentionDays * 24 * time.Hour).Unix()
+	if filter.Days < 1 || filter.Days > dispatchHistoryRetentionDays {
+		filter.Days = dispatchHistoryRetentionDays
+	}
+	cutoff := now.Add(-time.Duration(filter.Days) * 24 * time.Hour).Unix()
+	base := db.WithContext(ctx).Model(&DispatchHistoryEvent{}).Where("at >= ?", cutoff)
+	if filter.Group != "" {
+		base = base.Where(map[string]any{"group": filter.Group})
+	}
+	base = base.Session(&gorm.Session{})
+	// Older versions wrote a count-only row (channel_id=0) and sometimes
+	// a separate channel trace. Count the former only. New rows carry status.
+	rejected := base.Where("action = ? AND (channel_id = 0 OR http_status > 0)", "reject")
+	if filter.RejectionsOnly && filter.RequestID != "" {
+		rejected = rejected.Where("request_id = ?", filter.RequestID)
+	}
+	rejected = rejected.Session(&gorm.Session{})
 	var summaryRows []struct {
 		Reason string `gorm:"column:reason"`
 		Count  int64  `gorm:"column:count"`
 		LastAt int64  `gorm:"column:last_at"`
 	}
-	if err := db.WithContext(ctx).Model(&DispatchHistoryEvent{}).
+	if err := rejected.
 		Select("reason, COUNT(*) AS count, MAX(at) AS last_at").
-		Where("at >= ? AND action = ? AND channel_id = 0", cutoff, "reject").
 		Group("reason").Order("reason ASC").Scan(&summaryRows).Error; err != nil {
-		return nil, nil, err
+		return result, err
 	}
-	summaries := make([]DispatchHistorySummary, 0, len(summaryRows))
+	result.Rejections = make([]DispatchHistorySummary, 0, len(summaryRows))
 	for _, row := range summaryRows {
 		count := uint64(max(row.Count, 0))
-		summaries = append(summaries, DispatchHistorySummary{Reason: row.Reason, Count: count, LastAt: row.LastAt})
+		result.Rejections = append(result.Rejections, DispatchHistorySummary{Reason: row.Reason, Count: count, LastAt: row.LastAt})
 	}
-	query := db.WithContext(ctx).Where("at >= ? AND channel_id > 0", cutoff)
-	if requestID != "" {
-		query = query.Where("request_id = ?", requestID)
+	query := base.Where("channel_id > 0 OR request_id <> ''")
+	if filter.RejectionsOnly {
+		query = rejected
+		if filter.Reason != "" {
+			query = query.Where("reason = ?", filter.Reason)
+		}
+		// All supported databases implement integer remainder. Keep grouping
+		// in SQL so the trend is not truncated to the latest 300 detail rows.
+		bucket := "at - (at % 86400)"
+		if filter.Days == 1 {
+			bucket = "at - (at % 3600)"
+		}
+		query = query.Session(&gorm.Session{})
+		if err := query.Select(bucket + " AS bucket_start, COUNT(*) AS count").
+			Group(bucket).Order("bucket_start").Scan(&result.Trend).Error; err != nil {
+			return result, err
+		}
+	} else if filter.RequestID != "" {
+		query = query.Where("request_id = ?", filter.RequestID)
 	}
-	var events []DispatchHistoryEvent
-	if err := query.Order("at DESC, id DESC").Limit(dispatchHistoryMaxRows).Find(&events).Error; err != nil {
-		return nil, nil, err
+	if err := query.Order("at DESC, id DESC").Limit(dispatchHistoryMaxRows).Find(&result.Traces).Error; err != nil {
+		return result, err
 	}
-	return summaries, events, nil
+	if filter.RequestID != "" {
+		// Request-scoped lookup may race the asynchronous writer. Merge by
+		// occurrence, without dropping legitimate retries in the same second.
+		_, live := DispatchEvents(filter.RequestID)
+		type eventKey struct {
+			at             int64
+			channel        int
+			action, reason string
+		}
+		seen := make(map[eventKey]int, len(result.Traces))
+		for _, row := range result.Traces {
+			if row.NodeName == sanitizeDispatchHistoryLabel(common.NodeName, 128) {
+				seen[eventKey{row.At, row.ChannelID, row.Action, row.Reason}]++
+			}
+		}
+		var pending []DispatchHistoryEvent
+		for _, event := range live {
+			if len(pending)+len(result.Traces) >= dispatchHistoryMaxRows {
+				break
+			}
+			if event.At < cutoff || (filter.Group != "" && event.Group != filter.Group) ||
+				filter.RejectionsOnly && (event.Action != "reject" || filter.Reason != "" && filter.Reason != event.Reason) {
+				continue
+			}
+			row, ok := dispatchHistoryEventFromTrace(event)
+			if !ok {
+				continue
+			}
+			k := eventKey{row.At, row.ChannelID, row.Action, row.Reason}
+			if seen[k] > 0 {
+				seen[k]--
+				continue
+			}
+			row.LiveOnly = true
+			pending = append(pending, row)
+		}
+		if len(pending) > 0 {
+			result.Traces = append(pending, result.Traces...)
+		}
+	}
+	return result, nil
 }

@@ -8,6 +8,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDispatchTuningValidation(t *testing.T) {
+	p := DefaultDispatchPolicy()
+	tuning := DispatchGroupTuning{LatencyMultiple: 2.5, MinSuccess: 98, PriceTolerance: 0, Weights: DispatchScoreWeights{Capacity: 80, Cost: 20}}
+	p.GroupTuning = map[string]DispatchGroupTuning{"A": tuning}
+	require.NoError(t, p.Validate())
+	for _, invalid := range []DispatchGroupTuning{
+		{LatencyMultiple: .99, Weights: tuning.Weights},
+		{LatencyMultiple: 2, MinSuccess: 101, Weights: tuning.Weights},
+		{LatencyMultiple: 2, PriceTolerance: -1, Weights: tuning.Weights},
+		{LatencyMultiple: 2, Weights: DispatchScoreWeights{Capacity: 99}},
+		{LatencyMultiple: 2, Weights: DispatchScoreWeights{Capacity: 101, Cost: -1}},
+	} {
+		p.GroupTuning["A"] = invalid
+		assert.Error(t, p.Validate())
+	}
+}
+
 func TestDispatchPolicyGroupStrategyDefaultsAndValidation(t *testing.T) {
 	policy := DefaultDispatchPolicy()
 	assert.Equal(t, DispatchGroupStrategyValue, policy.StrategyForGroup("new-group"))

@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 
-import type { DispatchPolicy } from './dispatch-api'
+import type { DispatchGroupTuning, DispatchPolicy } from './dispatch-api'
 import type { ChannelMonitorSettings } from './types'
 
 export function NumberField(props: {
@@ -72,6 +72,112 @@ export function Toggle(props: {
         disabled={props.disabled}
         onCheckedChange={props.onChange}
       />
+    </div>
+  )
+}
+
+const preset: DispatchGroupTuning = {
+  latency_multiple: 3,
+  min_success: 0,
+  price_tolerance: 1,
+  weights: {
+    success: 25,
+    capacity: 20,
+    first_byte: 15,
+    throughput: 10,
+    completion: 10,
+    cache: 5,
+    queue: 5,
+    cost: 5,
+    balance: 5,
+  },
+}
+
+function GroupScoring({
+  value,
+  disabled,
+  onChange,
+}: {
+  value?: DispatchGroupTuning
+  disabled: boolean
+  onChange: (value?: DispatchGroupTuning) => void
+}) {
+  const { t } = useTranslation()
+  const total = value && Object.values(value.weights).reduce((a, b) => a + b, 0)
+  const labels = {
+    success: t('Success rate'),
+    capacity: t('Spare capacity'),
+    first_byte: t('First token'),
+    throughput: t('Throughput'),
+    completion: t('Stream completion'),
+    cache: t('Cache hit rate'),
+    queue: t('Queue length'),
+    cost: t('Upstream cost'),
+    balance: t('Balance'),
+  }
+  return (
+    <div className='border-t pt-1'>
+      <Toggle
+        label={t('Customize group scoring')}
+        checked={!!value}
+        disabled={disabled}
+        onChange={(on) => onChange(on ? preset : undefined)}
+      />
+      {value && (
+        <fieldset className='min-w-0 space-y-3 pb-1' disabled={disabled}>
+          <div className='grid gap-3 @xl:grid-cols-3'>
+            {(
+              [
+                ['latency_multiple', t('Latency limit (× fastest)'), 1],
+                ['min_success', t('Target success rate (%)'), 0],
+                ['price_tolerance', t('Price tolerance (%)'), 0],
+              ] as const
+            ).map(([key, label, min]) => (
+              <NumberField
+                key={key}
+                label={label}
+                min={min}
+                max={100}
+                decimal
+                value={value[key]}
+                onChange={(next) => onChange({ ...value, [key]: next })}
+              />
+            ))}
+          </div>
+          <p className='text-muted-foreground text-xs'>
+            {t(
+              'If no channel meets the target, use health scores. Missing cost and balance are neutral.'
+            )}
+          </p>
+          <div className='flex flex-wrap items-center justify-between gap-2 text-xs font-medium'>
+            <span>{t('Score weights (%)')}</span>
+            <span
+              className={
+                total === 100 ? 'text-muted-foreground' : 'text-destructive'
+              }
+              role={total === 100 ? 'status' : 'alert'}
+            >
+              {Number.isFinite(total) ? total : '—'} / 100
+            </span>
+          </div>
+          <div className='grid grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-5'>
+            {(Object.keys(labels) as (keyof typeof labels)[]).map((key) => (
+              <NumberField
+                key={key}
+                label={labels[key]}
+                max={100}
+                value={value.weights[key]}
+                onChange={(next) =>
+                  onChange({
+                    ...value,
+                    weights: { ...value.weights, [key]: next },
+                  })
+                }
+              />
+            ))}
+          </div>
+        </fieldset>
+      )}
     </div>
   )
 }
@@ -226,6 +332,23 @@ export function DispatchOptions(props: {
           <p className='text-muted-foreground rounded-md border border-dashed px-3 py-4 text-sm'>
             {t('No groups are available to configure.')}
           </p>
+        )}
+        {activeGroup && (
+          <GroupScoring
+            key={activeGroup}
+            disabled={props.disabled}
+            value={
+              p.group_tuning && Object.hasOwn(p.group_tuning, activeGroup)
+                ? p.group_tuning[activeGroup]
+                : undefined
+            }
+            onChange={(value) => {
+              const group_tuning = { ...p.group_tuning }
+              if (value) group_tuning[activeGroup] = value
+              else delete group_tuning[activeGroup]
+              props.onChange({ ...p, group_tuning })
+            }}
+          />
         )}
       </section>
       <div className='grid gap-x-8 @2xl:grid-cols-2 @5xl:grid-cols-3'>

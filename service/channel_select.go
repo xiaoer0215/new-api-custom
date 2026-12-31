@@ -485,6 +485,7 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 		if session != "" && RequestPolicy(c).SessionMode == "prefer" {
 			if failed, ok, _ := recentDispatchFailures.Get(session); ok && (!found || failed == preferredChannelID) && !HasResponsesContinuation(c) {
 				retry.avoidChannelID = failed
+				dispatch.Trace(failed, "skip", "recent_failure")
 				found = false
 			}
 		}
@@ -518,7 +519,8 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 			if affinityUsable && dispatch != nil {
 				dispatch.Group = selectGroup
 				if reason := dispatch.Admit(preferred.Id, true); reason != "" {
-					if reason == "canceled" || HasResponsesContinuation(c) || RequestPolicy(c).SessionMode == "strict" {
+					if reason == "canceled" || RelayOutputStarted(c) || HasResponsesContinuation(c) || RequestPolicy(c).SessionMode == "strict" {
+						channel = nil
 						return nil, selectGroup, dispatchLimitError(reason)
 					}
 					channel = nil
@@ -535,15 +537,23 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 			if !affinityUsable && dispatch != nil {
 				dispatch.Trace(preferredChannelID, "skip", "affinity_unavailable")
 			}
-			if !affinityUsable && HasResponsesContinuation(c) {
+			if !affinityUsable && (RelayOutputStarted(c) || HasResponsesContinuation(c)) {
+				if dispatch != nil {
+					dispatch.BlockedReason = "stateful_session_binding_unavailable"
+				}
 				return nil, "", &ChannelSelectError{StatusCode: http.StatusServiceUnavailable, Message: "stateful_session_binding_unavailable"}
 			}
 			// A temporary circuit must not drop a strict binding for the next request.
 			if !affinityUsable && RequestPolicy(c).SessionMode == "strict" {
+				if dispatch != nil {
+					dispatch.BlockedReason = "strict_session_binding_unavailable"
+				}
 				return nil, "", &ChannelSelectError{StatusCode: http.StatusServiceUnavailable, Message: "strict_session_binding_unavailable"}
 			}
 			if !affinityUsable && !circuitOpen && !ShouldKeepChannelAffinityOnChannelDisabled() {
-				ClearCurrentChannelAffinityCache(c)
+				// Replace the disabled binding atomically after the new attempt
+				// succeeds. A failed fallback must not erase the old owner.
+				c.Set(ginKeyReplaceDisabledAffinity, true)
 			}
 		}
 	}
@@ -596,7 +606,7 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 
 // ReusableDispatchChannel checks live restrictions even for an existing binding.
 func ReusableDispatchChannel(channel *model.Channel, modelName string) bool {
-	if channel == nil || channel.Status != common.ChannelStatusEnabled {
+	if channel == nil || channel.Status != common.ChannelStatusEnabled || model.AutomationRejection(channel.Id,true)!="" {
 		return false
 	}
 	_, fused := model.GetChannelManualFuseState(channel.Id)

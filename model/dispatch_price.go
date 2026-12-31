@@ -20,19 +20,26 @@ import (
 // Price holds are independent of the channel's status, manual fuse and balance
 // holds. A successful probe may release only its own hold.
 type DispatchPriceState struct {
-	ChannelID int    `gorm:"primaryKey;autoIncrement:false"`
-	Source    string `gorm:"size:64"`
-	Rate      *float64
-	SampledAt int64
-	CheckedAt int64
-	NextCheck int64
-	Status    string `gorm:"size:20"`
-	Blocked   bool
+	ChannelID  int    `gorm:"primaryKey;autoIncrement:false"`
+	Source     string `gorm:"size:64"`
+	Rate       *float64
+	Basis      string `gorm:"size:16"`
+	BasisSince int64
+	Margin     *float64
+	Calls      int
+	SampledAt  int64
+	CheckedAt  int64
+	NextCheck  int64
+	Status     string `gorm:"size:20"`
+	Blocked    bool
 }
 
 type DispatchPriceReading struct {
 	ChannelID int      `json:"channel_id"`
 	Rate      *float64 `json:"rate"`
+	Basis     string   `json:"basis,omitempty"`
+	Margin    *float64 `json:"margin,omitempty"`
+	Calls     int      `json:"calls,omitempty"`
 	Threshold float64  `json:"threshold"`
 	At        int64    `json:"at"`
 	Status    string   `json:"status"`
@@ -64,18 +71,37 @@ func DispatchPriceSource(ch *Channel) string {
 	return hex.EncodeToString(common.Sha256Raw([]byte(protocol + "\n" + base + "\n" + ch.GetSetting().Proxy + "\n" + key)))
 }
 
+func dispatchBillSource(ch *Channel) string {
+	return hex.EncodeToString(common.Sha256Raw([]byte(strconv.Itoa(ch.Type) + "\n" + ch.GetBaseURL() + "\n" + ch.Key)))
+}
+
 func (s DispatchPriceState) reading(id int, limit operation_setting.DispatchLimit, enabled bool, now int64) DispatchPriceReading {
+	if limit.PriceBasis != s.Basis {
+		s = DispatchPriceState{}
+	}
 	r := DispatchPriceReading{ChannelID: id, Rate: s.Rate, Threshold: limit.MaxRate, At: s.SampledAt, Status: s.Status}
+	hasValue := r.Rate != nil
+	if limit.PriceBasis != "" {
+		r.Basis, r.Margin, r.Calls, r.Threshold = limit.PriceBasis, s.Margin, s.Calls, 0
+		if limit.PriceBasis == "margin" {
+			r.Threshold = limit.MinMargin
+		}
+		hasValue = r.Margin != nil
+	}
 	if r.Status == "" {
 		r.Status = "unknown"
 	}
-	if r.Status == "current" && (r.Rate == nil || r.At <= 0 || r.At > now || now-r.At > dispatchPriceFreshSeconds) {
+	if r.Status == "current" && (!hasValue || r.At <= 0 || r.At > now || now-r.At > dispatchPriceFreshSeconds) {
 		r.Status = "stale"
 	}
-	if !enabled || limit.MaxRate <= 0 {
+	if !enabled || !limit.HasPriceGuard() {
 		return r
 	}
-	r.Alert = r.Status == "current" && *r.Rate > limit.MaxRate
+	if limit.PriceBasis != "" {
+		r.Alert = r.Status == "current" && *r.Margin < r.Threshold-1e-9
+	} else {
+		r.Alert = r.Status == "current" && *r.Rate > limit.MaxRate
+	}
 	r.Blocked = limit.PriceBlock && (r.Alert || (s.Blocked && (!limit.AutoResume || r.Status != "current")))
 	return r
 }
@@ -87,7 +113,7 @@ func DispatchPriceBlocked(policy *operation_setting.DispatchPolicy, channelID in
 		return false
 	}
 	limit := policy.Channels[strconv.Itoa(channelID)]
-	if !limit.PriceBlock || limit.MaxRate <= 0 {
+	if !limit.PriceBlock || !limit.HasPriceGuard() {
 		return false
 	}
 	dispatchPrices.RLock()
@@ -104,7 +130,7 @@ func DispatchPriceSnapshot(policy *operation_setting.DispatchPolicy) []DispatchP
 	now := time.Now().Unix()
 	dispatchPrices.RLock()
 	for key, limit := range policy.Channels {
-		if limit.MaxRate <= 0 {
+		if !limit.HasPriceGuard() {
 			continue
 		}
 		id, _ := strconv.Atoi(key)
@@ -130,7 +156,7 @@ func RefreshDispatchPrices(ctx context.Context, policy *operation_setting.Dispat
 	}
 	ids := make([]int, 0, len(rows))
 	for _, s := range rows {
-		if policy.Enabled && policy.PriceEnabled && policy.Channels[strconv.Itoa(s.ChannelID)].MaxRate > 0 {
+		if policy.Enabled && policy.PriceEnabled && policy.Channels[strconv.Itoa(s.ChannelID)].HasPriceGuard() {
 			ids = append(ids, s.ChannelID)
 		}
 	}
@@ -142,7 +168,12 @@ func RefreshDispatchPrices(ctx context.Context, policy *operation_setting.Dispat
 			return err
 		}
 		for i := range channels {
-			sources[channels[i].Id] = DispatchPriceSource(&channels[i])
+			id := channels[i].Id
+			if policy.Channels[strconv.Itoa(id)].PriceBasis != "" {
+				sources[id] = dispatchBillSource(&channels[i])
+			} else {
+				sources[id] = DispatchPriceSource(&channels[i])
+			}
 		}
 		ids = ids[n:]
 	}
@@ -150,7 +181,7 @@ func RefreshDispatchPrices(ctx context.Context, policy *operation_setting.Dispat
 	for _, s := range rows {
 		source, ok := sources[s.ChannelID]
 		limit := policy.Channels[strconv.Itoa(s.ChannelID)]
-		valid := ok && s.Source == source
+		valid := ok && s.Source == source && s.Basis == limit.PriceBasis
 		hold := valid && s.reading(s.ChannelID, limit, true, now).Blocked
 		if s.Blocked != hold {
 			if err := DB.WithContext(ctx).Model(&DispatchPriceState{}).Where("channel_id = ? AND checked_at = ?", s.ChannelID, s.CheckedAt).Update("blocked", hold).Error; err != nil {
@@ -188,7 +219,7 @@ func RecordDispatchPrice(ctx context.Context, ch *Channel, rate *float64, status
 	defer dispatchPriceWriter.Unlock()
 	policy := operation_setting.GetDispatchPolicy()
 	limit := policy.Channels[strconv.Itoa(ch.Id)]
-	if !policy.Enabled || !policy.PriceEnabled || limit.MaxRate <= 0 {
+	if !policy.Enabled || !policy.PriceEnabled || limit.MaxRate <= 0 || limit.PriceBasis != "" {
 		return nil
 	}
 	source := DispatchPriceSource(ch)
@@ -208,7 +239,7 @@ func RecordDispatchPrice(ctx context.Context, ch *Channel, rate *float64, status
 		if err := tx.Where("channel_id = ?", ch.Id).Limit(1).Find(&s).Error; err != nil {
 			return err
 		}
-		if s.Source != source {
+		if s.Source != source || s.Basis != "" {
 			s = DispatchPriceState{}
 		}
 		before = s.Blocked

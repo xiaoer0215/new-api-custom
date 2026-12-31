@@ -991,7 +991,7 @@ func executeTaskSubmissionWith(
 			if attempt == 0 {
 				if d := service.CurrentChannelDispatch(c); d != nil && d.AdmittedID != channel.Id {
 					if setupErr := service.AdmitSelectedChannel(c, channel.Id, relayInfo.OriginModelName); setupErr != nil {
-						service.RecordDispatchReject(c, "setup_failed")
+						service.RecordDispatchReject(c, "setup_failed", setupErr.StatusCode)
 						taskErr = service.TaskErrorWrapperLocal(setupErr.Err, "setup_locked_channel_failed", setupErr.StatusCode)
 						break
 					}
@@ -999,7 +999,7 @@ func executeTaskSubmissionWith(
 			}
 			if attempt > 0 {
 				if setupErr := middleware.SetupContextForSelectedChannel(c, channel, relayInfo.OriginModelName); setupErr != nil {
-					service.RecordDispatchReject(c, "setup_failed")
+					service.RecordDispatchReject(c, "setup_failed", setupErr.StatusCode)
 					taskErr = service.TaskErrorWrapperLocal(setupErr.Err, "setup_locked_channel_failed", setupErr.StatusCode)
 					break
 				}

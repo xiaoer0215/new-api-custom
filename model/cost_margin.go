@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -38,6 +39,14 @@ type CostMarginItem struct {
 	Commission  *float64             `json:"commission"`
 	CostBatch   *CostMarginCostBatch `json:"cost_batch,omitempty"`
 	Portions    []CostMarginPortion  `json:"portions"`
+	CostReason  string               `json:"cost_reason,omitempty"`
+	SampledAt   int64                `json:"cost_sampled_at,omitempty"`
+	RequestID   string               `json:"request_id,omitempty"`
+	Input       int                  `json:"prompt_tokens"`
+	Output      int                  `json:"completion_tokens"`
+	Response    string               `json:"response_status,omitempty"`
+	Attempts    []int                `json:"attempt_channels,omitempty"`
+	Events      []CostMarginEvent    `json:"request_events,omitempty"`
 }
 
 type CostMarginCostBatch struct {
@@ -274,6 +283,64 @@ func formatMarginBatchID(id int) string {
 	return fmt.Sprintf("%d", id)
 }
 
+func marginAllocations(ctx context.Context, batchLogs []Log) (map[int]costMarginAllocation, error) {
+	// Replay wallet events once per user. Retain only the requested page's
+	// portions and skip already exhausted batches for subsequent events.
+	userIDs := make([]int, 0, len(batchLogs))
+	selected := make(map[int]struct{}, len(batchLogs))
+	through := make(map[int]int64)
+	for _, entry := range batchLogs {
+		if _, exists := through[entry.UserId]; !exists {
+			userIDs = append(userIDs, entry.UserId)
+		}
+		through[entry.UserId] = max(through[entry.UserId], entry.CreatedAt)
+		selected[entry.Id] = struct{}{}
+	}
+	allocations := make(map[int]costMarginAllocation, len(batchLogs))
+	for chunk := range slices.Chunk(userIDs, 500) {
+		var maxAt int64
+		for _, id := range chunk {
+			maxAt = max(maxAt, through[id])
+		}
+		funding, payers, err := loadMarginFunding(ctx, chunk, maxAt)
+		if err != nil {
+			return nil, err
+		}
+		histories, err := marginWalletHistory(ctx, chunk, maxAt)
+		if err != nil {
+			return nil, err
+		}
+		for userID, history := range histories {
+			batches, payer := funding[userID], payers[userID]
+			for _, debit := range history {
+				if debit.CreatedAt > through[userID] {
+					break
+				}
+				for len(batches) > 0 && batches[0].remaining == 0 {
+					batches = batches[1:]
+				}
+				if _, include := selected[debit.LogID]; !include {
+					// Earlier spending only affects the FIFO cursor. Avoid
+					// formatting or allocating history that won't be returned.
+					left := debit.Quota
+					for len(batches) > 0 && left > 0 && batches[0].createdAt <= debit.CreatedAt {
+						used := min(left, batches[0].remaining)
+						left -= used
+						batches[0].remaining -= used
+						if batches[0].remaining == 0 {
+							batches = batches[1:]
+						}
+					}
+					continue
+				}
+				parts, commission, known := allocateMarginQuota(batches, debit.Quota, common.QuotaPerUnit, debit.CreatedAt, payer.knowsNoCommissionAt(debit.CreatedAt))
+				allocations[debit.LogID] = costMarginAllocation{parts, commission, known}
+			}
+		}
+	}
+	return allocations, nil
+}
+
 // GetCostMargin returns consume logs in [start,end), newest first. Pagination
 // uses an immutable log ID cursor and does not alter FIFO allocation state.
 func GetCostMargin(ctx context.Context, start, end int64, beforeID int) (*CostMarginPage, error) {
@@ -420,60 +487,14 @@ func GetCostMargin(ctx context.Context, start, end int64, beforeID int) (*CostMa
 	if err != nil {
 		return nil, err
 	}
-
-	// Replay wallet events once per user. Retain only the requested page's
-	// portions and skip already exhausted batches for subsequent events.
-	userIDs := make([]int, 0, len(batchLogs))
-	selected := make(map[int]struct{}, len(batchLogs))
-	through := make(map[int]int64)
-	for _, entry := range batchLogs {
-		if _, exists := through[entry.UserId]; !exists {
-			userIDs = append(userIDs, entry.UserId)
-		}
-		through[entry.UserId] = max(through[entry.UserId], entry.CreatedAt)
-		selected[entry.Id] = struct{}{}
+	events, err := marginRequestEvents(ctx, batchLogs)
+	if err != nil {
+		return nil, err
 	}
-	allocations := make(map[int]costMarginAllocation, len(batchLogs))
-	for chunk := range slices.Chunk(userIDs, 500) {
-		var maxAt int64
-		for _, id := range chunk {
-			maxAt = max(maxAt, through[id])
-		}
-		funding, payers, err := loadMarginFunding(ctx, chunk, maxAt)
-		if err != nil {
-			return nil, err
-		}
-		histories, err := marginWalletHistory(ctx, chunk, maxAt)
-		if err != nil {
-			return nil, err
-		}
-		for userID, history := range histories {
-			batches, payer := funding[userID], payers[userID]
-			for _, debit := range history {
-				if debit.CreatedAt > through[userID] {
-					break
-				}
-				for len(batches) > 0 && batches[0].remaining == 0 {
-					batches = batches[1:]
-				}
-				if _, include := selected[debit.LogID]; !include {
-					// Earlier spending only affects the FIFO cursor. Avoid
-					// formatting or allocating history that won't be returned.
-					left := debit.Quota
-					for len(batches) > 0 && left > 0 && batches[0].createdAt <= debit.CreatedAt {
-						used := min(left, batches[0].remaining)
-						left -= used
-						batches[0].remaining -= used
-						if batches[0].remaining == 0 {
-							batches = batches[1:]
-						}
-					}
-					continue
-				}
-				parts, commission, known := allocateMarginQuota(batches, debit.Quota, common.QuotaPerUnit, debit.CreatedAt, payer.knowsNoCommissionAt(debit.CreatedAt))
-				allocations[debit.LogID] = costMarginAllocation{parts, commission, known}
-			}
-		}
+
+	allocations, err := marginAllocations(ctx, batchLogs)
+	if err != nil {
+		return nil, err
 	}
 	for _, log := range batchLogs {
 		channel := channels[log.ChannelId]
@@ -493,14 +514,35 @@ func GetCostMargin(ctx context.Context, start, end int64, beforeID int) (*CostMa
 		if channel != nil {
 			item.ChannelName = channel.Name
 		}
-		if batch, ok := costBatches[log.Id]; ok && !batch.ContainsTest {
-			item.CostBatch = &CostMarginCostBatch{
-				ID:           batch.ID,
-				FirstID:      batch.FirstLogID,
-				LastID:       batch.LastLogID,
-				Calls:        batch.Calls,
-				Cost:         batch.Cost,
-				CrossChannel: batch.CrossChannel,
+		details := marginResponseInfo(log.Other)
+		item.RequestID, item.Input, item.Output = log.RequestId, log.PromptTokens, log.CompletionTokens
+		item.Response = details.status()
+		if len(details.Admin.Channels) > 1 {
+			for _, raw := range details.Admin.Channels {
+				if id, err := strconv.Atoi(raw); err == nil && id > 0 {
+					item.Attempts = append(item.Attempts, id)
+				}
+			}
+		}
+		if log.RequestId != "" {
+			item.Events = events[marginRequestKey{log.UserId, log.RequestId}]
+		}
+		if cost != nil {
+			item.SampledAt = details.Admin.SampledAt
+		}
+		if batch, ok := costBatches[log.Id]; ok && cost == nil {
+			item.SampledAt = batch.SampledAt
+			if batch.ContainsTest {
+				item.CostReason = "channel_test"
+			} else {
+				item.CostBatch = &CostMarginCostBatch{
+					ID:           batch.ID,
+					FirstID:      batch.FirstLogID,
+					LastID:       batch.LastLogID,
+					Calls:        batch.Calls,
+					Cost:         batch.Cost,
+					CrossChannel: batch.CrossChannel,
+				}
 			}
 		}
 		allocation, ok := allocations[log.Id]
@@ -511,6 +553,9 @@ func GetCostMargin(ctx context.Context, start, end int64, beforeID int) (*CostMa
 			}
 		}
 		page.Items = append(page.Items, item)
+	}
+	if err := attachMarginIntervalReasons(ctx, page.Items); err != nil {
+		return nil, err
 	}
 	return page, nil
 }

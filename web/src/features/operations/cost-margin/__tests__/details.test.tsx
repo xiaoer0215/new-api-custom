@@ -50,6 +50,71 @@ const pending: Entry = {
 const data = report({ items: [pending, call], earliest: 0 }, today)
 
 describe('margin details', () => {
+  it('keeps the recorded cost evidence separate from the current channel failure', async () => {
+    const item: Entry = {
+      ...call,
+      cost: null,
+      source: 'unknown',
+      cost_reason: 'channel_test',
+      cost_sampled_at: call.created_at + 10,
+      request_id: 'request-314',
+      attempt_channels: [3, 12],
+      response_status: 'client_gone',
+      request_events: [
+        {
+          id: 89,
+          at: call.created_at - 2,
+          channel_id: 3,
+          kind: 'empty_response',
+        },
+        {
+          id: 92,
+          at: call.created_at + 5,
+          channel_id: 12,
+          kind: 'refund',
+          refund: 0.12,
+        },
+      ],
+    }
+    const result = report(
+      {
+        items: [item],
+        earliest: 0,
+        channelSamples: [
+          {
+            channel_id: 12,
+            channel_name: 'Example',
+            status: 'failed',
+            http_code: 429,
+            checked_at: call.created_at + 60,
+            retry_at: call.created_at + 300,
+          },
+        ],
+      },
+      today
+    )
+    render(
+      <MarginDetails
+        data={result}
+        search={{ panel: 'detail', call: 90 }}
+        change={vi.fn()}
+      />
+    )
+    const sheet = within(await screen.findByRole('dialog', { name: /ID 7/ }))
+    expect(sheet.getByText('Channel test traffic')).toBeVisible()
+    expect(sheet.getByText(/Cost sample time/)).toBeVisible()
+    expect(sheet.getByText(/request-314/)).toBeVisible()
+    expect(sheet.getByText(/#3 → #12/)).toBeVisible()
+    expect(sheet.getByText(/Empty upstream response/)).toHaveTextContent(
+      'Upstream cost —'
+    )
+    expect(sheet.getByText('Client disconnected')).toBeVisible()
+    expect(sheet.getByText(/Refund.*0.12/)).toBeVisible()
+    expect(sheet.getByText('Latest channel check')).toBeVisible()
+    expect(sheet.getByText(/HTTP 429/)).toBeVisible()
+    expect(sheet.getByText(/Earliest retry/)).toBeVisible()
+  })
+
   it('does not combine all spend with the margin for a subset of calls', () => {
     render(<MarginDetails data={data} search={{}} change={vi.fn()} />)
     const row = within(screen.getByRole('row', { name: /ID 7/ }))

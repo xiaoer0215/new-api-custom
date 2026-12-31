@@ -120,6 +120,7 @@ import type {
   AdminAffiliateRecord,
   AdminAffiliateTotalRankingItem,
 } from '../wallet/types'
+import { AffiliateCampaigns } from './affiliate-campaigns'
 import { AffiliateDashboard } from './affiliate-dashboard'
 import { UnbindInviteRelation } from './unbind-invite-relation'
 import { WithdrawalAmount } from './withdrawal-amount'
@@ -1376,6 +1377,7 @@ function AffiliateManagementPage({
                         <div className='text-xs font-normal text-slate-400'>
                           ID: {row.user_id}
                         </div>
+                        <AffiliateCampaigns adminUserId={row.user_id} />
                       </TableCell>
                       <TableCell>{formatCommissionRule(row)}</TableCell>
                       <TableCell>{row.invite_count}</TableCell>
@@ -2956,6 +2958,7 @@ function AffiliateManagementPage({
                             <div className='text-xs font-normal text-slate-400'>
                               ID: {row.user_id}
                             </div>
+                            <AffiliateCampaigns adminUserId={row.user_id} />
                           </TableCell>
                           <TableCell>{formatCommissionRule(row)}</TableCell>
                           <TableCell>{row.invite_count}</TableCell>

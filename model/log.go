@@ -852,6 +852,41 @@ func CountOldLog(ctx context.Context, targetTimestamp int64) (int64, error) {
 	return total, nil
 }
 
+// PreviewOldLogs estimates the serialized payload, not filesystem space.
+// Read a bounded sample through the same filter as the cleanup worker.
+func PreviewOldLogs(ctx context.Context, targetTimestamp int64) (int64, int64, error) {
+	total, err := CountOldLog(ctx, targetTimestamp)
+	if err != nil || total == 0 {
+		return total, 0, err
+	}
+	rows, err := LOG_DB.WithContext(ctx).Model(&Log{}).Where("created_at < ?", targetTimestamp).
+		Order("created_at DESC").Limit(64).Rows()
+	if err != nil {
+		return 0, 0, err
+	}
+	defer rows.Close()
+	var size, samples int64
+	for rows.Next() {
+		var row Log
+		if err := LOG_DB.ScanRows(rows, &row); err != nil {
+			return 0, 0, err
+		}
+		encoded, err := common.Marshal(&row)
+		if err != nil {
+			return 0, 0, err
+		}
+		size += int64(len(encoded)) + 1
+		samples++
+	}
+	if err := rows.Err(); err != nil {
+		return 0, 0, err
+	}
+	if samples == 0 {
+		return 0, 0, nil
+	}
+	return total, (size / samples) * total, nil
+}
+
 func DeleteOldLogBatch(ctx context.Context, targetTimestamp int64, limit int) (int64, error) {
 	if err := ValidateLogCleanupTarget(targetTimestamp); err != nil {
 		return 0, err

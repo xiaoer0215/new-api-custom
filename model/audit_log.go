@@ -50,6 +50,7 @@ type AuditLogFilter struct {
 	UserId          int
 	Username        string
 	Category        string
+	Actions         []string
 	TokenRef        string
 	ExcludeTokenRef string
 	RequestId       string
@@ -157,6 +158,9 @@ func GetAuditLogs(filter AuditLogFilter, start, limit, viewerRole int) ([]*Audit
 	}
 	if filter.Category != "" {
 		query = query.Where("category = ?", filter.Category)
+	}
+	if len(filter.Actions) > 0 {
+		query = query.Where("action IN ?", filter.Actions)
 	}
 	if filter.TokenRef != "" {
 		query = query.Where("token_ref = ?", filter.TokenRef)

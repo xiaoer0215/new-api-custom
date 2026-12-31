@@ -88,6 +88,41 @@ export const getUserLogStats = (
   params: Omit<GetLogStatsParams, 'username' | 'channel'> = {}
 ) => fetchLogStats('/api/log', params, false)
 
+export type LogExportJob = {
+  id: string
+  status: 'running' | 'succeeded' | 'failed' | 'canceled'
+  created_at: number
+  expires_at?: number
+  processed: number
+  total: number
+  error?: string
+  filter: GetLogsParams & { start_timestamp: number; end_timestamp: number }
+}
+
+export async function listLogExports(isAdmin: boolean) {
+  const { data } = await api.get<{ success: boolean; data: LogExportJob[] }>(
+    `${buildApiPath('/api/log', isAdmin)}/export/tasks`
+  )
+  if (!data.success) throw createServerError(data)
+  return data.data
+}
+
+export async function createLogExport(isAdmin: boolean, params: GetLogsParams) {
+  const { data } = await api.post(
+    `${buildApiPath('/api/log', isAdmin)}/export/tasks`,
+    null,
+    { params }
+  )
+  if (!data.success) throw createServerError(data)
+}
+
+export async function cancelLogExport(isAdmin: boolean, id: string) {
+  const { data } = await api.delete(
+    `${buildApiPath('/api/log', isAdmin)}/export/tasks/${encodeURIComponent(id)}`
+  )
+  if (!data.success) throw createServerError(data)
+}
+
 /**
  * Stream the logs matching params, newest first. The server sends one JSON
  * log per line and ends with an API response object; a stream that ends
@@ -96,13 +131,19 @@ export const getUserLogStats = (
 export async function exportLogs(
   params: GetLogsParams,
   isAdmin: boolean,
-  options: { signal: AbortSignal; onLog: (log: UsageLog) => void }
+  options: {
+    signal: AbortSignal
+    onLog: (log: UsageLog) => void
+    taskId?: string
+  }
 ): Promise<number> {
   const queryParams = buildQueryParams(
     params as unknown as Record<string, unknown>
   )
   const response = await fetch(
-    `${buildApiPath('/api/log', isAdmin)}/export?${queryParams}`,
+    options.taskId
+      ? `${buildApiPath('/api/log', isAdmin)}/export/tasks/${encodeURIComponent(options.taskId)}`
+      : `${buildApiPath('/api/log', isAdmin)}/export?${queryParams}`,
     {
       credentials: 'include',
       headers: await getFreshAuthHeaders(),

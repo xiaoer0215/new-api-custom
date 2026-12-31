@@ -82,6 +82,7 @@ import {
 } from './model-ratio-table-columns'
 import { PriceChangeCard } from './price-change-diff'
 import { type ModelPricingIssue, useModelPricingIssues } from './pricing-issues'
+import { PricingReviewDialog } from './pricing-review-dialog'
 
 type ModelRatioVisualEditorProps = {
   savedModelPrice: string
@@ -835,12 +836,22 @@ const ModelRatioVisualEditorComponent = forwardRef<
               },
             ]}
             preActions={
-              filterMode === 'unset' ? undefined : (
-                <Button onClick={handleAdd}>
-                  <Plus data-icon='inline-start' />
-                  {t('Add model')}
-                </Button>
-              )
+              <>
+                <PricingReviewDialog
+                  onEdit={(name) =>
+                    handleEdit(
+                      models.find((row) => row.name === name) ??
+                        buildModelRow(name)
+                    )
+                  }
+                />
+                {filterMode !== 'unset' && (
+                  <Button onClick={handleAdd}>
+                    <Plus data-icon='inline-start' />
+                    {t('Add model')}
+                  </Button>
+                )}
+              </>
             }
           />
 

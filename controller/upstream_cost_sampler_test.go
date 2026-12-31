@@ -91,6 +91,67 @@ func TestUpstreamCostSampleGateSharesSameKeyAndSeparatesDifferentKeys(t *testing
 	assert.Equal(t, int32(2), polls.Load(), "a different key must not be held by the first key's gate")
 }
 
+func TestCostMarginShowsLatestSamplingFailureWithoutPollingOrExposingSecrets(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			db := setupUpstreamCostSamplerDB(t)
+			var polls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				polls.Add(1)
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte("private-upstream-message"))
+			}))
+			defer server.Close()
+			channel := createSub2APIUsageChannel(t, db, 41, server.URL, "private-sampling-key")
+			createSub2APIUsageChannel(t, db, 42, server.URL, "private-sampling-key")
+			resetUpstreamCostSampleGate(t, &channel)
+			ctx := context.Background()
+			_, err := sampleChannelUpstreamCostLocked(ctx, &channel, time.Now(), true)
+			require.Error(t, err)
+			rows, err := marginChannelDiagnostics(ctx, time.Now())
+			require.NoError(t, err)
+			require.Len(t, rows, 2)
+			for _, row := range rows {
+				assert.Equal(t, "failed", row.Status)
+				assert.Equal(t, status, row.HTTPCode)
+				assert.Positive(t, row.CheckedAt)
+				assert.Greater(t, row.RetryAt, row.CheckedAt)
+			}
+			encoded, err := common.Marshal(rows)
+			require.NoError(t, err)
+			assert.NotContains(t, string(encoded), "private-")
+			assert.NotContains(t, string(encoded), server.URL)
+			assert.NotContains(t, string(encoded), model.Sub2APIUsageGroupKey(&channel))
+			assert.Contains(t, string(encoded), `"http_code":`+strconv.Itoa(status))
+			assert.Equal(t, int32(1), polls.Load())
+		})
+	}
+}
+
+func TestCostMarginSeparatesActiveCountMismatchFromOldSamples(t *testing.T) {
+	db := setupUpstreamCostSamplerDB(t)
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	channel := createSub2APIUsageChannel(t, db, 41, "https://example.test", "diagnostic-key")
+	resetUpstreamCostSampleGate(t, &channel)
+	require.NoError(t, db.Create(&model.Sub2APIUsageCheckpoint{
+		ChannelID: 41, Period: "2026-12-27", MismatchCount: 1, MismatchSince: now.Unix() - 3,
+	}).Error)
+	ctx := context.Background()
+	rows, err := marginChannelDiagnostics(ctx, now)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, "mismatch", rows[0].Status)
+	assert.False(t, rows[0].Stale)
+	rows, err = marginChannelDiagnostics(ctx, now.Add(15*time.Minute))
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.True(t, rows[0].Stale)
+	rows, err = marginChannelDiagnostics(ctx, now.Add(24*time.Hour))
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, "unknown", rows[0].Status)
+}
+
 func TestSub2APIUsageSamplerDoesNotMarkIneligibleGroupMemberSeen(t *testing.T) {
 	db := setupUpstreamCostSamplerDB(t)
 	var polls atomic.Int32

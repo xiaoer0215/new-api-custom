@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import {
   Table,
@@ -13,6 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { AdminBatchDialog } from '@/features/users/components/dialogs/admin-batch-dialog'
 import { formatQuota } from '@/lib/format'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
@@ -27,6 +29,8 @@ export function SubscriberList() {
   const [keyword, setKeyword] = useState('')
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
+  const [selected, setSelected] = useState<number[]>([])
+  const [batch, setBatch] = useState<number[]>()
   const pageSize = 20
   const query = useQuery({
     queryKey: ['admin-subscribers', refreshTrigger, keyword, status, page],
@@ -43,6 +47,10 @@ export function SubscriberList() {
     },
   })
   const total = query.data?.total ?? 0
+  const active = (query.data?.items ?? [])
+    .filter((item) => item.effective_status === 'active')
+    .map((item) => item.id)
+  const checked = active.filter((id) => selected.includes(id))
   const statuses: Record<string, string> = {
     active: t('Active'),
     expired: t('Expired'),
@@ -70,6 +78,7 @@ export function SubscriberList() {
         className='flex flex-wrap gap-2'
         onSubmit={(event) => {
           event.preventDefault()
+          setSelected([])
           setKeyword(draft.trim())
           setPage(1)
         }}
@@ -86,6 +95,7 @@ export function SubscriberList() {
           aria-label={t('Subscription status')}
           value={status}
           onChange={(event) => {
+            setSelected([])
             setStatus(event.target.value)
             setPage(1)
           }}
@@ -106,7 +116,22 @@ export function SubscriberList() {
         >
           {t('Refresh')}
         </Button>
+        {checked.length > 0 && (
+          <Button type='button' onClick={() => setBatch(checked)}>
+            {t('Batch subscriptions')} ({checked.length})
+          </Button>
+        )}
       </form>
+      {batch && (
+        <AdminBatchDialog
+          mode='subscriptions'
+          ids={batch}
+          onClose={() => {
+            setBatch(undefined)
+            setSelected([])
+          }}
+        />
+      )}
       {query.isError ? (
         <div role='alert' className='text-destructive text-sm'>
           {t('Failed to load subscriptions')}
@@ -122,6 +147,19 @@ export function SubscriberList() {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className='w-9'>
+                  <Checkbox
+                    aria-label={t('Select all')}
+                    disabled={!active.length}
+                    checked={
+                      active.length > 0 && checked.length === active.length
+                    }
+                    indeterminate={
+                      checked.length > 0 && checked.length < active.length
+                    }
+                    onCheckedChange={(on) => setSelected(on ? active : [])}
+                  />
+                </TableHead>
                 <TableHead>{t('User')}</TableHead>
                 <TableHead>{t('Plan')}</TableHead>
                 <TableHead>{t('Status')}</TableHead>
@@ -134,7 +172,7 @@ export function SubscriberList() {
             <TableBody>
               {query.isPending && (
                 <TableRow>
-                  <TableCell colSpan={7} className='py-8 text-center'>
+                  <TableCell colSpan={8} className='py-8 text-center'>
                     {t('Loading...')}
                   </TableCell>
                 </TableRow>
@@ -142,7 +180,7 @@ export function SubscriberList() {
               {!query.isPending && !query.data?.items.length && (
                 <TableRow>
                   <TableCell
-                    colSpan={7}
+                    colSpan={8}
                     className='text-muted-foreground py-8 text-center'
                   >
                     {t('No subscriptions found')}
@@ -151,6 +189,20 @@ export function SubscriberList() {
               )}
               {query.data?.items.map((item) => (
                 <TableRow key={item.id}>
+                  <TableCell>
+                    <Checkbox
+                      aria-label={`${t('Select row')} #${item.id}`}
+                      disabled={item.effective_status !== 'active'}
+                      checked={checked.includes(item.id)}
+                      onCheckedChange={(on) =>
+                        setSelected((previous) =>
+                          on
+                            ? [...previous, item.id]
+                            : previous.filter((id) => id !== item.id)
+                        )
+                      }
+                    />
+                  </TableCell>
                   <TableCell>
                     <div className='max-w-56 font-medium break-all'>
                       {item.display_name || item.username || `#${item.user_id}`}
@@ -210,7 +262,10 @@ export function SubscriberList() {
             variant='outline'
             size='sm'
             disabled={page === 1 || query.isFetching}
-            onClick={() => setPage(page - 1)}
+            onClick={() => {
+              setSelected([])
+              setPage(page - 1)
+            }}
           >
             {t('Previous')}
           </Button>
@@ -223,7 +278,10 @@ export function SubscriberList() {
             disabled={
               page * pageSize >= total || query.isFetching || query.isError
             }
-            onClick={() => setPage(page + 1)}
+            onClick={() => {
+              setSelected([])
+              setPage(page + 1)
+            }}
           >
             {t('Next')}
           </Button>

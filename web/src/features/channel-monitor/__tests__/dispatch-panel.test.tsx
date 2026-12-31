@@ -105,6 +105,89 @@ it('loads dispatch traces from the persistent 30-day history endpoint', async ()
   expect(get).not.toHaveBeenCalledWith(`${path}/status`, expect.anything())
 })
 
+it('filters gateway rejections by time, group, reason and request ID', async () => {
+  const { get, user } = setup('rejections', {
+    rejections: [
+      { reason: 'system_cpu_overloaded', count: 2, last_at: 1700000000 },
+    ],
+    trend: [{ at: 1700000000, count: 2 }],
+    traces: [
+      {
+        request_id: 'gateway-503',
+        action: 'reject',
+        http_status: 503,
+        reason: 'system_cpu_overloaded',
+        stage: 'performance',
+        group: 'A',
+      },
+    ],
+  })
+  expect(await screen.findByText('HTTP 503 · Performance')).toBeInTheDocument()
+  expect(screen.getByText('Rejection trend · UTC')).toBeInTheDocument()
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'Time range' }),
+    '7'
+  )
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'Filter by group' }),
+    'A'
+  )
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'Rejection reason' }),
+    'system_cpu_overloaded'
+  )
+  await user.click(await screen.findByRole('button', { name: 'gateway-503' }))
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith(`${path}/history`, {
+      params: {
+        request_id: 'gateway-503',
+        group: 'A',
+        days: 7,
+        action: 'reject',
+        reason: 'system_cpu_overloaded',
+      },
+    })
+  )
+})
+
+it('shows queue duration, priority, key slot and incomplete live data', async () => {
+  setup('traces', {
+    traces: [
+      {
+        request_id: 'trace-1',
+        channel_id: 21,
+        action: 'queue',
+        reason: 'concurrency',
+        queue_ms: 41,
+      },
+      {
+        request_id: 'trace-1',
+        channel_id: 21,
+        action: 'candidate',
+        reason: 'scored',
+        priority: 0,
+        score: 0.75,
+        weight: 5,
+      },
+      {
+        request_id: 'trace-1',
+        channel_id: 21,
+        action: 'key',
+        reason: 'channel_key',
+        key_slot: 2,
+        live_only: true,
+        truncated: true,
+      },
+    ],
+  })
+  expect(await screen.findByText('41 ms')).toBeInTheDocument()
+  expect(
+    screen.getByText('Priority 0 · Dispatch score 0.75 · Weight 5')
+  ).toBeInTheDocument()
+  expect(screen.getByText('Key slot #2')).toBeInTheDocument()
+  expect(screen.getByText('Live only · Incomplete')).toBeInTheDocument()
+})
+
 it('shows a Redis shared-state failure instead of implying channels are idle', async () => {
   setup('load', {
     capacity: {
@@ -147,6 +230,44 @@ it('refreshes the persistent history query from the dispatch history panel', asy
 
   await waitFor(() =>
     expect(get).toHaveBeenCalledWith(`${path}/history`, { params: undefined })
+  )
+})
+
+it('keeps tuning local to the selected group and checks the total before saving', async () => {
+  const { put, user } = setup()
+  await user.click(
+    await screen.findByRole('switch', { name: 'Customize group scoring' })
+  )
+  const cost = screen.getByRole('spinbutton', { name: 'Upstream cost' })
+  await user.clear(cost)
+  await user.type(cost, '10')
+  expect(screen.getByText('105 / 100')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled()
+  const success = screen.getByRole('spinbutton', { name: 'Success rate' })
+  await user.clear(success)
+  await user.type(success, '20')
+  await user.click(screen.getByRole('combobox', { name: 'Select group' }))
+  await user.click(await screen.findByRole('option', { name: 'B' }))
+  expect(
+    screen.getByRole('switch', { name: 'Customize group scoring' })
+  ).not.toBeChecked()
+  await user.click(screen.getByRole('button', { name: 'Save settings' }))
+  await user.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: 'Save',
+    })
+  )
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      `${path}/settings`,
+      expect.objectContaining({
+        group_tuning: {
+          A: expect.objectContaining({
+            weights: expect.objectContaining({ cost: 10, success: 20 }),
+          }),
+        },
+      })
+    )
   )
 })
 
@@ -533,6 +654,77 @@ it('keeps an edited channel on a different page and resets pagination when filte
   await user.click(screen.getByRole('button', { name: 'Discard changes' }))
   await user.click(screen.getByRole('button', { name: 'Edit' }))
   expect(screen.getByRole('spinbutton', { name: 'RPM' })).toHaveValue(0)
+})
+
+it('saves a minimum net margin without requiring a multiplier', async () => {
+  const { put, user } = setup('channels')
+  await user.click(await screen.findByRole('button', { name: 'Edit' }))
+  const rate = screen.getByRole('spinbutton', {
+    name: 'Maximum upstream multiplier',
+  })
+  await user.clear(rate)
+  await user.type(rate, '0')
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'Price protection basis' }),
+    'margin'
+  )
+  const margin = screen.getByRole('spinbutton', {
+    name: 'Minimum margin after commission (%)',
+  })
+  await user.clear(margin)
+  await user.type(margin, '12.5')
+  expect(
+    screen.getByRole('switch', { name: 'Pause when the rule is triggered' })
+  ).toBeChecked()
+  await user.click(screen.getByRole('button', { name: 'Apply changes' }))
+  await user.click(screen.getByRole('button', { name: 'Save settings' }))
+  await user.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: 'Save',
+    })
+  )
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      `${path}/settings`,
+      expect.objectContaining({
+        channels: {
+          '21': expect.objectContaining({
+            max_rate: 0,
+            price_basis: 'margin',
+            min_margin: 12.5,
+            price_block: true,
+          }),
+        },
+      })
+    )
+  )
+})
+
+it('shows only a confirmed shared balance and preserves unverified usage', async () => {
+  const { get } = setup('pools', {
+    members: [
+      {
+        id: 21,
+        name: 'Main',
+        calls: 2,
+        tokens: 22,
+        amount: 10,
+        unit: 'USD',
+        read_at: 1,
+        status: 'ok',
+      },
+    ],
+    calls: 2,
+    tokens: 22,
+    cost: 0.01,
+    known_calls: 1,
+    shared_wallet: true,
+    balance: 10,
+    unit: 'USD',
+  })
+  expect(await screen.findByText('0.01 USD (1/2)')).toBeVisible()
+  expect(screen.getByText('Shared wallet balance')).toBeVisible()
+  expect(get).toHaveBeenCalledWith(`${path}/pool`, { params: { name: 'team' } })
 })
 
 it('keeps unknown rates distinct from a confirmed zero', async () => {

@@ -25,39 +25,83 @@ const (
 const autoDispatchPoolPrefix = "auto-upstream-"
 
 type DispatchLimit struct {
-	Concurrency int     `json:"concurrency"`
-	RPM         int     `json:"rpm"`
-	TPM         int     `json:"tpm"`
-	Pool        string  `json:"pool"`
-	AutoPool    bool    `json:"auto_pool"`
-	MaxRate     float64 `json:"max_rate"`
-	PriceBlock  bool    `json:"price_block"`
-	AutoResume  bool    `json:"auto_resume"`
+	Concurrency  int     `json:"concurrency"`
+	RPM          int     `json:"rpm"`
+	TPM          int     `json:"tpm"`
+	Pool         string  `json:"pool"`
+	AutoPool     bool    `json:"auto_pool"`
+	MaxRate      float64 `json:"max_rate"`
+	PriceBlock   bool    `json:"price_block"`
+	AutoResume   bool    `json:"auto_resume"`
+	SharedWallet bool    `json:"shared_wallet,omitempty"`
+	PriceBasis   string  `json:"price_basis,omitempty"`
+	MinMargin    float64 `json:"min_margin,omitempty"`
+}
+
+func (l DispatchLimit) HasPriceGuard() bool {
+	return l.PriceBasis == "sale" || l.PriceBasis == "margin" || l.MaxRate > 0
+}
+
+// A group opts into weighted scoring explicitly. Existing policies keep their
+// original adaptive weights until the administrator configures the group.
+type DispatchGroupTuning struct {
+	LatencyMultiple float64              `json:"latency_multiple"`
+	MinSuccess      float64              `json:"min_success"`
+	PriceTolerance  float64              `json:"price_tolerance"`
+	Weights         DispatchScoreWeights `json:"weights"`
+}
+
+type DispatchScoreWeights struct {
+	Success    int `json:"success"`
+	Capacity   int `json:"capacity"`
+	FirstByte  int `json:"first_byte"`
+	Throughput int `json:"throughput"`
+	Completion int `json:"completion"`
+	Cache      int `json:"cache"`
+	Queue      int `json:"queue"`
+	Cost       int `json:"cost"`
+	Balance    int `json:"balance"`
+}
+
+func (t DispatchGroupTuning) valid() bool {
+	if !(t.LatencyMultiple >= 1 && t.LatencyMultiple <= 100 && t.MinSuccess >= 0 && t.MinSuccess <= 100 && t.PriceTolerance >= 0 && t.PriceTolerance <= 100) {
+		return false
+	}
+	w := t.Weights
+	total := 0
+	for _, v := range []int{w.Success, w.Capacity, w.FirstByte, w.Throughput, w.Completion, w.Cache, w.Queue, w.Cost, w.Balance} {
+		if v < 0 || v > 100 {
+			return false
+		}
+		total += v
+	}
+	return total == 100
 }
 
 type DispatchPolicy struct {
-	Enabled           bool                     `json:"enabled"`
-	PriorityEnabled   bool                     `json:"priority_enabled"`
-	CapacityEnabled   bool                     `json:"capacity_enabled"`
-	LoadEnabled       bool                     `json:"load_enabled"`
-	StickyKeyEnabled  bool                     `json:"sticky_key_enabled"`
-	PoolEnabled       bool                     `json:"pool_enabled"`
-	AutoPoolEnabled   bool                     `json:"auto_pool_enabled"`
-	QueueEnabled      bool                     `json:"queue_enabled"`
-	RecoveryEnabled   bool                     `json:"recovery_enabled"`
-	PriceEnabled      bool                     `json:"price_enabled"`
-	RejectionsEnabled bool                     `json:"rejections_enabled"`
-	TraceEnabled      bool                     `json:"trace_enabled"`
-	Groups            []string                 `json:"groups"`
-	GroupStrategies   map[string]string        `json:"group_strategies"`
-	QueueSize         int                      `json:"queue_size"`
-	WaitMs            int                      `json:"wait_ms"`
-	RecoverySuccess   int                      `json:"recovery_success"`
-	CooldownSeconds   int                      `json:"cooldown_seconds"`
-	OverflowPercent   int                      `json:"overflow_percent"`
-	Channels          map[string]DispatchLimit `json:"channels"`
-	Pools             map[string]DispatchLimit `json:"pools"`
-	AutoPools         map[string]bool          `json:"auto_pools"`
+	Enabled           bool                           `json:"enabled"`
+	PriorityEnabled   bool                           `json:"priority_enabled"`
+	CapacityEnabled   bool                           `json:"capacity_enabled"`
+	LoadEnabled       bool                           `json:"load_enabled"`
+	StickyKeyEnabled  bool                           `json:"sticky_key_enabled"`
+	PoolEnabled       bool                           `json:"pool_enabled"`
+	AutoPoolEnabled   bool                           `json:"auto_pool_enabled"`
+	QueueEnabled      bool                           `json:"queue_enabled"`
+	RecoveryEnabled   bool                           `json:"recovery_enabled"`
+	PriceEnabled      bool                           `json:"price_enabled"`
+	RejectionsEnabled bool                           `json:"rejections_enabled"`
+	TraceEnabled      bool                           `json:"trace_enabled"`
+	Groups            []string                       `json:"groups"`
+	GroupStrategies   map[string]string              `json:"group_strategies"`
+	GroupTuning       map[string]DispatchGroupTuning `json:"group_tuning,omitempty"`
+	QueueSize         int                            `json:"queue_size"`
+	WaitMs            int                            `json:"wait_ms"`
+	RecoverySuccess   int                            `json:"recovery_success"`
+	CooldownSeconds   int                            `json:"cooldown_seconds"`
+	OverflowPercent   int                            `json:"overflow_percent"`
+	Channels          map[string]DispatchLimit       `json:"channels"`
+	Pools             map[string]DispatchLimit       `json:"pools"`
+	AutoPools         map[string]bool                `json:"auto_pools"`
 }
 
 func DefaultDispatchPolicy() DispatchPolicy {
@@ -89,7 +133,7 @@ func (p *DispatchPolicy) Validate() error {
 	if p.QueueSize < 0 || p.QueueSize > 1000 || p.WaitMs < 0 || p.WaitMs > 30000 || p.RecoverySuccess < 1 || p.RecoverySuccess > 1000 || p.CooldownSeconds < 1 || p.CooldownSeconds > 86400 || p.OverflowPercent < 1 || p.OverflowPercent > 100 {
 		return errors.New("invalid dispatch queue, recovery or overflow limits")
 	}
-	if len(p.Groups) > 4096 || len(p.GroupStrategies) > 4096 || len(p.Channels) > 20000 || len(p.Pools) > 20000 || len(p.AutoPools) > 20000 {
+	if len(p.Groups) > 4096 || len(p.GroupStrategies) > 4096 || len(p.GroupTuning) > 4096 || len(p.Channels) > 20000 || len(p.Pools) > 20000 || len(p.AutoPools) > 20000 {
 		return errors.New("dispatch policy is too large")
 	}
 	if p.Groups == nil {
@@ -126,8 +170,13 @@ func (p *DispatchPolicy) Validate() error {
 			return errors.New("invalid dispatch group strategy")
 		}
 	}
+	for group, tuning := range p.GroupTuning {
+		if !validName(group) || strings.Contains(group, ",") || !tuning.valid() {
+			return errors.New("invalid dispatch group tuning or weights")
+		}
+	}
 	for name, l := range p.Pools {
-		if !validName(name) || !validLimits(l) || l.Pool != "" || l.AutoPool || l.MaxRate != 0 || l.PriceBlock || l.AutoResume {
+		if !validName(name) || !validLimits(l) || l.Pool != "" || l.AutoPool || l.MaxRate != 0 || l.PriceBlock || l.AutoResume || l.PriceBasis != "" || l.MinMargin != 0 {
 			return errors.New("invalid shared pool")
 		}
 	}
@@ -140,8 +189,11 @@ func (p *DispatchPolicy) Validate() error {
 		}
 	}
 	for k, l := range p.Channels {
+		if (l.PriceBasis != "" && l.PriceBasis != "sale" && l.PriceBasis != "margin") || !(l.MinMargin >= 0 && l.MinMargin <= 100) {
+			return errors.New("invalid dispatch price comparison")
+		}
 		id, err := strconv.Atoi(k)
-		if err != nil || id <= 0 || strconv.Itoa(id) != k || !validLimits(l) || l.MaxRate < 0 || l.MaxRate > 1000000 || math.IsNaN(l.MaxRate) {
+		if err != nil || id <= 0 || strconv.Itoa(id) != k || !validLimits(l) || l.SharedWallet || l.MaxRate < 0 || l.MaxRate > 1000000 || math.IsNaN(l.MaxRate) {
 			return errors.New("invalid channel limits")
 		}
 		if _, ok := p.Pools[l.Pool]; l.Pool != "" && !ok {

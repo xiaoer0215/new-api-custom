@@ -24,10 +24,31 @@ export const channelLimitSchema = limits.extend({
   pool: z.string(),
   auto_pool: z.boolean().default(false),
   max_rate: z.number().min(0).max(1_000_000),
+  price_basis: z.enum(['sale', 'margin']).optional(),
+  min_margin: z.number().min(0).max(100).optional(),
   price_block: z.boolean(),
   auto_resume: z.boolean(),
 })
 const groupStrategy = z.enum(['cost', 'stability', 'value'])
+const groupTuning = z.object({
+  latency_multiple: z.number().min(1).max(100),
+  min_success: z.number().min(0).max(100),
+  price_tolerance: z.number().min(0).max(100),
+  weights: z
+    .object({
+      success: boundedInt(100),
+      capacity: boundedInt(100),
+      first_byte: boundedInt(100),
+      throughput: boundedInt(100),
+      completion: boundedInt(100),
+      cache: boundedInt(100),
+      queue: boundedInt(100),
+      cost: boundedInt(100),
+      balance: boundedInt(100),
+    })
+    .refine((w) => Object.values(w).reduce((a, b) => a + b, 0) === 100),
+})
+export type DispatchGroupTuning = z.infer<typeof groupTuning>
 
 export const policySchema = z
   .object({
@@ -50,8 +71,12 @@ export const policySchema = z
     overflow_percent: boundedInt(100, 1),
     groups: z.array(z.string()),
     group_strategies: z.record(z.string(), groupStrategy).default({}),
+    group_tuning: z.record(z.string(), groupTuning).optional(),
     channels: z.record(z.string(), channelLimitSchema),
-    pools: z.record(z.string(), limits),
+    pools: z.record(
+      z.string(),
+      limits.extend({ shared_wallet: z.boolean().optional() })
+    ),
     auto_pools: z.record(z.string(), z.boolean()).default({}),
   })
   .refine((p) =>
@@ -65,7 +90,7 @@ export type ChannelLimit = z.infer<typeof channelLimitSchema>
 
 export function sameChannelLimit(a?: ChannelLimit, b?: ChannelLimit) {
   if (!a || !b) return a === b
-  return (Object.keys(a) as (keyof ChannelLimit)[]).every(
+  return (Object.keys({ ...a, ...b }) as (keyof ChannelLimit)[]).every(
     (key) => a[key] === b[key]
   )
 }
@@ -110,11 +135,34 @@ export type DispatchStatus = {
     channel_id: number
     reason: string
     action: string
+    stage?: string
+    http_status?: number
+    queue_ms?: number
+    key_slot?: number
+    priority?: number
+    score?: number
+    weight?: number
+    success_ratio?: number
+    latency_ms?: number
+    upstream_ratio?: number
+    pressure?: number
+    completion_ratio?: number
+    cache_hit_ratio?: number
+    cache_hit?: boolean
+    unit_cost?: number
+    balance?: number
+    waiting?: number
+    quota?: number
+    live_only?: boolean
+    truncated?: boolean
   }[]
   rates: {
     channel_id: number
     rate: number | null
     threshold: number
+    basis?: 'sale' | 'margin'
+    calls?: number
+    margin?: number
     blocked: boolean
     at: number
     alert: boolean
@@ -122,6 +170,34 @@ export type DispatchStatus = {
   }[]
 }
 const endpoint = '/api/channel_monitor/dispatch'
+
+export async function readPoolSummary(name: string) {
+  const { data } = await api.get<
+    ApiResponse<{
+      calls: number
+      tokens: number
+      known_calls: number
+      cost: number
+      truncated: boolean
+      shared_wallet: boolean
+      balance: number | null
+      unit: string
+      members: {
+        id: number
+        name: string
+        calls: number
+        tokens: number
+        amount: number | null
+        unit: string
+        status: string
+        read_at: number
+      }[]
+    }>
+  >(`${endpoint}/pool`, { params: { name } })
+  if (!data.success || !data.data || !Array.isArray(data.data.members))
+    throw new Error(data.message)
+  return data.data
+}
 export async function readDispatchSettings() {
   const { data } = await api.get<ApiResponse<DispatchSettings>>(
     `${endpoint}/settings`
@@ -158,11 +234,30 @@ export async function readDispatchStatus(requestId: string) {
   return data.data
 }
 
-export async function readDispatchHistory(requestId: string) {
+export async function readDispatchHistory(
+  requestId: string,
+  filter: {
+    group?: string
+    days?: number
+    action?: 'reject'
+    reason?: string
+  } = {}
+) {
+  const params = {
+    ...(requestId && { request_id: requestId }),
+    ...(filter.group && { group: filter.group }),
+    ...(filter.action && { action: filter.action }),
+    ...(filter.days && { days: filter.days }),
+    ...(filter.reason && { reason: filter.reason }),
+  }
   const { data } = await api.get<
-    ApiResponse<Pick<DispatchStatus, 'rejections' | 'traces'>>
+    ApiResponse<
+      Pick<DispatchStatus, 'rejections' | 'traces'> & {
+        trend?: { at: number; count: number }[]
+      }
+    >
   >(`${endpoint}/history`, {
-    params: requestId ? { request_id: requestId } : undefined,
+    params: Object.keys(params).length ? params : undefined,
   })
   if (!data.success || !data.data) throw new Error(data.message)
   return data.data

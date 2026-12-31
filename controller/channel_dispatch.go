@@ -225,6 +225,21 @@ func SaveDispatchSettings(c *gin.Context) {
 	common.ApiSuccess(c, operation_setting.GetDispatchPolicy())
 }
 
+func GetDispatchPool(c *gin.Context) {
+	p := operation_setting.GetDispatchPolicy()
+	name := c.Query("name")
+	if _, ok := p.Pools[name]; !ok || name == "" {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	result, err := model.GetDispatchPoolSummary(c.Request.Context(), p, name)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, result)
+}
+
 func GetDispatchStatus(c *gin.Context) {
 	p := operation_setting.GetDispatchPolicy()
 	view := *p

@@ -97,7 +97,7 @@ func ReconcileOpenAIUsage(ctx context.Context, channelID int, sampledAt int64, p
 	} else if len(pending) == 1 && !isMarginChannelTest(&pending[0]) {
 		if bill, _ := ResolveMarginUpstreamCost(&pending[0], nil); bill == nil {
 			delta := decimal.NewFromFloat(actualCost).Sub(decimal.NewFromFloat(checkpoint.ActualCost))
-			matched, err = setLogUpstreamCost(ctx, &pending[0], delta.InexactFloat64(), "delta")
+			matched, err = setLogUpstreamCost(ctx, &pending[0], delta.InexactFloat64(), sampledAt)
 			if err != nil {
 				return false, err
 			}

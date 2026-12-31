@@ -10,6 +10,8 @@ import (
 
 type dispatchCandidate struct {
 	id                             int
+	priority                       int64
+	score                          float64
 	base, success, fallbackLatency float64
 	upstreamRatio                  float64
 	latencyMs                      int
@@ -21,6 +23,9 @@ type dispatchCandidate struct {
 	tier                           int
 	capacityKnown                  bool
 	pressure                       float64
+	successKnown                   bool
+	waiting                        int
+	balance, unitCost              float64
 }
 
 func dispatchHealth(candidate MainFlowDispatchCandidate, health channelModelHealthStat) dispatchCandidate {
@@ -48,16 +53,38 @@ func dispatchHealth(candidate MainFlowDispatchCandidate, health channelModelHeal
 	if success < .8 {
 		penalty *= math.Max(.01, math.Pow(success/.8, 2))
 	}
+	balance := -1.
+	if age := time.Now().Unix() - candidate.BalanceUpdatedTime; candidate.BalanceUpdatedTime > 0 && age >= 0 && age <= 86400 && candidate.Balance >= 0 && !math.IsInf(candidate.Balance, 0) {
+		balance = candidate.Balance
+	}
 	return dispatchCandidate{
-		id: candidate.ChannelId, base: math.Max(1, float64(candidate.Weight)+10), latencyMs: latency,
+		successKnown: health.TotalCount > 0, waiting: candidate.Waiting, balance: balance, unitCost: -1,
+		priority: candidate.EffectivePriority,
+		id:       candidate.ChannelId, base: math.Max(1, float64(automationWeight(candidate.ChannelId,candidate.Weight+10))), latencyMs: latency,
 		upstreamRatio: candidate.UpstreamRatio, hasUpstreamRatio: candidate.HasUpstreamRatio && candidate.UpstreamRatio > 0,
 		success: success, penalty: penalty, fallbackLatency: channelMonitorLatencyScore(latency) / 100,
 	}
 }
 
-const dispatchValueMaxLatencyMultiple = 3
-
 func dispatchStrategyOptions(candidates []dispatchCandidate, strategy string) []dispatchCandidate {
+	return filterDispatchGroup(candidates, strategy, operation_setting.DispatchGroupTuning{LatencyMultiple: 3, PriceTolerance: 1})
+}
+
+func filterDispatchGroup(candidates []dispatchCandidate, strategy string, tuning operation_setting.DispatchGroupTuning) []dispatchCandidate {
+	if tuning.MinSuccess > 0 {
+		qualified := make([]dispatchCandidate, 0, len(candidates))
+		for _, candidate := range candidates {
+			if !candidate.successKnown || candidate.success >= tuning.MinSuccess/100 {
+				qualified = append(qualified, candidate)
+			}
+		}
+		// If no peer reaches the target, fall back to health scoring instead of
+		// sending the entire group to a cheap but unreliable provider.
+		if len(qualified) == 0 {
+			return candidates
+		}
+		candidates = qualified
+	}
 	if strategy != operation_setting.DispatchGroupStrategyCost && strategy != operation_setting.DispatchGroupStrategyValue {
 		return candidates
 	}
@@ -80,7 +107,7 @@ func dispatchStrategyOptions(candidates []dispatchCandidate, strategy string) []
 		if fastestMs > 0 {
 			withinLatency := make([]dispatchCandidate, 0, len(viable))
 			for _, candidate := range viable {
-				if candidate.latencyMs <= 0 || candidate.latencyMs <= fastestMs*dispatchValueMaxLatencyMultiple {
+				if candidate.latencyMs <= 0 || float64(candidate.latencyMs) <= float64(fastestMs)*tuning.LatencyMultiple {
 					withinLatency = append(withinLatency, candidate)
 				}
 			}
@@ -96,11 +123,11 @@ func dispatchStrategyOptions(candidates []dispatchCandidate, strategy string) []
 		}
 	}
 	if cheapest == math.MaxFloat64 {
-		return candidates
+		return viable
 	}
 	selected := make([]dispatchCandidate, 0, len(viable))
 	for _, candidate := range viable {
-		if candidate.hasUpstreamRatio && candidate.upstreamRatio <= cheapest*1.01 {
+		if candidate.hasUpstreamRatio && candidate.upstreamRatio <= cheapest*(1+tuning.PriceTolerance/100) {
 			selected = append(selected, candidate)
 		}
 	}
@@ -111,10 +138,12 @@ func dispatchStrategyOptions(candidates []dispatchCandidate, strategy string) []
 }
 
 type dispatchBaseline struct {
-	minInFlight, minSessions int
-	bestFirst, bestSpeed     float64
-	exempt                   bool
-	outputLimit              int
+	minInFlight, minSessions     int
+	bestFirst, bestSpeed         float64
+	exempt                       bool
+	outputLimit                  int
+	weights                      *operation_setting.DispatchScoreWeights
+	minCost, maxCost, maxBalance float64
 }
 
 func (b dispatchBaseline) score(c dispatchCandidate) float64 {
@@ -149,6 +178,23 @@ func (b dispatchBaseline) score(c dispatchCandidate) float64 {
 			firstWeight = .10
 		}
 	}
+	if w := b.weights; w != nil {
+		cost, balance := .5, .5
+		if c.unitCost >= 0 && b.maxCost > b.minCost {
+			cost = (b.maxCost - c.unitCost) / (b.maxCost - b.minCost)
+		}
+		if c.balance >= 0 && b.maxBalance > 0 {
+			balance = c.balance / b.maxBalance
+		} else if c.balance == 0 {
+			balance = 0
+		}
+		score := float64(w.Success)*c.success + float64(w.Capacity)*max(0, headroom) +
+			float64(w.FirstByte)*first + float64(w.Throughput)*speed +
+			float64(w.Completion)*c.complete + float64(w.Cache)*c.hit +
+			float64(w.Queue)/float64(1+c.waiting) + float64(w.Cost)*cost + float64(w.Balance)*balance
+		// A zero score for every eligible channel must not reserve channel 0.
+		return max(.000001, score/100)
+	}
 	return .30*c.success + .25*headroom + firstWeight*first + (.25-firstWeight)*speed +
 		.10*sessionRoom + .05*c.complete + .05*c.hit
 }
@@ -161,6 +207,11 @@ func (rt *dispatchRuntime) choose(req *DispatchRequest, scope dispatchScope, can
 	rt.sweep(now)
 	req.releaseLocked(rt)
 	baseline := dispatchBaseline{minInFlight: math.MaxInt, minSessions: math.MaxInt, exempt: exempt, outputLimit: req.OutputLimit}
+	if req.Policy.Applies(req.Group) {
+		if tuning, ok := req.Policy.GroupTuning[req.Group]; ok {
+			baseline.weights, baseline.minCost = &tuning.Weights, math.MaxFloat64
+		}
+	}
 	for i := range candidates {
 		c := &candidates[i]
 		c.inFlight, c.sessions, c.first, c.speed = 0, 0, 0, 0
@@ -170,12 +221,19 @@ func (rt *dispatchRuntime) choose(req *DispatchRequest, scope dispatchScope, can
 		baseline.minInFlight = min(baseline.minInFlight, c.inFlight)
 		baseline.minSessions = min(baseline.minSessions, c.sessions)
 		c.complete, c.hit = .9, .5
+		c.unitCost = -1
 		if m := rt.metrics[channelModelHealthKey{ChannelId: c.id, ModelName: scope.model}]; m != nil {
 			c.first = m.firstByte.recent(now, ttl, 0)
 			c.speed = m.throughput.recent(now, ttl, 0)
 			c.complete = m.stream.recent(now, ttl, .9)
 			c.hit = m.cache.recent(now, ttl, .5)
+			c.unitCost = m.cost.recent(now, ttl, -1)
 		}
+		if c.unitCost >= 0 {
+			baseline.minCost = min(baseline.minCost, c.unitCost)
+			baseline.maxCost = max(baseline.maxCost, c.unitCost)
+		}
+		baseline.maxBalance = max(baseline.maxBalance, c.balance)
 		if c.first > 0 && (baseline.bestFirst == 0 || c.first < baseline.bestFirst) {
 			baseline.bestFirst = c.first
 		}
@@ -223,6 +281,7 @@ func (rt *dispatchRuntime) choose(req *DispatchRequest, scope dispatchScope, can
 			continue
 		}
 		score := baseline.score(*c)
+		c.score = score
 		c.weight = c.base * score * score * c.penalty
 		total += c.weight
 	}
@@ -281,7 +340,12 @@ func selectDispatchChannel(candidates []MainFlowDispatchCandidate, req *Dispatch
 	}
 	if advanced {
 		strategy := req.Policy.StrategyForGroup(req.Group)
-		strategyOptions := dispatchStrategyOptions(options, strategy)
+		var strategyOptions []dispatchCandidate
+		if tuning, ok := req.Policy.GroupTuning[req.Group]; ok {
+			strategyOptions = filterDispatchGroup(options, strategy, tuning)
+		} else {
+			strategyOptions = dispatchStrategyOptions(options, strategy)
+		}
 		if len(strategyOptions) > 0 && len(strategyOptions) < len(options) {
 			selectedIDs := make(map[int]struct{}, len(strategyOptions))
 			for _, option := range strategyOptions {
@@ -289,13 +353,14 @@ func selectDispatchChannel(candidates []MainFlowDispatchCandidate, req *Dispatch
 			}
 			for _, option := range options {
 				if _, ok := selectedIDs[option.id]; !ok {
-					req.Trace(option.id, "skip", "group_strategy_"+strategy)
+					req.TraceWithDetails(option.id, "skip", "group_strategy_"+strategy, option.traceDetails())
 				}
 			}
 			options = strategyOptions
 		}
 	}
 	if len(options) == 1 {
+		req.TraceWithDetails(options[0].id, "candidate", "single_candidate", options[0].traceDetails())
 		req.Reserve(options[0].id)
 		return options[0].id
 	}
@@ -303,13 +368,15 @@ func selectDispatchChannel(candidates []MainFlowDispatchCandidate, req *Dispatch
 	selected := liveDispatch.choose(req, scope, options, time.Now(), time.Duration(setting.DynamicPriorityWindowMinutes)*time.Minute,
 		operation_setting.ChannelMonitorIsLatencyExemptModel(scope.model), rand.Float64())
 	for _, option := range options {
+		details := option.traceDetails()
 		if option.id == selected {
+			req.TraceWithDetails(option.id, "candidate", "scored", details)
 			continue
 		}
 		if option.weight == 0 {
-			req.Trace(option.id, "skip", "load_or_share")
+			req.TraceWithDetails(option.id, "skip", "load_or_share", details)
 		} else {
-			req.Trace(option.id, "skip", "weighted_draw")
+			req.TraceWithDetails(option.id, "skip", "weighted_draw", details)
 		}
 	}
 	return selected

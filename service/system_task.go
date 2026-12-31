@@ -90,6 +90,9 @@ func init() {
 type LogCleanupPayload struct {
 	TargetTimestamp int64 `json:"target_timestamp"`
 	BatchSize       int   `json:"batch_size"`
+	ExpectedRows    int64 `json:"expected_rows,omitempty"`
+	EstimatedBytes  int64 `json:"estimated_bytes,omitempty"`
+	OperatorID      int   `json:"operator_id,omitempty"`
 }
 
 type LogCleanupState struct {
@@ -100,7 +103,8 @@ type LogCleanupState struct {
 }
 
 type LogCleanupResult struct {
-	DeletedCount int64 `json:"deleted_count"`
+	DeletedCount    int64 `json:"deleted_count"`
+	CountDifference int64 `json:"count_difference"`
 }
 
 var (
@@ -166,8 +170,8 @@ func StartSystemTaskRunner() {
 	})
 }
 
-func StartLogCleanupTask(targetTimestamp int64) (*model.SystemTask, error) {
-	if err := model.ValidateLogCleanupTarget(targetTimestamp); err != nil {
+func StartLogCleanupTask(payload LogCleanupPayload) (*model.SystemTask, error) {
+	if err := model.ValidateLogCleanupTarget(payload.TargetTimestamp); err != nil {
 		return nil, err
 	}
 
@@ -176,19 +180,16 @@ func StartLogCleanupTask(targetTimestamp int64) (*model.SystemTask, error) {
 		return nil, err
 	}
 	if activeTask != nil {
-		return activeTask, nil
+		return nil, common.NewMessage("A log cleanup task is already running.")
 	}
 
-	payload := LogCleanupPayload{
-		TargetTimestamp: targetTimestamp,
-		BatchSize:       logCleanupBatchSize,
-	}
+	payload.BatchSize = logCleanupBatchSize
 	state := LogCleanupState{}
 	task, err := model.CreateSystemTask(model.SystemTaskTypeLogCleanup, payload, state)
 	if err != nil {
 		activeTask, activeErr := model.GetActiveSystemTask(model.SystemTaskTypeLogCleanup)
 		if activeErr == nil && activeTask != nil {
-			return activeTask, nil
+			return nil, common.NewMessage("A log cleanup task is already running.")
 		}
 		return nil, err
 	}
@@ -371,6 +372,10 @@ func runLogCleanupTask(ctx context.Context, task *model.SystemTask, runnerID str
 			failSystemTask(task, runnerID, err)
 			return
 		}
+		if payload.ExpectedRows > 0 {
+			// Count only rows deleted by this task, never concurrent changes.
+			state.Total = state.Processed + remaining
+		}
 		syncLogCleanupStateFromRemaining(&state, remaining)
 		if err := model.UpdateSystemTaskState(task.TaskID, runnerID, state); err != nil {
 			logSystemTaskLockError(ctx, task, err)
@@ -430,6 +435,9 @@ func runLogCleanupTask(ctx context.Context, task *model.SystemTask, runnerID str
 	}
 
 	result := LogCleanupResult{DeletedCount: state.Processed}
+	if payload.ExpectedRows > 0 {
+		result.CountDifference = state.Processed - payload.ExpectedRows
+	}
 	if err := model.FinishSystemTask(task.TaskID, runnerID, model.SystemTaskStatusSucceeded, result, ""); err != nil {
 		logSystemTaskLockError(ctx, task, err)
 	}

@@ -35,6 +35,7 @@ import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
+import { api } from '@/lib/api'
 import { ROLE } from '@/lib/roles'
 import { STATUS_QUERY_KEY } from '@/lib/status-query'
 import { useAuthStore } from '@/stores/auth-store'
@@ -154,6 +155,57 @@ it('uses a clear outlined toolbar action with a download icon', async () => {
   expect(exportButton.querySelector('svg')).toHaveAttribute(
     'data-icon',
     'inline-start'
+  )
+})
+
+it('keeps an export running after closing the dialog and restores its filtered task', async () => {
+  const user = userEvent.setup()
+  const range = recentRange()
+  const active = {
+    id: 'background-1',
+    status: 'running',
+    processed: 12,
+    total: 50,
+    filter: {
+      model_name: 'gpt-4o',
+      start_timestamp: Math.floor(range.startTime / 1000),
+      end_timestamp: Math.floor(range.endTime / 1000),
+    },
+  }
+  const list = vi
+    .spyOn(api, 'get')
+    .mockResolvedValueOnce({ data: { success: true, data: [] } })
+    .mockResolvedValue({ data: { success: true, data: [active] } })
+  const start = vi
+    .spyOn(api, 'post')
+    .mockResolvedValue({ data: { success: true } })
+  const cancel = vi
+    .spyOn(api, 'delete')
+    .mockResolvedValue({ data: { success: true } })
+  renderExport({ role: ROLE.USER, search: { ...range, model: 'gpt-4o' } })
+  await user.click(await screen.findByRole('button', { name: 'Export' }))
+  await user.click(await screen.findByRole('button', { name: 'Export tasks' }))
+  await screen.findByText('No data yet')
+  await user.click(
+    screen.getByRole('button', { name: 'Start background export' })
+  )
+  expect(start).toHaveBeenCalledWith('/api/log/self/export/tasks', null, {
+    params: expect.objectContaining({ model_name: 'gpt-4o' }),
+  })
+  expect(await screen.findByText('Running · 12 / 50')).toBeInTheDocument()
+  await user.keyboard('{Escape}')
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  )
+  expect(cancel).not.toHaveBeenCalled()
+  await user.click(await screen.findByRole('button', { name: 'Export' }))
+  expect(await screen.findByText('Running · 12 / 50')).toBeInTheDocument()
+  expect(list).toHaveBeenCalledWith('/api/log/self/export/tasks')
+  await user.click(screen.getAllByRole('button', { name: 'Cancel' })[0])
+  await waitFor(() =>
+    expect(cancel).toHaveBeenCalledWith(
+      '/api/log/self/export/tasks/background-1'
+    )
   )
 })
 

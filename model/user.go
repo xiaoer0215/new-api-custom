@@ -143,6 +143,7 @@ type User struct {
 	AffDebtQuota         int            `json:"aff_debt_quota" gorm:"type:bigint;not null;default:0"`
 	AffHistoryQuota      int            `json:"aff_history_quota" gorm:"type:int;default:0;column:aff_history"` // 邀请历史额度
 	InviterId            int            `json:"inviter_id" gorm:"type:int;column:inviter_id;index"`
+	SignupCampaignID     int            `json:"-" gorm:"-"`
 	DeletedAt            gorm.DeletedAt `gorm:"index"`
 	LinuxDOId            string         `json:"linux_do_id" gorm:"column:linux_do_id;index"`
 	Setting              string         `json:"setting" gorm:"type:text;column:setting"`
@@ -629,12 +630,8 @@ func GetSelfUserById(id int) (*User, error) {
 }
 
 func GetUserIdByAffCode(affCode string) (int, error) {
-	if affCode == "" {
-		return 0, errors.New("affiliate code is empty")
-	}
-	var user User
-	err := DB.Select("id").First(&user, "aff_code = ?", affCode).Error
-	return user.Id, err
+	id, _, err := ResolveAffiliateCode(affCode)
+	return id, err
 }
 
 func DeleteUserById(id int) (err error) {
@@ -792,7 +789,7 @@ func (user *User) Insert(inviterId int) error {
 				user.SetSetting(defaultSetting)
 			}
 
-			return userWriteError(tx.Create(user).Error)
+			return user.createWithAffiliateAttribution(tx)
 		})
 	}); err != nil {
 		return err
@@ -855,7 +852,7 @@ func (user *User) InsertWithTx(tx *gorm.DB, inviterId int) error {
 			user.SetSetting(defaultSetting)
 		}
 
-		return userWriteError(tx.Create(user).Error)
+		return user.createWithAffiliateAttribution(tx)
 	})
 }
 

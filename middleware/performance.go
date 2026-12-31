@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
-	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
 )
 
@@ -16,23 +16,19 @@ func SystemPerformanceCheck() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// 仅检查 Relay 接口 (/v1, /v1beta 等)
 		// 这里简单判断路径前缀，可以根据实际路由调整
-		path := c.Request.URL.Path
-		if strings.HasPrefix(path, "/v1/messages") {
-			if err := checkSystemPerformance(); err != nil {
+		if err := checkSystemPerformance(); err != nil {
+			service.RecordGatewayRejection(c, string(err.GetErrorCode()), err.StatusCode)
+			if strings.HasPrefix(c.Request.URL.Path, "/v1/messages") {
 				c.JSON(err.StatusCode, gin.H{
 					"error": err.ToClaudeError(),
 				})
-				c.Abort()
-				return
-			}
-		} else {
-			if err := checkSystemPerformance(); err != nil {
+			} else {
 				c.JSON(err.StatusCode, gin.H{
 					"error": err.ToOpenAIError(),
 				})
-				c.Abort()
-				return
 			}
+			c.Abort()
+			return
 		}
 		c.Next()
 	}
@@ -46,6 +42,5 @@ func checkSystemPerformance() *types.NewAPIError {
 	if overload == nil {
 		return nil
 	}
-	model.RecordDispatchRejection(overload.Code)
 	return types.NewErrorWithStatusCode(overload, types.ErrorCode(overload.Code), http.StatusServiceUnavailable)
 }

@@ -16,6 +16,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { toIntlLocale } from '@/i18n/languages'
+import { formatQuota } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import {
@@ -78,12 +79,97 @@ function eventLabels(t: TFunction): Record<string, string> {
     empty_circuit: t('Empty response circuit'),
     load_or_share: t('Load or traffic split'),
     session_key: t('Reuse the upstream key per session'),
+    session_key_changed: t('Session key changed'),
+    session_key_unavailable: t('Session key unavailable'),
+    affinity_updated: t('Session binding updated'),
+    recent_failure: t('Recent failure'),
+    automation_block: t('Block traffic'),
+    automation_pause: t('Pause new sessions'),
+    strict_session_binding_unavailable: t('Strict session channel unavailable'),
+    stateful_session_binding_unavailable: t(
+      'Original session channel required'
+    ),
     affinity_unavailable: t('Session channel unavailable'),
     already_tried: t('Already attempted'),
     priority_blocked: t('Priority blocked'),
     model_rate: t('Model rate limit'),
+    invalid_token: t('Invalid token'),
+    ip_restricted: t('IP restricted'),
+    access_denied: t('Access denied'),
+    api_paused: t('API calls paused'),
+    insufficient_balance: t('Insufficient balance'),
+    token_quota: t('Token quota'),
+    shared_state_unavailable: t('Shared state unavailable'),
+    candidate: t('Candidate'),
+    scored: t('Dispatch score'),
+    single_candidate: t('Single candidate'),
+    channel_key: t('Key selection'),
+    settle: t('Settlement'),
+    group_strategy_cost: t('Cost-first'),
+    group_strategy_stability: t('Stability-first'),
+    group_strategy_value: t('Value for money'),
+    auth: t('Authentication'),
+    access: t('Access control'),
+    performance: t('Performance'),
+    rate_limit: t('Rate limited'),
+    billing: t('Billing'),
+    dispatch: t('Dispatch management'),
     other: t('Other'),
   }
+}
+
+function RejectionTrend(props: {
+  points: { at: number; count: number }[]
+  days: number
+  updatedAt: number
+}) {
+  const { t, i18n } = useTranslation()
+  const step = props.days === 1 ? 3600 : 86400
+  const end = Math.floor(props.updatedAt / 1000 / step) * step
+  const count = (props.days * 86400) / step
+  const totals = new Map(props.points.map((point) => [point.at, point.count]))
+  const max = Math.max(1, ...totals.values())
+  const date = new Intl.DateTimeFormat(toIntlLocale(i18n.language), {
+    timeZone: 'UTC',
+    ...(props.days === 1
+      ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+      : { month: '2-digit', day: '2-digit' }),
+  })
+  return (
+    <figure className='min-w-0 rounded-md border p-3'>
+      <figcaption className='mb-2 text-xs font-medium'>
+        {t('Rejection trend')} · UTC
+      </figcaption>
+      <ol className='flex gap-1 overflow-x-auto pb-1 text-center text-[11px] tabular-nums'>
+        {Array.from({ length: count + 1 }, (_, index) => {
+          const at = end - (count - index) * step
+          const amount = totals.get(at) ?? 0
+          return (
+            <li key={at} className='min-w-10 flex-1'>
+              <span>{amount}</span>
+              <div
+                aria-hidden
+                className='my-1 flex h-10 items-end justify-center'
+              >
+                <span
+                  className='bg-primary/75 w-2/3 max-w-10 rounded-t-sm'
+                  style={{
+                    height: amount ? `max(2px, ${(amount / max) * 100}%)` : 0,
+                  }}
+                />
+              </div>
+              <time
+                className='text-muted-foreground'
+                dateTime={new Date(at * 1000).toISOString()}
+              >
+                {date.format(at * 1000)}
+              </time>
+            </li>
+          )
+        })}
+      </ol>
+    </figure>
+  )
 }
 
 function EventTable(props: {
@@ -170,6 +256,9 @@ export function DispatchEvents(props: {
   const { t, i18n } = useTranslation()
   const [search, setSearch] = useState('')
   const [request, setRequest] = useState('')
+  const [days, setDays] = useState(1)
+  const [rejectionReason, setRejectionReason] = useState('')
+  const rejections = props.page === 'rejections'
   const needsHistory = props.page === 'traces' || props.page === 'rejections'
   const query = useQuery({
     queryKey: ['dispatch-status', props.userId, request],
@@ -181,8 +270,20 @@ export function DispatchEvents(props: {
     refetchIntervalInBackground: false,
   })
   const historyQuery = useQuery({
-    queryKey: ['dispatch-history', props.userId, request],
-    queryFn: () => readDispatchHistory(request),
+    queryKey: [
+      'dispatch-history',
+      props.userId,
+      props.page,
+      props.group,
+      request,
+      days,
+      rejectionReason,
+    ],
+    queryFn: () =>
+      readDispatchHistory(request, {
+        group: props.group,
+        ...(rejections && { action: 'reject', days, reason: rejectionReason }),
+      }),
     enabled: needsHistory,
     gcTime: 0,
     retry: false,
@@ -193,7 +294,7 @@ export function DispatchEvents(props: {
   const data = query.data
   const history = historyQuery.data
   const groupFilter = props.page === 'load' || props.page === 'rates'
-  const groups = new Set<string>()
+  const groups = new Set<string>(needsHistory ? props.settings.groups : [])
   const matches = new Set<number>()
   const names = new Map<number, string>()
   const enabledChannels = new Set<number>()
@@ -223,6 +324,8 @@ export function DispatchEvents(props: {
       ? new Date(value * 1000).toLocaleString(toIntlLocale(i18n.language))
       : '—'
   const labels = eventLabels(t)
+  const reasons = new Set(history?.rejections?.map((row) => row.reason))
+  if (rejectionReason) reasons.add(rejectionReason)
   const translate = (code: string) =>
     Object.hasOwn(labels, code) ? labels[code] : code || '—'
   const reason = (code: string) =>
@@ -249,7 +352,7 @@ export function DispatchEvents(props: {
   return (
     <section className='@container/events min-w-0 space-y-3'>
       <div className='flex flex-wrap items-center gap-2'>
-        {groupFilter && (
+        {(groupFilter || needsHistory) && (
           <NativeSelect
             aria-label={t('Filter by group')}
             className='[&>select]:border-foreground/55 w-full min-w-0 sm:w-56 [&>select]:h-9 [&>select]:rounded-md [&>select]:text-xs'
@@ -266,14 +369,49 @@ export function DispatchEvents(props: {
               ))}
           </NativeSelect>
         )}
-        {props.page === 'traces' && (
+        {rejections && (
+          <>
+            <NativeSelect
+              aria-label={t('Time range')}
+              className='[&>select]:border-foreground/55 min-w-0 flex-1 sm:max-w-44 [&>select]:h-9 [&>select]:text-xs'
+              value={days}
+              onChange={(event) => setDays(Number(event.target.value))}
+            >
+              <NativeSelectOption value='1'>
+                {t('Last 24 hours')}
+              </NativeSelectOption>
+              <NativeSelectOption value='7'>
+                {t('Last 7 days')}
+              </NativeSelectOption>
+              <NativeSelectOption value='30'>
+                {t('Last 30 days')}
+              </NativeSelectOption>
+            </NativeSelect>
+            <NativeSelect
+              aria-label={t('Rejection reason')}
+              className='[&>select]:border-foreground/55 min-w-0 flex-1 sm:max-w-56 [&>select]:h-9 [&>select]:text-xs'
+              value={rejectionReason}
+              onChange={(event) => setRejectionReason(event.target.value)}
+            >
+              <NativeSelectOption value=''>
+                {t('All reasons')}
+              </NativeSelectOption>
+              {[...reasons].map((code) => (
+                <NativeSelectOption value={code} key={code}>
+                  {reason(code)}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </>
+        )}
+        {needsHistory && (
           <form
             onSubmit={(e) => {
               e.preventDefault()
               if (request === search.trim()) void activeQuery.refetch()
               else setRequest(search.trim())
             }}
-            className='flex min-w-0 flex-1 items-center gap-2'
+            className='flex min-w-0 flex-1 basis-52 items-center gap-2'
           >
             <Input
               type='search'
@@ -393,7 +531,7 @@ export function DispatchEvents(props: {
           channelView
           headers={[
             t('Channel'),
-            t('Upstream rate'),
+            t('Price protection basis'),
             t('Threshold'),
             t('Status'),
             t('Action'),
@@ -418,8 +556,21 @@ export function DispatchEvents(props: {
               id: String(r.channel_id),
               cells: [
                 label(r.channel_id),
-                r.rate ?? '—',
-                r.threshold,
+                r.basis ? (
+                  <span className='flex flex-col gap-1'>
+                    {r.basis === 'sale'
+                      ? t('Cost exceeds sale price')
+                      : t('Margin after commission')}
+                    <small>
+                      {r.margin == null
+                        ? '—'
+                        : `${r.margin.toFixed(2)}% · ${r.calls ?? 0} ${t('Requests')}`}
+                    </small>
+                  </span>
+                ) : (
+                  (r.rate ?? '—')
+                ),
+                r.basis ? `< ${r.threshold}%` : r.threshold,
                 translate(r.status),
                 action,
                 fmt(r.at),
@@ -428,17 +579,29 @@ export function DispatchEvents(props: {
           })}
         />
       )}
-      {history && props.page === 'rejections' && (
-        <EventTable
-          headers={[t('Reason'), t('Total requests'), t('Last occurrence')]}
-          rows={(history.rejections ?? []).map((r) => ({
-            id: r.reason,
-            cells: [reason(r.reason), r.count, fmt(r.last_at)],
-          }))}
-        />
+      {history && rejections && (
+        <>
+          {history.trend?.length ? (
+            <RejectionTrend
+              points={history.trend}
+              days={days}
+              updatedAt={historyQuery.dataUpdatedAt}
+            />
+          ) : null}
+          <EventTable
+            headers={[t('Reason'), t('Total requests'), t('Last occurrence')]}
+            rows={(history.rejections ?? [])
+              .filter((r) => !rejectionReason || r.reason === rejectionReason)
+              .map((r) => ({
+                id: r.reason,
+                cells: [reason(r.reason), r.count, fmt(r.last_at)],
+              }))}
+          />
+        </>
       )}
-      {history && props.page === 'traces' && (
+      {history && needsHistory && (
         <EventTable
+          channelView
           headers={[
             t('Time'),
             t('Node'),
@@ -448,6 +611,8 @@ export function DispatchEvents(props: {
             t('Channel'),
             t('Action'),
             t('Reason'),
+            t('Details'),
+            t('Status'),
           ]}
           rows={(history.traces ?? []).map((r) => {
             const event = [
@@ -459,27 +624,80 @@ export function DispatchEvents(props: {
             ].join('/')
             const sequence = (occurrences.get(event) ?? 0) + 1
             occurrences.set(event, sequence)
+            const details = [
+              r.http_status && `HTTP ${r.http_status}`,
+              r.stage && translate(r.stage),
+              r.priority != null && `${t('Priority')} ${r.priority}`,
+              r.score != null &&
+                `${t('Dispatch score')} ${Number(r.score.toPrecision(4))}`,
+              r.weight != null &&
+                `${t('Weight')} ${Number(r.weight.toPrecision(4))}`,
+              r.queue_ms != null && `${r.queue_ms} ms`,
+              r.key_slot && `${t('Key slot')} #${r.key_slot}`,
+              r.quota != null && formatQuota(r.quota),
+              r.cache_hit != null &&
+                (r.cache_hit ? t('Cache hit') : t('Cache miss')),
+            ].filter(Boolean)
+            const inputs = [
+              r.success_ratio != null &&
+                `${t('Success rate')} ${Number((r.success_ratio * 100).toFixed(2))}%`,
+              r.latency_ms && `${t('Latency')} ${r.latency_ms} ms`,
+              r.upstream_ratio != null &&
+                `${t('Upstream rate')} ${r.upstream_ratio}×`,
+              r.pressure != null &&
+                `${t('Capacity usage')} ${Number((r.pressure * 100).toFixed(2))}%`,
+              r.completion_ratio != null &&
+                `${t('Completion rate')} ${Number((r.completion_ratio * 100).toFixed(2))}%`,
+              r.cache_hit_ratio != null &&
+                `${t('Cache hit rate')} ${Number((r.cache_hit_ratio * 100).toFixed(2))}%`,
+              r.waiting != null && `${t('Queued')} ${r.waiting}`,
+              r.balance != null && `${t('Balance')} ${r.balance}`,
+              r.unit_cost != null &&
+                `${t('Upstream cost')} $${Number((r.unit_cost * 1_000_000).toPrecision(6))}/1M tokens`,
+            ].filter(Boolean)
             return {
               id: `${event}/${sequence}`,
               cells: [
                 fmt(r.at),
                 r.node_name || '—',
-                <button
-                  key={r.request_id}
-                  type='button'
-                  className='text-primary text-left break-all underline-offset-2 hover:underline'
-                  onClick={() => {
-                    setRequest(r.request_id)
-                    setSearch(r.request_id)
-                  }}
-                >
-                  {r.request_id}
-                </button>,
+                r.request_id ? (
+                  <button
+                    key={r.request_id}
+                    type='button'
+                    className='text-primary text-left break-all underline-offset-2 hover:underline'
+                    onClick={() => {
+                      setRequest(r.request_id)
+                      setSearch(r.request_id)
+                    }}
+                  >
+                    {r.request_id}
+                  </button>
+                ) : (
+                  '—'
+                ),
                 r.group || '—',
                 r.model || '—',
                 label(r.channel_id),
                 translate(r.action),
                 reason(r.reason),
+                inputs.length ? (
+                  <details key='inputs'>
+                    <summary className='cursor-pointer underline-offset-2 hover:underline'>
+                      {details.join(' · ') || t('Scoring inputs')}
+                    </summary>
+                    <div className='text-muted-foreground mt-1 text-[11px]'>
+                      {t('Scoring inputs')} · {inputs.join(' · ')}
+                    </div>
+                  </details>
+                ) : (
+                  details.join(' · ') || '—'
+                ),
+                [
+                  r.live_only ? t('Live only') : t('Saved'),
+                  r.truncated && t('Incomplete'),
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
               ],
             }
           })}

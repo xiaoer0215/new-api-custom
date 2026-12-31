@@ -603,10 +603,11 @@ func UpdateOption(c *gin.Context) {
 		var next map[string]float64
 		if common.UnmarshalJsonStr(option.Value.(string), &next) == nil {
 			entries := make([]PricingHistoryEntry, 0)
+			at := time.Now()
 			for group, value := range next {
 				old, existed := previousGroupRatios[group]
 				if !existed || old != value {
-					entries = append(entries, PricingHistoryEntry{At: time.Now(), Kind: "group", Name: group, Field: "Group ratio", Previous: func() any {
+					entries = append(entries, PricingHistoryEntry{At: at, Kind: "group", Name: group, Field: "Group ratio", Previous: func() any {
 						if existed {
 							return old
 						}
@@ -615,6 +616,10 @@ func UpdateOption(c *gin.Context) {
 				}
 			}
 			appendPricingHistory(entries)
+			for _, group := range deletedGroups {
+				entries = append(entries, PricingHistoryEntry{At: at, Kind: "group", Name: group, Field: "Group ratio", Previous: previousGroupRatios[group]})
+			}
+			recordPricingAudit(c, "group.pricing.update", "", entries)
 		}
 	}
 	if len(deletedGroups) > 0 {
@@ -624,9 +629,11 @@ func UpdateOption(c *gin.Context) {
 		}
 	}
 	// 出于安全考虑只记录被修改的配置项名称，不记录配置值（可能含密钥等敏感信息）。
-	recordManageAudit(c, "option.update", map[string]any{
-		"key": option.Key,
-	})
+	if option.Key != "GroupRatio" {
+		recordManageAudit(c, "option.update", map[string]any{
+			"key": option.Key,
+		})
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",

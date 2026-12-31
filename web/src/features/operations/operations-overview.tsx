@@ -91,6 +91,20 @@ export function OperationsOverview() {
         <Button
           variant='outline'
           size='sm'
+          render={<Link to='/admin/account-ops' search={{ section: 'alerts' }} />}
+        >
+          {t('Alert center')}
+        </Button>
+        <Button
+          variant='outline'
+          size='sm'
+          render={<Link to='/admin/account-ops' search={{ section: 'automation' }} />}
+        >
+          {t('Operations automation')}
+        </Button>
+        <Button
+          variant='outline'
+          size='sm'
           render={<Link to='/admin/account-ops' />}
         >
           {t('Account operations')}

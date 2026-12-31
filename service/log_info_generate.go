@@ -118,14 +118,19 @@ func AppendUpstreamCostInfo(other *model.LogOther, usage *dto.Usage) {
 		return
 	}
 
-	cost, ok := finiteUpstreamCostUSD(usage.Cost)
-	if !ok && usage.BillingUsage != nil && usage.BillingUsage.OpenAIUsage != nil {
-		cost, ok = finiteUpstreamCostUSD(usage.BillingUsage.OpenAIUsage.Cost)
-	}
+	cost, ok := reportedUpstreamCostUSD(usage)
 	if ok {
 		other.SetAdmin("upstream_cost_usd", cost)
 		other.SetAdmin("upstream_cost_source", "bill")
 	}
+}
+
+func reportedUpstreamCostUSD(usage *dto.Usage) (float64, bool) {
+	cost, ok := finiteUpstreamCostUSD(usage.Cost)
+	if !ok && usage.BillingUsage != nil && usage.BillingUsage.OpenAIUsage != nil {
+		return finiteUpstreamCostUSD(usage.BillingUsage.OpenAIUsage.Cost)
+	}
+	return cost, ok
 }
 
 func finiteUpstreamCostUSD(value any) (float64, bool) {

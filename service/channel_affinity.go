@@ -688,7 +688,7 @@ func RecordChannelAffinity(c *gin.Context, channelID int) {
 		channelID = successChannelID
 	}
 	observed := c.GetInt(ginKeyObservedAffinity)
-	if !setting.SwitchOnSuccess {
+	if !setting.SwitchOnSuccess && !c.GetBool(ginKeyReplaceDisabledAffinity) {
 		// Allow the first successful binding or a renewal. Never overwrite a
 		// different binding or establish one for a failed initial attempt.
 		observed = 0
@@ -708,6 +708,9 @@ func RecordChannelAffinity(c *gin.Context, channelID int) {
 		common.SysError(common.LogText("channel affinity cache set failed: key=%s, err=%v", cacheKey, err))
 	}
 	if stored {
+		if observed > 0 && observed != channelID {
+			CurrentChannelDispatch(c).Trace(channelID, "switch", "affinity_updated")
+		}
 		c.Set(ginKeyObservedAffinity, channelID)
 	}
 }

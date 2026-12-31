@@ -1,8 +1,11 @@
 package controller
 
 import (
+	"crypto/hmac"
+	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -10,6 +13,34 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+type logCleanupConfirmation struct {
+	ExpectedRows   int64  `json:"expected_rows"`
+	EstimatedBytes int64  `json:"estimated_bytes"`
+	ExpiresAt      int64  `json:"expires_at"`
+	Confirmation   string `json:"confirmation"`
+}
+
+func (v logCleanupConfirmation) signature(actor int, cutoff int64) string {
+	message := fmt.Sprintf("log-cleanup:%d:%d:%d:%d:%d", actor, cutoff, v.ExpectedRows, v.EstimatedBytes, v.ExpiresAt)
+	return common.HmacSha256(message, common.SessionSecret)
+}
+
+func PreviewLogCleanup(c *gin.Context) {
+	target, _ := strconv.ParseInt(c.Query("target_timestamp"), 10, 64)
+	if err := model.ValidateLogCleanupTarget(target); err != nil {
+		common.ApiErrorStatus(c, http.StatusBadRequest, err)
+		return
+	}
+	rows, size, err := model.PreviewOldLogs(c.Request.Context(), target)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	preview := logCleanupConfirmation{ExpectedRows: rows, EstimatedBytes: size, ExpiresAt: time.Now().Add(10 * time.Minute).Unix()}
+	preview.Confirmation = preview.signature(c.GetInt("id"), target)
+	common.ApiSuccess(c, preview)
+}
 
 func CreateLogCleanupSystemTask(c *gin.Context) {
 	targetTimestamp, parseErr := strconv.ParseInt(c.Query("target_timestamp"), 10, 64)
@@ -21,7 +52,25 @@ func CreateLogCleanupSystemTask(c *gin.Context) {
 		return
 	}
 
-	task, err := service.StartLogCleanupTask(targetTimestamp)
+	var preview logCleanupConfirmation
+	actor := c.GetInt("id")
+	if err := common.DecodeJson(c.Request.Body, &preview); err != nil || preview.ExpiresAt <= common.GetTimestamp() ||
+		preview.ExpectedRows <= 0 || !hmac.Equal([]byte(preview.Confirmation), []byte(preview.signature(actor, targetTimestamp))) {
+		common.ApiErrorT(c, "Refresh the log cleanup preview before confirming.")
+		return
+	}
+	count, err := model.CountOldLog(c.Request.Context(), targetTimestamp)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if count != preview.ExpectedRows {
+		common.ApiErrorT(c, "Refresh the log cleanup preview before confirming.")
+		return
+	}
+	task, err := service.StartLogCleanupTask(service.LogCleanupPayload{
+		TargetTimestamp: targetTimestamp, ExpectedRows: count, EstimatedBytes: preview.EstimatedBytes, OperatorID: actor,
+	})
 	if err != nil {
 		common.ApiError(c, err)
 		return

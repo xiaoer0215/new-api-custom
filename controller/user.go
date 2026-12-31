@@ -264,9 +264,10 @@ func Register(c *gin.Context) {
 	if affCode == "" {
 		affCode = strings.TrimSpace(c.Query("aff"))
 	}
-	inviterId := 0
-	if affCode != "" {
-		inviterId, _ = model.GetUserIdByAffCode(affCode)
+	inviterId, campaignID, lookupErr := model.ResolveAffiliateCode(affCode)
+	if lookupErr != nil && !errors.Is(lookupErr, gorm.ErrRecordNotFound) {
+		common.ApiErrorI18n(c, i18n.MsgDatabaseError)
+		return
 	}
 	requireEmail, err := passwordRegistrationPolicy(affCode, inviterId)
 	if err != nil {
@@ -328,13 +329,14 @@ func Register(c *gin.Context) {
 		return
 	}
 	cleanUser := model.User{
-		Username:    user.Username,
-		Password:    user.Password,
-		Email:       verifiedEmail,
-		DisplayName: user.Username,
-		InviterId:   inviterId,
-		Role:        common.RoleCommonUser,
-		RegisterIP:  c.ClientIP(),
+		Username:         user.Username,
+		Password:         user.Password,
+		Email:            verifiedEmail,
+		DisplayName:      user.Username,
+		InviterId:        inviterId,
+		SignupCampaignID: campaignID,
+		Role:             common.RoleCommonUser,
+		RegisterIP:       c.ClientIP(),
 	}
 	if err := cleanUser.Insert(inviterId); err != nil {
 		if errors.Is(err, model.ErrEmailAlreadyTaken) {

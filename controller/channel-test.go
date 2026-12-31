@@ -41,6 +41,7 @@ import (
 type testResult struct {
 	upstreamStatus  int
 	qualityResponse []byte
+	qualityUsage    *dto.Usage
 	context         *gin.Context
 	localErr        error
 	newAPIError     *types.NewAPIError
@@ -760,9 +761,9 @@ func testChannelInGroup(ctx context.Context, channel *model.Channel, testUserID 
 			if outcome.HasErrors || (outcome.ExpectsTerminal && outcome.Response != relaycommon.ResponseOutcomeCompleted) {
 				return testResult{context: c, localErr: qualityFailure("incomplete_stream")}
 			}
-			return testResult{context: c, qualityResponse: w.Body.Bytes()}
+			return testResult{context: c, qualityResponse: w.Body.Bytes(), qualityUsage: usage}
 		}
-		return testResult{context: c, qualityResponse: respBody}
+		return testResult{context: c, qualityResponse: respBody, qualityUsage: usage}
 	}
 	if recoverDispatch && ctx.Err() == nil {
 		model.ResolveChannelMonitorModelDispatchBlock(channel.Id, probeModel, tik, requestPath)

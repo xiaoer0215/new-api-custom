@@ -628,6 +628,20 @@ func validateModelPricing(name string, values, previous PricingValues) error {
 }
 
 func UpdateModelPricing(changes []ModelPricingChange) error {
+	return updateModelPricing(changes, nil, nil)
+}
+
+// UpdateModelPricingWithHistory captures the actual before/after values from
+// the same locked option maps used by the save, including default resets.
+func UpdateModelPricingWithHistory(changes []ModelPricingChange) (*ModelPricingSnapshot, *ModelPricingSnapshot, error) {
+	before, after := &ModelPricingSnapshot{}, &ModelPricingSnapshot{}
+	if err := updateModelPricing(changes, before, after); err != nil {
+		return nil, nil, err
+	}
+	return before, after, nil
+}
+
+func updateModelPricing(changes []ModelPricingChange, before, after *ModelPricingSnapshot) error {
 	if len(changes) == 0 {
 		return errors.New("select model pricing changes before saving")
 	}
@@ -643,6 +657,9 @@ func UpdateModelPricing(changes []ModelPricingChange) error {
 	}
 	return mutateModelPricingOptions(func(_ *gorm.DB, values map[string]map[string]any) error {
 		defaults := defaultPricingMaps()
+		if before != nil {
+			collectPricingHistorySnapshot(before, values, changes)
+		}
 		for _, change := range changes {
 			previous := modelPricingValues(values, change.ModelName)
 			if ModelPricingVersion(previous) != change.ExpectedVersion {
@@ -657,8 +674,20 @@ func UpdateModelPricing(changes []ModelPricingChange) error {
 			}
 			replaceModelPricing(values, change.ModelName, pricing)
 		}
+		if after != nil {
+			collectPricingHistorySnapshot(after, values, changes)
+		}
 		return nil
 	})
+}
+
+func collectPricingHistorySnapshot(snapshot *ModelPricingSnapshot, values map[string]map[string]any, changes []ModelPricingChange) {
+	for _, change := range changes {
+		snapshot.Entries = append(snapshot.Entries, ModelPricingEntry{
+			ModelName: change.ModelName, Configured: modelPricingValues(values, change.ModelName),
+			ModelPricingDescription: ModelPricingDescription{Effective: effectiveModelPricing(values, change.ModelName)},
+		})
+	}
 }
 
 // UpdateModelPricingOptions keeps legacy single-option callers on the same

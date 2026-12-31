@@ -84,6 +84,50 @@ func TestDispatchSpeedAndPressure(t *testing.T) {
 	assert.Empty(t, rt.active)
 }
 
+func TestDispatchTunedGroupFiltersAndFallback(t *testing.T) {
+	rows := []dispatchCandidate{
+		{id: 1, upstreamRatio: .1, hasUpstreamRatio: true, latencyMs: 1000, penalty: 1, successKnown: true, success: .98},
+		{id: 2, upstreamRatio: .095, hasUpstreamRatio: true, latencyMs: 1500, penalty: 1, successKnown: true, success: .94},
+		{id: 3, upstreamRatio: .04, hasUpstreamRatio: true, latencyMs: 2250, penalty: 1, successKnown: true, success: .97},
+	}
+	tuning := operation_setting.DispatchGroupTuning{MinSuccess: 95, LatencyMultiple: 2, PriceTolerance: 6}
+	got := filterDispatchGroup(rows, operation_setting.DispatchGroupStrategyValue, tuning)
+	require.Len(t, got, 1)
+	assert.Equal(t, 1, got[0].id)
+	tuning.MinSuccess = 90
+	assert.Equal(t, rows[:2], filterDispatchGroup(rows, operation_setting.DispatchGroupStrategyValue, tuning))
+	tuning.PriceTolerance = 0
+	assert.Equal(t, rows[1:2], filterDispatchGroup(rows, operation_setting.DispatchGroupStrategyValue, tuning))
+	tuning.MinSuccess = 100
+	assert.Equal(t, rows, filterDispatchGroup(rows, operation_setting.DispatchGroupStrategyCost, tuning))
+	rows[1].successKnown = false
+	assert.Equal(t, rows[1:2], filterDispatchGroup(rows, operation_setting.DispatchGroupStrategyStability, tuning))
+}
+
+func TestDispatchWeightedSignalsAndStaleSamples(t *testing.T) {
+	now := time.Now()
+	scope := dispatchScope{group: "A", model: "same-model"}
+	rt := newDispatchRuntime()
+	p := operation_setting.DefaultDispatchPolicy()
+	p.Enabled = true
+	p.GroupTuning = map[string]operation_setting.DispatchGroupTuning{"A": {LatencyMultiple: 3, Weights: operation_setting.DispatchScoreWeights{Cost: 60, Queue: 20, Balance: 20}}}
+	req := &DispatchRequest{Group: "A", Policy: &p}
+	options := make([]dispatchCandidate, 0, 3)
+	for id, price := range []float64{.004, .002, 0} {
+		at := now
+		if id == 2 {
+			at = now.Add(-48 * time.Hour)
+		}
+		rt.metrics[channelModelHealthKey{ChannelId: id + 1, ModelName: scope.model}] = &dispatchMetrics{cost: dispatchAverage{price, at}, updated: at}
+		options = append(options, dispatchHealth(MainFlowDispatchCandidate{ChannelId: id + 1, Waiting: 1, BalanceUpdatedTime: at.Unix(), Balance: 10}, channelModelHealthStat{}))
+	}
+	assert.Equal(t, 2, rt.choose(req, scope, options, now, time.Minute, false, .35))
+	assert.InDelta(t, .3, options[0].score, .0001)
+	assert.InDelta(t, .9, options[1].score, .0001)
+	assert.InDelta(t, .5, options[2].score, .0001)
+	req.releaseLocked(rt)
+}
+
 func TestDispatchGroupStrategyUsesPriceAndLatency(t *testing.T) {
 	candidates := []dispatchCandidate{
 		{id: 1, upstreamRatio: .1, hasUpstreamRatio: true, latencyMs: 1000, penalty: 1},

@@ -54,7 +54,7 @@ func RefineDispatchAdmission(c *gin.Context, input, output int) *types.NewAPIErr
 
 func dispatchLimitError(reason string) *ChannelSelectError {
 	status := http.StatusTooManyRequests
-	if reason == "price_guard" || reason == "cooldown" || reason == "pool_cooldown" || reason == "shared_state_unavailable" {
+	if reason == "price_guard" || reason == "cooldown" || reason == "pool_cooldown" || reason == "shared_state_unavailable" || reason == "automation_block" || reason == "automation_pause" {
 		status = http.StatusServiceUnavailable
 	}
 	if reason == "canceled" {
@@ -68,19 +68,51 @@ func DispatchAdmissionError(reason string) *types.NewAPIError {
 	return types.NewErrorWithStatusCode(errors.New(failure.Message), failure.Code, failure.StatusCode, types.ErrOptionWithSkipRetry())
 }
 
-func RecordDispatchReject(c *gin.Context, reason string) {
+func RecordDispatchReject(c *gin.Context, reason string, status ...int) {
 	d := CurrentChannelDispatch(c)
-	if d != nil {
-		if d.BlockedReason != "" {
-			reason = d.BlockedReason
-		}
-		d.Trace(d.AdmittedID, "reject", reason)
+	if d != nil && d.BlockedReason != "" {
+		reason = d.BlockedReason
 	}
-	model.RecordDispatchRejection(reason)
+	code := dispatchLimitError(reason).StatusCode
+	if reason == "no_available_channel" || reason == "setup_failed" {
+		code = http.StatusServiceUnavailable
+	}
+	if len(status) > 0 {
+		code = status[0]
+	}
+	RecordGatewayRejection(c, reason, code)
+}
+
+// Only record an explicit local refusal. A status code alone cannot tell an
+// upstream 429/503 from a gateway rejection.
+func RecordGatewayRejection(c *gin.Context, reason string, status int) {
+	if c == nil || c.GetBool("dispatch_rejection_recorded") {
+		return
+	}
+	c.Set("dispatch_rejection_recorded", true)
+	row := model.DispatchEvent{
+		RequestID: c.GetString(common.RequestIdKey), Reason: reason,
+		Group:           common.GetContextKeyString(c, constant.ContextKeyUsingGroup),
+		DispatchDetails: model.DispatchDetails{HTTPStatus: status},
+	}
+	if row.Group == "" {
+		row.Group = common.GetContextKeyString(c, constant.ContextKeyUserGroup)
+	}
+	if d := CurrentChannelDispatch(c); d != nil {
+		if d.Group != "" {
+			row.Group = d.Group
+		}
+		row.Model, row.ChannelID = d.Model, d.AdmittedID
+	}
+	model.RecordDispatchRejection(row)
 }
 
 func AdmitSelectedChannel(c *gin.Context, id int, name string) *types.NewAPIError {
 	d := CurrentChannelDispatch(c)
+	if why:=model.AutomationRejection(id,d!=nil && d.Sticky);why!=""{
+		if d!=nil{d.BlockedReason=why}
+		return DispatchAdmissionError(why)
+	}
 	if d == nil || d.Policy == nil || !d.Policy.Enabled {
 		return nil
 	}
@@ -123,7 +155,11 @@ func AttachDispatchLeaseContext(c *gin.Context) {
 func DispatchChannelKey(c *gin.Context, ch *model.Channel) (string, int, *types.NewAPIError) {
 	d := CurrentChannelDispatch(c)
 	if d == nil || !d.Policy.Applies(d.Group) || !d.Policy.StickyKeyEnabled || !ch.ChannelInfo.IsMultiKey || d.Session == "" {
-		return ch.GetNextEnabledKey()
+		key, index, err := ch.GetNextEnabledKey()
+		if err == nil && ch.ChannelInfo.IsMultiKey {
+			d.TraceWithDetails(ch.Id, "key", "channel_key", model.DispatchDetails{KeySlot: index + 1})
+		}
+		return key, index, err
 	}
 	excluded := ""
 	if previous := c.GetStringSlice("use_channel"); len(previous) > 0 && previous[len(previous)-1] == strconv.Itoa(ch.Id) {
@@ -131,7 +167,16 @@ func DispatchChannelKey(c *gin.Context, ch *model.Channel) (string, int, *types.
 	}
 	key, index, err := d.GetSessionEnabledKey(ch, excluded)
 	if err == nil {
-		d.Trace(ch.Id, "key", "session_key")
+		reason := "session_key"
+		if d.SessionKeyChanged {
+			if RequestPolicy(c).SessionMode == "strict" || HasResponsesContinuation(c) || RelayOutputStarted(c) {
+				d.BlockedReason = "session_key_unavailable"
+				d.Trace(ch.Id, "skip", d.BlockedReason)
+				return "", 0, types.NewErrorWithStatusCode(errors.New("session key unavailable"), types.ErrorCode(d.BlockedReason), http.StatusServiceUnavailable, types.ErrOptionWithSkipRetry())
+			}
+			reason = "session_key_changed"
+		}
+		d.TraceWithDetails(ch.Id, "key", reason, model.DispatchDetails{KeySlot: index + 1})
 	}
 	return key, index, err
 }

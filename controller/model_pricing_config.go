@@ -71,6 +71,7 @@ func PreviewModelPricing(c *gin.Context) {
 func UpdateModelPricingConfig(c *gin.Context) {
 	var request struct {
 		Changes []model.ModelPricingChange `json:"changes"`
+		Source  string                     `json:"source"`
 	}
 	if err := common.DecodeJson(c.Request.Body, &request); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
@@ -80,8 +81,8 @@ func UpdateModelPricingConfig(c *gin.Context) {
 	for _, change := range request.Changes {
 		names = append(names, change.ModelName)
 	}
-	before, _ := model.GetModelPricingSnapshot(names)
-	if err := model.UpdateModelPricing(request.Changes); err != nil {
+	before, after, err := model.UpdateModelPricingWithHistory(request.Changes)
+	if err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, model.ErrModelPricingConflict) {
 			status = http.StatusConflict
@@ -89,9 +90,9 @@ func UpdateModelPricingConfig(c *gin.Context) {
 		c.JSON(status, gin.H{"success": false, "message": err.Error()})
 		return
 	}
-	after, _ := model.GetModelPricingSnapshot(names)
-	appendPricingHistory(modelPricingHistoryEntries(before, after, request.Changes, time.Now()))
-	recordManageAudit(c, "model.pricing.update", map[string]any{"models": names})
+	at := time.Now()
+	appendPricingHistory(modelPricingHistoryEntries(before, after, request.Changes, at))
+	recordPricingAudit(c, "model.pricing.update", request.Source, configuredPricingChanges(before, after, at))
 	common.ApiSuccess(c, gin.H{"updated_models": names})
 }
 

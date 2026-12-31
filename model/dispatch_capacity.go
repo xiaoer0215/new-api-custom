@@ -225,8 +225,9 @@ func DispatchAvailability(p *operation_setting.DispatchPolicy, channelID, reserv
 }
 
 type dispatchAvailability struct {
-	load   float64
-	reason string
+	load    float64
+	reason  string
+	waiting int
 }
 
 // DispatchAvailabilityBatch limits Redis network round trips when a model has
@@ -243,9 +244,24 @@ func DispatchAvailabilityBatch(p *operation_setting.DispatchPolicy, channelIDs [
 	if common.RedisEnabled {
 		return dispatchRedisHintsBatch(p, channelIDs, reserveTokens)
 	}
+	dispatchCapacity.Lock()
+	defer dispatchCapacity.Unlock()
+	now := time.Now()
 	for _, id := range channelIDs {
-		load, reason := DispatchAvailability(p, id, reserveTokens)
-		result[id] = dispatchAvailability{load: load, reason: reason}
+		if id <= 0 {
+			result[id] = dispatchAvailability{load: -1}
+			continue
+		}
+		pair := dispatchCapacity.pair(p, id, now, false)
+		load, reason := pair.pressure(p, now, int64(max(0, reserveTokens)))
+		waiting := 0
+		if pair.channel.state != nil {
+			waiting = pair.channel.state.waiting
+		}
+		if pair.pool.state != nil {
+			waiting = max(waiting, pair.pool.state.waiting)
+		}
+		result[id] = dispatchAvailability{load: load, reason: reason, waiting: waiting}
 	}
 	return result
 }

@@ -10,8 +10,14 @@ const AccountOperations = lazyFeatureComponent(
 )
 
 export const Route = createFileRoute('/_authenticated/admin/account-ops')({
-  validateSearch: (search: Record<string, unknown>): { section?: 'records' } =>
-    search.section === 'records' ? { section: 'records' } : {},
+  validateSearch: (
+    search: Record<string, unknown>
+  ): { section?: 'records' | 'alerts' | 'automation' } =>
+    search.section === 'records' ||
+    search.section === 'alerts' ||
+    search.section === 'automation'
+      ? { section: search.section }
+      : {},
   beforeLoad: ({ search }) => {
     if ((useAuthStore.getState().auth.user?.role ?? 0) < ROLE.ADMIN) {
       throw redirect({ to: '/403' })

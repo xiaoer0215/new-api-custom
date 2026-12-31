@@ -625,6 +625,7 @@ describe('pricing synchronization', () => {
       await screen.findByText('No upstream price differences found')
     ).toBeVisible()
     expect(patch).toHaveBeenLastCalledWith('/api/option/model_pricing', {
+      source: 'upstream_sync',
       changes: [
         {
           model_name: 'm',
@@ -966,6 +967,7 @@ it('applies bulk changes only to existing selections, allows row overrides and s
   )
   await waitFor(() =>
     expect(patch).toHaveBeenCalledWith('/api/option/model_pricing', {
+      source: 'upstream_sync',
       changes: expect.arrayContaining([
         {
           model_name: 'a',

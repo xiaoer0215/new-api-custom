@@ -16,20 +16,45 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { type Table } from '@tanstack/react-table'
+import type { Table } from '@tanstack/react-table'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { DataTableBulkActions as BulkActionsToolbar } from '@/components/data-table'
+import { Button } from '@/components/ui/button'
 
-import { type User } from '../types'
+import type { User } from '../types'
+import { AdminBatchDialog } from './dialogs/admin-batch-dialog'
 
 interface DataTableBulkActionsProps {
   table: Table<User>
 }
 
 export function DataTableBulkActions({ table }: DataTableBulkActionsProps) {
+  const { t } = useTranslation()
+  const [dialog, setDialog] = useState<{
+    ids: number[]
+    mode: 'limits' | 'grant'
+  }>()
+  const open = (mode: 'limits' | 'grant') => {
+    const ids = table
+      .getFilteredSelectedRowModel()
+      .rows.map((row) => row.original.id)
+    if (ids.length) setDialog({ mode, ids })
+  }
   return (
-    <BulkActionsToolbar table={table} entityName='user'>
-      <></>
-    </BulkActionsToolbar>
+    <>
+      <BulkActionsToolbar table={table} entityName={t('User')}>
+        <Button size='sm' variant='outline' onClick={() => open('limits')}>
+          {t('Batch limits')}
+        </Button>
+        <Button size='sm' onClick={() => open('grant')}>
+          {t('Assign subscriptions')}
+        </Button>
+      </BulkActionsToolbar>
+      {dialog && (
+        <AdminBatchDialog {...dialog} onClose={() => setDialog(undefined)} />
+      )}
+    </>
   )
 }

@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	ginKeyObservedAffinity = "channel_affinity_observed_id"
-	ginKeyAffinityPending  = "channel_affinity_pending"
+	ginKeyObservedAffinity        = "channel_affinity_observed_id"
+	ginKeyAffinityPending         = "channel_affinity_pending"
+	ginKeyReplaceDisabledAffinity = "channel_affinity_replace_disabled"
 )
 
 // ChannelDispatchSession is deliberately opaque. Never retain a request's API

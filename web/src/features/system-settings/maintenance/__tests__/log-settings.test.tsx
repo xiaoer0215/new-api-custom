@@ -67,14 +67,21 @@ async function renderSettings() {
 }
 
 beforeEach(() => {
-  vi.spyOn(api, 'get').mockImplementation(async (url) => ({
-    data: {
-      success: true,
-      data:
-        url === '/api/performance/logs'
-          ? { enabled: true, log_dir: '/var/log/new-api', file_count: 3 }
-          : null,
+  const replies: Record<string, object> = {
+    '/api/performance/logs': {
+      enabled: true,
+      log_dir: '/var/log/new-api',
+      file_count: 3,
     },
+    '/api/system-task/log-cleanup/preview': {
+      expected_rows: 40,
+      estimated_bytes: 2048,
+      expires_at: 2000000000,
+      confirmation: 'preview-token',
+    },
+  }
+  vi.spyOn(api, 'get').mockImplementation(async (url) => ({
+    data: { success: true, data: replies[url] ?? null },
   }))
   vi.spyOn(api, 'put').mockResolvedValue({ data: { success: true } })
 })
@@ -162,6 +169,8 @@ test('confirming a history cleanup starts the task and shows its progress in tha
   const cleanup = screen.getByRole('group', { name: 'Clean history logs' })
 
   await user.click(within(cleanup).getByRole('button', { name: 'Clean logs' }))
+  expect(await screen.findByText(/Estimated log rows: 40/)).toBeVisible()
+  expect(api.post).not.toHaveBeenCalled()
   await user.click(
     within(await screen.findByRole('alertdialog')).getByRole('button', {
       name: 'Delete logs',
@@ -171,7 +180,10 @@ test('confirming a history cleanup starts the task and shows its progress in tha
   await waitFor(() =>
     expect(api.post).toHaveBeenCalledWith(
       '/api/system-task/log-cleanup',
-      null,
+      expect.objectContaining({
+        expected_rows: 40,
+        confirmation: 'preview-token',
+      }),
       { params: { target_timestamp: expect.any(Number) } }
     )
   )

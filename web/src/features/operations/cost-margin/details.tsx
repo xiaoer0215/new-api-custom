@@ -33,8 +33,9 @@ import {
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { cn } from '@/lib/utils'
 
-import type { Entry } from './api'
+import type { ChannelSample, Entry } from './api'
 import { Segments } from './controls'
+import { CallEvidence, ChannelDiagnostics } from './diagnostics'
 import { useMarginFormat } from './format'
 import {
   type Amounts,
@@ -261,7 +262,13 @@ function CallList(props: {
   )
 }
 
-function Allocation({ active }: { active: Entry }) {
+function Allocation({
+  active,
+  sample,
+}: {
+  active: Entry
+  sample?: ChannelSample
+}) {
   const { t } = useTranslation()
   const { money, percent, locale } = useMarginFormat()
   const stats = summarize([active])
@@ -294,6 +301,7 @@ function Allocation({ active }: { active: Entry }) {
         <div className='bg-muted/40 rounded-md border p-3.5'>
           <SummaryLine stats={stats} />
         </div>
+        <CallEvidence active={active} sample={sample} />
         {active.cost_batch && (
           <p className='bg-muted mt-2 rounded-md p-3 text-[13px]'>
             {t(
@@ -451,7 +459,12 @@ function DetailSheet(props: Props & { row: RecordGroup; active: Entry }) {
           )}
         </div>
         <div ref={body} className='min-h-0 flex-1 overflow-y-auto p-4 sm:p-5'>
-          <Allocation active={active} />
+          <Allocation
+            active={active}
+            sample={props.data.channelSamples.find(
+              (row) => row.channel_id === active.channel_id
+            )}
+          />
           <CallList
             calls={row.rows}
             active={active}
@@ -704,6 +717,7 @@ export function MarginDetails(props: Props) {
           </Button>
         </div>
       </div>
+      <ChannelDiagnostics samples={data.channelSamples} />
       {search.source && (
         <div className='flex flex-wrap items-center gap-2 border-b px-4 py-2'>
           <Button

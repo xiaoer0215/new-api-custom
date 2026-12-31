@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/alicebob/miniredis/v2"
@@ -15,6 +17,34 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestDispatchGatewayRejectionRecordedOnceBeforeChannelSelection(t *testing.T) {
+	original, err := common.Marshal(operation_setting.GetDispatchPolicy())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, operation_setting.LoadDispatchPolicy(string(original))) })
+	policy := operation_setting.DefaultDispatchPolicy()
+	policy.Enabled = true
+	data, err := common.Marshal(policy)
+	require.NoError(t, err)
+	require.NoError(t, operation_setting.LoadDispatchPolicy(string(data)))
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	c.Request.Header.Set("Authorization", "Bearer private-test-value")
+	c.Set(common.RequestIdKey, "test-reject-before-channel-"+common.GetUUID())
+	common.SetContextKey(c, constant.ContextKeyUsingGroup, "group-b")
+	RecordGatewayRejection(c, "ip_restricted", http.StatusForbidden)
+	RecordGatewayRejection(c, "access_denied", http.StatusForbidden)
+	_, events := model.DispatchEvents(c.GetString(common.RequestIdKey))
+	require.Len(t, events, 1)
+	assert.Equal(t, "ip_restricted", events[0].Reason)
+	assert.Equal(t, "access", events[0].Stage)
+	assert.Equal(t, http.StatusForbidden, events[0].HTTPStatus)
+	assert.Equal(t, "group-b", events[0].Group)
+	assert.Zero(t, events[0].ChannelID)
+	data, err = common.Marshal(events)
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "private-test-value")
+}
 
 func TestDispatchSharedStateUnavailableFailsClosed(t *testing.T) {
 	err := DispatchAdmissionError("shared_state_unavailable")

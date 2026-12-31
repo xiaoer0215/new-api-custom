@@ -1,6 +1,8 @@
 package model
 
 import (
+	"time"
+
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 )
 
@@ -25,13 +27,19 @@ func (d *DispatchRequest) Admit(id int, wait bool) string {
 	if DispatchPriceBlocked(d.Policy, id) {
 		reason = "price_guard"
 	} else {
+		var queuedAt time.Time
+		var queueReason string
 		if wait && d.Policy.QueueEnabled {
 			if _, r := DispatchAvailability(d.Policy, id, d.ReserveTokens); r == "concurrency" || r == "pool_concurrency" {
-				d.Trace(id, "queue", r)
+				queuedAt, queueReason = time.Now(), r
 			}
 		}
 		var lease *DispatchLease
 		lease, reason = AcquireDispatchCapacity(d.Context, d.Policy, id, d.ReserveTokens, wait)
+		if !queuedAt.IsZero() {
+			ms := time.Since(queuedAt).Milliseconds()
+			d.TraceWithDetails(id, "queue", queueReason, DispatchDetails{QueueMS: &ms})
+		}
 		if reason == "" && wait && DispatchPriceBlocked(d.Policy, id) {
 			lease.Finish(0, "cancel")
 			reason = "price_guard"
@@ -46,6 +54,7 @@ func (d *DispatchRequest) Admit(id int, wait bool) string {
 		return reason
 	}
 	d.AdmittedID = id
+	d.CacheHit = nil
 	d.ActualTokens = -1
 	d.AttemptStarted = false
 	return ""
@@ -60,7 +69,8 @@ func (d *DispatchRequest) EndAdmission(result string) {
 		dispatchKeyBindings.Set(d.keyScope(), d.keyWeight)
 	}
 	d.keySelected = false
-	d.Trace(d.AdmittedID, "finish", result)
+	d.TraceWithDetails(d.AdmittedID, "finish", result, DispatchDetails{CacheHit: d.CacheHit})
+	d.CacheHit = nil
 	d.Lease = nil
 	d.AdmittedID = 0
 	d.AttemptStarted = false
@@ -93,6 +103,9 @@ func dispatchEligible(input []MainFlowDispatchCandidate, d *DispatchRequest, s *
 			continue
 		}
 		hint := availability[id]
+		if p.LoadEnabled {
+			c.Waiting = hint.waiting
+		}
 		load, why := hint.load, hint.reason
 		if why != "" {
 			d.BlockedReason = why
@@ -176,7 +189,7 @@ func dispatchEligible(input []MainFlowDispatchCandidate, d *DispatchRequest, s *
 		kept := options[:0]
 		for _, c := range options {
 			if c.EffectivePriority != highest {
-				d.Trace(c.ChannelId, "skip", "lower_priority")
+				d.TraceWithDetails(c.ChannelId, "skip", "lower_priority", DispatchDetails{Priority: &c.EffectivePriority})
 				continue
 			}
 			kept = append(kept, c)

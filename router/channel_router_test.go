@@ -24,6 +24,17 @@ func TestDispatchRoutesRequireAuthentication(t *testing.T) {
 	}
 }
 
+func TestChannelCapabilitiesRequireAuthentication(t *testing.T) {
+	setupRelayRouterTestDB(t)
+	engine := gin.New()
+	SetApiRouter(engine)
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, httptest.NewRequest(method, "/api/channel/quality/capabilities/1", nil))
+		assert.Equal(t, http.StatusUnauthorized, rec.Code, method)
+	}
+}
+
 func TestChannelDefaultBaseURLsRequireReadPermission(t *testing.T) {
 	assertChannelRoutePermission(t, http.MethodGet, "/default_base_urls", authz.ChannelRead, controller.GetChannelDefaultBaseURLs)
 	assertChannelRoutePermission(t, http.MethodGet, "/cost-margin", authz.ChannelRead, controller.GetCostMargin)

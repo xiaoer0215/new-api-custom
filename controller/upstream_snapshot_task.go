@@ -39,6 +39,9 @@ func startDispatchPriceMonitor() {
 			if err := model.RefreshDispatchPrices(ctx, policy); err != nil {
 				common.SysError(common.LogText("syncing upstream price holds: %v", err))
 			} else if common.IsMasterNode {
+				if err := model.SampleDispatchBillGuards(ctx, policy); err != nil {
+					common.SysError(common.LogText("checking confirmed upstream expenses: %v", err))
+				}
 				if err := sampleDispatchPrices(ctx, policy); err != nil {
 					common.SysError(common.LogText("saving upstream price observations: %v", err))
 				}
@@ -51,7 +54,7 @@ func startDispatchPriceMonitor() {
 func sampleDispatchPrices(ctx context.Context, policy *operation_setting.DispatchPolicy) error {
 	ids := make([]int, 0)
 	for key, limit := range policy.Channels {
-		if limit.MaxRate > 0 {
+		if limit.MaxRate > 0 && limit.PriceBasis == "" {
 			id, _ := strconv.Atoi(key)
 			ids = append(ids, id)
 		}

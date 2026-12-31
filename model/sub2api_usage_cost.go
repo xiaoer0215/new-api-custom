@@ -323,7 +323,7 @@ func ReconcileSub2APIUsageGroup(ctx context.Context, ownerChannelID int, channel
 		case 0:
 			// All calls already have itemized bills.
 		case 1:
-			matched, err = setLogUpstreamCost(ctx, &unknown[0], cost.InexactFloat64(), "delta")
+			matched, err = setLogUpstreamCost(ctx, &unknown[0], cost.InexactFloat64(), sampledAt)
 			if err != nil {
 				return false, err
 			}
@@ -542,7 +542,7 @@ func FindSub2APIUsageCostBatchesForLogs(ctx context.Context, logs []Log) (map[in
 	return result, nil
 }
 
-func setLogUpstreamCost(ctx context.Context, log *Log, cost float64, source string) (bool, error) {
+func setLogUpstreamCost(ctx context.Context, log *Log, cost float64, sampledAt int64) (bool, error) {
 	if log == nil || log.Id <= 0 {
 		return false, nil
 	}
@@ -564,7 +564,8 @@ func setLogUpstreamCost(ctx context.Context, log *Log, cost float64, source stri
 		return false, nil
 	}
 	admin["upstream_cost_usd"] = cost
-	admin["upstream_cost_source"] = source
+	admin["upstream_cost_source"] = "delta"
+	admin["upstream_cost_sampled_at"] = sampledAt
 	encoded, err := common.Marshal(values)
 	if err != nil {
 		return false, err

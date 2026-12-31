@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -30,6 +31,23 @@ type upstreamCostSampleGate struct {
 	mu              sync.Mutex
 	nextAllowedAt   time.Time
 	consecutive429s int
+	latest          atomic.Pointer[upstreamCostSample]
+}
+
+// Never publish upstream URLs, response bodies, credentials or probe errors.
+// The report can read this snapshot without waiting on the network lock.
+type upstreamCostSample struct {
+	CheckedAt int64 `json:"checked_at,omitempty"`
+	RetryAt   int64 `json:"retry_at,omitempty"`
+	HTTPCode  int   `json:"http_code,omitempty"`
+	Failed    bool  `json:"failed,omitempty"`
+}
+
+func upstreamCostGateKey(channel *model.Channel) string {
+	if groupKey := model.Sub2APIUsageGroupKey(channel); groupKey != "" {
+		return "upstream-usage-key:" + groupKey
+	}
+	return "channel:" + strconv.Itoa(channel.Id)
 }
 
 func canSampleChannelUpstreamCost(channel *model.Channel) bool {
@@ -95,10 +113,10 @@ func sampleChannelUpstreamCostLocked(ctx context.Context, channel *model.Channel
 	if !canSampleChannelUpstreamCost(channel) {
 		return false, nil
 	}
-	lockKey := "channel:" + strconv.Itoa(channel.Id)
-	if groupKey := model.Sub2APIUsageGroupKey(channel); groupKey != "" {
-		lockKey = "upstream-usage-key:" + groupKey
+	if channel.MonitorBalanceProtocol() != "sub2api" && !shouldSampleOpenAIUsage(channel) {
+		return false, nil
 	}
+	lockKey := upstreamCostGateKey(channel)
 	gateValue, _ := upstreamCostSampler.gates.LoadOrStore(lockKey, &upstreamCostSampleGate{})
 	gate := gateValue.(*upstreamCostSampleGate)
 	gate.mu.Lock()
@@ -119,12 +137,22 @@ func sampleChannelUpstreamCostLocked(ctx context.Context, channel *model.Channel
 	var err error
 	if channel.MonitorBalanceProtocol() == "sub2api" {
 		matched, err = sampleSub2APIActualUsage(ctx, channel, now)
-	} else if shouldSampleOpenAIUsage(channel) && allowOpenAIFallback {
+	} else if allowOpenAIFallback {
 		matched, err = sampleOpenAIUsage(ctx, channel, now)
-	} else if shouldSampleOpenAIUsage(channel) {
+	} else {
 		matched, err = sampleSub2APIUsage(ctx, channel, now)
 	}
-	updateUpstreamCostSampleGate(gate, err, time.Now())
+	completed := time.Now()
+	updateUpstreamCostSampleGate(gate, err, completed)
+	sample := &upstreamCostSample{CheckedAt: completed.Unix(), Failed: err != nil}
+	if err != nil {
+		sample.RetryAt = gate.nextAllowedAt.Unix()
+		var httpErr *balanceHTTPError
+		if errors.As(err, &httpErr) {
+			sample.HTTPCode = httpErr.statusCode
+		}
+	}
+	gate.latest.Store(sample)
 	return matched, err
 }
 

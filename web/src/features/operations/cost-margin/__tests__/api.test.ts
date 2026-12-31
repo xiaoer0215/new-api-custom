@@ -10,6 +10,14 @@ describe('cost report pages', () => {
     get.mockReset()
   })
   it('keeps first-page unallocated costs once when later pages only contain calls', async () => {
+    const sample = {
+      channel_id: 224,
+      channel_name: 'Example',
+      status: 'failed',
+      http_code: 429,
+      checked_at: 170,
+      retry_at: 300,
+    }
     const interval = {
       channel_id: 224,
       channel_name: 'Example',
@@ -29,6 +37,7 @@ describe('cost report pages', () => {
             has_more: true,
             next_id: 20,
             unallocated_costs: [interval],
+            channel_samples: [sample],
           },
         },
       })
@@ -47,6 +56,7 @@ describe('cost report pages', () => {
     )
     expect(pages[0].unallocatedCosts).toEqual([interval])
     expect(result.unallocatedCosts).toEqual([interval])
+    expect(result.channelSamples).toEqual([sample])
     expect(result.items).toHaveLength(0)
   })
 

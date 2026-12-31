@@ -171,7 +171,10 @@ elseif code1 ~= 0 then
 end
 -- Redis truncates Lua numbers to integers in RESP replies. Ranking needs
 -- the fractional utilization of both resources, including the shared pool.
-if ARGV[1] == 'check' then return {code, tostring(load1), tostring(load2), nowSec, generation1, generation2} end
+if ARGV[1] == 'check' then
+  local waiting = math.max(redis.call('ZCARD', queue1), hasPool and redis.call('ZCARD', queue2) or 0)
+  return {code, tostring(load1), tostring(load2), nowSec, generation1, generation2, waiting}
+end
 
 local waitEnabled = tonumber(ARGV[12]) == 1
 local waiting = tonumber(ARGV[13]) == 1
@@ -353,7 +356,7 @@ func dispatchRedisHint(p *operation_setting.DispatchPolicy, channelID, reserveTo
 		r.channelLimit.Concurrency, r.channelLimit.RPM, r.channelLimit.TPM, boolInt(r.hasPool),
 		r.poolLimit.Concurrency, r.poolLimit.RPM, r.poolLimit.TPM, boolInt(p.RecoveryEnabled),
 		0, 0, p.QueueSize, p.WaitMs, dispatchRedisLeaseTTL.Milliseconds(), dispatchCapacityStateTTL.Milliseconds())
-	if err != nil || len(values) != 6 {
+	if err != nil || len(values) != 7 {
 		return -1, "shared_state_unavailable"
 	}
 	code := dispatchRedisInt(values[0])
@@ -392,7 +395,7 @@ func dispatchRedisHintsBatch(p *operation_setting.DispatchPolicy, channelIDs []i
 	for id, command := range commands {
 		value, err := command.Result()
 		values, ok := value.([]interface{})
-		if err != nil || !ok || len(values) != 6 {
+		if err != nil || !ok || len(values) != 7 {
 			result[id] = dispatchAvailability{load: -1, reason: "shared_state_unavailable"}
 			continue
 		}
@@ -401,7 +404,7 @@ func dispatchRedisHintsBatch(p *operation_setting.DispatchPolicy, channelIDs []i
 			result[id] = dispatchAvailability{load: 1, reason: dispatchRedisReason(code)}
 			continue
 		}
-		result[id] = dispatchAvailability{load: max(dispatchRedisFloat(values[1]), dispatchRedisFloat(values[2]))}
+		result[id] = dispatchAvailability{load: max(dispatchRedisFloat(values[1]), dispatchRedisFloat(values[2])), waiting: int(dispatchRedisInt(values[6]))}
 	}
 	if pipelineErr != nil && len(commands) == 0 {
 		for _, id := range channelIDs {

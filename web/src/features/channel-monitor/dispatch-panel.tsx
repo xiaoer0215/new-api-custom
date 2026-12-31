@@ -308,6 +308,8 @@ export function DispatchWorkspace(
                   )}
                   {props.page === 'pools' && (
                     <PoolLimits
+                      userId={props.userId}
+                      dirty={draft !== null}
                       policy={policy}
                       onChange={change}
                       disabled={disabled}

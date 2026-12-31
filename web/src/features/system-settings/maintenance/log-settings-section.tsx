@@ -17,7 +17,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -82,12 +83,14 @@ import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useUpdateOption } from '../hooks/use-update-option'
 import type { LogCleanupTask } from '../types'
+import { LogCleanupEstimate, LogCleanupSummary } from './log-cleanup-preview'
 import {
   getLogCleanupDateDaysAgo,
   getLogCleanupMaxDate,
   isLogCleanupTimestampAllowed,
   LOG_RETENTION_DAYS,
 } from './log-retention'
+import { useLogCleanupPreview } from './use-log-cleanup-preview'
 
 const logSettingsSchema = z.object({
   LogConsumeEnabled: z.boolean(),
@@ -181,20 +184,24 @@ export function LogSettingsSection({
     null
   )
   const [showConfirmDialog, setShowConfirmDialog] = useState(false)
-  const [serverLogInfo, setServerLogInfo] = useState<ServerLogInfo | null>(null)
   const [serverLogCleanupMode, setServerLogCleanupMode] = useState('by_count')
   const [serverLogCleanupValue, setServerLogCleanupValue] = useState(10)
   const [serverLogCleanupLoading, setServerLogCleanupLoading] = useState(false)
 
-  const fetchServerLogInfo = useCallback(async () => {
-    try {
+  const {
+    data: serverLogInfo = null,
+    refetch: fetchServerLogInfo,
+    error: serverLogError,
+  } = useQuery<ServerLogInfo>({
+    queryKey: ['settings-server-log-info'],
+    queryFn: async () => {
       const res = await api.get('/api/performance/logs')
       requireServerSuccess(res.data)
-      if (res.data.success) setServerLogInfo(res.data.data)
-    } catch (error) {
-      handleServerError(error)
-    }
-  }, [])
+      return res.data.data
+    },
+    retry: false,
+    gcTime: 0,
+  })
 
   useEffect(() => {
     form.reset({
@@ -214,10 +221,6 @@ export function LogSettingsSection({
     retentionDays,
     form,
   ])
-
-  useEffect(() => {
-    fetchServerLogInfo()
-  }, [fetchServerLogInfo])
 
   useEffect(() => {
     let cancelled = false
@@ -244,6 +247,7 @@ export function LogSettingsSection({
     if (!purgeDate) return null
     return Math.floor(purgeDate.getTime() / 1000)
   }, [purgeDate])
+  const preview = useLogCleanupPreview(showConfirmDialog, purgeTimestamp)
   const maxDateTime = getLogCleanupMaxDate()
   const canCleanLogs =
     purgeTimestamp !== null && isLogCleanupTimestampAllowed(purgeTimestamp)
@@ -363,9 +367,12 @@ export function LogSettingsSection({
       return
     }
 
+    if (!preview.data?.expected_rows || preview.isFetching || preview.isError) {
+      return
+    }
     setIsStartingLogCleanup(true)
     try {
-      const res = await startLogCleanupTask(purgeTimestamp)
+      const res = await startLogCleanupTask(purgeTimestamp, preview.data)
       if (!res.success) {
         throw createServerError(res, t('Failed to clean logs'))
       }
@@ -633,6 +640,7 @@ export function LogSettingsSection({
                     total: logCleanupTotal,
                   })}
                 </div>
+                <LogCleanupSummary task={logCleanupTask} />
                 {logCleanupTask.status === 'failed' && logCleanupTask.error && (
                   <div className='text-destructive mt-2 text-xs'>
                     {logCleanupTask.error}
@@ -660,6 +668,11 @@ export function LogSettingsSection({
           </p>
         </div>
 
+        {serverLogError && (
+          <p role='alert' className='text-destructive text-sm'>
+            {serverLogError.message || t('Loading failed')}
+          </p>
+        )}
         {serverLogInfo !== null &&
           (serverLogInfo.enabled ? (
             <div className='space-y-4'>
@@ -830,6 +843,7 @@ export function LogSettingsSection({
               {t('Only logs older than 90 days can be deleted.')}{' '}
               {t('This action cannot be undone.')}
             </AlertDialogDescription>
+            <LogCleanupEstimate query={preview} date={formattedPurgeDate} />
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isStartingLogCleanup}>
@@ -838,7 +852,13 @@ export function LogSettingsSection({
             <AlertDialogAction
               variant='destructive'
               onClick={handleCleanLogs}
-              disabled={isStartingLogCleanup}
+              disabled={
+                isStartingLogCleanup ||
+                !canCleanLogs ||
+                preview.isFetching ||
+                preview.isError ||
+                !preview.data?.expected_rows
+              }
             >
               {isStartingLogCleanup ? t('Cleaning...') : t('Delete logs')}
             </AlertDialogAction>

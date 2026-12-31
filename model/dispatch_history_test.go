@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -157,12 +158,66 @@ func TestDispatchHistoryPersistsOnlyBoundedHighValueTrace(t *testing.T) {
 	assert.Equal(t, "request-a", got.RequestID)
 	assert.Equal(t, 7, got.ChannelID)
 	_, ok = dispatchHistoryEventFromTrace(DispatchEvent{Action: "skip", Reason: "unsupported"})
+	assert.True(t, ok)
+	_, ok = dispatchHistoryEventFromTrace(DispatchEvent{Action: "unknown-action", Reason: "unsupported"})
 	assert.False(t, ok)
 	long, ok := dispatchHistoryEventFromTrace(DispatchEvent{
 		Action: "finish", Reason: "success", Model: strings.Repeat("界", 300),
 	})
 	require.True(t, ok)
 	assert.Len(t, []rune(long.Model), 200)
+}
+
+func TestDispatchHistoryGatewayRejectionFiltersAndLegacyRows(t *testing.T) {
+	db := openDispatchHistoryTestDB(t)
+	now := time.Unix(1780224000, 0).UTC().Truncate(time.Hour)
+	rejection := DispatchDetails{HTTPStatus: 503, Stage: "performance"}
+	require.NoError(t, db.Create([]DispatchHistoryEvent{
+		{At: now.Unix() - 10, Group: "A", RequestID: "pre-admission", Action: "reject", Reason: "system_cpu_overloaded", DispatchDetails: rejection},
+		{At: now.Unix() - 3601, Group: "A", RequestID: "post-admission", ChannelID: 5, Action: "reject", Reason: "system_cpu_overloaded", DispatchDetails: rejection},
+		{At: now.Unix() - 10, Group: "B", RequestID: "other-group", Action: "reject", Reason: "system_cpu_overloaded", DispatchDetails: rejection},
+		{At: now.Unix() - 90000, Group: "A", RequestID: "older", Action: "reject", Reason: "system_cpu_overloaded", DispatchDetails: rejection},
+		{At: now.Unix() - 10, Group: "A", ChannelID: 5, Action: "finish", Reason: "failure"},
+		{At: now.Unix() - 10, Group: "A", Action: "reject", Reason: "user_rpm"},
+		{At: now.Unix() - 10, Group: "A", ChannelID: 5, Action: "reject", Reason: "user_rpm"},
+	}).Error)
+	filter := DispatchHistoryFilter{Group: "A", Days: 1, RejectionsOnly: true, Reason: "system_cpu_overloaded"}
+	result, err := queryDispatchHistory(t.Context(), db, filter, now)
+	require.NoError(t, err)
+	require.Len(t, result.Rejections, 2)
+	assert.Equal(t, uint64(2), result.Rejections[0].Count)
+	assert.Equal(t, uint64(1), result.Rejections[1].Count, "legacy trace must not double count")
+	require.Len(t, result.Traces, 2)
+	assert.Equal(t, "pre-admission", result.Traces[0].RequestID)
+	assert.Equal(t, rejection, result.Traces[0].DispatchDetails)
+	assert.Equal(t, []DispatchTrendPoint{{At: now.Unix() - 7200, Count: 1}, {At: now.Unix() - 3600, Count: 1}}, result.Trend)
+	filter.RequestID = "pre-admission"
+	result, err = queryDispatchHistory(t.Context(), db, filter, now)
+	require.NoError(t, err)
+	require.Len(t, result.Traces, 1)
+	assert.Equal(t, 503, result.Traces[0].HTTPStatus)
+}
+
+func TestDispatchHistoryIncludesPendingTraceOnce(t *testing.T) {
+	db := openDispatchHistoryTestDB(t)
+	now := time.Now()
+	ms, quota := int64(21), 0
+	row := DispatchEvent{At: now.Unix(), RequestID: "before-flush-" + common.GetUUID(), ChannelID: 22, Action: "queue", Reason: "concurrency", DispatchDetails: DispatchDetails{QueueMS: &ms}}
+	recordDispatchEvent(row, false)
+	saved, ok := dispatchHistoryEventFromTrace(row)
+	require.True(t, ok)
+	require.NoError(t, db.Create(&saved).Error)
+	row.Action, row.Reason, row.DispatchDetails = "settle", "success", DispatchDetails{Quota: &quota}
+	recordDispatchEvent(row, false)
+	result, err := queryDispatchHistory(t.Context(), db, DispatchHistoryFilter{RequestID: row.RequestID}, now)
+	require.NoError(t, err)
+	require.Len(t, result.Traces, 2)
+	assert.True(t, result.Traces[0].LiveOnly)
+	require.NotNil(t, result.Traces[0].Quota)
+	assert.Zero(t, *result.Traces[0].Quota)
+	assert.False(t, result.Traces[1].LiveOnly)
+	require.NotNil(t, result.Traces[1].QueueMS)
+	assert.Equal(t, ms, *result.Traces[1].QueueMS)
 }
 
 func TestDispatchHistoryReturnsRequestFilteredEventsAndPersistentRejectionCounts(t *testing.T) {

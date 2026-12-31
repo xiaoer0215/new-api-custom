@@ -28,7 +28,7 @@ import { useStatus } from '@/hooks/use-status'
 import dayjs from '@/lib/dayjs'
 import { handleServerError } from '@/lib/handle-server-error'
 
-import { exportLogs } from '../../api'
+import { exportLogs, type LogExportJob } from '../../api'
 import {
   downloadCsv,
   getLogCsvHeader,
@@ -38,6 +38,7 @@ import {
 import { buildApiParams, getDefaultTimeRange } from '../../lib/utils'
 import { CompactDateTimeRangePicker } from '../compact-date-time-range-picker'
 import { useLogsViewScope } from '../usage-logs-provider'
+import { ExportLogTasks } from './export-log-tasks'
 
 const route = getRouteApi('/_authenticated/usage-logs/$section')
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -54,6 +55,7 @@ export function ExportLogsDialog() {
   const { canManageScope, isAdminView } = useLogsViewScope()
   const { status } = useStatus()
   const [open, setOpen] = useState(false)
+  const [tasksOpen, setTasksOpen] = useState(false)
   const [now, setNow] = useState(0)
   const [range, setRange] = useState<{ start?: Date; end?: Date }>({})
   const [exportedCount, setExportedCount] = useState<number | null>(null)
@@ -96,37 +98,37 @@ export function ExportLogsDialog() {
     setOpen(nextOpen)
   }
 
-  const handleExport = async () => {
-    if (!range.start || !range.end) return
+  const params = {
+    ...buildApiParams({
+      page: 1,
+      pageSize: 1,
+      searchParams,
+      isAdmin: isAdminView,
+    }),
+    p: undefined,
+    page_size: undefined,
+    start_timestamp: startMs != null ? Math.floor(startMs / 1000) : undefined,
+    end_timestamp: endMs != null ? Math.floor(endMs / 1000) : undefined,
+  }
+
+  const handleExport = async (job?: LogExportJob) => {
+    const filter = job?.filter ?? params
+    if (filter.start_timestamp == null || filter.end_timestamp == null) return
     const controller = new AbortController()
     abortRef.current = controller
     const lines = [toCsvLine(getLogCsvHeader(isAdminView, t))]
     setExportedCount(0)
     try {
-      const count = await exportLogs(
-        {
-          ...buildApiParams({
-            page: 1,
-            pageSize: 1,
-            searchParams,
-            isAdmin: isAdminView,
-          }),
-          p: undefined,
-          page_size: undefined,
-          start_timestamp: Math.floor(range.start.getTime() / 1000),
-          end_timestamp: Math.floor(range.end.getTime() / 1000),
+      const count = await exportLogs(filter, isAdminView, {
+        taskId: job?.id,
+        signal: controller.signal,
+        onLog: (log) => {
+          lines.push(toCsvLine(getLogCsvRow(log, isAdminView, t)))
+          if (lines.length % 500 === 0) setExportedCount(lines.length - 1)
         },
-        isAdminView,
-        {
-          signal: controller.signal,
-          onLog: (log) => {
-            lines.push(toCsvLine(getLogCsvRow(log, isAdminView, t)))
-            if (lines.length % 500 === 0) setExportedCount(lines.length - 1)
-          },
-        }
-      )
+      })
       downloadCsv(
-        `usage-logs-${dayjs(range.start).format('YYYYMMDD')}-${dayjs(range.end).format('YYYYMMDD')}.csv`,
+        `usage-logs-${dayjs.unix(filter.start_timestamp).format('YYYYMMDD')}-${dayjs.unix(filter.end_timestamp).format('YYYYMMDD')}.csv`,
         lines
       )
       toast.success(t('Exported {{count}} logs', { count }))
@@ -166,7 +168,7 @@ export function ExportLogsDialog() {
           </Button>
           <Button
             type='button'
-            onClick={handleExport}
+            onClick={() => void handleExport()}
             disabled={!canExport}
             aria-busy={exporting}
           >
@@ -186,6 +188,24 @@ export function ExportLogsDialog() {
           <p role='alert' className='text-destructive text-sm'>
             {rangeError}
           </p>
+        )}
+        <Button
+          type='button'
+          variant='outline'
+          size='sm'
+          aria-expanded={tasksOpen}
+          onClick={() => setTasksOpen(!tasksOpen)}
+        >
+          {t('Export tasks')}
+        </Button>
+        {open && tasksOpen && (
+          <ExportLogTasks
+            params={params}
+            all={isAdminView}
+            canStart={canExport}
+            downloading={exporting}
+            onDownload={handleExport}
+          />
         )}
         {exporting && (
           <p aria-live='polite' className='text-muted-foreground text-sm'>

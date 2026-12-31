@@ -71,6 +71,7 @@ import type {
   AffiliateSummary,
   AffiliateWithdrawal,
 } from '../wallet/types'
+import { AffiliateCampaigns } from './affiliate-campaigns'
 import { AffiliateRules } from './affiliate-rules'
 import type { AffiliateTabKey } from './index'
 import { AFFILIATE_CONTENT_FRAME_CLASS } from './layout'
@@ -721,6 +722,7 @@ export function AffiliateDashboard(props: {
                       </Button>
                     </div>
                   </div>
+                  <AffiliateCampaigns />
                   {(summary.affiliate_code_reset_limit ?? 0) > 0 && (
                     <div className='mt-1 text-right'>
                       <button

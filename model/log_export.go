@@ -22,16 +22,29 @@ func GetUserLogs(userId int, filter LogFilter, startIdx int, num int) ([]*Log, i
 }
 
 type LogFilter struct {
-	Type              int
-	StartTimestamp    int64
-	EndTimestamp      int64
-	ModelName         string
-	Username          string
-	TokenName         string
-	Channel           int
-	Group             string
-	RequestId         string
-	UpstreamRequestId string
+	Type              int    `json:"type,omitempty"`
+	StartTimestamp    int64  `json:"start_timestamp"`
+	EndTimestamp      int64  `json:"end_timestamp"`
+	ModelName         string `json:"model_name,omitempty"`
+	Username          string `json:"username,omitempty"`
+	TokenName         string `json:"token_name,omitempty"`
+	Channel           int    `json:"channel,omitempty"`
+	Group             string `json:"group,omitempty"`
+	RequestId         string `json:"request_id,omitempty"`
+	UpstreamRequestId string `json:"upstream_request_id,omitempty"`
+}
+
+func CountExportLogs(ctx context.Context, filter LogFilter, userID int, all bool) (int64, error) {
+	tx, err := filter.apply(LOG_DB.WithContext(ctx).Model(&Log{}))
+	if err != nil {
+		return 0, err
+	}
+	if !all {
+		tx = tx.Where("logs.user_id = ?", userID)
+	}
+	var count int64
+	err = tx.Count(&count).Error
+	return count, err
 }
 
 func (f LogFilter) apply(tx *gorm.DB) (*gorm.DB, error) {

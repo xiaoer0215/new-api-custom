@@ -597,6 +597,7 @@ func TokenAuth() func(c *gin.Context) {
 		}
 
 		if common.PauseAPICallEnabled {
+			service.RecordGatewayRejection(c, "api_paused", http.StatusServiceUnavailable)
 			abortWithOpenAiMessage(c, http.StatusServiceUnavailable, "API calls are temporarily paused")
 			return
 		}
@@ -607,10 +608,12 @@ func TokenAuth() func(c *gin.Context) {
 			logger.LogDebug(c, "Token has IP restrictions, checking client IP %s", clientIp)
 			ip := net.ParseIP(clientIp)
 			if ip == nil {
+				service.RecordGatewayRejection(c, "ip_restricted", http.StatusForbidden)
 				abortTokenAuthMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgAuthClientIPUnresolved))
 				return
 			}
 			if common.IsIpInCIDRList(ip, allowIps) == false {
+				service.RecordGatewayRejection(c, "ip_restricted", http.StatusForbidden)
 				abortTokenAuthMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgAuthTokenIPNotAllowed), types.ErrorCodeAccessDenied)
 				return
 			}

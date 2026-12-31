@@ -6,6 +6,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service"
 
 	"github.com/gin-gonic/gin"
 )
@@ -46,6 +47,7 @@ func UserAccessRestriction() func(c *gin.Context) {
 			return
 		}
 		if user.AccessRestricted {
+			service.RecordGatewayRejection(c, "access_denied", http.StatusForbidden)
 			abortWithOpenAiMessage(c, http.StatusForbidden, restrictedMessage(user))
 			return
 		}
@@ -92,7 +94,7 @@ func UserConcurrencyLimit() func(c *gin.Context) {
 			defer func() { <-sem }()
 			c.Next()
 		default:
-			model.RecordDispatchRejection("user_concurrency")
+			service.RecordGatewayRejection(c, "user_concurrency", http.StatusTooManyRequests)
 			abortWithOpenAiMessage(c, http.StatusTooManyRequests, defaultLimitMessage)
 		}
 	}
@@ -116,13 +118,13 @@ func UserRateLimitRPM() func(c *gin.Context) {
 		if common.RedisEnabled {
 			userRedisRateLimiter(c, user.RateLimitRPM, 60, key)
 			if c.IsAborted() && c.Writer.Status() == http.StatusTooManyRequests {
-				model.RecordDispatchRejection("user_rpm")
+				service.RecordGatewayRejection(c, "user_rpm", http.StatusTooManyRequests)
 			}
 			return
 		}
 		inMemoryRateLimiter.Init(common.RateLimitKeyExpirationDuration)
 		if !inMemoryRateLimiter.Request(key, user.RateLimitRPM, 60) {
-			model.RecordDispatchRejection("user_rpm")
+			service.RecordGatewayRejection(c, "user_rpm", http.StatusTooManyRequests)
 			writeRateLimited(c, 60)
 			return
 		}

@@ -114,7 +114,13 @@ export function ChannelLimitRow(props: {
           <span className='me-2 @2xl/limits:hidden'>
             {t('Maximum upstream multiplier')}
           </span>
-          {limit?.max_rate ? `${bound(limit.max_rate)}×` : '—'}
+          {limit?.price_basis === 'margin'
+            ? `${t('Margin after commission')} < ${limit.min_margin ?? 0}%`
+            : limit?.price_basis === 'sale'
+              ? t('Cost exceeds sale price')
+              : limit?.max_rate
+                ? `${bound(limit.max_rate)}×`
+                : '—'}
         </span>
       </TableCell>
       <TableCell className='pe-3 text-end whitespace-normal'>

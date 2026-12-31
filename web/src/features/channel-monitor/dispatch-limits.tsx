@@ -24,6 +24,7 @@ import {
   type ChannelLimit,
 } from './dispatch-api'
 import { NumberField, Toggle } from './dispatch-options'
+import { DispatchPoolSummary } from './dispatch-pool-summary'
 
 const unlimited: Limit = { concurrency: 0, rpm: 0, tpm: 0 }
 const defaultChannel: ChannelLimit = {
@@ -167,29 +168,79 @@ export function ChannelLimitDialog(
                   ))}
                 </NativeSelect>
               </label>
-              <NumberField
-                label={t('Maximum upstream multiplier')}
-                value={value.max_rate}
-                max={1_000_000}
-                decimal
-                onChange={(max_rate) => update({ max_rate })}
-              />
+              <label className='flex min-w-0 flex-col gap-1.5 text-xs font-medium'>
+                {t('Price protection basis')}
+                <NativeSelect
+                  className='[&>select]:border-foreground/50 mt-auto w-full min-w-0 [&>select]:h-9 [&>select]:rounded-md'
+                  aria-label={t('Price protection basis')}
+                  value={value.price_basis ?? 'rate'}
+                  onChange={(e) => {
+                    const selected = e.target.value
+                    update({
+                      price_basis:
+                        selected === 'margin' || selected === 'sale'
+                          ? selected
+                          : undefined,
+                    })
+                  }}
+                >
+                  <NativeSelectOption value='rate'>
+                    {t('Maximum upstream multiplier')}
+                  </NativeSelectOption>
+                  <NativeSelectOption value='sale'>
+                    {t('Cost exceeds sale price')}
+                  </NativeSelectOption>
+                  <NativeSelectOption value='margin'>
+                    {t('Margin after commission')}
+                  </NativeSelectOption>
+                </NativeSelect>
+              </label>
+              {value.price_basis === 'margin' && (
+                <NumberField
+                  label={t('Minimum margin after commission (%)')}
+                  value={value.min_margin ?? 0}
+                  max={100}
+                  decimal
+                  onChange={(min_margin) => update({ min_margin })}
+                />
+              )}
+              {!value.price_basis && (
+                <NumberField
+                  label={t('Maximum upstream multiplier')}
+                  value={value.max_rate}
+                  max={1_000_000}
+                  decimal
+                  onChange={(max_rate) => update({ max_rate })}
+                />
+              )}
             </div>
             <p className='text-muted-foreground text-xs'>
-              {t(
-                'Zero disables the corresponding limit. Price protection must also be enabled in dispatch rules.'
-              )}
+              {value.price_basis
+                ? t(
+                    'Uses confirmed bills from the last 10 minutes. Missing data keeps the current hold. Turn off pausing for alerts only.'
+                  )
+                : t(
+                    'Zero disables the corresponding limit. Price protection must also be enabled in dispatch rules.'
+                  )}
             </p>
             <div className='grid gap-x-6 border-t @xl:grid-cols-2'>
               <Toggle
-                disabled={props.disabled || !value.max_rate}
+                disabled={
+                  props.disabled || (!value.price_basis && !value.max_rate)
+                }
                 checked={value.price_block}
-                label={t('Pause above threshold')}
+                label={
+                  value.price_basis
+                    ? t('Pause when the rule is triggered')
+                    : t('Pause above threshold')
+                }
                 onChange={(price_block) => update({ price_block })}
               />
               <Toggle
                 disabled={
-                  props.disabled || !value.price_block || !value.max_rate
+                  props.disabled ||
+                  !value.price_block ||
+                  (!value.price_basis && !value.max_rate)
                 }
                 checked={value.auto_resume}
                 label={t('Resume when the price recovers')}
@@ -232,7 +283,9 @@ export function ChannelLimitDialog(
   )
 }
 
-export function PoolLimits(props: Props) {
+export function PoolLimits(
+  props: Props & { userId?: number; dirty?: boolean }
+) {
   const { t } = useTranslation()
   const [name, setName] = useState('')
   const [selected, setSelected] = useState('')
@@ -375,6 +428,29 @@ export function PoolLimits(props: Props) {
               }
             />
           </fieldset>
+          <Toggle
+            disabled={props.disabled || isAutomatic}
+            label={t('Members share one upstream wallet')}
+            checked={isAutomatic || !!p.pools[current].shared_wallet}
+            onChange={(shared_wallet) =>
+              props.onChange({
+                ...p,
+                pools: {
+                  ...p.pools,
+                  [current]: { ...p.pools[current], shared_wallet },
+                },
+              })
+            }
+          />
+          {props.dirty ? (
+            <p className='text-muted-foreground text-xs'>
+              {t('Save changes to refresh the pool summary.')}
+            </p>
+          ) : (
+            members.length > 0 && (
+              <DispatchPoolSummary name={current} userId={props.userId} />
+            )
+          )}
         </>
       )}
     </div>

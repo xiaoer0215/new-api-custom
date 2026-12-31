@@ -22,6 +22,7 @@ import type {
   ConfirmPaymentComplianceResponse,
   FetchUpstreamRatiosRequest,
   LogCleanupTask,
+  LogCleanupPreview,
   SystemOptionsResponse,
   SystemTaskListResponse,
   SystemTaskFilters,
@@ -66,10 +67,22 @@ export async function confirmPaymentCompliance() {
   return res.data
 }
 
-export async function startLogCleanupTask(targetTimestamp: number) {
+export async function previewLogCleanup(targetTimestamp: number) {
+  const res = await api.get<SystemTaskResponse<LogCleanupPreview>>(
+    '/api/system-task/log-cleanup/preview',
+    { params: { target_timestamp: targetTimestamp } }
+  )
+  if (!res.data.success || !res.data.data) throw new Error(res.data.message)
+  return res.data.data
+}
+
+export async function startLogCleanupTask(
+  targetTimestamp: number,
+  preview: LogCleanupPreview
+) {
   const res = await api.post<SystemTaskResponse<LogCleanupTask>>(
     '/api/system-task/log-cleanup',
-    null,
+    preview,
     {
       params: { target_timestamp: targetTimestamp },
     }

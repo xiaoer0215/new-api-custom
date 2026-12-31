@@ -98,9 +98,19 @@ export type SystemTask<
   updated_at: number
 }
 
+export type LogCleanupPreview = {
+  expected_rows: number
+  estimated_bytes: number
+  expires_at: number
+  confirmation: string
+}
+
 export type LogCleanupTaskPayload = {
   target_timestamp: number
   batch_size: number
+  expected_rows?: number
+  estimated_bytes?: number
+  operator_id?: number
 }
 
 export type LogCleanupTaskState = {
@@ -112,6 +122,7 @@ export type LogCleanupTaskState = {
 
 export type LogCleanupTaskResult = {
   deleted_count: number
+  count_difference?: number
 }
 
 export type LogCleanupTask = SystemTask<

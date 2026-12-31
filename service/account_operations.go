@@ -13,8 +13,24 @@ import (
 
 func processAccountReminders(ctx context.Context) error {
 	settings, err := model.ReadAccountNotificationSettings(ctx)
-	if err != nil || !settings.Enabled {
+	if err != nil {
 		return err
+	}
+	alerts, err := model.ReadOpsAlertSettings(ctx)
+	if err != nil {
+		return err
+	}
+	if alerts.Enabled {
+		now := time.Now()
+		alerts.Email = alerts.Email && settings.Enabled && settings.Recipient != ""
+		captureErr := model.CaptureOpsAlerts(ctx, alerts, now)
+		if !alerts.Email || now.Unix() < alerts.SilentUntil {
+			return captureErr
+		}
+		return errors.Join(captureErr, deliverOpsAlertEmails(ctx, settings.Recipient))
+	}
+	if !settings.Enabled {
+		return nil
 	}
 	if settings.Recipient == "" {
 		return errors.New("missing account notification recipient")
@@ -24,7 +40,7 @@ func processAccountReminders(ctx context.Context) error {
 		return err
 	}
 	var pending []model.AccountReminder
-	if err = model.DB.WithContext(ctx).Where("state = ?", "pending").Order("id").Limit(50).Find(&pending).Error; err != nil {
+	if err = model.DB.WithContext(ctx).Where("state = ? AND active_wallet IS NOT NULL", "pending").Order("id").Limit(50).Find(&pending).Error; err != nil {
 		return err
 	}
 	for _, entry := range pending {
@@ -48,6 +64,23 @@ func processAccountReminders(ctx context.Context) error {
 }
 
 func StartAccountOperations() {
+	if err:=model.RefreshAutomationControls(context.Background());err!=nil{
+		common.SysError(common.LogText("load automation controls: %v",err))
+	}
+	go func(){
+		ticker:=time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for now:=range ticker.C{
+			ctx,cancel:=context.WithTimeout(context.Background(),45*time.Second)
+			if common.IsMasterNode {
+				if err:=model.EvaluateAutomation(ctx,now);err!=nil{common.SysError(common.LogText("evaluate automation: %v",err))}
+			}
+			cancel()
+			if err:=model.RefreshAutomationControls(context.Background());err!=nil{
+				common.SysError(common.LogText("refresh automation controls: %v",err))
+			}
+		}
+	}()
 	if !common.IsMasterNode {
 		return
 	}

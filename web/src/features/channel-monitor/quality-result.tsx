@@ -23,6 +23,7 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { qualityData } from './api'
+import { CapabilityChecks } from './capability-checks'
 import { monitorRefresh } from './refresh'
 
 type Task = {
@@ -115,7 +116,7 @@ function previewURL(source?: string) {
 
 export function QualityResult({
   id,
-  row,
+  row = { tasks: [], counts: [] },
   compact = false,
 }: {
   id: number
@@ -165,7 +166,7 @@ export function QualityResult({
         queryKey: ['quality-results', user?.id],
       }),
   })
-  if (!row || !canReadResults) {
+  if (!canReadResults) {
     return <Badge className='px-1.5 font-normal'>{t('Not tested')}</Badge>
   }
   const blockedGroups = [
@@ -216,7 +217,6 @@ export function QualityResult({
     }
   }
   function channelStatus() {
-    if (!row) return t('Not tested')
     if (degraded) return t('Quality degraded: yes · awaiting retest')
     if (row.tasks.some((task) => task.lease > now)) return t('Running')
     if (row.tasks.some((task) => task.next_due <= now)) return t('Queued')
@@ -400,6 +400,7 @@ export function QualityResult({
               {[status, restrictions, countsLabel].filter(Boolean).join(' · ')}
             </DialogDescription>
           </DialogHeader>
+          <CapabilityChecks channelId={id} canTest={canTest} />
           <div className='grid gap-1'>
             {row.tasks.map((task) => (
               <div

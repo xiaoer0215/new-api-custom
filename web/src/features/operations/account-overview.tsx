@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
 import {
   Bell,
+  BellRing,
+  Workflow,
   LayoutDashboard,
   ListChecks,
   RefreshCw,
@@ -27,6 +29,8 @@ import { toIntlLocale } from '@/i18n/languages'
 
 import { readAccountOps, useAccountMutation } from './account-api'
 import { AccountsFrame } from './accounts-frame'
+import { OperationsAlerts } from './operations-alerts'
+import { OperationsAutomation } from './operations-automation'
 import { getMonitor } from './upstream-data'
 
 const sections = [
@@ -38,6 +42,18 @@ const sections = [
   },
   { to: '/admin/account-ops/rules', label: 'Account rules', icon: ListChecks },
   { to: '/admin/account-ops/records', label: 'Reminder records', icon: Bell },
+  {
+    to: '/admin/account-ops',
+    section: 'alerts',
+    label: 'Alert center',
+    icon: BellRing,
+  },
+  {
+    to: '/admin/account-ops',
+    section: 'automation',
+    label: 'Operations automation',
+    icon: Workflow,
+  },
 ] as const
 
 interface Notifications {
@@ -57,14 +73,24 @@ interface Notifications {
 export function AccountOperations() {
   const { t, i18n } = useTranslation()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const tab = sections.find((s) => s.to === pathname) ?? sections[0]
+  const section = useRouterState({
+    select: (state) =>
+      new URLSearchParams(state.location.searchStr).get('section'),
+  })
+  const tab =
+    sections.find((s) => 'section' in s && s.section === section) ??
+    sections.find((s) => s.to === pathname) ??
+    sections[0]
+  const extended = 'section' in tab
   const query = useQuery({
     queryKey: ['account-ops'],
     queryFn: () => readAccountOps<Notifications>('account-ops'),
+    enabled: tab !== sections[5],
   })
   const monitor = useQuery({
     queryKey: ['account-rules'],
     queryFn: () => getMonitor(true),
+    enabled: !extended,
   })
   const [filter, setFilter] = useState('')
   const save = useAccountMutation('account-ops')
@@ -98,8 +124,9 @@ export function AccountOperations() {
           <nav className='flex max-w-full gap-1 overflow-x-auto'>
             {sections.map((s) => (
               <Link
-                key={s.to}
+                key={s.label}
                 to={s.to}
+                search={'section' in s ? { section: s.section } : {}}
                 aria-current={tab === s ? 'page' : undefined}
                 className={`inline-flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-2 text-[13px] font-medium transition-colors ${
                   tab === s
@@ -112,40 +139,50 @@ export function AccountOperations() {
               </Link>
             ))}
           </nav>
-          <div className='flex items-center gap-2'>
-            <label className='flex items-center gap-2 text-sm'>
-              {t('Notifications')}
-              <Switch
-                checked={settings?.enabled ?? false}
-                disabled={!settings?.recipient || save.isPending}
-                onCheckedChange={(enabled) =>
-                  settings &&
-                  save.mutate({
-                    path: 'account-ops',
-                    body: { ...settings, enabled },
-                  })
-                }
-              />
-            </label>
-            <Button
-              size='sm'
-              variant='outline'
-              onClick={() => {
-                void query.refetch()
-                void monitor.refetch()
-              }}
-            >
-              <RefreshCw />
-              {t('Refresh')}
-            </Button>
-          </div>
+          {!extended && (
+            <div className='flex items-center gap-2'>
+              <label className='flex items-center gap-2 text-sm'>
+                {t('Notifications')}
+                <Switch
+                  checked={settings?.enabled ?? false}
+                  disabled={!settings?.recipient || save.isPending}
+                  onCheckedChange={(enabled) =>
+                    settings &&
+                    save.mutate({
+                      path: 'account-ops',
+                      body: { ...settings, enabled },
+                    })
+                  }
+                />
+              </label>
+              <Button
+                size='sm'
+                variant='outline'
+                onClick={() => {
+                  void query.refetch()
+                  void monitor.refetch()
+                }}
+              >
+                <RefreshCw />
+                {t('Refresh')}
+              </Button>
+            </div>
+          )}
         </div>
       }
     >
-      {(query.isError || monitor.isError) && (
+      {(query.isError || (!extended && monitor.isError)) && (
         <p role='alert'>{t('Failed to load')}</p>
       )}
-      {query.isPending && <p role='status'>{t('Loading…')}</p>}
+      {tab !== sections[5] && query.isPending && (
+        <p role='status'>{t('Loading…')}</p>
+      )}
+      {tab === sections[4] && (
+        <OperationsAlerts
+          emailAvailable={Boolean(settings?.enabled && settings?.recipient)}
+        />
+      )}
+      {tab === sections[5] && <OperationsAutomation />}
       {query.data && tab === sections[0] && (
         <>
           <div className='grid gap-3 sm:grid-cols-3'>
@@ -214,9 +251,7 @@ export function AccountOperations() {
                 defaultValue={settings.recipient}
               />
             </label>
-            <Button disabled={save.isPending}>
-              {t('Save')}
-            </Button>
+            <Button disabled={save.isPending}>{t('Save')}</Button>
           </form>
         </Card>
       )}
@@ -269,9 +304,7 @@ export function AccountOperations() {
                 <Switch name='enabled' defaultChecked={existing?.enabled} />
                 {t('Enabled')}
               </label>
-              <Button disabled={rule.isPending}>
-                {t('Save')}
-              </Button>
+              <Button disabled={rule.isPending}>{t('Save')}</Button>
             </form>
           )}
         </Card>

@@ -28,7 +28,7 @@ import { ButtonGroup } from '@/components/ui/button-group'
 import {
   buildPricingChanges,
   getModelPricing,
-  saveModelPricing,
+  saveSyncedModelPricing,
   invalidateModelPricing,
   type ModelPricingConfig,
   type ModelPricingChange,
@@ -256,7 +256,7 @@ export function UpstreamRatioSync() {
   })
   const syncMutation = useMutation({
     mutationFn: async (confirmed: SyncPreview) => {
-      await saveModelPricing(confirmed.changes)
+      await saveSyncedModelPricing(confirmed.changes)
       return confirmed.resolutions
     },
     onSuccess: async (saved) => {

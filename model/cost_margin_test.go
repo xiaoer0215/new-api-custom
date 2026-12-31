@@ -242,7 +242,68 @@ func TestGetCostMarginHidesBatchContainingChannelTests(t *testing.T) {
 	require.Len(t, page.Items, 2)
 	for _, item := range page.Items {
 		assert.Nil(t, item.CostBatch, "a batch containing channel tests must not be shown on call details")
+		assert.Equal(t, "channel_test", item.CostReason)
+		assert.Nil(t, item.Cost)
 	}
+}
+
+func TestGetCostMarginMatchesRecordedReasonsAcrossPagesAndDoesNotOverrideBill(t *testing.T) {
+	db := openCostMarginTestDB(t)
+	require.NoError(t, db.Create(&[]Log{
+		{Id: 40, UserId: 1, ChannelId: 11, Type: LogTypeConsume, CreatedAt: 20},
+		{Id: 41, UserId: 1, ChannelId: 12, Type: LogTypeConsume, CreatedAt: 21},
+		{Id: 42, UserId: 1, ChannelId: 11, Type: LogTypeConsume, CreatedAt: 22, Other: `{"admin_info":{"upstream_cost_usd":0.07}}`},
+		{Id: 43, UserId: 1, ChannelId: 12, Type: LogTypeConsume, CreatedAt: 23},
+	}).Error)
+	require.NoError(t, db.Create(&Sub2APIUsageUnallocatedInterval{
+		ChannelID: 10, ChannelIDs: "[10,11]", Period: "1970-01-01",
+		FirstLogID: 40, LastLogID: 42, SampledAt: 50, Reason: "stable_usage_log_mismatch",
+	}).Error)
+	require.NoError(t, db.Create(&OpenAIUsageUnallocatedInterval{
+		ChannelID: 12, Period: "1970-01", LogIDs: "41", ToSampledAt: 60, Reason: "late_local_log",
+	}).Error)
+	page, err := GetCostMargin(context.Background(), 1, 25, 45)
+	require.NoError(t, err)
+	require.Len(t, page.Items, 4)
+	assert.Empty(t, page.Items[0].CostReason)
+	assert.Empty(t, page.Items[1].CostReason)
+	require.NotNil(t, page.Items[1].Cost)
+	assert.Equal(t, 0.07, *page.Items[1].Cost)
+	assert.Equal(t, "late_local_log", page.Items[2].CostReason)
+	assert.EqualValues(t, 60, page.Items[2].SampledAt)
+	assert.Equal(t, "stable_usage_log_mismatch", page.Items[3].CostReason)
+	assert.EqualValues(t, 50, page.Items[3].SampledAt)
+	assert.Nil(t, page.Items[3].Cost)
+}
+
+func TestGetCostMarginAssociatesOnlySameUserRequestEvidence(t *testing.T) {
+	db := openCostMarginTestDB(t)
+	require.NoError(t, db.Create(&[]Log{
+		{Id: 101, Type: LogTypeError, UserId: 1, RequestId: "r1", CreatedAt: 19, ChannelId: 10, Other: `{"empty_failure":true}`},
+		{Id: 102, Type: LogTypeConsume, UserId: 1, RequestId: "r1", CreatedAt: 20, ChannelId: 11, Quota: 1200, PromptTokens: 7, Other: `{"stream_status":{"end_reason":"client_gone"},"admin_info":{"use_channel":["10","11"],"upstream_cost_usd":0.001,"upstream_cost_source":"delta","upstream_cost_sampled_at":35}}`},
+		{Id: 103, Type: LogTypeRefund, UserId: 1, RequestId: "r1", CreatedAt: 21, Quota: 100},
+		{Id: 104, Type: LogTypeRefund, UserId: 2, RequestId: "r1", CreatedAt: 21, Quota: 400},
+		{Id: 105, Type: LogTypeRefund, UserId: 1, RequestId: "r2", CreatedAt: 21, Quota: 500},
+		{Id: 106, Type: LogTypeConsume, UserId: 1, RequestId: "r3", CreatedAt: 21, Other: `{"tool_surcharges":[{"name":"search"}]}`},
+		{Id: 107, Type: LogTypeConsume, UserId: 1, CreatedAt: 22},
+	}).Error)
+	page, err := GetCostMargin(context.Background(), 20, 23, 0)
+	require.NoError(t, err)
+	require.Len(t, page.Items, 3)
+	assert.Empty(t, page.Items[0].Response, "zero output alone must not count as an empty response")
+	assert.Equal(t, "tool_charge", page.Items[1].Response)
+	item := page.Items[2]
+	assert.Equal(t, "client_gone", item.Response)
+	assert.Equal(t, []int{10, 11}, item.Attempts)
+	assert.Equal(t, 7, item.Input)
+	assert.EqualValues(t, 35, item.SampledAt)
+	assert.Equal(t, float64(1200)/common.QuotaPerUnit, item.Price)
+	require.Len(t, item.Events, 2)
+	assert.Equal(t, "empty_response", item.Events[0].Kind)
+	assert.Nil(t, item.Events[0].Cost)
+	assert.Equal(t, "refund", item.Events[1].Kind)
+	require.NotNil(t, item.Events[1].Refund)
+	assert.Equal(t, float64(100)/common.QuotaPerUnit, *item.Events[1].Refund)
 }
 
 func TestGetCostMarginReturnsUnallocatedIntervalsOnlyOnFirstPageAndInRange(t *testing.T) {

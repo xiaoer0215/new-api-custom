@@ -257,14 +257,17 @@ type channelMonitorRecoveryStat struct {
 }
 
 type MainFlowDispatchCandidate struct {
-	ChannelId         int
-	Group             string
-	ResponseTimeMs    int
-	ModelName         string
-	Weight            int
-	EffectivePriority int64
-	UpstreamRatio     float64
-	HasUpstreamRatio  bool
+	Balance            float64
+	BalanceUpdatedTime int64
+	Waiting            int
+	ChannelId          int
+	Group              string
+	ResponseTimeMs     int
+	ModelName          string
+	Weight             int
+	EffectivePriority  int64
+	UpstreamRatio      float64
+	HasUpstreamRatio   bool
 }
 
 type channelModelHealthKey struct {

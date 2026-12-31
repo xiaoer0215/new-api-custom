@@ -30,6 +30,7 @@ func (d *DispatchRequest) GetSessionEnabledKey(ch *Channel, excluded string) (st
 	best := -1
 	var weight uint64
 	d.keySelected = false
+	d.SessionKeyChanged = false
 	for i, key := range keys {
 		if key == "" || key == excluded {
 			continue
@@ -52,5 +53,6 @@ func (d *DispatchRequest) GetSessionEnabledKey(ch *Channel, excluded string) (st
 		return "", 0, types.NewError(errors.New("no enabled keys"), types.ErrorCodeChannelNoAvailableKey)
 	}
 	d.keySelected, d.keyWeight = true, weight
+	d.SessionKeyChanged = found && preferred != weight
 	return keys[best], best, nil
 }

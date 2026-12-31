@@ -221,6 +221,7 @@ export function report(data: Ledger, span: Interval) {
   return {
     span,
     entries,
+    channelSamples: data.channelSamples ?? [],
     // A shared ledger can supply several windows in a period comparison.
     // Attribute each unsplit interval to the time its ending sample landed.
     unallocatedCosts: (data.unallocatedCosts ?? []).filter(

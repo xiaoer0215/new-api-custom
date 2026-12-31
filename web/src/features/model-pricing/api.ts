@@ -158,9 +158,23 @@ export async function invalidateModelPricing(client: QueryClient) {
   ])
 }
 
-export async function saveModelPricing(changes: ModelPricingChange[]) {
+export function saveModelPricing(changes: ModelPricingChange[]) {
+  return submitModelPricing(changes)
+}
+
+export function saveSyncedModelPricing(changes: ModelPricingChange[]) {
+  return submitModelPricing(changes, 'upstream_sync')
+}
+
+async function submitModelPricing(
+  changes: ModelPricingChange[],
+  source?: 'upstream_sync'
+) {
   if (!changes.length) return
-  const res = await api.patch('/api/option/model_pricing', { changes })
+  const res = await api.patch(
+    '/api/option/model_pricing',
+    source ? { changes, source } : { changes }
+  )
   if (!res.data.success) {
     throw createServerError(res.data, t('Failed to save model pricing'))
   }

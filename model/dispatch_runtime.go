@@ -18,6 +18,8 @@ type DispatchSample struct {
 	Complete        bool
 	CacheKnown      bool
 	CacheHit        bool
+	UnitCost        float64 // USD per reported token, for the same model only
+	CostKnown       bool
 }
 
 type dispatchAverage struct {
@@ -40,8 +42,9 @@ func (m dispatchAverage) recent(now time.Time, ttl time.Duration, fallback float
 }
 
 type dispatchMetrics struct {
-	firstByte, throughput, stream, cache dispatchAverage
-	updated                              time.Time
+	firstByte, throughput, stream, cache, cost dispatchAverage
+	updated                                    time.Time
+	cacheSamples                               [5]alertCacheMinute
 }
 
 // These are transient, per-process signals. DB-backed health and administrator
@@ -83,7 +86,7 @@ func (rt *dispatchRuntime) sweep(now time.Time) {
 
 func RecordDispatchSample(channelID int, modelName string, sample DispatchSample) {
 	setting := operation_setting.GetChannelMonitorSetting()
-	if !setting.DynamicPriorityEnabled || channelID <= 0 || !sample.Stream && (!sample.Complete || !sample.CacheKnown) {
+	if (!setting.DynamicPriorityEnabled && !operation_setting.GetDispatchPolicy().Enabled) || channelID <= 0 || !sample.Stream && (!sample.Complete || !sample.CacheKnown && !sample.CostKnown) {
 		return
 	}
 	key := channelModelHealthKey{ChannelId: channelID, ModelName: channelModelDispatchKey(modelName)}
@@ -114,6 +117,9 @@ func RecordDispatchSample(channelID int, modelName string, sample DispatchSample
 	if !sample.Complete {
 		return
 	}
+	if sample.CostKnown && sample.UnitCost >= 0 && !math.IsInf(sample.UnitCost, 0) {
+		stats.cost.observe(sample.UnitCost, now, ttl)
+	}
 	if sample.FirstByteMs > 0 && !math.IsInf(sample.FirstByteMs, 0) {
 		stats.firstByte.observe(sample.FirstByteMs, now, ttl)
 	}
@@ -126,6 +132,15 @@ func RecordDispatchSample(channelID int, modelName string, sample DispatchSample
 			hit = 1
 		}
 		stats.cache.observe(hit, now, ttl)
+		minute := now.Unix() / 60
+		bucket := &stats.cacheSamples[minute%5]
+		if bucket.minute != minute {
+			*bucket = alertCacheMinute{minute: minute}
+		}
+		bucket.total++
+		if sample.CacheHit {
+			bucket.hits++
+		}
 	}
 }
 
@@ -148,6 +163,8 @@ type DispatchRequest struct {
 	AttemptStarted          bool
 	ActualTokens            int
 	Sticky                  bool
+	SessionKeyChanged       bool
+	CacheHit                *bool
 	keySelected             bool
 	keyWeight               uint64
 	UserID                  int
@@ -156,6 +173,7 @@ type DispatchRequest struct {
 	channelID               int
 	reservedSession         string
 	historyEventCount       atomic.Uint32
+	historyTruncated        atomic.Bool
 }
 
 func (d *DispatchRequest) releaseLocked(rt *dispatchRuntime) {

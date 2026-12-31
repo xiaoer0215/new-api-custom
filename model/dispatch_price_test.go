@@ -16,6 +16,41 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestDispatchBillGuardRequiresKnownCommissionAndSeparateHolds(t *testing.T) {
+	const now = int64(2000)
+	log := Log{Quota: int(common.QuotaPerUnit), CreatedAt: now, Other: `{"admin_info":{"upstream_cost_usd":0.86}}`}
+	limit := operation_setting.DispatchLimit{PriceBasis: "margin", PriceBlock: true, AutoResume: true, MinMargin: 10}
+	state := DispatchPriceState{ChannelID: 10, Basis: "margin"}
+	var totals dispatchBillTotals
+	totals.add(&log, "margin", costMarginAllocation{})
+	totals.apply(&state, limit, now)
+	assert.Nil(t, state.Margin)
+	assert.False(t, state.Blocked)
+	totals.add(&log, "margin", costMarginAllocation{commission: .05, commissionKnown: true})
+	totals.apply(&state, limit, now)
+	require.NotNil(t, state.Margin)
+	assert.InDelta(t, 9., *state.Margin, .00001)
+	assert.True(t, state.Blocked)
+	assert.True(t, state.reading(10, limit, true, now+700).Blocked)
+	assert.False(t, state.reading(10, operation_setting.DispatchLimit{PriceBlock: true, MaxRate: .1}, true, now).Blocked)
+	totals = dispatchBillTotals{}
+	log.Other = `{"admin_info":{"upstream_cost_usd":0.8}}`
+	totals.add(&log, "margin", costMarginAllocation{commission: .05, commissionKnown: true})
+	totals.apply(&state, limit, now)
+	assert.False(t, state.Blocked)
+	limit.PriceBasis = "sale"
+	state = DispatchPriceState{ChannelID: 10, Basis: "sale"}
+	log.Other = `{"admin_info":{"upstream_cost_usd":1.1}}`
+	totals = dispatchBillTotals{}
+	totals.add(&log, "sale", costMarginAllocation{})
+	totals.apply(&state, limit, now)
+	assert.True(t, state.Blocked)
+	limit.PriceBlock = false
+	reading := state.reading(10, limit, true, now)
+	assert.True(t, reading.Alert)
+	assert.False(t, reading.Blocked)
+}
+
 func TestDispatchPriceProtectionLifecycle(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "protection.db")), &gorm.Config{})
 	require.NoError(t, err)

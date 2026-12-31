@@ -251,7 +251,9 @@ export const ModelPricingEditorPanel = forwardRef<
     mutationFn: fetchModelsDevPrice,
     meta: { errorToast: false },
   })
-  const [priceSource, setPriceSource] = useState('')
+  const [priceQuote, setPriceQuote] =
+    useState<Awaited<ReturnType<typeof fetchModelsDevPrice>>>(null)
+  const priceSource = priceQuote?.source
   const [requestRuleExpr, setRequestRuleExpr] = useState('')
   const [pluginExpressions, setPluginExpressions] = useState<
     Record<string, string>
@@ -495,7 +497,7 @@ export const ModelPricingEditorPanel = forwardRef<
   }
 
   useEffect(() => {
-    setPriceSource('')
+    setPriceQuote(null)
   }, [editData])
 
   useEffect(() => {
@@ -528,7 +530,7 @@ export const ModelPricingEditorPanel = forwardRef<
       toast.warning(t('Fix invalid fields before reading prices.'))
       return
     }
-    setPriceSource('')
+    setPriceQuote(null)
     readPrice(editData.name, {
       onSuccess: (quote, model) => {
         if (model !== form.getValues('name')) return
@@ -538,7 +540,7 @@ export const ModelPricingEditorPanel = forwardRef<
           )
           return
         }
-        const { cost, source } = quote
+        const { cost } = quote
         // Legacy ratios cannot represent different prices by context length.
         if (pricingMode === 'tiered_expr' || cost.tiers?.length) {
           const next = fillModelsDevExpression(
@@ -588,7 +590,7 @@ export const ModelPricingEditorPanel = forwardRef<
           setLaneEnabled(nextEnabled)
           syncLaneRatios(String(cost.input), nextPrices, nextEnabled)
         }
-        setPriceSource(source)
+        setPriceQuote(quote)
       },
       onError: (error) =>
         handleServerError(error, t('Failed to fetch upstream prices')),
@@ -653,7 +655,7 @@ export const ModelPricingEditorPanel = forwardRef<
     conversionGeneration.current += 1
     setConversionReason('')
     const nextMode = value as PricingMode
-    setPriceSource('')
+    setPriceQuote(null)
     setPricingMode(nextMode)
     if (nextMode === 'tiered_expr' && !billingExpr) {
       setBillingExpr(defaultTaskBillingExpr || DEFAULT_TOKEN_BILLING_EXPR)
@@ -890,7 +892,7 @@ export const ModelPricingEditorPanel = forwardRef<
       return
     }
     setBillingExpr(conversionPreview.expression)
-    setPriceSource('')
+    setPriceQuote(null)
     setWasConverted(true)
     setPricingMode('tiered_expr')
     setEditorReloadToken((token) => token + 1)
@@ -1010,6 +1012,16 @@ export const ModelPricingEditorPanel = forwardRef<
                 </Button>
               )}
           </div>
+          {priceQuote && (
+            <details className='text-muted-foreground mt-2 text-xs'>
+              <summary className='cursor-pointer'>
+                {t('Original quote')} · models.dev · USD / 1M tokens
+              </summary>
+              <pre className='bg-muted mt-1 max-h-32 overflow-auto rounded-md p-2'>
+                {JSON.stringify(priceQuote.cost, null, 2)}
+              </pre>
+            </details>
+          )}
           {priceSource && (
             <p
               role='status'

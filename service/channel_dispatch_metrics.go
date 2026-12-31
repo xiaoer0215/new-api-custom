@@ -23,6 +23,8 @@ type dispatchAttempt struct {
 	requestedStream   bool
 	cacheKnown        bool
 	cacheHit          bool
+	unitCost          float64
+	costKnown         bool
 	converted         *relaycommon.StreamStatus
 	finished          bool
 	complete          bool
@@ -65,6 +67,7 @@ func captureDispatchUsage(c *gin.Context, usage *dto.Usage) {
 		return
 	}
 	attempt.received = time.Now()
+	attempt.costKnown = false
 	if d := CurrentChannelDispatch(c); d != nil && usage != nil {
 		if tokens := usageTotalTokens(usage); tokens > 0 {
 			d.ActualTokens = tokens
@@ -75,6 +78,11 @@ func captureDispatchUsage(c *gin.Context, usage *dto.Usage) {
 		return
 	}
 	attempt.cacheHit, _, _ = usageCacheSignals(usage)
+	if tokens := usageTotalTokens(usage); tokens > 0 {
+		if cost, known := reportedUpstreamCostUSD(usage); known {
+			attempt.unitCost, attempt.costKnown = cost/float64(tokens), true
+		}
+	}
 	// A prompt estimate without an upstream usage report is not a cache miss.
 	reported := usage.InputTokensDetails != nil || usage.UsageSource != "" || usage.BillingUsage != nil
 	attempt.cacheKnown = attempt.cacheHit || reported && usagePromptTokens(usage) > 0
@@ -165,6 +173,12 @@ func FinishDispatchAttempt(c *gin.Context, info *relaycommon.RelayInfo, err *typ
 		}
 	}
 	attempt.complete = outcome == perfmetrics.OutcomeSuccess
+	if attempt.complete && attempt.cacheKnown {
+		if d := CurrentChannelDispatch(c); d != nil {
+			hit := attempt.cacheHit
+			d.CacheHit = &hit
+		}
+	}
 	attempt.streamFailed = outcome == perfmetrics.OutcomeFailure && info.IsStream && status != nil
 	if info.ChannelMeta == nil || info.ChannelId <= 0 || info.OriginModelName == "" {
 		return
@@ -188,6 +202,7 @@ func (a *dispatchAttempt) sample(info *relaycommon.RelayInfo) model.DispatchSamp
 		return sample
 	}
 	sample.CacheKnown, sample.CacheHit = a.cacheKnown, a.cacheHit
+	sample.UnitCost, sample.CostKnown = a.unitCost, a.costKnown
 	if !sample.Stream {
 		return sample
 	}

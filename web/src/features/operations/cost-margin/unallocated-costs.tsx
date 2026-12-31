@@ -10,10 +10,8 @@ import {
 import type { UnallocatedCost } from './api'
 import { useMarginFormat } from './format'
 
-export function UnallocatedCosts(props: { intervals: UnallocatedCost[] }) {
+export function IntervalReason({ reason }: { reason: string }) {
   const { t } = useTranslation()
-  const { locale, money } = useMarginFormat()
-  const label = t('Unallocated upstream cost')
   const reasons = new Map([
     ['baseline_unattributed_history', t('History before the first sample')],
     ['multiple_pending_calls', t('Multiple calls in one sample')],
@@ -22,9 +20,19 @@ export function UnallocatedCosts(props: { intervals: UnallocatedCost[] }) {
     ['channel_test', t('Channel test traffic')],
     ['unmatched_upstream_delta', t('No matching local call')],
     ['legacy_group_migration', t('Shared-key baseline reset')],
-    ['stable_usage_log_mismatch', t('Stable upstream and local count mismatch')],
+    [
+      'stable_usage_log_mismatch',
+      t('Stable upstream and local count mismatch'),
+    ],
     ['upstream_without_local_logs', t('Upstream usage without local logs')],
   ])
+  return reasons.get(reason) ?? t('Pending reconciliation')
+}
+
+export function UnallocatedCosts(props: { intervals: UnallocatedCost[] }) {
+  const { t } = useTranslation()
+  const { locale, money } = useMarginFormat()
+  const label = t('Unallocated upstream cost')
   const stamp = new Intl.DateTimeFormat(locale, {
     timeZone: 'Asia/Shanghai',
     dateStyle: 'short',
@@ -69,7 +77,7 @@ export function UnallocatedCosts(props: { intervals: UnallocatedCost[] }) {
                   {row.channel_name} #{row.channel_id}
                 </b>
                 <p className='quiet'>
-                  {reasons.get(row.reason) ?? t('Pending reconciliation')}
+                  <IntervalReason reason={row.reason} />
                 </p>
               </div>
               <span className='quiet min-w-0 flex-1 basis-60'>
