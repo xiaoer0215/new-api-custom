@@ -11,6 +11,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestChannelMonitorPricingFallsBackToLegacyScalarRatio(t *testing.T) {
+	channel := &Channel{OtherInfo: `{"upstream_ratio":0.075}`}
+
+	pricing := getChannelMonitorPricingInfo(channel, "", "")
+
+	assert.Equal(t, "upstream_ratio", pricing.CostMode)
+	assert.InDelta(t, 0.075, pricing.ModelRatio, 1e-9)
+	assert.InDelta(t, 0.075, pricing.EffectiveCost, 1e-9)
+	assert.True(t, pricing.Exists)
+}
+
 func TestChannelMonitorBalance403ThresholdAndRecoveryBackoff(t *testing.T) {
 	truncateTables(t)
 	originalMemoryCacheEnabled := common.MemoryCacheEnabled
