@@ -1602,6 +1602,16 @@ func getChannelMonitorPricingInfo(channel *Channel, group string, modelName stri
 		modelCandidates = splitCommaSeparatedValues(channel.Models)
 	}
 	if len(modelCandidates) == 0 {
+		// Legacy channels can have a single stored ratio without a model list.
+		// Keep the monitor API consistent with the dispatch settings endpoint.
+		value, source, exists := getChannelMonitorStoredUpstreamRatio(channel, "")
+		if exists {
+			info.CostMode = "upstream_ratio"
+			info.Source = source
+			info.ModelRatio = value
+			info.EffectiveCost = value
+			info.Exists = true
+		}
 		return info
 	}
 
