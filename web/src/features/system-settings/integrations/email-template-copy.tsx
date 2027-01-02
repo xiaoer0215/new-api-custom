@@ -95,7 +95,7 @@ function buildEmailDesignPrompt(
       'Use mobile-friendly tables, inline CSS, outer padding and readable text. Include a subject, body, footer, meaningful links and alt text. No scripts, external styles, CDNs or web fonts. Limit each HTML document to 65,536 UTF-8 bytes and each single-line subject to 500 characters.'
     ),
     t(
-      'Use {{logo}} for the site favicon with the light logo as fallback. Include every variable listed for that event exactly as spelled.',
+      'The optional {{logo}} uses the site favicon, falling back to the light logo. Include all other listed variables exactly as spelled.',
       { logo: '{{.LogoURL}}' }
     ),
     events.some((item) => item.value === 'security_audit') &&
@@ -103,8 +103,14 @@ function buildEmailDesignPrompt(
         'For security_audit only, use {{title}} as the subject and {{content}} alone as the HTML. It is a complete document supplied by the server. Add no logo or wrapper.',
         { title: '{{.Title}}', content: '{{.Content}}' }
       ),
-    events.some((item) => item.value === 'user_notification') &&
-      buildUserNotificationExamples(t),
+    events.some(
+      (item) =>
+        item.value.startsWith('affiliate_') ||
+        item.value === 'user_notification'
+    ) &&
+      t(
+        'Referral examples must not expose names, usernames, email addresses, user IDs, or full order numbers.'
+      ),
     t(
       'Return only independent two-line blocks. Repeat the exact first line before every JSON object. Check escaping, required variables and uniqueness. The following example shows the format only.'
     ),
@@ -119,7 +125,7 @@ function buildUserNotificationExamples(t: TFunction) {
     `${t(label)}\n${t('Title')}: ${t(title)}\n${t('Content')}: ${t(content)}`
   return [
     t(
-      'These are examples under user_notification. Do not create additional event IDs.'
+      'Use the examples as copy suggestions only. Follow the event IDs and variables listed for this server.'
     ),
     example(
       'Example: wallet top-up received',

@@ -2,7 +2,9 @@ package model
 
 import (
 	"fmt"
+	"html"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
@@ -15,6 +17,55 @@ func TestTopUpPaidAmountUsesProviderReceiptWhenAvailable(t *testing.T) {
 	assert.Equal(t, "CNY 128.50", topUpPaidAmount(&TopUp{PaidCurrency: "cny", PaidAmountCents: 12850, Money: 18.12}))
 	assert.Equal(t, "", topUpPaidAmount(&TopUp{Money: 18.12}))
 	assert.Equal(t, "USD 0.01", topUpPaidAmount(&TopUp{PaidCurrency: "USD", PaidAmountCents: 1}))
+}
+
+func TestSettlementEmailsUseSeparateReceiptAndPrivateReferralTemplates(t *testing.T) {
+	inviter, payer := affiliateFixture(t)
+	display := operation_setting.GetGeneralSetting()
+	previousDisplay, previousQueue, previousOptions := display.QuotaDisplayType, queueSettlementEmail, common.OptionMap
+	t.Cleanup(func() {
+		display.QuotaDisplayType, queueSettlementEmail, common.OptionMap = previousDisplay, previousQueue, previousOptions
+	})
+	display.QuotaDisplayType = operation_setting.QuotaDisplayTypeUSD
+	templates := common.EmailTemplateConfig{Templates: []common.EmailTemplate{
+		{Event: common.EmailTemplateTopUpCredited, Language: "en", Subject: "Receipt {{.Amount}}",
+			HTML: "{{.SystemName}}|{{.Amount}}|{{.PaidAmount}}|{{.PaymentMethod}}|{{.TradeNo}}|{{.CompletedAt}}"},
+		{Event: common.EmailTemplateAffiliateCommission, Language: "zh-CN", Subject: "佣金 {{.Commission}}",
+			HTML: "{{.SystemName}}|{{.Commission}}|{{.CommissionKind}}|{{.Percentage}}|{{.State}}|{{.AvailableAt}}|{{.Invitee}}|{{.TopUpAmount}}|{{.TradeNo}}|{{.}}"},
+	}}
+	require.NoError(t, common.PrepareEmailTemplateConfig(&templates, 0))
+	data, err := common.Marshal(templates)
+	require.NoError(t, err)
+	common.OptionMap = map[string]string{common.EmailTemplateOptionKey: string(data)}
+	const buyerMail, referrerMail = "buyer@example.test", "referrer@example.test"
+	require.NoError(t, DB.Model(&payer).Updates(map[string]any{
+		"email": buyerMail, "setting": `{"language":"en"}`, "display_name": "private-payer",
+	}).Error)
+	require.NoError(t, DB.Model(&inviter).Updates(map[string]any{"email": referrerMail, "setting": `{"language":"zh-CN"}`}).Error)
+	order := &TopUp{UserId: payer.Id, TradeNo: "private-order", Status: common.TopUpStatusSuccess, PaymentMethod: "alipay",
+		PaidCurrency: "CNY", PaidAmountCents: 7230, CompleteTime: 1760000000,
+		affiliateCommissionForEmail: &AffiliateCommissionRecord{
+			InviterId: inviter.Id, UserId: payer.Id, CommissionQuota: 1000, CommissionPercentageSnapshot: 10,
+			TradeNo: "private-order", TopUpQuota: 10000, CommissionKind: "first", State: AffiliateCommissionAvailable, AvailableAt: 1760000000,
+		},
+	}
+	sent := map[string][]string{}
+	queueSettlementEmail = func(subject, recipient, body string) {
+		sent[recipient] = append(sent[recipient], subject+"|"+html.UnescapeString(body))
+	}
+	notifyTopUpEmailAfterCommit(order, 10000)
+	require.Len(t, sent, 2)
+	require.Len(t, sent[buyerMail], 1)
+	require.Len(t, sent[referrerMail], 1)
+	date := time.Unix(order.CompleteTime, 0).Format("2006-01-02 15:04:05 -07:00")
+	assert.Contains(t, sent[buyerMail][0], "Receipt $10.00")
+	assert.Contains(t, sent[buyerMail][0], "|$10.00|CNY 72.30|alipay|private-order|"+date)
+	reward := sent[referrerMail][0]
+	assert.Contains(t, reward, "佣金 $1.00")
+	assert.Contains(t, reward, "|$1.00|首次充值|10%|已可用|"+date)
+	for _, private := range []string{buyerMail, "private-payer", "private-order", "alipay", "$10.00", "72.30"} {
+		assert.NotContains(t, reward, private)
+	}
 }
 
 func TestRechargeEmailSeparatesPrivateReceiptAndAnonymousCommissionAfterCommit(t *testing.T) {

@@ -43,16 +43,12 @@ func notifyTopUpEmailAfterCommit(topUp *TopUp, quota int) {
 
 	for _, user := range recipients {
 		language := settlementEmailLanguage(&user)
-		var values map[string]any
 		switch {
 		case user.Id == topUp.UserId:
-			values = topUpCreditNotificationValues(topUp, quota, language)
+			sendSettlementEmail(user.Email, language, common.EmailTemplateTopUpCredited, topUpCreditNotificationValues(topUp, quota, language))
 		case commission != nil && user.Id == commission.InviterId:
-			values = commissionNotificationValues(commission, language)
-		default:
-			continue
+			sendSettlementEmail(user.Email, language, common.EmailTemplateAffiliateCommission, commissionNotificationValues(commission, language))
 		}
-		sendSettlementEmail(user.Email, language, values)
 	}
 }
 
@@ -66,7 +62,7 @@ func settlementEmailLanguage(user *User) string {
 	return common.ResolveEmailTemplateLanguage(language)
 }
 
-func sendSettlementEmail(recipient, language string, values map[string]any) {
+func sendSettlementEmail(recipient, language, event string, values map[string]any) {
 	recipient = strings.TrimSpace(recipient)
 	if recipient == "" || strings.ContainsAny(recipient, ";\r\n") || common.Validate.Var(recipient, "email") != nil {
 		return
@@ -76,7 +72,7 @@ func sendSettlementEmail(recipient, language string, values map[string]any) {
 	common.OptionMapRWMutex.RUnlock()
 	values["SystemName"] = systemName
 	values["LogoURL"] = common.ResolveEmailLogoURL(fallbackLogo, baseURL)
-	subject, body, err := common.RenderEmailTemplate(common.EmailTemplateUserNotification, language, values)
+	subject, body, err := common.RenderEmailTemplate(event, language, values)
 	if err != nil {
 		common.SysError("failed to render settlement email")
 		return
@@ -90,13 +86,17 @@ func topUpCreditNotificationValues(topUp *TopUp, quota int, language string) map
 		paid = common.EmailText(language, "See payment receipt", "以支付凭证为准", "以付款憑證為準")
 	}
 	title := common.EmailText(language, "Top-up credited", "充值到账", "儲值已入帳")
+	amount, method, tradeNo := inboxQuota(quota), strings.TrimSpace(topUp.PaymentMethod), strings.TrimSpace(topUp.TradeNo)
+	completedAt := time.Unix(topUp.CompleteTime, 0).Format("2006-01-02 15:04:05 -07:00")
 	content := fmt.Sprintf(common.EmailText(language,
 		"Your wallet was credited by %s. Payment: %s. Method: %s. Order: %s. Completed: %s.",
 		"您的账户已到账 %s。实付金额：%s；支付方式：%s；订单号：%s；到账时间：%s。",
 		"您的帳戶已入帳 %s。實付金額：%s；付款方式：%s；訂單編號：%s；入帳時間：%s。"),
-		inboxQuota(quota), paid, strings.TrimSpace(topUp.PaymentMethod), strings.TrimSpace(topUp.TradeNo),
-		time.Unix(topUp.CompleteTime, 0).Format("2006-01-02 15:04:05 -07:00"))
-	return map[string]any{"Title": title, "Content": content}
+		amount, paid, method, tradeNo, completedAt)
+	return map[string]any{
+		"Title": title, "Content": content, "Amount": amount, "PaidAmount": paid,
+		"PaymentMethod": method, "TradeNo": tradeNo, "CompletedAt": completedAt,
+	}
 }
 
 func notifyInviteRewardEmailAfterCommit(inviterID, quota int) {
@@ -117,32 +117,45 @@ func notifyInviteRewardEmailAfterCommit(inviterID, quota int) {
 			"一位受邀用户已完成注册，您的推广账户已到账 %s。",
 			"一位受邀使用者已完成註冊，您的推廣帳戶已入帳 %s。"), inboxQuota(quota)),
 	}
-	sendSettlementEmail(user.Email, language, values)
+	sendSettlementEmail(user.Email, language, common.EmailTemplateUserNotification, values)
 }
 
 func commissionNotificationValues(record *AffiliateCommissionRecord, language string) map[string]any {
 	// Only disclose the inviter's own reward. Payer details and receipt data
 	// must remain unavailable even to custom templates printing all values.
-	kind := common.EmailText(language, "another top-up", "再次充值", "再次儲值")
+	kind := common.EmailText(language, "Repeat top-up", "再次充值", "再次儲值")
 	if record.CommissionKind == "first" {
-		kind = common.EmailText(language, "their first top-up", "首次充值", "首次儲值")
+		kind = common.EmailText(language, "First top-up", "首次充值", "首次儲值")
 	}
 	title := common.EmailText(language, "Referral commission credited", "推广返佣已到账", "推廣佣金已入帳")
+	commission := inboxQuota(record.CommissionQuota - record.ReversedQuota)
+	percentage := strconv.FormatFloat(record.CommissionPercentageSnapshot, 'f', -1, 64) + "%"
+	state := common.EmailText(language, "Available", "已可用", "已可用")
+	availableAt := common.EmailText(language, "Immediately", "立即可用", "立即可用")
+	if record.AvailableAt > 0 {
+		availableAt = time.Unix(record.AvailableAt, 0).Format("2006-01-02 15:04:05 -07:00")
+	}
 	content := fmt.Sprintf(common.EmailText(language,
-		"A referred user completed %s. Your commission is %s at a rate of %s%%.",
-		"一位受邀用户完成了%s，您获得返佣 %s，返佣比例为 %s%%。",
-		"一位受邀使用者完成了%s，您獲得佣金 %s，佣金比例為 %s%%。"),
-		kind, inboxQuota(record.CommissionQuota-record.ReversedQuota),
-		strconv.FormatFloat(record.CommissionPercentageSnapshot, 'f', -1, 64))
+		"Referral activity: %s. Your commission is %s at a rate of %s.",
+		"一位受邀用户完成了%s，您获得返佣 %s，返佣比例为 %s。",
+		"一位受邀使用者完成了%s，您獲得佣金 %s，佣金比例為 %s。"),
+		kind, commission, percentage)
 	if record.State == AffiliateCommissionAvailable {
 		content += common.EmailText(language, " This commission is now available.", "该笔返佣已可用。", "該筆佣金已可用。")
 	} else {
 		title = common.EmailText(language, "Referral commission on hold", "推广返佣冻结中", "推廣佣金凍結中")
+		state = common.EmailText(language, "On hold", "冻结中", "凍結中")
+		if record.AvailableAt <= 0 {
+			availableAt = common.EmailText(language, "Pending", "待确认", "待確認")
+		}
 		content += fmt.Sprintf(common.EmailText(language,
 			" This commission is on hold until %s.", "该笔返佣冻结中，预计于 %s 解冻。", "該筆佣金凍結中，預計於 %s 解凍。"),
-			time.Unix(record.AvailableAt, 0).Format("2006-01-02 15:04:05 -07:00"))
+			availableAt)
 	}
-	return map[string]any{"Title": title, "Content": content}
+	return map[string]any{
+		"Title": title, "Content": content, "Commission": commission, "Percentage": percentage,
+		"CommissionKind": kind, "State": state, "AvailableAt": availableAt,
+	}
 }
 
 // Money may be a provider-specific settlement basis, not the amount charged.

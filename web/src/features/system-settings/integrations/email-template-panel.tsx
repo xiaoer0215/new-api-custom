@@ -52,6 +52,7 @@ import {
   type EmailTemplate,
   type EmailTemplateDraft,
   type EmailTemplateLanguage,
+  type EmailTemplateSnapshot,
 } from './email-template-api'
 import { EmailTemplateCopy } from './email-template-copy'
 import {
@@ -84,6 +85,10 @@ const emailEvents = [
   { id: 'ops_alert', label: 'Email event: Operations alert' },
   { id: 'ticket_update', label: 'Email event: Ticket update' },
   { id: 'security_audit', label: 'Email event: Security audit alert' },
+  { id: 'topup_credited', label: 'Email event: Top-up credited' },
+  { id: 'affiliate_commission', label: 'Email event: Referral commission' },
+  { id: 'affiliate_withdrawal', label: 'Email event: Referral withdrawal' },
+  { id: 'quota_time_warning', label: 'Email event: Balance time warning' },
 ] as const
 
 const emailLanguages: Array<{
@@ -97,6 +102,22 @@ const emailLanguages: Array<{
 
 function emailTemplateKey(event: string, language: EmailTemplateLanguage) {
   return `${event}\u0000${language}`
+}
+
+function buildTemplateUpdate(
+  snapshot: EmailTemplateSnapshot,
+  edits: Record<string, EmailTemplate>
+) {
+  const templates: EmailTemplate[] = []
+  for (const item of snapshot.templates) {
+    const edit = edits[emailTemplateKey(item.event, item.language)]
+    // Saving a displayed default would break inheritance for this language.
+    if (!edit && snapshot.inherited?.[item.event]?.includes(item.language)) {
+      continue
+    }
+    templates.push(edit ?? item)
+  }
+  return { revision: snapshot.revision, templates }
 }
 
 export function EmailTemplatePanel() {
@@ -136,6 +157,8 @@ export function EmailTemplatePanel() {
   )
   const activeKey = emailTemplateKey(event, language)
   const activeDraft = drafts[activeKey] ?? current ?? null
+  const isInherited =
+    query.data?.inherited?.[event]?.includes(language) ?? false
 
   const save = useMutation({
     mutationFn: updateEmailTemplates,
@@ -170,7 +193,8 @@ export function EmailTemplatePanel() {
   const hasChanges =
     !!activeDraft &&
     !!current &&
-    (activeDraft.subject !== current.subject ||
+    (isInherited ||
+      activeDraft.subject !== current.subject ||
       activeDraft.html !== current.html)
   const unavailable =
     isAxiosError(query.error) && query.error.response?.status === 404
@@ -329,10 +353,16 @@ export function EmailTemplatePanel() {
 
   const updateDraft = (values: Partial<EmailTemplateDraft>) => {
     if (activeDraft) {
-      setDrafts((previous) => ({
-        ...previous,
-        [activeKey]: { ...activeDraft, ...values },
-      }))
+      const draft = { ...activeDraft, ...values }
+      setDrafts((previous) => {
+        const next = { ...previous }
+        if (draft.subject === current?.subject && draft.html === current.html) {
+          delete next[activeKey]
+        } else {
+          next[activeKey] = draft
+        }
+        return next
+      })
     }
     setPreview(undefined)
   }
@@ -340,10 +370,9 @@ export function EmailTemplatePanel() {
   const saveDraft = async (nextDraft = activeDraft) => {
     if (!nextDraft || !query.data) return
     const key = emailTemplateKey(nextDraft.event, nextDraft.language)
-    const templates = query.data.templates.map((item) =>
-      emailTemplateKey(item.event, item.language) === key ? nextDraft : item
+    await save.mutateAsync(
+      buildTemplateUpdate(query.data, { [key]: nextDraft })
     )
-    await save.mutateAsync({ revision: query.data.revision, templates })
     setDrafts((previous) => {
       if (!previous[key]) return previous
       const next = { ...previous }
@@ -354,11 +383,8 @@ export function EmailTemplatePanel() {
 
   const saveAllDrafts = async () => {
     if (!query.data || draftCount === 0 || !allDraftsValid) return
-    const templates = query.data.templates.map(
-      (item) => drafts[emailTemplateKey(item.event, item.language)] ?? item
-    )
     try {
-      await save.mutateAsync({ revision: query.data.revision, templates })
+      await save.mutateAsync(buildTemplateUpdate(query.data, drafts))
       setDrafts({})
       setPreview(undefined)
     } catch {
@@ -551,6 +577,14 @@ export function EmailTemplatePanel() {
               </Select>
             </div>
           </div>
+
+          {isInherited && (
+            <p role='status' className='bg-muted rounded-md px-3 py-2 text-sm'>
+              {t(
+                'This language currently uses the user notification template. Save this template to use a dedicated email for this event.'
+              )}
+            </p>
+          )}
 
           <div className='min-w-0 space-y-1.5'>
             <Label htmlFor='email-template-subject'>{t('Email subject')}</Label>

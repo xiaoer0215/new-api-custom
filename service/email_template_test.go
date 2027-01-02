@@ -1,8 +1,10 @@
 package service
 
 import (
+	"html"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/i18n"
@@ -118,6 +120,34 @@ func TestBuildEmailBindingAndSecurityTemplatesUseLocalizedCopy(t *testing.T) {
 	require.Contains(t, securityContent, "確認此安全操作")
 	require.Contains(t, securityContent, "安全金鑰變更")
 	require.Contains(t, securityContent, "10 分鐘內有效")
+}
+
+func TestAffiliateWithdrawalEmailUsesDedicatedTemplateWithoutPrivateIdentifiers(t *testing.T) {
+	display := operation_setting.GetGeneralSetting()
+	oldDisplay, oldUnit, previousOptions := display.QuotaDisplayType, common.QuotaPerUnit, common.OptionMap
+	t.Cleanup(func() {
+		display.QuotaDisplayType, common.QuotaPerUnit, common.OptionMap = oldDisplay, oldUnit, previousOptions
+	})
+	display.QuotaDisplayType, common.QuotaPerUnit = operation_setting.QuotaDisplayTypeUSD, 1000
+	templates := common.EmailTemplateConfig{Templates: []common.EmailTemplate{{
+		Event: common.EmailTemplateAffiliateWithdrawal, Language: "en", Subject: "Payout {{.Status}}",
+		HTML: "{{.SystemName}}|{{.RequestedAmount}}|{{.PaidAmount}}|{{.ReturnedAmount}}|{{.AccountType}}|{{.Status}}|{{.ProcessedAt}}|{{.WithdrawalID}}|{{.ReviewNote}}|{{.}}",
+	}}}
+	require.NoError(t, common.PrepareEmailTemplateConfig(&templates, 0))
+	data, err := common.Marshal(templates)
+	require.NoError(t, err)
+	common.OptionMap = map[string]string{common.EmailTemplateOptionKey: string(data)}
+	withdrawal := model.AffiliateWithdrawal{
+		Id: 4201199, UserId: 73829921, Amount: 9000, PaidAmount: 6000, ReturnedAmount: 3000,
+		Status: model.AffiliateWithdrawalStatusPartial, AccountType: model.AffiliateWithdrawalAccountTypeAlipay,
+		AccountNo: "private-account-number", AccountName: "Private Recipient", ReviewNote: "private-review-note", ProcessedAt: 1760000000,
+	}
+	subject, body := renderAffiliateWithdrawalEmail(withdrawal, "en")
+	assert.Equal(t, "Payout Partially paid", subject)
+	assert.Contains(t, html.UnescapeString(body), "|$9.00|$6.00|$3.00|Alipay|Partially paid|"+time.Unix(withdrawal.ProcessedAt, 0).Format("2006-01-02 15:04:05 -07:00"))
+	for _, private := range []string{"4201199", "73829921", withdrawal.AccountNo, withdrawal.AccountName, withdrawal.ReviewNote} {
+		assert.NotContains(t, subject+body, private)
+	}
 }
 
 func TestAffiliateWithdrawalEmailUsesUserNotificationWithoutPrivateIdentifiers(t *testing.T) {

@@ -32,6 +32,7 @@ export type EmailTemplateSnapshot = {
   revision: number
   templates: EmailTemplate[]
   defaults: EmailTemplate[]
+  inherited?: Record<string, string[]>
 }
 
 type Response<T> = { success: boolean; message?: string; data: T }

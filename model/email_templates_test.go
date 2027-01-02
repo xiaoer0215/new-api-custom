@@ -30,6 +30,16 @@ func TestSaveEmailTemplatesUsesRevisionAndPersistsConfig(t *testing.T) {
 	})
 
 	defaults := common.DefaultEmailTemplates()
+	var legacy []common.EmailTemplate
+	for i, item := range defaults {
+		switch item.Event {
+		case common.EmailTemplateTopUpCredited, common.EmailTemplateAffiliateCommission,
+			common.EmailTemplateAffiliateWithdrawal, common.EmailTemplateQuotaTimeWarning:
+			defaults[i].Subject = "Custom " + item.Subject
+		default:
+			legacy = append(legacy, item)
+		}
+	}
 	config := common.EmailTemplateConfig{Revision: 0, Templates: defaults}
 	require.NoError(t, SaveEmailTemplates(config))
 	assert.Contains(t, common.OptionMap[common.EmailTemplateOptionKey], "verification")
@@ -37,6 +47,7 @@ func TestSaveEmailTemplatesUsesRevisionAndPersistsConfig(t *testing.T) {
 	config.Revision = 0
 	assert.Error(t, SaveEmailTemplates(config), "stale revisions must not overwrite saved templates")
 	config.Revision = 1
+	config.Templates = legacy
 	config.Templates[0].Subject = "Updated {{.SystemName}} verification"
 	require.NoError(t, SaveEmailTemplates(config))
 
@@ -46,6 +57,8 @@ func TestSaveEmailTemplatesUsesRevisionAndPersistsConfig(t *testing.T) {
 	require.NoError(t, common.UnmarshalJsonStr(saved.Value, &stored))
 	assert.Equal(t, uint64(2), stored.Revision)
 	assert.Equal(t, "Updated {{.SystemName}} verification", stored.Templates[0].Subject)
+	defaults[0] = config.Templates[0]
+	assert.ElementsMatch(t, defaults, stored.Templates, "saving from an older editor must preserve all dedicated templates")
 }
 
 func TestSaveEmailLanguagePolicyUsesRevisionAndUpdatesRuntimeOption(t *testing.T) {

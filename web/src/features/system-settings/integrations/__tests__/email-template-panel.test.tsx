@@ -74,12 +74,28 @@ const notification: EmailTemplate = {
 }
 const unsupported: EmailTemplate = {
   ...notification,
+  event: 'unknown_event',
+}
+const topUp: EmailTemplate = {
+  ...notification,
+  event: 'topup_credited',
+  subject: '{{.SystemName}}',
+  html: '{{.Amount}} {{.PaidAmount}} {{.PaymentMethod}} {{.TradeNo}} {{.CompletedAt}}',
+}
+const warning: EmailTemplate = {
+  ...topUp,
   event: 'quota_time_warning',
+  html: '{{.Rate}} {{.Balance}} {{.Minutes}} {{.Tier}}',
 }
 
-function setup(withTicket = false, extra: EmailTemplate[] = []) {
+function setup(
+  withTicket = false,
+  extra: EmailTemplate[] = [],
+  inherited?: Record<string, string[]>
+) {
   const snapshot: EmailTemplateSnapshot = {
     revision: 4,
+    inherited,
     templates: withTicket
       ? [
           verification,
@@ -240,6 +256,105 @@ it('copies an AI brief based on the actual event and language pairs without incl
   expect(prompt).not.toContain('DO NOT SHARE')
 })
 
+it('offers all four dedicated events and keeps legacy placeholders out of the AI brief', async () => {
+  const { user } = setup(false, [
+    notification,
+    topUp,
+    {
+      ...topUp,
+      event: 'affiliate_commission',
+      html: '{{.Commission}} {{.Percentage}} {{.CommissionKind}} {{.State}} {{.AvailableAt}} {{.Invitee}}',
+    },
+    {
+      ...topUp,
+      event: 'affiliate_withdrawal',
+      html: '{{.RequestedAmount}} {{.PaidAmount}} {{.ReturnedAmount}} {{.AccountType}} {{.Status}} {{.ProcessedAt}} {{.WithdrawalID}}',
+    },
+    warning,
+  ])
+  await user.click(
+    await screen.findByRole('button', { name: 'Copy AI design prompt' })
+  )
+  const prompt = await navigator.clipboard.readText()
+  for (const [event, variable] of [
+    ['topup_credited', 'CompletedAt'],
+    ['affiliate_commission', 'CommissionKind'],
+    ['affiliate_withdrawal', 'ReturnedAmount'],
+    ['quota_time_warning', 'Tier'],
+  ]) {
+    expect(prompt).toContain(event)
+    expect(prompt).toContain(`{{.${variable}}}`)
+  }
+  expect(prompt).not.toContain('examples under user_notification')
+  expect(prompt).not.toMatch(/Invitee|WithdrawalID|TopUpAmount|ReviewNote/)
+  await user.click(screen.getByRole('combobox', { name: 'Email event' }))
+  for (const name of [
+    'Top-up credited',
+    'Referral commission',
+    'Referral withdrawal',
+    'Balance time warning',
+  ]) {
+    expect(
+      await screen.findByRole('option', { name: `Email event: ${name}` })
+    ).toBeVisible()
+  }
+})
+
+it('enables a dedicated default on request while preserving other templates and their inheritance', async () => {
+  const englishTopUp: EmailTemplate = { ...topUp, language: 'en' }
+  const { user, put } = setup(
+    false,
+    [notification, topUp, englishTopUp, warning],
+    {
+      topup_credited: ['zh-CN'],
+      quota_time_warning: ['zh-CN'],
+    }
+  )
+  await user.click(await screen.findByRole('combobox', { name: 'Email event' }))
+  await user.click(
+    await screen.findByRole('option', { name: 'Email event: Top-up credited' })
+  )
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'currently uses the user notification template'
+  )
+  expect(screen.getByLabelText('HTML template')).toHaveValue(topUp.html)
+  await user.click(screen.getByRole('button', { name: 'Save template' }))
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith('/api/option/email-templates', {
+      revision: 4,
+      templates: [
+        verification,
+        passwordReset,
+        notification,
+        topUp,
+        englishTopUp,
+      ],
+    })
+  )
+})
+
+it('saves imported drafts without activating untouched inherited templates', async () => {
+  const { user, put } = setup(false, [notification, topUp, warning], {
+    topup_credited: ['zh-CN'],
+    quota_time_warning: ['zh-CN'],
+  })
+  const edited = { ...warning, subject: 'Warning {{.SystemName}}' }
+  fireEvent.paste(await screen.findByLabelText('HTML template'), {
+    clipboardData: {
+      getData: () => JSON.stringify([edited, defaultVerification]),
+    },
+  })
+  await user.click(
+    await screen.findByRole('button', { name: 'Save all drafts (2)' })
+  )
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith('/api/option/email-templates', {
+      revision: 4,
+      templates: [defaultVerification, passwordReset, notification, edited],
+    })
+  )
+})
+
 it('copies localized example text separately from the user notification template', async () => {
   i18next.addResourceBundle('zh', 'translation', zh.translation)
   try {
@@ -253,7 +368,7 @@ it('copies localized example text separately from the user notification template
       await screen.findByRole('menuitem', { name: '复制用户通知示例文案' })
     )
     const examples = await navigator.clipboard.readText()
-    expect(examples).toContain('user_notification')
+    expect(examples).not.toContain('user_notification')
     expect(examples).toContain('充值已到账')
     expect(examples).toContain('邀请奖励已到账')
     expect(examples).toContain('一位受邀用户已完成注册，您的推广账户已到账')

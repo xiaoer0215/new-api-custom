@@ -78,7 +78,7 @@ describe('parseEmailTemplateImportText', () => {
 })
 
 describe('validateEmailTemplateImport', () => {
-  it('round-trips the 11 supported event and 3 language combinations', () => {
+  it('round-trips all 15 events in all 3 languages', () => {
     const defaults = Object.entries(emailTemplateVariables).flatMap(
       ([event, variables]) =>
         (['zh-CN', 'zh-TW', 'en'] as const).map((language) => {
@@ -101,7 +101,7 @@ describe('validateEmailTemplateImport', () => {
           }
         })
     )
-    expect(defaults).toHaveLength(33)
+    expect(defaults).toHaveLength(45)
     const copied = buildEmailTemplateBlocks(defaults)
     const imported = validateEmailTemplateImport(
       parseEmailTemplateImportText(copied),
@@ -132,10 +132,47 @@ describe('validateEmailTemplateImport', () => {
     ).toBe(false)
   })
 
-  it('rejects financial examples even when an old server included them as separate events', () => {
-    const extra = { ...verification, event: 'affiliate_commission' }
-    expect(() => validateEmailTemplateImport([extra], [extra])).toThrow()
-  })
+  it.each([
+    [
+      'topup_credited',
+      '{{.Amount}} {{.PaidAmount}} {{.PaymentMethod}} {{.TradeNo}} {{.CompletedAt}}',
+      '',
+    ],
+    [
+      'affiliate_commission',
+      '{{.Commission}} {{.Percentage}} {{.CommissionKind}} {{.State}} {{.AvailableAt}}',
+      '{{.Invitee}} {{.TradeNo}} {{.TopUpAmount}}',
+    ],
+    [
+      'affiliate_withdrawal',
+      '{{.RequestedAmount}} {{.PaidAmount}} {{.ReturnedAmount}} {{.AccountType}} {{.Status}} {{.ProcessedAt}}',
+      '{{.ReviewNote}} {{.WithdrawalID}}',
+    ],
+    ['quota_time_warning', '{{.Rate}} {{.Balance}} {{.Minutes}} {{.Tier}}', ''],
+  ])(
+    'accepts %s only on supporting servers, including compatible legacy placeholders',
+    (event, html, legacy) => {
+      const item = { ...verification, event, subject: '{{.SystemName}}', html }
+      expect(validateEmailTemplateImport([item], [item])).toEqual([item])
+      expect(() =>
+        validateEmailTemplateImport([item], [verification])
+      ).toThrow()
+      expect(
+        isValidEmailTemplateDraft({
+          ...item,
+          html: `${html}${legacy}{{.LogoURL}}`,
+        })
+      ).toBe(true)
+      expect(
+        isValidEmailTemplateDraft({ ...item, html: `${html}{{.UserID}}` })
+      ).toBe(false)
+      for (const field of html.split(' ')) {
+        expect(
+          isValidEmailTemplateDraft({ ...item, html: html.replace(field, '') })
+        ).toBe(false)
+      }
+    }
+  )
 
   it('rejects an audit template that adds extra fields to Title and Content', () => {
     const audit = {

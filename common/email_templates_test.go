@@ -123,12 +123,35 @@ func TestDefaultTicketUpdateEmailTemplateRendersTicketDetails(t *testing.T) {
 	assert.Contains(t, body, "https://example.com/console/ticket/T-1042")
 }
 
-func TestImportableEmailPackContainsOnlyTheElevenRegisteredEvents(t *testing.T) {
-	assert.Len(t, EmailTemplateEvents(), 11)
-	assert.Len(t, DefaultEmailTemplates(), 33)
+func TestEmailTemplatePackIncludesDedicatedWalletEvents(t *testing.T) {
+	config := EmailTemplateConfig{Templates: DefaultEmailTemplates()}
+	require.NoError(t, PrepareEmailTemplateConfig(&config, 0))
+	assert.Len(t, EmailTemplateEvents(), 15)
+	assert.Len(t, config.Templates, 45)
 	for _, event := range []string{"topup_credited", "affiliate_commission", "affiliate_withdrawal", "quota_time_warning"} {
-		_, _, err := RenderEmailTemplate(event, "zh-CN", map[string]any{})
-		require.Error(t, err)
+		for _, language := range []string{"zh-CN", "zh-TW", "en"} {
+			assert.Contains(t, config.Templates, defaultEmailTemplate(event, language))
+		}
+	}
+}
+
+func TestWalletEmailTemplateMasksLegacyFieldsEvenInFullContext(t *testing.T) {
+	for _, tc := range []struct{ event, legacy, want string }{
+		{EmailTemplateAffiliateCommission, "{{.Invitee}}/{{.TradeNo}}/{{.TopUpAmount}}", "受邀用户/—/—"},
+		{EmailTemplateAffiliateWithdrawal, "{{.WithdrawalID}}/{{.ReviewNote}}", "—/—"},
+	} {
+		item := defaultEmailTemplate(tc.event, "zh-CN")
+		item.Subject += " " + tc.legacy
+		item.HTML += tc.legacy + "{{.}}"
+		values := SampleEmailTemplateValues(tc.event, item.Language)
+		for _, key := range []string{"Invitee", "TradeNo", "TopUpAmount", "WithdrawalID", "ReviewNote", "UserID", "Email"} {
+			values[key] = "private-data"
+		}
+		subject, body, err := RenderEmailTemplateDraft(item, values)
+		require.NoError(t, err)
+		assert.Contains(t, subject, tc.want)
+		assert.Contains(t, body, tc.want)
+		assert.NotContains(t, subject+body, "private-data")
 	}
 }
 
@@ -275,4 +298,26 @@ func TestEmailTemplateSnapshotMergesStoredOverridesAndDefaults(t *testing.T) {
 	assert.Len(t, snapshot.Templates, len(EmailTemplateEvents())*3)
 	assert.Equal(t, override.Subject, snapshot.Templates[0].Subject)
 	assert.Len(t, snapshot.Defaults, len(EmailTemplateEvents())*3)
+
+	generic := defaultEmailTemplate(EmailTemplateUserNotification, "zh-CN")
+	generic.Subject = "自定义 {{.Title}}"
+	dedicated := defaultEmailTemplate(EmailTemplateAffiliateCommission, "zh-CN")
+	data, err = Marshal(EmailTemplateConfig{Templates: []EmailTemplate{generic, dedicated}})
+	require.NoError(t, err)
+	OptionMapRWMutex.Lock()
+	OptionMap[EmailTemplateOptionKey] = string(data)
+	OptionMapRWMutex.Unlock()
+	snapshot, err = GetEmailTemplateSnapshot()
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{
+		EmailTemplateTopUpCredited:       {"zh-CN"},
+		EmailTemplateAffiliateWithdrawal: {"zh-CN"},
+		EmailTemplateQuotaTimeWarning:    {"zh-CN"},
+	}, snapshot.Inherited)
+	values := SampleEmailTemplateValues(EmailTemplateTopUpCredited, "zh-CN")
+	values["Title"], values["Content"] = "充值到账", "已收到付款"
+	subject, body, err := RenderEmailTemplate(EmailTemplateTopUpCredited, "zh-CN", values)
+	require.NoError(t, err)
+	assert.Equal(t, "自定义 充值到账", subject)
+	assert.Contains(t, body, "已收到付款")
 }

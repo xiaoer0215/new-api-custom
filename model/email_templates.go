@@ -28,6 +28,7 @@ func SaveEmailTemplates(config common.EmailTemplateConfig) error {
 				return common.NewMessage("Email template settings are invalid")
 			}
 		}
+		config.PreserveWalletTemplates(previous)
 		if err := common.PrepareEmailTemplateConfig(&config, previous.Revision); err != nil {
 			return err
 		}

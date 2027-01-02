@@ -102,7 +102,11 @@ func NotifyUser(userId int, userEmail string, userSetting dto.UserSetting, data 
 			common.SysLog(common.LogText("user %d has no email, skip sending email", userId))
 			return nil
 		}
-		return sendEmailNotify(emailToUse, notificationEmailLanguage(userSetting.Language, userSetting.NotifyType), data)
+		subject, htmlContent := renderNotificationEmail(notificationEmailLanguage(userSetting.Language, userSetting.NotifyType), data)
+		if subject == "" || htmlContent == "" {
+			return errors.New("failed to render notification email")
+		}
+		return common.SendEmail(subject, emailToUse, htmlContent)
 	case dto.NotifyTypeWebhook:
 		webhookURLStr := userSetting.WebhookUrl
 		if webhookURLStr == "" {
@@ -132,17 +136,30 @@ func NotifyUser(userId int, userEmail string, userSetting dto.UserSetting, data 
 	return nil
 }
 
-func sendEmailNotify(userEmail, language string, data dto.Notify) error {
-	// make email content
+func renderNotificationEmail(language string, data dto.Notify) (string, string) {
 	content := data.Content
 	// 处理占位符
 	for _, value := range data.Values {
 		content = strings.Replace(content, dto.ContentValueParam, fmt.Sprintf("%v", value), 1)
 	}
-	subject, htmlContent := RenderSiteEmailTemplateWithResolvedLanguage(common.EmailTemplateUserNotification, language, common.SystemName, common.Logo, "", map[string]any{
-		"Title": data.Title, "Content": content,
-	})
-	return common.SendEmail(subject, userEmail, htmlContent)
+	event := common.EmailTemplateUserNotification
+	values := map[string]any{"Title": data.Title, "Content": content}
+	// walletTimeNotice also supplies these four values to webhooks. Format
+	// them only here so non-email delivery receives the original numbers.
+	if data.Type == common.EmailTemplateQuotaTimeWarning && len(data.Values) == 4 {
+		rate, rateOK := data.Values[0].(float64)
+		balance, balanceOK := data.Values[1].(float64)
+		minutes, minutesOK := data.Values[2].(int)
+		tier, tierOK := data.Values[3].(int)
+		if rateOK && balanceOK && minutesOK && tierOK {
+			event = common.EmailTemplateQuotaTimeWarning
+			values["Rate"] = fmt.Sprintf("$%.2f", rate) + common.EmailText(language, "/hour", "/小时", "/小時")
+			values["Balance"] = fmt.Sprintf("$%.2f", balance)
+			values["Minutes"] = minutes
+			values["Tier"] = fmt.Sprintf("%d", tier) + common.EmailText(language, " minutes", " 分钟", " 分鐘")
+		}
+	}
+	return RenderSiteEmailTemplateWithResolvedLanguage(event, language, common.SystemName, common.Logo, "", values)
 }
 
 func sendBarkNotify(barkURL string, data dto.Notify) error {

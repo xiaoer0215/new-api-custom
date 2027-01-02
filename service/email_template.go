@@ -135,13 +135,19 @@ func renderAffiliateWithdrawalEmail(withdrawal model.AffiliateWithdrawal, langua
 	if processed <= 0 {
 		processed = common.GetTimestamp()
 	}
+	requested := model.FormatEmailQuota(withdrawal.Amount)
+	paid := model.FormatEmailQuota(withdrawal.PaidAmount)
+	returned := model.FormatEmailQuota(withdrawal.ReturnedAmount)
+	accountType := strings.TrimSpace(withdrawal.AccountType)
+	processedAt := time.Unix(processed, 0).Format("2006-01-02 15:04:05 -07:00")
 	content := fmt.Sprintf(common.EmailText(language,
 		"Requested: %s. Paid: %s. Returned: %s. Payout method: %s. Status: %s. Updated: %s.",
 		"申请金额：%s；已支付：%s；退回：%s；提现方式：%s；状态：%s；更新时间：%s。",
 		"申請金額：%s；已支付：%s；退回：%s；提現方式：%s；狀態：%s；更新時間：%s。"),
-		model.FormatEmailQuota(withdrawal.Amount), model.FormatEmailQuota(withdrawal.PaidAmount), model.FormatEmailQuota(withdrawal.ReturnedAmount),
-		strings.TrimSpace(withdrawal.AccountType), status, time.Unix(processed, 0).Format("2006-01-02 15:04:05"))
-	return RenderSiteEmailTemplateWithResolvedLanguage(common.EmailTemplateUserNotification, language, common.SystemName, common.Logo, "", map[string]any{
+		requested, paid, returned, accountType, status, processedAt)
+	return RenderSiteEmailTemplateWithResolvedLanguage(common.EmailTemplateAffiliateWithdrawal, language, common.SystemName, common.Logo, "", map[string]any{
 		"Title": title, "Content": content,
+		"RequestedAmount": requested, "PaidAmount": paid, "ReturnedAmount": returned,
+		"AccountType": accountType, "Status": status, "ProcessedAt": processedAt,
 	})
 }

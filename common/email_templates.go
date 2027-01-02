@@ -14,17 +14,21 @@ const EmailTemplateOptionKey = "EmailTemplateConfig"
 const EmailLanguagePolicyOptionKey = "EmailLanguagePolicy"
 
 const (
-	EmailTemplateVerification     = "verification"
-	EmailTemplatePasswordReset    = "password_reset"
-	EmailTemplateBindingNew       = "email_binding_new"
-	EmailTemplateBindingOld       = "email_binding_old"
-	EmailTemplateSecurityKey      = "security_key"
-	EmailTemplateRedPacket        = "red_packet"
-	EmailTemplateAccountSecurity  = "account_security"
-	EmailTemplateUserNotification = "user_notification"
-	EmailTemplateOpsAlert         = "ops_alert"
-	EmailTemplateTicketUpdate     = "ticket_update"
-	EmailTemplateSecurityAudit    = "security_audit"
+	EmailTemplateVerification        = "verification"
+	EmailTemplatePasswordReset       = "password_reset"
+	EmailTemplateBindingNew          = "email_binding_new"
+	EmailTemplateBindingOld          = "email_binding_old"
+	EmailTemplateSecurityKey         = "security_key"
+	EmailTemplateRedPacket           = "red_packet"
+	EmailTemplateAccountSecurity     = "account_security"
+	EmailTemplateUserNotification    = "user_notification"
+	EmailTemplateOpsAlert            = "ops_alert"
+	EmailTemplateTicketUpdate        = "ticket_update"
+	EmailTemplateSecurityAudit       = "security_audit"
+	EmailTemplateTopUpCredited       = "topup_credited"
+	EmailTemplateAffiliateCommission = "affiliate_commission"
+	EmailTemplateAffiliateWithdrawal = "affiliate_withdrawal"
+	EmailTemplateQuotaTimeWarning    = "quota_time_warning"
 )
 
 type EmailTemplate struct {
@@ -40,9 +44,10 @@ type EmailTemplateConfig struct {
 }
 
 type EmailTemplateSnapshot struct {
-	Revision  uint64          `json:"revision"`
-	Templates []EmailTemplate `json:"templates"`
-	Defaults  []EmailTemplate `json:"defaults"`
+	Revision  uint64              `json:"revision"`
+	Templates []EmailTemplate     `json:"templates"`
+	Defaults  []EmailTemplate     `json:"defaults"`
+	Inherited map[string][]string `json:"inherited,omitempty"`
 }
 
 type EmailLanguagePolicy struct {
@@ -107,22 +112,27 @@ func ResolveEmailTemplateLanguage(language string) string {
 }
 
 type emailTemplateDefinition struct {
-	labelKey string
-	fields   []string
+	labelKey             string
+	fields               []string
+	notificationFallback bool
 }
 
 var emailTemplateDefinitions = map[string]emailTemplateDefinition{
-	EmailTemplateVerification:     {labelKey: "email.template.event.verification", fields: []string{"SystemName", "Code", "Minutes"}},
-	EmailTemplatePasswordReset:    {labelKey: "email.template.event.password_reset", fields: []string{"SystemName", "Link", "Minutes"}},
-	EmailTemplateBindingNew:       {labelKey: "email.template.event.binding_new", fields: []string{"SystemName", "Code", "Minutes"}},
-	EmailTemplateBindingOld:       {labelKey: "email.template.event.binding_old", fields: []string{"SystemName", "Code", "Minutes"}},
-	EmailTemplateSecurityKey:      {labelKey: "email.template.event.security_key", fields: []string{"SystemName", "Code", "Minutes"}},
-	EmailTemplateRedPacket:        {labelKey: "email.template.event.red_packet", fields: []string{"SystemName", "Code", "Minutes"}},
-	EmailTemplateAccountSecurity:  {labelKey: "email.template.event.account_security", fields: []string{"SystemName", "Event", "Advice"}},
-	EmailTemplateUserNotification: {labelKey: "email.template.event.user_notification", fields: []string{"SystemName", "Title", "Content"}},
-	EmailTemplateOpsAlert:         {labelKey: "email.template.event.ops_alert", fields: []string{"SystemName", "Title", "Content"}},
-	EmailTemplateTicketUpdate:     {labelKey: "email.template.event.ticket_update", fields: []string{"SystemName", "Title", "TicketID", "TicketTitle", "Status", "Actor", "Content", "Link"}},
-	EmailTemplateSecurityAudit:    {labelKey: "email.template.event.security_audit", fields: []string{"Title", "Content"}},
+	EmailTemplateVerification:        {labelKey: "email.template.event.verification", fields: []string{"SystemName", "Code", "Minutes"}},
+	EmailTemplatePasswordReset:       {labelKey: "email.template.event.password_reset", fields: []string{"SystemName", "Link", "Minutes"}},
+	EmailTemplateBindingNew:          {labelKey: "email.template.event.binding_new", fields: []string{"SystemName", "Code", "Minutes"}},
+	EmailTemplateBindingOld:          {labelKey: "email.template.event.binding_old", fields: []string{"SystemName", "Code", "Minutes"}},
+	EmailTemplateSecurityKey:         {labelKey: "email.template.event.security_key", fields: []string{"SystemName", "Code", "Minutes"}},
+	EmailTemplateRedPacket:           {labelKey: "email.template.event.red_packet", fields: []string{"SystemName", "Code", "Minutes"}},
+	EmailTemplateAccountSecurity:     {labelKey: "email.template.event.account_security", fields: []string{"SystemName", "Event", "Advice"}},
+	EmailTemplateUserNotification:    {labelKey: "email.template.event.user_notification", fields: []string{"SystemName", "Title", "Content"}},
+	EmailTemplateOpsAlert:            {labelKey: "email.template.event.ops_alert", fields: []string{"SystemName", "Title", "Content"}},
+	EmailTemplateTicketUpdate:        {labelKey: "email.template.event.ticket_update", fields: []string{"SystemName", "Title", "TicketID", "TicketTitle", "Status", "Actor", "Content", "Link"}},
+	EmailTemplateSecurityAudit:       {labelKey: "email.template.event.security_audit", fields: []string{"Title", "Content"}},
+	EmailTemplateTopUpCredited:       {notificationFallback: true, fields: []string{"SystemName", "Amount", "PaidAmount", "PaymentMethod", "TradeNo", "CompletedAt"}},
+	EmailTemplateAffiliateCommission: {notificationFallback: true, fields: []string{"SystemName", "Commission", "Percentage", "CommissionKind", "State", "AvailableAt"}},
+	EmailTemplateAffiliateWithdrawal: {notificationFallback: true, fields: []string{"SystemName", "RequestedAmount", "PaidAmount", "ReturnedAmount", "AccountType", "Status", "ProcessedAt"}},
+	EmailTemplateQuotaTimeWarning:    {notificationFallback: true, fields: []string{"SystemName", "Rate", "Balance", "Minutes", "Tier"}},
 }
 
 func NormalizeEmailTemplateLanguage(language string) string {
@@ -144,6 +154,7 @@ func EmailTemplateEvents() []string {
 	return []string{
 		EmailTemplateVerification, EmailTemplatePasswordReset, EmailTemplateBindingNew, EmailTemplateBindingOld,
 		EmailTemplateSecurityKey, EmailTemplateRedPacket, EmailTemplateAccountSecurity, EmailTemplateUserNotification, EmailTemplateOpsAlert, EmailTemplateTicketUpdate, EmailTemplateSecurityAudit,
+		EmailTemplateTopUpCredited, EmailTemplateAffiliateCommission, EmailTemplateAffiliateWithdrawal, EmailTemplateQuotaTimeWarning,
 	}
 }
 
@@ -269,6 +280,8 @@ func defaultEmailTemplate(event, language string) EmailTemplate {
 			emailParagraph(EmailText(language, "If the button does not work, open the support center and search for the ticket number shown above.", "如果按钮无法打开，请前往支持中心并搜索上方工单编号。", "如果按鈕無法開啟，請前往支援中心並搜尋上方工單編號。"))
 	case EmailTemplateSecurityAudit:
 		return EmailTemplate{Event: event, Language: language, Subject: emailTemplateSubject(event, language), HTML: `{{.Content}}`}
+	case EmailTemplateTopUpCredited, EmailTemplateAffiliateCommission, EmailTemplateAffiliateWithdrawal, EmailTemplateQuotaTimeWarning:
+		return defaultWalletEmailTemplate(event, language)
 	default:
 		return EmailTemplate{}
 	}
@@ -315,6 +328,9 @@ func SampleEmailTemplateValues(event, language string) map[string]any {
 		values["Title"] = EmailText(language, "Security review notice", "安全审核提醒", "安全審核提醒")
 		values["Content"] = template.HTML(`<html><body><h1>Security review notice</h1><p>Sample audit details</p></body></html>`)
 	}
+	if emailTemplateDefinitions[event].notificationFallback {
+		addWalletEmailSamples(event, language, values)
+	}
 	// A draft must not pass validation with variables from a different event.
 	sample := make(map[string]any)
 	for _, name := range emailTemplateDefinitions[event].fields {
@@ -333,6 +349,23 @@ func validateEmailTemplate(item EmailTemplate) error {
 	}
 	_, _, err := renderEmailTemplate(item, SampleEmailTemplateValues(item.Event, item.Language))
 	return err
+}
+
+// Older editors submit only the events they know. Preserve dedicated wallet
+// templates that were absent from their event list, including custom HTML.
+func (config *EmailTemplateConfig) PreserveWalletTemplates(previous EmailTemplateConfig) {
+	if config.Templates == nil {
+		return
+	}
+	submitted := make(map[[2]string]bool, len(config.Templates))
+	for _, item := range config.Templates {
+		submitted[[2]string{item.Event, item.Language}] = true
+	}
+	for _, item := range previous.Templates {
+		if emailTemplateDefinitions[item.Event].notificationFallback && !submitted[[2]string{item.Event, item.Language}] {
+			config.Templates = append(config.Templates, item)
+		}
+	}
 }
 
 func PrepareEmailTemplateConfig(config *EmailTemplateConfig, previousRevision uint64) error {
@@ -368,29 +401,33 @@ func GetEmailTemplateSnapshot() (EmailTemplateSnapshot, error) {
 			return EmailTemplateSnapshot{}, NewMessage("Email template settings are invalid")
 		}
 	}
-	return EmailTemplateSnapshot{Revision: config.Revision, Templates: mergeEmailTemplateDefaults(config.Templates), Defaults: DefaultEmailTemplates()}, nil
-}
-
-func mergeEmailTemplateDefaults(overrides []EmailTemplate) []EmailTemplate {
-	byKey := make(map[string]EmailTemplate, len(overrides))
-	for _, item := range overrides {
+	byKey := make(map[string]EmailTemplate, len(config.Templates))
+	for _, item := range config.Templates {
 		byKey[item.Event+"\x00"+item.Language] = item
 	}
 	defaults := DefaultEmailTemplates()
-	result := make([]EmailTemplate, len(defaults))
+	result := append([]EmailTemplate(nil), defaults...)
+	inherited := make(map[string][]string)
 	for i, item := range defaults {
 		if override, ok := byKey[item.Event+"\x00"+item.Language]; ok {
 			result[i] = override
-		} else {
-			result[i] = item
+		} else if emailTemplateDefinitions[item.Event].notificationFallback && customUserNotification(byKey[EmailTemplateUserNotification+"\x00"+item.Language]) {
+			inherited[item.Event] = append(inherited[item.Event], item.Language)
 		}
 	}
-	return result
+	return EmailTemplateSnapshot{Revision: config.Revision, Templates: result, Defaults: defaults, Inherited: inherited}, nil
+}
+
+func customUserNotification(item EmailTemplate) bool {
+	return item.Event == EmailTemplateUserNotification && item != defaultEmailTemplate(EmailTemplateUserNotification, item.Language)
 }
 
 func renderEmailTemplate(item EmailTemplate, values map[string]any) (string, string, error) {
 	if err := validateEmailTemplateForRender(item); err != nil {
 		return "", "", err
+	}
+	if emailTemplateDefinitions[item.Event].notificationFallback {
+		values = walletEmailFields(item.Event, item.Language, values)
 	}
 	subjectTemplate, err := texttemplate.New("subject").Option("missingkey=error").Parse(item.Subject)
 	if err != nil {
@@ -471,7 +508,7 @@ func RenderEmailTemplate(event, language string, values map[string]any) (string,
 		return "", "", NewMessage("Unknown email template event")
 	}
 	language = NormalizeEmailTemplateLanguage(language)
-	var selected EmailTemplate
+	var selected, notification EmailTemplate
 	OptionMapRWMutex.RLock()
 	raw := OptionMap[EmailTemplateOptionKey]
 	OptionMapRWMutex.RUnlock()
@@ -479,10 +516,29 @@ func RenderEmailTemplate(event, language string, values map[string]any) (string,
 		var config EmailTemplateConfig
 		if err := UnmarshalJsonStr(raw, &config); err == nil {
 			for _, item := range config.Templates {
-				if item.Event == event && item.Language == language {
+				if item.Language != language {
+					continue
+				}
+				if item.Event == event {
 					selected = item
 					break
 				}
+				if item.Event == EmailTemplateUserNotification {
+					notification = item
+				}
+			}
+		}
+	}
+	if selected.Event == "" && emailTemplateDefinitions[event].notificationFallback && customUserNotification(notification) {
+		// An installation that only customized user_notification keeps its
+		// previous mail layout until an event-specific template is saved.
+		if values["Title"] != nil && values["Content"] != nil {
+			subject, body, err := renderEmailTemplate(notification, map[string]any{
+				"SystemName": values["SystemName"], "LogoURL": values["LogoURL"],
+				"Title": values["Title"], "Content": values["Content"],
+			})
+			if err == nil {
+				return subject, body, nil
 			}
 		}
 	}

@@ -46,6 +46,43 @@ func TestNotificationEmailLanguageAppliesPolicyOnlyToEmailNotifications(t *testi
 	assert.Equal(t, "zh-CN", notificationEmailLanguage("zh-CN", dto.NotifyTypeWebhook))
 }
 
+func TestNotificationEmailUsesTimeWarningTemplateOnlyForTimeTiers(t *testing.T) {
+	previous := common.OptionMap
+	t.Cleanup(func() { common.OptionMap = previous })
+	config := common.EmailTemplateConfig{Templates: []common.EmailTemplate{{
+		Event: common.EmailTemplateUserNotification, Language: "en", Subject: "General {{.Title}}", HTML: "{{.SystemName}}|{{.Content}}",
+	}}}
+	for _, lang := range []string{"en", "zh-CN", "zh-TW"} {
+		config.Templates = append(config.Templates, common.EmailTemplate{
+			Event: common.EmailTemplateQuotaTimeWarning, Language: lang, Subject: "Time {{.Minutes}}",
+			HTML: "{{.SystemName}}|{{.Balance}}|{{.Rate}}|{{.Minutes}}|{{.Tier}}|",
+		})
+	}
+	require.NoError(t, common.PrepareEmailTemplateConfig(&config, 0))
+	data, err := common.Marshal(config)
+	require.NoError(t, err)
+	common.OptionMap = map[string]string{common.EmailTemplateOptionKey: string(data)}
+	for _, test := range []struct {
+		language string
+		tier     int
+		expected string
+	}{
+		{"zh-CN", 10, "|$2.30|$14.05/小时|8|10 分钟|"},
+		{"zh-TW", 30, "|$2.30|$14.05/小時|8|30 分鐘|"},
+		{"en", 30, "|$2.30|$14.05/hour|8|30 minutes|"},
+	} {
+		notice := walletTimeNotice(test.language, model.WalletTimeWarning{Tier: test.tier, Minutes: 8, RateUSD: 14.05, BalanceUSD: 2.30})
+		subject, body := renderNotificationEmail(test.language, notice)
+		assert.Equal(t, "Time 8", subject)
+		assert.Contains(t, body, test.expected)
+		assert.Equal(t, []any{14.05, 2.30, 8, test.tier}, notice.Values)
+	}
+	notice := dto.NewNotify(dto.NotifyTypeQuotaExceed, "Low balance", "Balance: {{value}}", []any{"$1.25"})
+	subject, body := renderNotificationEmail("en", notice)
+	assert.Equal(t, "General Low balance", subject)
+	assert.Contains(t, body, "|Balance: $1.25")
+}
+
 // A low-balance reminder goes out once, on the charge that takes a wallet or
 // subscription balance below the threshold. A balance already below it earns
 // nothing more until a top-up lifts it back above the line. The site switch

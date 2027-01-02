@@ -42,7 +42,49 @@ export const emailTemplateVariables: Record<string, string[]> = {
     'LogoURL',
   ],
   security_audit: ['Title', 'Content'],
+  topup_credited: [
+    'SystemName',
+    'Amount',
+    'PaidAmount',
+    'PaymentMethod',
+    'TradeNo',
+    'CompletedAt',
+    'LogoURL',
+  ],
+  affiliate_commission: [
+    'SystemName',
+    'Commission',
+    'Percentage',
+    'CommissionKind',
+    'State',
+    'AvailableAt',
+    'LogoURL',
+  ],
+  affiliate_withdrawal: [
+    'SystemName',
+    'RequestedAmount',
+    'PaidAmount',
+    'ReturnedAmount',
+    'AccountType',
+    'Status',
+    'ProcessedAt',
+    'LogoURL',
+  ],
+  quota_time_warning: [
+    'SystemName',
+    'Rate',
+    'Balance',
+    'Minutes',
+    'Tier',
+    'LogoURL',
+  ],
 }
+
+// Kept for existing templates only. The server anonymizes these values.
+const legacyOptionalVariables = new Map([
+  ['affiliate_commission', ['Invitee', 'TradeNo', 'TopUpAmount']],
+  ['affiliate_withdrawal', ['ReviewNote', 'WithdrawalID']],
+])
 
 export function isSupportedEmailTemplate(item: EmailTemplate) {
   return (
@@ -123,7 +165,10 @@ export function emailTemplateVariableIssues(item: EmailTemplate) {
   const missing = allowed.filter(
     (field) => field !== 'LogoURL' && !fields.has(field)
   )
-  const unknown = [...fields].filter((field) => !allowed.includes(field))
+  const legacy = legacyOptionalVariables.get(item.event)
+  const unknown = [...fields].filter(
+    (field) => !allowed.includes(field) && !legacy?.includes(field)
+  )
   return {
     missing: missing.map((field) => `{{.${field}}}`),
     unknown: unknown.map((field) => `{{.${field}}}`),
