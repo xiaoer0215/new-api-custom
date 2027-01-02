@@ -4,14 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"html"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 )
 
-func processAccountReminders(ctx context.Context) error {
+func processAccountReminders(ctx context.Context, send operationsEmailSender) error {
 	settings, err := model.ReadAccountNotificationSettings(ctx)
 	if err != nil {
 		return err
@@ -27,7 +26,7 @@ func processAccountReminders(ctx context.Context) error {
 		if !alerts.Email || now.Unix() < alerts.SilentUntil {
 			return captureErr
 		}
-		return errors.Join(captureErr, deliverOpsAlertEmails(ctx, settings.Recipient))
+		return errors.Join(captureErr, deliverOpsAlertEmails(ctx, settings.Recipient, send))
 	}
 	if !settings.Enabled {
 		return nil
@@ -43,6 +42,11 @@ func processAccountReminders(ctx context.Context) error {
 	if err = model.DB.WithContext(ctx).Where("state = ? AND active_wallet IS NOT NULL", "pending").Order("id").Limit(50).Find(&pending).Error; err != nil {
 		return err
 	}
+	if len(pending) == 0 {
+		return nil
+	}
+	language := operationsEmailLanguage(settings.Recipient)
+	title := common.EmailText(language, "Upstream balance alert", "上游余额预警", "上游餘額預警")
 	for _, entry := range pending {
 		claim := model.DB.WithContext(ctx).Model(&entry).Where("state = ?", "pending").Update("state", "sending")
 		if claim.Error != nil {
@@ -52,9 +56,14 @@ func processAccountReminders(ctx context.Context) error {
 			continue
 		}
 		state := "sent"
-		body := fmt.Sprintf("%s (#%d): %.4f %s ≤ %.4f %s", html.EscapeString(entry.Name), entry.ChannelID, entry.Amount, html.EscapeString(entry.Unit), entry.Threshold, html.EscapeString(entry.Unit))
-		if common.SendEmail("Upstream balance alert", settings.Recipient, body) != nil {
+		body := fmt.Sprintf(common.EmailText(language,
+			"%s (#%d)\nCurrent balance: %.4f %s\nThreshold: %.4f %s",
+			"%s (#%d)\n当前余额：%.4f %s\n告警阈值：%.4f %s",
+			"%s (#%d)\n目前餘額：%.4f %s\n警示門檻：%.4f %s"),
+			entry.Name, entry.ChannelID, entry.Amount, entry.Unit, entry.Threshold, entry.Unit)
+		if err := send.deliver(settings.Recipient, language, title, body); err != nil {
 			state = "failed"
+			common.SysError(common.LogText("account reminder #%d delivery failed", entry.ID))
 		}
 		if err := model.DB.Model(&entry).Update("state", state).Error; err != nil {
 			return err
@@ -64,20 +73,22 @@ func processAccountReminders(ctx context.Context) error {
 }
 
 func StartAccountOperations() {
-	if err:=model.RefreshAutomationControls(context.Background());err!=nil{
-		common.SysError(common.LogText("load automation controls: %v",err))
+	if err := model.RefreshAutomationControls(context.Background()); err != nil {
+		common.SysError(common.LogText("load automation controls: %v", err))
 	}
-	go func(){
-		ticker:=time.NewTicker(time.Minute)
+	go func() {
+		ticker := time.NewTicker(time.Minute)
 		defer ticker.Stop()
-		for now:=range ticker.C{
-			ctx,cancel:=context.WithTimeout(context.Background(),45*time.Second)
+		for now := range ticker.C {
+			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 			if common.IsMasterNode {
-				if err:=model.EvaluateAutomation(ctx,now);err!=nil{common.SysError(common.LogText("evaluate automation: %v",err))}
+				if err := model.EvaluateAutomation(ctx, now); err != nil {
+					common.SysError(common.LogText("evaluate automation: %v", err))
+				}
 			}
 			cancel()
-			if err:=model.RefreshAutomationControls(context.Background());err!=nil{
-				common.SysError(common.LogText("refresh automation controls: %v",err))
+			if err := model.RefreshAutomationControls(context.Background()); err != nil {
+				common.SysError(common.LogText("refresh automation controls: %v", err))
 			}
 		}
 	}()
@@ -89,7 +100,7 @@ func StartAccountOperations() {
 		defer ticker.Stop()
 		for range ticker.C {
 			ctx := context.Background()
-			if err := processAccountReminders(ctx); err != nil {
+			if err := processAccountReminders(ctx, common.SendEmail); err != nil {
 				common.SysError(common.LogText("account notifications: %v", err))
 			}
 		}

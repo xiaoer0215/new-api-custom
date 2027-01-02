@@ -48,35 +48,7 @@ func buildEmailBrandLogoWithBase(systemName, logoURL, baseURL string) string {
 }
 
 func resolveEmailLogoURL(raw, baseURL string) string {
-	value := strings.TrimSpace(raw)
-	if value == "" {
-		value = "/logo.png"
-	}
-
-	parsed, err := url.Parse(value)
-	if err == nil && (strings.EqualFold(parsed.Scheme, "http") || strings.EqualFold(parsed.Scheme, "https")) && parsed.Host != "" {
-		return value
-	}
-
-	serverAddress := strings.TrimSpace(baseURL)
-	if serverAddress == "" {
-		serverAddress = strings.TrimSpace(system_setting.ServerAddress)
-	}
-	base, err := url.Parse(serverAddress)
-	if err != nil || base.Host == "" || (base.Scheme != "http" && base.Scheme != "https") {
-		return ""
-	}
-	if strings.HasPrefix(value, "//") {
-		return base.Scheme + ":" + value
-	}
-	if strings.HasPrefix(value, "/") {
-		base.Path = ""
-		base.RawPath = ""
-		base.RawQuery = ""
-		base.Fragment = ""
-		return strings.TrimRight(base.String(), "/") + value
-	}
-	return strings.TrimRight(base.String(), "/") + "/" + value
+	return common.ResolveEmailLogoURL(raw, baseURL)
 }
 
 func requestEmailOrigin(c *gin.Context) string {
@@ -95,75 +67,6 @@ func requestEmailOrigin(c *gin.Context) string {
 		}
 	}
 	return scheme + "://" + host
-}
-
-func buildEmailVerificationContent(systemName, logoURL, code string, validMinutes int, baseURL string) string {
-	safeSystemName := html.EscapeString(strings.TrimSpace(systemName))
-	if safeSystemName == "" {
-		safeSystemName = "Service"
-	}
-	safeCode := html.EscapeString(code)
-	brandLogo := buildEmailBrandLogoWithBase(systemName, logoURL, baseURL)
-
-	return fmt.Sprintf(`<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Email Verification</title>
-  </head>
-  <body style="margin:0;padding:0;background:#eef3fb;color:#0f172a;-webkit-text-size-adjust:100%%;-ms-text-size-adjust:100%%;">
-    <div style="display:none !important;visibility:hidden;mso-hide:all;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px;">Your %s verification code is %s. It expires in %d minutes.</div>
-    <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="width:100%%;background:#eef3fb;margin:0;padding:0;border-collapse:collapse;">
-      <tr><td align="center" style="padding:32px 12px;">
-        <table role="presentation" width="640" cellspacing="0" cellpadding="0" border="0" style="width:640px;max-width:640px;background:#ffffff;border:1px solid #d6e2f2;border-radius:20px;border-collapse:separate;font-family:Arial,Helvetica,sans-serif;">
-          <tr><td bgcolor="#2563eb" style="padding:30px 36px 28px;background:#2563eb;border-radius:20px 20px 0 0;">
-            <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;"><tr>
-              <td width="62" valign="middle"><table role="presentation" width="54" height="54" cellspacing="0" cellpadding="0" border="0" style="width:54px;height:54px;background:#ffffff;border-radius:14px;border-collapse:separate;"><tr><td align="center" valign="middle" style="padding:6px;">%s</td></tr></table></td>
-              <td valign="middle"><div style="font-size:21px;line-height:25px;font-weight:800;color:#ffffff;">%s</div><div style="margin-top:4px;font-size:12px;line-height:18px;letter-spacing:1.8px;text-transform:uppercase;color:#bfdbfe;font-weight:800;">Secure Email Verification</div></td>
-              <td align="right" valign="middle" style="font-size:12px;line-height:18px;color:#dbeafe;font-weight:700;">10 MIN</td>
-            </tr></table>
-            <h1 style="margin:30px 0 0;font-size:30px;line-height:38px;font-weight:800;color:#ffffff;">Verify your email address</h1>
-            <p style="margin:10px 0 0;font-size:15px;line-height:24px;color:#dbeafe;">Use the code below to continue with %s.</p>
-            <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="margin-top:24px;border-collapse:collapse;"><tr><td width="34%%" height="4" bgcolor="#60a5fa" style="height:4px;background:#60a5fa;font-size:0;line-height:0;">&nbsp;</td><td width="2%%" height="4" style="height:4px;font-size:0;line-height:0;">&nbsp;</td><td width="30%%" height="4" bgcolor="#a78bfa" style="height:4px;background:#a78bfa;font-size:0;line-height:0;">&nbsp;</td><td width="2%%" height="4" style="height:4px;font-size:0;line-height:0;">&nbsp;</td><td width="32%%" height="4" bgcolor="#22d3ee" style="height:4px;background:#22d3ee;font-size:0;line-height:0;">&nbsp;</td></tr></table>
-          </td></tr>
-          <tr><td style="padding:32px 36px 16px;">
-            <p style="margin:0 0 14px;font-size:16px;line-height:26px;color:#334155;">Hello,</p>
-            <p style="margin:0;font-size:16px;line-height:26px;color:#334155;">A request was made to verify this email address for <strong style="color:#0f172a;">%s</strong>.</p>
-            <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="margin:28px 0 24px;width:100%%;background:#f8fbff;border:1px solid #bfdbfe;border-radius:18px;border-collapse:separate;"><tr><td align="center" style="padding:28px 18px;"><div style="font-size:12px;line-height:18px;color:#64748b;letter-spacing:2px;text-transform:uppercase;font-weight:800;margin-bottom:14px;">Verification Code</div><table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="border-collapse:separate;background:#ffffff;border:2px solid #93c5fd;border-radius:16px;"><tr><td align="center" style="padding:16px 26px;font-size:38px;line-height:44px;font-weight:800;letter-spacing:9px;color:#2563eb;font-family:'Courier New',Courier,monospace;"><strong>%s</strong></td></tr></table><div style="margin-top:14px;font-size:12px;line-height:18px;color:#64748b;">Copy this code into the verification window.</div></td></tr></table>
-            <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;border-collapse:separate;border-spacing:0 10px;"><tr><td width="38" valign="top" style="width:38px;"><span style="display:inline-block;width:28px;height:28px;border-radius:14px;background:#eff6ff;color:#2563eb;text-align:center;line-height:28px;font-weight:800;font-size:14px;">1</span></td><td valign="top" style="font-size:14px;line-height:24px;color:#475569;">This code expires in <strong style="color:#0f172a;">%d minutes</strong>.</td></tr><tr><td width="38" valign="top" style="width:38px;"><span style="display:inline-block;width:28px;height:28px;border-radius:14px;background:#fff7ed;color:#ea580c;text-align:center;line-height:28px;font-weight:800;font-size:14px;">2</span></td><td valign="top" style="font-size:14px;line-height:24px;color:#475569;">Never share this code with anyone, including support staff.</td></tr></table>
-            <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="width:100%%;background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #2563eb;border-radius:14px;border-collapse:separate;"><tr><td style="padding:14px 16px;color:#64748b;font-size:13px;line-height:22px;">If you did not request this verification, no action is required. You can safely ignore this email.</td></tr></table>
-          </td></tr>
-          <tr><td style="padding:22px 36px 34px;"><table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;"><tr><td height="1" style="height:1px;background:#e2e8f0;font-size:0;line-height:0;">&nbsp;</td></tr></table><p style="margin:18px 0 0;text-align:center;font-size:12px;line-height:20px;color:#94a3b8;">This is an automated message from %s. Please do not reply to this email.</p></td></tr>
-        </table>
-      </td></tr>
-    </table>
-  </body>
-</html>`, safeSystemName, safeCode, validMinutes, brandLogo, safeSystemName, safeSystemName, safeSystemName, safeCode, validMinutes, safeSystemName)
-}
-
-func buildPasswordResetContent(systemName, logoURL, link string, validMinutes int, baseURL string) string {
-	safeSystemName := html.EscapeString(strings.TrimSpace(systemName))
-	if safeSystemName == "" {
-		safeSystemName = "Service"
-	}
-	safeLink := html.EscapeString(link)
-	brandLogo := buildEmailBrandLogoWithBase(systemName, logoURL, baseURL)
-
-	return fmt.Sprintf(`<!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Password Reset</title></head>
-<body style="margin:0;padding:0;background:#eef3fb;color:#0f172a;-webkit-text-size-adjust:100%%;-ms-text-size-adjust:100%%;">
-<div style="display:none !important;visibility:hidden;mso-hide:all;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px;">Reset your %s password. The link expires in %d minutes.</div>
-<table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="width:100%%;background:#eef3fb;margin:0;padding:0;border-collapse:collapse;"><tr><td align="center" style="padding:32px 12px;">
-<table role="presentation" width="640" cellspacing="0" cellpadding="0" border="0" style="width:640px;max-width:640px;background:#ffffff;border:1px solid #d6e2f2;border-radius:20px;border-collapse:separate;font-family:Arial,Helvetica,sans-serif;"><tr><td bgcolor="#0f766e" style="padding:30px 36px 28px;background:#0f766e;border-radius:20px 20px 0 0;">
-<table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;"><tr><td width="62" valign="middle"><table role="presentation" width="54" height="54" cellspacing="0" cellpadding="0" border="0" style="width:54px;height:54px;background:#ffffff;border-radius:14px;border-collapse:separate;"><tr><td align="center" valign="middle" style="padding:6px;">%s</td></tr></table></td><td valign="middle"><div style="font-size:21px;line-height:25px;font-weight:800;color:#ffffff;">%s</div><div style="margin-top:4px;font-size:12px;line-height:18px;letter-spacing:1.8px;text-transform:uppercase;color:#ccfbf1;font-weight:800;">Account Security</div></td></tr></table>
-<h1 style="margin:30px 0 0;font-size:30px;line-height:38px;font-weight:800;color:#ffffff;">Reset your password</h1><p style="margin:10px 0 0;font-size:15px;line-height:24px;color:#ccfbf1;">We received a request to reset the password for your %s account.</p>
-<table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="margin-top:24px;border-collapse:collapse;"><tr><td width="42%%" height="4" bgcolor="#5eead4" style="height:4px;background:#5eead4;font-size:0;line-height:0;">&nbsp;</td><td width="2%%" height="4" style="height:4px;font-size:0;line-height:0;">&nbsp;</td><td width="26%%" height="4" bgcolor="#93c5fd" style="height:4px;background:#93c5fd;font-size:0;line-height:0;">&nbsp;</td><td width="2%%" height="4" style="height:4px;font-size:0;line-height:0;">&nbsp;</td><td width="28%%" height="4" bgcolor="#a78bfa" style="height:4px;background:#a78bfa;font-size:0;line-height:0;">&nbsp;</td></tr></table>
-</td></tr><tr><td style="padding:32px 36px 16px;"><p style="margin:0 0 18px;font-size:16px;line-height:26px;color:#334155;">Click the button below to set a new password.</p>
-<table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:28px auto;border-collapse:separate;"><tr><td align="center" bgcolor="#2563eb" style="border-radius:12px;background:#2563eb;"><a href="%s" style="display:inline-block;padding:14px 24px;border-radius:12px;background:#2563eb;color:#ffffff;text-decoration:none;font-size:15px;line-height:20px;font-weight:800;font-family:Arial,Helvetica,sans-serif;">Reset Password</a></td></tr></table>
-<table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="width:100%%;background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #0f766e;border-radius:14px;border-collapse:separate;"><tr><td style="padding:14px 16px;color:#64748b;font-size:13px;line-height:22px;">This link expires in <strong style="color:#0f172a;">%d minutes</strong>. If the button does not work, copy and paste this link into your browser:<br><span style="word-break:break-all;color:#2563eb;">%s</span></td></tr></table>
-<p style="margin:18px 0 0;font-size:13px;line-height:22px;color:#64748b;">If you did not request a password reset, you can safely ignore this email.</p></td></tr><tr><td style="padding:22px 36px 34px;"><table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;"><tr><td height="1" style="height:1px;background:#e2e8f0;font-size:0;line-height:0;">&nbsp;</td></tr></table><p style="margin:18px 0 0;text-align:center;font-size:12px;line-height:20px;color:#94a3b8;">This is an automated message from %s. Please do not reply to this email.</p></td></tr></table>
-</td></tr></table></body></html>`, safeSystemName, validMinutes, brandLogo, safeSystemName, safeSystemName, safeLink, validMinutes, safeLink, safeSystemName)
 }
 
 func TestStatus(c *gin.Context) {
@@ -535,8 +438,9 @@ func deliverRegistrationEmail(email, lang, requestID, origin, affCode string, in
 	name, logo := common.SystemName, common.Logo
 	common.OptionMapRWMutex.RUnlock()
 	code := common.GenerateVerificationCode(6)
-	subject := i18n.Translate(lang, i18n.MsgEmailVerificationSubject, map[string]any{"SystemName": name})
-	content := buildEmailVerificationContent(name, logo, code, common.VerificationValidMinutes, origin)
+	subject, content := service.RenderSiteEmailTemplate(common.EmailTemplateVerification, lang, name, logo, origin, map[string]any{
+		"Code": code, "Minutes": common.VerificationValidMinutes,
+	})
 	common.RegisterVerificationCodeWithKey(email, code, common.EmailVerificationPurpose)
 	if err := common.SendAuthEmail(subject, email, content); err != nil {
 		// A later delivery may already have replaced this code.
@@ -584,8 +488,9 @@ func deliverPasswordResetEmail(email, lang, requestID string) {
 	}
 	code := common.GenerateVerificationCode(0)
 	link := fmt.Sprintf("%s/user/reset?email=%s&token=%s", serverAddress, url.QueryEscape(storedEmail), url.QueryEscape(code))
-	subject := i18n.Translate(lang, i18n.MsgEmailPasswordResetSubject, map[string]any{"SystemName": name})
-	content := buildPasswordResetContent(name, logo, link, common.VerificationValidMinutes, serverAddress)
+	subject, content := service.RenderSiteEmailTemplate(common.EmailTemplatePasswordReset, lang, name, logo, serverAddress, map[string]any{
+		"Link": link, "Minutes": common.VerificationValidMinutes,
+	})
 	// Keep the mailbox spelling on file for delivery, including legacy mixed-case local parts.
 	common.RegisterVerificationCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
 	if err := common.SendAuthEmail(subject, strings.TrimSpace(user.Email), content); err != nil {

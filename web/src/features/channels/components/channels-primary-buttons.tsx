@@ -27,9 +27,11 @@ import {
   DollarSign,
   ScanSearch,
   ListChecks,
+  List,
   RefreshCw,
   ArrowUpFromLine,
   Boxes,
+  Network,
 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -39,7 +41,6 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
@@ -47,6 +48,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import {
   Tooltip,
   TooltipContent,
@@ -70,18 +72,73 @@ import {
 } from '../lib'
 import { useChannels } from './channels-provider'
 
-export function ChannelsPrimaryButtons() {
+export function ChannelsViewControls() {
   const { t } = useTranslation()
   const {
-    setOpen,
-    setCurrentRow,
     setPriorityActionContainer,
-    enableTagMode,
-    setEnableTagMode,
+    grouping,
+    setGrouping,
     batchMode,
     setBatchMode,
-    upstream,
   } = useChannels()
+
+  return (
+    <div className='flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2'>
+      <ToggleGroup
+        aria-label={t('Group by')}
+        value={[grouping]}
+        onValueChange={([next]) => {
+          if (next === 'all' || next === 'upstream' || next === 'tag') {
+            setGrouping(next)
+          }
+        }}
+        size='sm'
+        spacing={1}
+        className='bg-muted max-w-full rounded-md p-0.5 max-sm:w-full'
+      >
+        {[
+          { value: 'all', label: t('All channels'), icon: List },
+          { value: 'upstream', label: t('Group by upstream'), icon: Network },
+          { value: 'tag', label: t('Tag Mode'), icon: Tags },
+        ].map(({ value, label, icon: Icon }) => (
+          <ToggleGroupItem
+            key={value}
+            value={value}
+            className='text-muted-foreground aria-pressed:bg-card aria-pressed:text-primary h-auto min-h-7 min-w-0 flex-1 shrink gap-1.5 rounded-sm px-3 py-1 text-center leading-4 whitespace-normal aria-pressed:shadow-xs max-sm:min-h-8 max-sm:px-1.5 max-sm:text-xs sm:flex-auto sm:whitespace-nowrap'
+          >
+            <Icon aria-hidden className='size-3.5 max-sm:hidden' />
+            <span>{label}</span>
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <div className='flex min-w-0 items-center justify-between gap-2 max-sm:w-full sm:gap-3'>
+        <div
+          ref={setPriorityActionContainer}
+          className='flex min-w-0 flex-wrap items-center gap-2 empty:hidden'
+        />
+        <div className='flex h-6 shrink-0 items-center gap-2 pe-1 sm:border-s sm:ps-3'>
+          <Label
+            htmlFor='channel-batch-mode'
+            title={t('Batch Operations')}
+            className='cursor-pointer gap-1.5 text-[0.8125rem]'
+          >
+            <ListChecks aria-hidden className='text-muted-foreground size-4' />
+            <span className='max-sm:sr-only'>{t('Batch Operations')}</span>
+          </Label>
+          <Switch
+            id='channel-batch-mode'
+            checked={batchMode}
+            onCheckedChange={setBatchMode}
+          />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function ChannelsPrimaryButtons() {
+  const { t } = useTranslation()
+  const { setOpen, setCurrentRow, upstream } = useChannels()
   const queryClient = useQueryClient()
   const [detectingBalances, setDetectingBalances] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
@@ -94,53 +151,27 @@ export function ChannelsPrimaryButtons() {
     ADMIN_PERMISSION_ACTIONS.SENSITIVE_WRITE
   )
 
-  const handleTagModeToggle = (checked: boolean) => {
-    localStorage.setItem('enable-tag-mode', String(checked))
-    setEnableTagMode(checked)
-  }
-
-  const handleBatchModeToggle = (checked: boolean) => {
-    setBatchMode(checked)
-  }
-
   return (
     <>
-      <div className='flex flex-wrap items-center gap-2'>
-        <NodeSyncIndicator topics={['channels']} />
-        <div ref={setPriorityActionContainer} className='empty:hidden' />
-        {/* Desktop: Toggle switches visible */}
-        <div className='hidden items-center gap-2 rounded-md border px-3 py-1.5 sm:flex'>
-          <ListChecks className='text-muted-foreground h-4 w-4' />
-          <Label
-            htmlFor='channel-batch-mode'
-            className='cursor-pointer text-sm'
+      <div
+        data-channel-actions
+        className='flex flex-wrap items-center justify-end gap-2'
+      >
+        <div className='empty:hidden max-lg:[&_button]:size-8 max-lg:[&_button]:px-0 max-lg:[&_button>span.contents]:sr-only max-lg:[&_button>span.contents]:block'>
+          <NodeSyncIndicator topics={['channels']} />
+        </div>
+        {canEditSensitive && (
+          <div
+            title={t('Quality test settings')}
+            className='max-sm:[&_button]:size-8 max-sm:[&_button]:px-0 max-sm:[&_button>span.contents]:sr-only max-sm:[&_button>span.contents]:block'
           >
-            {t('Batch Operations')}
-          </Label>
-          <Switch
-            id='channel-batch-mode'
-            checked={batchMode}
-            onCheckedChange={handleBatchModeToggle}
-          />
-        </div>
-
-        <div className='hidden items-center gap-2 rounded-md border px-3 py-1.5 sm:flex'>
-          <Tags className='text-muted-foreground h-4 w-4' />
-          <Label htmlFor='tag-mode' className='cursor-pointer text-sm'>
-            {t('Tag Mode')}
-          </Label>
-          <Switch
-            id='tag-mode'
-            checked={enableTagMode}
-            onCheckedChange={handleTagModeToggle}
-          />
-        </div>
-
-        {canEditSensitive && <QualitySettings />}
-        {/* Create Channel */}
+            <QualitySettings />
+          </div>
+        )}
         <Button
           variant='outline'
           size='sm'
+          className='hidden h-8 lg:inline-flex'
           onClick={() => setOpen('model-maintenance')}
         >
           <Settings2 className='h-4 w-4' />
@@ -150,6 +181,7 @@ export function ChannelsPrimaryButtons() {
           tone='warning'
           variant='outline'
           size='sm'
+          className='hidden h-8 lg:inline-flex'
           onClick={() => setOpen('model-offline')}
         >
           <Boxes className='h-4 w-4' />
@@ -165,6 +197,7 @@ export function ChannelsPrimaryButtons() {
                 setOpen('create-channel')
               }}
               size='sm'
+              className='h-8'
               disabled={!canEditSensitive}
             >
               <Plus className='h-4 w-4' />
@@ -185,7 +218,7 @@ export function ChannelsPrimaryButtons() {
             render={
               <Button
                 variant='outline'
-                size='sm'
+                size='icon'
                 aria-label={t('More actions')}
               />
             }
@@ -193,26 +226,26 @@ export function ChannelsPrimaryButtons() {
             <MoreHorizontal className='h-4 w-4' />
           </DropdownMenuTrigger>
           <DropdownMenuContent align='end' className='w-56'>
-            {/* Mobile-only: toggle switches */}
-            <DropdownMenuCheckboxItem
-              className='sm:hidden'
-              checked={batchMode}
-              onCheckedChange={handleBatchModeToggle}
+            <DropdownMenuItem
+              className='lg:hidden'
+              onClick={() => setOpen('model-maintenance')}
             >
-              <ListChecks className='mr-2 h-4 w-4' />
-              {t('Batch Operations')}
-            </DropdownMenuCheckboxItem>
-
-            <DropdownMenuCheckboxItem
-              className='sm:hidden'
-              checked={enableTagMode}
-              onCheckedChange={handleTagModeToggle}
+              {t('Model maintenance')}
+              <DropdownMenuShortcut>
+                <Settings2 />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              variant='warning'
+              className='lg:hidden'
+              onClick={() => setOpen('model-offline')}
             >
-              <Tags className='mr-2 h-4 w-4' />
-              {t('Tag Mode')}
-            </DropdownMenuCheckboxItem>
-
-            <DropdownMenuSeparator className='sm:hidden' />
+              {t('Model offlining')}
+              <DropdownMenuShortcut>
+                <Boxes />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator className='lg:hidden' />
 
             <DropdownMenuItem
               variant='violet'

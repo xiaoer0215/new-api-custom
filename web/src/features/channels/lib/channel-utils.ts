@@ -606,21 +606,55 @@ export function getAttentionReason(channel: Channel): string | null {
 // Tag Aggregation Utilities
 // ============================================================================
 
-/**
- * Tag row type (extends Channel with children)
- */
-export type TagRow = Channel & {
+/** Rows that represent a group of channels in the table tree. */
+export type ChannelAggregateRow = Channel & {
   children: Channel[]
+  aggregateType?: 'tag' | 'upstream'
+  aggregateKey?: string
+  aggregateEnabledCount?: number
+  aggregateDisabledCount?: number
 }
 
-/**
- * Type guard to check whether a row is a tag aggregate row
- */
-export function isTagAggregateRow(row: Channel | TagRow): row is TagRow {
-  return Array.isArray((row as TagRow).children)
+/** Tag rows retain their existing batch-operation metadata. */
+export type TagRow = ChannelAggregateRow & {
+  tag: string
+  aggregateType?: 'tag'
 }
 
-export function getChannelTableRowId(row: Channel | TagRow): string {
+/** A row grouped by the normalized upstream host. */
+export type UpstreamRow = ChannelAggregateRow & {
+  aggregateType: 'upstream'
+  upstreamHost: string
+}
+
+export function isChannelAggregateRow(
+  row: Channel | ChannelAggregateRow
+): row is ChannelAggregateRow {
+  return Array.isArray((row as ChannelAggregateRow).children)
+}
+
+/** Type guard for tag rows only. Upstream rows must not use tag batch APIs. */
+export function isTagAggregateRow(
+  row: Channel | ChannelAggregateRow
+): row is TagRow {
+  return (
+    isChannelAggregateRow(row) &&
+    (row.aggregateType === undefined || row.aggregateType === 'tag')
+  )
+}
+
+export function isUpstreamAggregateRow(
+  row: Channel | ChannelAggregateRow
+): row is UpstreamRow {
+  return isChannelAggregateRow(row) && row.aggregateType === 'upstream'
+}
+
+export function getChannelTableRowId(
+  row: Channel | ChannelAggregateRow
+): string {
+  if (isUpstreamAggregateRow(row)) {
+    return `upstream:${row.aggregateKey || row.upstreamHost}`
+  }
   if (isTagAggregateRow(row)) {
     return `tag:${row.tag || ''}`
   }
@@ -662,6 +696,7 @@ export function aggregateChannelsByTag(
         balance_updated_time: 0,
         models: '',
         children: [],
+        aggregateType: 'tag',
       } as TagRow
       tagMap.set(tag, tagRow)
       result.push(tagRow)

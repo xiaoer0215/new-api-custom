@@ -268,6 +268,8 @@ type MainFlowDispatchCandidate struct {
 	EffectivePriority  int64
 	UpstreamRatio      float64
 	HasUpstreamRatio   bool
+	QualityScore       float64
+	QualityKnown       bool
 }
 
 type channelModelHealthKey struct {

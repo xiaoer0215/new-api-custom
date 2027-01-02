@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 /* eslint-disable react-refresh/only-export-components */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import type { OnChangeFn, SortingState } from '@tanstack/react-table'
 import React, {
   createContext,
@@ -57,6 +58,7 @@ type DialogType =
   | null
 
 type UpstreamUpdateState = ReturnType<typeof useChannelUpstreamUpdates>
+type ChannelGrouping = 'all' | 'tag' | 'upstream'
 
 type ChannelsContextType = {
   open: DialogType
@@ -65,8 +67,8 @@ type ChannelsContextType = {
   setCurrentRow: (row: Channel | null) => void
   currentTag: string | null
   setCurrentTag: (tag: string | null) => void
-  enableTagMode: boolean
-  setEnableTagMode: (enabled: boolean) => void
+  grouping: ChannelGrouping
+  setGrouping: (grouping: ChannelGrouping) => void
   idSort: boolean
   setIdSort: (enabled: boolean) => void
   sorting: SortingState
@@ -93,13 +95,62 @@ const ChannelsContext = createContext<ChannelsContextType | undefined>(
 // Provider
 // ============================================================================
 
-export function ChannelsProvider({ children }: { children: React.ReactNode }) {
+function readGrouping(): ChannelGrouping {
+  if (localStorage.getItem('enable-tag-mode') === 'true') return 'tag'
+  if (localStorage.getItem('enable-upstream-mode') === 'true') return 'upstream'
+  return 'all'
+}
+
+// Keep route dependencies out of dialogs which also use ChannelsProvider.
+export function ChannelsPageProvider(props: { children: React.ReactNode }) {
+  const groupBy = useRouterState({
+    select: (state) => state.location.search.groupBy,
+  })
+  const navigate = useNavigate({ from: '/channels/' })
+  const changeGrouping = useCallback(
+    (next: ChannelGrouping) => {
+      void navigate({
+        search: (prev) => ({
+          ...prev,
+          groupBy: next,
+          page: undefined,
+          pageSize: next === 'upstream' ? 100 : undefined,
+        }),
+      })
+    },
+    [navigate]
+  )
+
+  return (
+    <ChannelsProvider grouping={groupBy} onGroupingChange={changeGrouping}>
+      {props.children}
+    </ChannelsProvider>
+  )
+}
+
+export function ChannelsProvider({
+  children,
+  grouping: routeGrouping,
+  onGroupingChange,
+}: {
+  children: React.ReactNode
+  grouping?: ChannelGrouping
+  onGroupingChange?: (grouping: ChannelGrouping) => void
+}) {
   const [open, setOpen] = useState<DialogType>(null)
   const [currentRow, setCurrentRow] = useState<Channel | null>(null)
   const [currentTag, setCurrentTag] = useState<string | null>(null)
-  const [enableTagMode, setEnableTagMode] = useState(() => {
-    return localStorage.getItem('enable-tag-mode') === 'true'
-  })
+  const [initialGrouping, setLocalGrouping] = useState(readGrouping)
+  const grouping = routeGrouping ?? initialGrouping
+  const setGrouping = useCallback(
+    (next: ChannelGrouping) => {
+      if (onGroupingChange) onGroupingChange(next)
+      else setLocalGrouping(next)
+      localStorage.setItem('enable-tag-mode', String(next === 'tag'))
+      localStorage.setItem('enable-upstream-mode', String(next === 'upstream'))
+    },
+    [onGroupingChange]
+  )
   const [sorting, setSorting] = useState<SortingState>(() => [
     {
       id:
@@ -148,8 +199,8 @@ export function ChannelsProvider({ children }: { children: React.ReactNode }) {
       setCurrentRow,
       currentTag,
       setCurrentTag,
-      enableTagMode,
-      setEnableTagMode,
+      grouping,
+      setGrouping,
       idSort,
       setIdSort,
       sorting,
@@ -167,7 +218,8 @@ export function ChannelsProvider({ children }: { children: React.ReactNode }) {
       open,
       currentRow,
       currentTag,
-      enableTagMode,
+      grouping,
+      setGrouping,
       idSort,
       setIdSort,
       sorting,

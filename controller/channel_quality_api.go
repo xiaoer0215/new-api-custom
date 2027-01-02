@@ -136,6 +136,10 @@ func SaveChannelQualitySettings(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	if err := model.RefreshQualityDispatchScores(); err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	recordManageAudit(c, "channel.quality.settings", map[string]any{"enabled": cfg.Enabled, "groups": cfg.Groups, "block_groups": cfg.BlockGroups})
 	common.ApiSuccess(c, true)
 }

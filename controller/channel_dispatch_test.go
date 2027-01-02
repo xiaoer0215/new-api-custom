@@ -9,7 +9,9 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,10 +19,16 @@ import (
 
 func TestDispatchSettingsDistinguishDisabledAndBlockedChannels(t *testing.T) {
 	db, logs, monitor := model.DB, model.LOG_DB, *operation_setting.GetChannelMonitorSetting()
+	previousGroups := setting.UserUsableGroups2JSONString()
+	previousRatios := ratio_setting.GroupRatio2JSONString()
 	t.Cleanup(func() {
 		model.DB, model.LOG_DB = db, logs
 		operation_setting.UpdateChannelMonitorSetting(monitor)
+		require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(previousGroups))
+		require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(previousRatios))
 	})
+	require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"default":"Default","alpha":"Public","beta":"Public"}`))
+	require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"default":1,"alpha":1,"beta":1,"internal":1}`))
 	store := setupModelListControllerTestDB(t)
 	settings := operation_setting.DefaultChannelMonitorSetting()
 	settings.ManualFuseChannelUntil["8"] = time.Now().Add(time.Hour).Unix()
@@ -39,7 +47,7 @@ func TestDispatchSettingsDistinguishDisabledAndBlockedChannels(t *testing.T) {
 		{Id: 6},
 		{Id: 7},
 		{Id: 8},
-		{Id: 9},
+		{Id: 9, Group: "internal"},
 	}
 	rows[5].SetMonitorTempBlockInfo(model.ChannelMonitorTempBlockInfo{Blocked: true, LastTestError: "private-upstream-error"})
 	rows[6].SetMonitorBalance403Info(model.ChannelMonitorBalance403Info{Blocked: true})
@@ -63,6 +71,7 @@ func TestDispatchSettingsDistinguishDisabledAndBlockedChannels(t *testing.T) {
 	require.Len(t, response.Data.Channels, len(rows))
 	assert.Contains(t, response.Data.Groups, "alpha")
 	assert.Contains(t, response.Data.Groups, "beta")
+	assert.NotContains(t, response.Data.Groups, "internal")
 	assert.Equal(t, "priority_blocked", response.Data.Channels[3]["block_reason"])
 	assert.Equal(t, "manual_block", response.Data.Channels[4]["block_reason"])
 	assert.Equal(t, "rate_limit_429", response.Data.Channels[5]["block_reason"])

@@ -25,7 +25,7 @@ import type {
   Row,
   ColumnDef,
 } from '@tanstack/react-table'
-import { Eye, EyeOff, RefreshCw } from 'lucide-react'
+import { ChevronDown, ChevronRight, Eye, EyeOff, RefreshCw } from 'lucide-react'
 import { useState, useMemo, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -33,6 +33,7 @@ import { useTranslation } from 'react-i18next'
 import {
   DISABLED_ROW_DESKTOP,
   DISABLED_ROW_MOBILE,
+  DataTableRow,
   DataTablePage,
   useDebouncedColumnFilter,
   useDataTable,
@@ -40,6 +41,7 @@ import {
 } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { TableCell, TableRow } from '@/components/ui/table'
 import {
   Tooltip,
   TooltipContent,
@@ -63,8 +65,11 @@ import { useChannelPriorityOrder } from '../hooks/use-channel-priority-order'
 import {
   channelsQueryKeys,
   aggregateChannelsByTag,
+  DEFAULT_CHANNEL_UPSTREAM_KEY,
+  groupChannelsByUpstream,
   getChannelTableRowId,
-  isTagAggregateRow,
+  isChannelAggregateRow,
+  isUpstreamAggregateRow,
   getChannelTypeLabel,
 } from '../lib'
 import type { Channel, ChannelSortBy } from '../types'
@@ -98,7 +103,7 @@ const CHANNEL_SORTABLE_COLUMNS = new Set<ChannelSortBy>([
 
 function isDisabledChannelRow(channel: Channel) {
   return (
-    !isTagAggregateRow(channel) && channel.status !== CHANNEL_STATUS.ENABLED
+    !isChannelAggregateRow(channel) && channel.status !== CHANNEL_STATUS.ENABLED
   )
 }
 
@@ -107,7 +112,7 @@ export function ChannelsTable() {
   const search = useRouterState({ select: (state) => state.location.search })
   const navigate = useNavigate()
   const {
-    enableTagMode,
+    grouping,
     sorting,
     setSorting,
     batchMode,
@@ -115,7 +120,11 @@ export function ChannelsTable() {
     setSensitiveVisible,
     priorityActionContainer,
   } = useChannels()
+  const enableTagMode = grouping === 'tag'
+  const enableUpstreamMode = grouping === 'upstream'
   const isMobile = useMediaQuery('(max-width: 640px)')
+  let defaultPageSize = isMobile ? 10 : DEFAULT_PAGE_SIZE
+  if (enableUpstreamMode) defaultPageSize = 100
 
   const idSort = sorting[0]?.id === 'id'
 
@@ -133,7 +142,7 @@ export function ChannelsTable() {
     navigate: navigate as NavigateFn,
     pagination: {
       defaultPage: 1,
-      defaultPageSize: isMobile ? 10 : DEFAULT_PAGE_SIZE,
+      defaultPageSize,
     },
     globalFilter: { enabled: true, key: 'filter' },
     columnFilters: [
@@ -251,7 +260,7 @@ export function ChannelsTable() {
         typeFilter.length > 0 && !typeFilter.includes('all')
           ? Number(typeFilter[0])
           : undefined,
-      tag_mode: enableTagMode,
+      tag_mode: enableTagMode && !enableUpstreamMode,
       id_sort: idSort,
       ...sortParams,
       p: pagination.pageIndex + 1,
@@ -275,7 +284,7 @@ export function ChannelsTable() {
               typeFilter.length > 0 && !typeFilter.includes('all')
                 ? Number(typeFilter[0])
                 : undefined,
-            tag_mode: enableTagMode,
+            tag_mode: enableTagMode && !enableUpstreamMode,
             id_sort: idSort,
             ...sortParams,
             p: pagination.pageIndex + 1,
@@ -297,7 +306,7 @@ export function ChannelsTable() {
               typeFilter.length > 0 && !typeFilter.includes('all')
                 ? Number(typeFilter[0])
                 : undefined,
-            tag_mode: enableTagMode,
+            tag_mode: enableTagMode && !enableUpstreamMode,
             id_sort: idSort,
             ...sortParams,
             p: pagination.pageIndex + 1,
@@ -313,12 +322,16 @@ export function ChannelsTable() {
   const channels = useMemo(() => {
     const rawChannels = data?.data?.items || []
 
+    if (enableUpstreamMode && rawChannels.length > 0) {
+      return groupChannelsByUpstream(rawChannels)
+    }
+
     if (enableTagMode && rawChannels.length > 0) {
       return aggregateChannelsByTag(rawChannels)
     }
 
     return rawChannels
-  }, [data, enableTagMode])
+  }, [data, enableTagMode, enableUpstreamMode])
 
   const totalCount = data?.data?.total || 0
   const typeCounts = data?.data?.type_counts
@@ -335,9 +348,11 @@ export function ChannelsTable() {
   const canReorder =
     sortField === 'priority' &&
     !enableTagMode &&
+    !enableUpstreamMode &&
     hasPermission(user, 'channel', 'write')
   const reorderActive = reorderEnabled && canReorder
   useEffect(() => {
+    // eslint-disable-next-line react/set-state-in-effect -- clear stale drag mode as soon as sorting becomes unsupported.
     if (!canReorder) setReorderEnabled(false)
   }, [canReorder])
   const reorderScope = JSON.stringify([
@@ -346,6 +361,7 @@ export function ChannelsTable() {
     sorting,
     idSort,
     enableTagMode,
+    enableUpstreamMode,
     columnFilters,
     globalFilter,
     pagination,
@@ -368,8 +384,10 @@ export function ChannelsTable() {
     cancel: priorityOrder.cancel,
     previewStore: priorityOrder.previewStore,
   })
-  let dragReason: 'sort' | 'tag' | 'permission' | 'busy' | null = null
+  let dragReason: 'sort' | 'tag' | 'upstream' | 'permission' | 'busy' | null =
+    null
   if (sortField !== 'priority') dragReason = 'sort'
+  else if (enableUpstreamMode) dragReason = 'upstream'
   else if (enableTagMode) dragReason = 'tag'
   else if (!hasPermission(user, 'channel', 'write')) dragReason = 'permission'
   else if (priorityOrder.saving || isFetching) dragReason = 'busy'
@@ -421,7 +439,7 @@ export function ChannelsTable() {
     pagination,
     globalFilter,
     enableRowSelection: batchMode
-      ? (row: Row<Channel>) => !isTagAggregateRow(row.original)
+      ? (row: Row<Channel>) => !isChannelAggregateRow(row.original)
       : false,
     onSortingChange: handleSortingChange,
     onColumnFiltersChange: handleColumnFiltersChange,
@@ -435,6 +453,7 @@ export function ChannelsTable() {
     withExpandedRowModel: true,
     enableColumnResizing: !isMobile,
     ensurePageInRange,
+    initialExpanded: enableUpstreamMode ? true : undefined,
   })
 
   useEffect(() => {
@@ -442,6 +461,10 @@ export function ChannelsTable() {
       table.resetRowSelection()
     }
   }, [batchMode, table])
+
+  useEffect(() => {
+    table.toggleAllRowsExpanded(enableUpstreamMode)
+  }, [enableUpstreamMode, table])
 
   // Prepare filter options from existing channel types only.
   const typeFilterOptions = useMemo(() => {
@@ -532,10 +555,24 @@ export function ChannelsTable() {
         ref={drag.root}
         role='region'
         aria-label={t('Channels')}
+        // eslint-disable-next-line react/refs -- the handlers read refs only after pointer events fire.
         {...drag.rootEvents}
-        className='relative h-full min-h-0 data-[priority-dragging=true]:select-none data-[priority-dragging=true]:[&_[data-sortable-id]]:pointer-events-none'
+        className='relative flex h-full min-h-0 flex-col data-[priority-dragging=true]:select-none data-[priority-dragging=true]:[&_[data-sortable-id]]:pointer-events-none'
       >
+        {enableUpstreamMode && (
+          <div className='text-muted-foreground flex min-h-8 shrink-0 items-center justify-between gap-2 px-1 pb-1 text-xs'>
+            <span>
+              {t('Upstreams on this page: {{total}}', {
+                total: channels.length,
+              })}
+            </span>
+            <span className='hidden sm:inline'>
+              {t('Grouping uses the currently loaded page.')}
+            </span>
+          </div>
+        )}
         <DataTablePage
+          className='min-h-0 flex-1'
           table={table}
           columns={columns}
           isLoading={isLoading}
@@ -559,8 +596,88 @@ export function ChannelsTable() {
               row={row}
               isSelected={isSelected}
               reorderEnabled={reorderActive}
+              isExpanded={row.getIsExpanded()}
             />
           )}
+          renderRow={(row, helpers) => {
+            if (isUpstreamAggregateRow(row.original)) {
+              let label = '••••'
+              if (sensitiveVisible) {
+                label =
+                  row.original.upstreamHost === DEFAULT_CHANNEL_UPSTREAM_KEY
+                    ? t('Default upstream')
+                    : row.original.upstreamHost
+              }
+              const childrenCount = row.original.children.length
+              const enabledCount = row.original.aggregateEnabledCount ?? 0
+              const disabledCount = row.original.aggregateDisabledCount ?? 0
+
+              return (
+                <TableRow
+                  key={row.id}
+                  className='bg-muted/25 hover:bg-muted/45'
+                >
+                  <TableCell
+                    colSpan={row.getVisibleCells().length}
+                    className='px-3 py-2 whitespace-normal'
+                  >
+                    <Button
+                      variant='ghost'
+                      className='h-auto min-h-8 w-full flex-wrap justify-start rounded-sm px-2 py-1 text-left whitespace-normal'
+                      aria-label={t(
+                        row.getIsExpanded()
+                          ? 'Collapse upstream group: {{upstream}}'
+                          : 'Expand upstream group: {{upstream}}',
+                        { upstream: label }
+                      )}
+                      aria-expanded={row.getIsExpanded()}
+                      onClick={row.getToggleExpandedHandler()}
+                    >
+                      <ChevronDown
+                        aria-hidden
+                        className={cn(
+                          'size-4 shrink-0',
+                          !row.getIsExpanded() && 'hidden'
+                        )}
+                      />
+                      <ChevronRight
+                        aria-hidden
+                        className={cn(
+                          'size-4 shrink-0',
+                          row.getIsExpanded() && 'hidden'
+                        )}
+                      />
+                      <span className='min-w-0 flex-1 break-all font-semibold'>
+                        {label}
+                      </span>
+                      <span className='text-muted-foreground shrink-0 text-xs'>
+                        {t('{{count}} channels', { count: childrenCount })}
+                      </span>
+                      <span className='text-success bg-success/10 shrink-0 rounded-sm px-2 py-0.5 text-xs'>
+                        {t('Enabled')}: {enabledCount}
+                      </span>
+                      <span className='text-muted-foreground bg-muted shrink-0 rounded-sm px-2 py-0.5 text-xs'>
+                        {t('Disabled')}: {disabledCount}
+                      </span>
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              )
+            }
+
+            return (
+              <DataTableRow
+                key={row.id}
+                row={row}
+                className={cn(
+                  isDisabledChannelRow(row.original) &&
+                    (isMobile ? DISABLED_ROW_MOBILE : DISABLED_ROW_DESKTOP)
+                )}
+                getColumnClassName={helpers.getCellClassName}
+                cellRenderColumns={columns}
+              />
+            )
+          }}
           cardGridClassName='grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-3'
           applyHeaderSize
           afterTable={<ChannelPriorityStatus order={priorityOrder} />}
@@ -650,6 +767,9 @@ export function ChannelsTable() {
             ),
           }}
           getRowClassName={(row, { isMobile }) => {
+            if (isUpstreamAggregateRow(row.original)) {
+              return 'col-span-full'
+            }
             if (!isDisabledChannelRow(row.original)) {
               return undefined
             }

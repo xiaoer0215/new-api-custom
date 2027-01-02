@@ -14,6 +14,8 @@ type dispatchCandidate struct {
 	score                          float64
 	base, success, fallbackLatency float64
 	upstreamRatio                  float64
+	qualityScore                   float64
+	qualityKnown                   bool
 	latencyMs                      int
 	hasUpstreamRatio               bool
 	inFlight, sessions             int
@@ -60,8 +62,9 @@ func dispatchHealth(candidate MainFlowDispatchCandidate, health channelModelHeal
 	return dispatchCandidate{
 		successKnown: health.TotalCount > 0, waiting: candidate.Waiting, balance: balance, unitCost: -1,
 		priority: candidate.EffectivePriority,
-		id:       candidate.ChannelId, base: math.Max(1, float64(automationWeight(candidate.ChannelId,candidate.Weight+10))), latencyMs: latency,
+		id:       candidate.ChannelId, base: math.Max(1, float64(automationWeight(candidate.ChannelId, candidate.Weight+10))), latencyMs: latency,
 		upstreamRatio: candidate.UpstreamRatio, hasUpstreamRatio: candidate.HasUpstreamRatio && candidate.UpstreamRatio > 0,
+		qualityScore: candidate.QualityScore, qualityKnown: candidate.QualityKnown && candidate.QualityScore >= 0 && candidate.QualityScore <= 1,
 		success: success, penalty: penalty, fallbackLatency: channelMonitorLatencyScore(latency) / 100,
 	}
 }
@@ -118,8 +121,14 @@ func filterDispatchGroup(candidates []dispatchCandidate, strategy string, tuning
 	}
 	cheapest := math.MaxFloat64
 	for _, candidate := range viable {
-		if candidate.hasUpstreamRatio && candidate.upstreamRatio < cheapest {
-			cheapest = candidate.upstreamRatio
+		if candidate.hasUpstreamRatio {
+			cost := candidate.upstreamRatio
+			if strategy == operation_setting.DispatchGroupStrategyValue {
+				cost = qualityAdjustedDispatchCost(candidate)
+			}
+			if cost < cheapest {
+				cheapest = cost
+			}
 		}
 	}
 	if cheapest == math.MaxFloat64 {
@@ -127,7 +136,11 @@ func filterDispatchGroup(candidates []dispatchCandidate, strategy string, tuning
 	}
 	selected := make([]dispatchCandidate, 0, len(viable))
 	for _, candidate := range viable {
-		if candidate.hasUpstreamRatio && candidate.upstreamRatio <= cheapest*(1+tuning.PriceTolerance/100) {
+		cost := candidate.upstreamRatio
+		if strategy == operation_setting.DispatchGroupStrategyValue {
+			cost = qualityAdjustedDispatchCost(candidate)
+		}
+		if candidate.hasUpstreamRatio && cost <= cheapest*(1+tuning.PriceTolerance/100) {
 			selected = append(selected, candidate)
 		}
 	}
@@ -137,6 +150,16 @@ func filterDispatchGroup(candidates []dispatchCandidate, strategy string, tuning
 	return selected
 }
 
+func qualityAdjustedDispatchCost(candidate dispatchCandidate) float64 {
+	if candidate.qualityKnown {
+		// Poorer reviewed output raises the effective cost while keeping unknown
+		// or expired assessments on the existing price-only path.
+		qualityFactor := .5 + candidate.qualityScore*.5
+		return candidate.upstreamRatio / qualityFactor
+	}
+	return candidate.upstreamRatio
+}
+
 type dispatchBaseline struct {
 	minInFlight, minSessions     int
 	bestFirst, bestSpeed         float64
@@ -144,6 +167,7 @@ type dispatchBaseline struct {
 	outputLimit                  int
 	weights                      *operation_setting.DispatchScoreWeights
 	minCost, maxCost, maxBalance float64
+	qualityKnownCount            int
 }
 
 func (b dispatchBaseline) score(c dispatchCandidate) float64 {
@@ -192,11 +216,29 @@ func (b dispatchBaseline) score(c dispatchCandidate) float64 {
 			float64(w.FirstByte)*first + float64(w.Throughput)*speed +
 			float64(w.Completion)*c.complete + float64(w.Cache)*c.hit +
 			float64(w.Queue)/float64(1+c.waiting) + float64(w.Cost)*cost + float64(w.Balance)*balance
+		if b.qualityKnownCount > 0 && w.Quality > 0 {
+			quality := .5
+			if c.qualityKnown {
+				quality = c.qualityScore
+			}
+			score = score*float64(100-w.Quality)/100 + float64(w.Quality)*quality
+		}
 		// A zero score for every eligible channel must not reserve channel 0.
 		return max(.000001, score/100)
 	}
-	return .30*c.success + .25*headroom + firstWeight*first + (.25-firstWeight)*speed +
+	baseScore := .30*c.success + .25*headroom + firstWeight*first + (.25-firstWeight)*speed +
 		.10*sessionRoom + .05*c.complete + .05*c.hit
+	if b.qualityKnownCount > 0 {
+		baseScore *= .9 + .1*qualityDispatchScore(c)
+	}
+	return baseScore
+}
+
+func qualityDispatchScore(candidate dispatchCandidate) float64 {
+	if candidate.qualityKnown {
+		return candidate.qualityScore
+	}
+	return .5
 }
 
 // choose and reserve are one operation. Never perform database, Redis or
@@ -232,6 +274,9 @@ func (rt *dispatchRuntime) choose(req *DispatchRequest, scope dispatchScope, can
 		if c.unitCost >= 0 {
 			baseline.minCost = min(baseline.minCost, c.unitCost)
 			baseline.maxCost = max(baseline.maxCost, c.unitCost)
+		}
+		if c.qualityKnown {
+			baseline.qualityKnownCount++
 		}
 		baseline.maxBalance = max(baseline.maxBalance, c.balance)
 		if c.first > 0 && (baseline.bestFirst == 0 || c.first < baseline.bestFirst) {
@@ -338,6 +383,17 @@ func selectDispatchChannel(candidates []MainFlowDispatchCandidate, req *Dispatch
 	if len(options) == 0 {
 		return 0
 	}
+	scope := dispatchScope{group: candidates[0].Group, model: channelModelDispatchKey(candidates[0].ModelName)}
+	if advanced {
+		qualityScores := QualityDispatchScoresSnapshot()
+		scope := dispatchScope{group: candidates[0].Group, model: channelModelDispatchKey(candidates[0].ModelName)}
+		for index := range options {
+			if quality, ok := qualityScores[qualityDispatchKey(options[index].id, scope.model, scope.group)]; ok {
+				options[index].qualityScore = quality
+				options[index].qualityKnown = true
+			}
+		}
+	}
 	if advanced {
 		strategy := req.Policy.StrategyForGroup(req.Group)
 		var strategyOptions []dispatchCandidate
@@ -364,7 +420,6 @@ func selectDispatchChannel(candidates []MainFlowDispatchCandidate, req *Dispatch
 		req.Reserve(options[0].id)
 		return options[0].id
 	}
-	scope := dispatchScope{group: candidates[0].Group, model: channelModelDispatchKey(candidates[0].ModelName)}
 	selected := liveDispatch.choose(req, scope, options, time.Now(), time.Duration(setting.DynamicPriorityWindowMinutes)*time.Minute,
 		operation_setting.ChannelMonitorIsLatencyExemptModel(scope.model), rand.Float64())
 	for _, option := range options {

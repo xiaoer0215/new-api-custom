@@ -26,6 +26,7 @@ func creditTopUpWithAffiliate(tx *gorm.DB, topUp *TopUp, quota int, fields map[s
 }
 
 func settlePaidAffiliateCommission(tx *gorm.DB, topUp *TopUp) (*AffiliateCommissionRecord, error) {
+	topUp.affiliateCommissionForEmail = nil
 	if !common.AffiliateEnabled || topUp.Status != common.TopUpStatusSuccess || topUp.Money <= 0 ||
 		topUp.PaymentProvider == PaymentProviderBalance || topUp.PaymentMethod == PaymentMethodBalance {
 		return nil, nil
@@ -163,5 +164,7 @@ func settlePaidAffiliateCommission(tx *gorm.DB, topUp *TopUp) (*AffiliateCommiss
 			return nil, err
 		}
 	}
+	// Only a newly created commission can produce a notification after commit.
+	topUp.affiliateCommissionForEmail = record
 	return record, nil
 }

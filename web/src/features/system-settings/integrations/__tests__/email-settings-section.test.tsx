@@ -17,6 +17,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ComponentProps } from 'react'
@@ -58,25 +64,108 @@ function EmailFixture(props: { values: EmailValues }) {
     </SettingsPageProvider>
   )
 }
-function renderEmail(values: Partial<EmailValues> = {}) {
+async function renderEmail(
+  values: Partial<EmailValues> = {},
+  initialPath = '/zh/system-settings/operations/email'
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  render(
-    <QueryClientProvider client={client}>
-      <EmailFixture values={{ ...defaults, ...values }} />
-    </QueryClientProvider>
-  )
-  return userEvent.setup()
+  vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url === '/api/option/email-language-policy') {
+      return {
+        data: {
+          success: true,
+          data: {
+            revision: 2,
+            simplified_chinese: 'zh-CN',
+            traditional_chinese: 'zh-TW',
+            english_and_other: 'en',
+          },
+        },
+      }
+    }
+    return {
+      data: {
+        success: true,
+        data: {
+          revision: 1,
+          templates: [
+            {
+              event: 'verification',
+              language: 'zh-CN',
+              subject: '{{.SystemName}} {{.Code}}',
+              html: '<p>{{.SystemName}} {{.Code}} {{.Minutes}}</p>',
+            },
+          ],
+          defaults: [
+            {
+              event: 'verification',
+              language: 'zh-CN',
+              subject: '{{.SystemName}} {{.Code}}',
+              html: '<p>{{.SystemName}} {{.Code}} {{.Minutes}}</p>',
+            },
+          ],
+        },
+      },
+    }
+  })
+  const route = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <EmailFixture values={{ ...defaults, ...values }} />
+      </QueryClientProvider>
+    ),
+  })
+  const router = createRouter({
+    routeTree: route,
+    history: createMemoryHistory({
+      initialEntries: [initialPath],
+    }),
+  })
+  await router.load()
+  render(<RouterProvider router={router} />)
+  return Object.assign(userEvent.setup(), { router })
 }
 afterEach(() => vi.restoreAllMocks())
 
 describe('email delivery settings', () => {
+  it('opens email configuration by default and stores the selected top tab in the URL', async () => {
+    const user = await renderEmail()
+    const configuration = screen.getByRole('tab', {
+      name: 'Email configuration',
+    })
+    const templates = screen.getByRole('tab', { name: 'Email templates' })
+    expect(configuration).toHaveAttribute('aria-selected', 'true')
+    expect(user.router.state.location.searchStr).toBe('')
+
+    await user.click(templates)
+    await waitFor(() => {
+      expect(templates).toHaveAttribute('aria-selected', 'true')
+      expect(user.router.state.location.searchStr).toBe('?panel=templates')
+    })
+    await user.router.history.back()
+    await waitFor(() =>
+      expect(configuration).toHaveAttribute('aria-selected', 'true')
+    )
+  })
+
+  it('restores the email templates tab from a direct URL', async () => {
+    const user = await renderEmail(
+      {},
+      '/zh/system-settings/operations/email?panel=templates'
+    )
+    expect(
+      await screen.findByRole('tab', { name: 'Email templates' })
+    ).toHaveAttribute('aria-selected', 'true')
+    expect(user.router.state.location.searchStr).toBe('?panel=templates')
+  })
+
   it('loads the saved time tiers and only saves the one that changed', async () => {
     const request = vi
       .spyOn(api, 'put')
       .mockResolvedValue({ data: { success: true } })
-    const user = renderEmail({
+    const user = await renderEmail({
       EmailProvider: 'resend',
       QuotaTimeWarning10mEnabled: false,
     })
@@ -98,7 +187,7 @@ describe('email delivery settings', () => {
     const request = vi
       .spyOn(api, 'put')
       .mockResolvedValue({ data: { success: true } })
-    const user = renderEmail({ EmailProvider: 'resend' })
+    const user = await renderEmail({ EmailProvider: 'resend' })
     expect(
       screen.getByRole('textbox', { name: 'Sender email address' })
     ).toBeVisible()
@@ -119,7 +208,7 @@ describe('email delivery settings', () => {
     const request = vi
       .spyOn(api, 'put')
       .mockResolvedValue({ data: { success: true } })
-    const user = renderEmail({ ResendKeyConfigured: false })
+    const user = await renderEmail({ ResendKeyConfigured: false })
     await user.click(screen.getByRole('radio', { name: 'Resend API' }))
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
     expect(
@@ -134,7 +223,7 @@ describe('email delivery settings', () => {
     const request = vi
       .spyOn(api, 'put')
       .mockResolvedValue({ data: { success: true } })
-    const user = renderEmail()
+    const user = await renderEmail()
     const host = screen.getByRole('textbox', { name: 'SMTP Host' })
     await user.clear(host)
     await user.type(host, 'draft.smtp.example.com')
@@ -160,7 +249,7 @@ describe('email delivery settings', () => {
     const request = vi
       .spyOn(api, 'put')
       .mockResolvedValue({ data: { success: true } })
-    const user = renderEmail({
+    const user = await renderEmail({
       ResendKeyConfigured: false,
       SMTPPort: 'invalid',
       SMTPFrom: 'invalid',
@@ -190,7 +279,7 @@ describe('email delivery settings', () => {
     const request = vi
       .spyOn(api, 'put')
       .mockResolvedValue({ data: { success: true } })
-    const user = renderEmail({ EmailProvider: 'resend' })
+    const user = await renderEmail({ EmailProvider: 'resend' })
     const from = screen.getByRole('textbox', { name: 'Sender email address' })
     await user.clear(from)
     await user.type(from, 'changed@example.com')
@@ -203,7 +292,7 @@ describe('email delivery settings', () => {
   })
 
   it('retains both Resend sender drafts when switching providers', async () => {
-    const user = renderEmail({ EmailProvider: 'resend' })
+    const user = await renderEmail({ EmailProvider: 'resend' })
     const from = screen.getByRole('textbox', { name: 'Sender email address' })
     await user.clear(from)
     await user.type(from, 'notify@another.example')
@@ -228,7 +317,7 @@ describe('email delivery settings', () => {
     const request = vi
       .spyOn(api, 'put')
       .mockResolvedValue({ data: { success: true } })
-    const user = renderEmail({ EmailProvider: 'resend' })
+    const user = await renderEmail({ EmailProvider: 'resend' })
     await user.click(screen.getByRole('radio', { name: 'SMTP' }))
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
     await waitFor(() => expect(request).toHaveBeenCalledTimes(1))
@@ -242,7 +331,7 @@ describe('email delivery settings', () => {
     const request = vi.spyOn(api, 'put').mockResolvedValue({
       data: { success: false, message: 'Credential save rejected' },
     })
-    const user = renderEmail()
+    const user = await renderEmail()
     await user.click(screen.getByRole('radio', { name: 'Resend API' }))
     await user.type(screen.getByLabelText('Resend API key'), 'test-key')
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
@@ -259,7 +348,7 @@ describe('email delivery settings', () => {
     const request = vi
       .spyOn(api, 'put')
       .mockResolvedValue({ data: { success: true } })
-    const user = renderEmail({ EmailProvider: 'resend', ResendFrom: '' })
+    const user = await renderEmail({ EmailProvider: 'resend', ResendFrom: '' })
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
     expect(
       await screen.findByText('Enter a valid sender email address')
@@ -268,7 +357,7 @@ describe('email delivery settings', () => {
   })
 
   it('supports changing the provider with the keyboard', async () => {
-    const user = renderEmail()
+    const user = await renderEmail()
     await user.click(screen.getByRole('radio', { name: 'SMTP' }))
     await user.keyboard('{ArrowRight}')
     expect(screen.getByRole('radio', { name: 'Resend API' })).toBeChecked()
@@ -281,7 +370,7 @@ describe('email delivery settings', () => {
     const request = vi
       .spyOn(api, 'put')
       .mockResolvedValue({ data: { success: true } })
-    const user = renderEmail({
+    const user = await renderEmail({
       EmailProvider: 'resend',
       ResendFrom: 'New API <notify@example.com>',
     })
@@ -299,7 +388,7 @@ describe('email delivery settings', () => {
     const request = vi
       .spyOn(api, 'put')
       .mockResolvedValue({ data: { success: true } })
-    const user = renderEmail({
+    const user = await renderEmail({
       EmailProvider: 'resend',
       ResendFrom: '"New API, \\"Mail\\"" <notify@example.com>',
     })
@@ -330,7 +419,7 @@ describe('email delivery settings', () => {
       const request = vi
         .spyOn(api, 'put')
         .mockResolvedValue({ data: { success: true } })
-      const user = renderEmail({ EmailProvider: 'resend' })
+      const user = await renderEmail({ EmailProvider: 'resend' })
       const from = screen.getByRole('textbox', { name: 'Sender email address' })
       await user.clear(from)
       await user.type(from, address)

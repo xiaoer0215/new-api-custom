@@ -23,14 +23,31 @@ type FlowQuotaData struct {
 }
 
 func GetFlowQuotaData(startTime int64, endTime int64, username string, userID int, role int) ([]*FlowQuotaData, error) {
+	var rows []*FlowQuotaData
+	var err error
 	switch {
 	case role >= common.RoleRootUser:
-		return getRootFlowQuotaData(startTime, endTime, username)
+		rows, err = getRootFlowQuotaData(startTime, endTime, username)
 	case role >= common.RoleAdminUser:
-		return getAdminFlowQuotaData(startTime, endTime, username)
+		rows, err = getAdminFlowQuotaData(startTime, endTime, username)
 	default:
-		return getSelfFlowQuotaData(startTime, endTime, userID)
+		rows, err = getSelfFlowQuotaData(startTime, endTime, userID)
 	}
+	if err != nil {
+		return nil, err
+	}
+	testLogs, err := loadChannelTestLogs(startTime, endTime, userID, username)
+	if err != nil {
+		return nil, err
+	}
+	subtractFlowChannelTests(rows, testLogs, role)
+	filtered := rows[:0]
+	for _, row := range rows {
+		if row.Count > 0 || row.Quota > 0 || row.TokenUsed > 0 {
+			filtered = append(filtered, row)
+		}
+	}
+	return filtered, nil
 }
 
 func flowQuotaBaseQuery(startTime int64, endTime int64) *gorm.DB {

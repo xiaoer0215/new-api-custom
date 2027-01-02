@@ -4,15 +4,14 @@ import (
 	"context"
 	"net/http"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
-	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -81,19 +80,10 @@ func GetDispatchSettings(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	all := ratio_setting.GetGroupRatioCopy()
-	for _, ch := range channels {
-		for _, name := range strings.Split(ch.Group, ",") {
-			if g := strings.TrimSpace(name); g != "" {
-				all[g] = 1
-			}
-		}
-	}
-	groups := make([]string, 0, len(all))
-	for name := range all {
-		groups = append(groups, name)
-	}
-	sort.Strings(groups)
+	// Keep dispatch selectors aligned with the groups exposed by the pricing
+	// page. Administrator-only or unconfigured channel groups may still exist
+	// on a channel, but they must not appear as user-facing dispatch choices.
+	groups := service.GetSelectableGroups("")
 	common.ApiSuccess(c, gin.H{"policy": operation_setting.GetDispatchPolicy(), "channels": channels, "groups": groups})
 }
 

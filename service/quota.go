@@ -522,7 +522,7 @@ func checkAndSendQuotaNotify(relayInfo *relaycommon.RelayInfo, actualQuota int) 
 		if !due || err != nil {
 			return
 		}
-		lang := userSetting.Language
+		lang := notificationEmailLanguage(userSetting.Language, userSetting.NotifyType)
 		prompt := i18n.Translate(lang, i18n.MsgNotifyQuotaLowTitle)
 		content, values := quotaNotifyContent(lang, userSetting.NotifyType, prompt, logger.FormatQuota(balanceAfter))
 		err = NotifyUser(userID, email, userSetting, dto.NewNotify(dto.NotifyTypeQuotaExceed, prompt, content, values))
@@ -560,7 +560,7 @@ func sendWalletTimeWarning(userID int, email string, settings dto.UserSetting, c
 	if warning.Tier == 0 {
 		return false
 	}
-	err = NotifyUser(userID, email, settings, walletTimeNotice(settings.Language, warning))
+	err = NotifyUser(userID, email, settings, walletTimeNotice(notificationEmailLanguage(settings.Language, settings.NotifyType), warning))
 	if err == nil {
 		return true
 	}
@@ -606,7 +606,7 @@ func checkAndSendSubscriptionQuotaNotify(relayInfo *relaycommon.RelayInfo) {
 			return
 		}
 
-		lang := userSetting.Language
+		lang := notificationEmailLanguage(userSetting.Language, userSetting.NotifyType)
 		prompt := i18n.Translate(lang, i18n.MsgNotifySubscriptionQuotaLowTitle)
 		content, values := quotaNotifyContent(lang, userSetting.NotifyType, prompt, logger.FormatQuota(int(remaining)))
 		if err := NotifyUser(relayInfo.UserId, relayInfo.UserEmail, relayInfo.UserSetting, dto.NewNotify(dto.NotifyTypeQuotaExceed, prompt, content, values)); err != nil {

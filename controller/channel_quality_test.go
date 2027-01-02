@@ -388,6 +388,40 @@ func TestQualityReferenceLevels(t *testing.T) {
 	}
 }
 
+func TestQualityDispatchScoresUseLatestValidCurrentRevisionPerConfiguredRoute(t *testing.T) {
+	db := setupModelListControllerTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.ChannelQualityConfig{}, &model.ChannelQualityRun{}))
+	config := model.ChannelQualityConfig{
+		ID:       1,
+		Enabled:  true,
+		Groups:   []string{"default", "vip"},
+		Models:   []string{"gpt-4o"},
+		Revision: "active-revision",
+	}
+	require.NoError(t, db.Create(&config).Error)
+	require.NoError(t, db.Create(&model.Ability{ChannelId: 1, Group: "default", Model: "gpt-4o", Enabled: true}).Error)
+	require.NoError(t, db.Create(&model.Ability{ChannelId: 2, Group: "vip", Model: "gpt-4o", Enabled: true}).Error)
+	criteria := func(grade string) map[string]model.QualityCriterion {
+		return map[string]model.QualityCriterion{
+			"wheels": {Grade: grade}, "pedals": {Grade: "pass"}, "profile": {Grade: "pass"}, "pouch": {Grade: "pass"},
+		}
+	}
+	now := time.Now().Unix()
+	for _, run := range []model.ChannelQualityRun{
+		{ChannelID: 1, Model: "gpt-4o", Recorded: now - 30, Status: "pass", Revision: "active-revision", Candy: &model.QualityCandyResult{Status: "pass"}, Criteria: criteria("pass")},
+		{ChannelID: 1, Model: "gpt-4o", Recorded: now - 10, Status: "generator_error", Revision: "active-revision"},
+		{ChannelID: 2, Model: "gpt-4o", Recorded: now - 5, Status: "degraded", Revision: "active-revision", Candy: &model.QualityCandyResult{Status: "pass"}, Criteria: criteria("marginal")},
+		{ChannelID: 2, Model: "gpt-4o", Recorded: now - 1, Status: "pass", Revision: "old-revision", Candy: &model.QualityCandyResult{Status: "pass"}, Criteria: criteria("pass")},
+	} {
+		require.NoError(t, db.Create(&run).Error)
+	}
+
+	scores, err := model.QualityDispatchScores()
+	require.NoError(t, err)
+	assert.NotContains(t, scores, "1\x00gpt-4o\x00default", "a recent failed review must not fall back to an older score")
+	assert.InDelta(t, .875, scores["2\x00gpt-4o\x00vip"], .0001)
+}
+
 func TestQualityPedalVerdictFromGeneratedAnimation(t *testing.T) {
 	for _, tc := range []struct{ file, status, grade string }{
 		{"pedals-aligned.svg", "pass", "pass"},

@@ -2,13 +2,13 @@ package controller
 
 import (
 	"errors"
-	"fmt"
-	"html"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
 )
 
@@ -24,8 +24,13 @@ func sendSecurityKeyLockAlert(user *model.User, origin string) {
 	if user == nil || strings.TrimSpace(user.Email) == "" {
 		return
 	}
-	content := fmt.Sprintf(`<div style="font-family:Arial,sans-serif;line-height:1.7"><h2>Security key alert</h2><p>Your security key was entered incorrectly five times and has been locked for 24 hours.</p><p>This may indicate an unauthorized attempt to use your wallet balance. No red packet was sent. Please review your account security and recent login sessions.</p><p>Security settings: <a href="%s/security">%s/security</a></p><p>If this was you, wait for the lock to expire. The lock cannot be bypassed by changing browsers or devices.</p></div>`, html.EscapeString(strings.TrimRight(origin, "/")), html.EscapeString(strings.TrimRight(origin, "/")))
-	if err := common.SendEmail("Security key locked - security alert", user.Email, content); err != nil {
+	lang := user.GetSetting().Language
+	lang = common.ResolveEmailTemplateLanguage(lang)
+	subject, content := service.RenderSiteEmailTemplateWithResolvedLanguage(common.EmailTemplateAccountSecurity, lang, common.SystemName, common.Logo, origin, map[string]any{
+		"Event":  i18n.Translate(lang, "email.security_event.security_key_locked"),
+		"Advice": i18n.Translate(lang, "email.security_event.security_key_locked_advice", map[string]any{"URL": strings.TrimRight(origin, "/") + "/security"}),
+	})
+	if err := common.SendEmail(subject, user.Email, content); err != nil {
 		common.SysError("failed to send security key lock alert: " + err.Error())
 	}
 }
@@ -63,8 +68,11 @@ func SendRedPacketVerificationCode(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	content := buildEmailVerificationContent(common.SystemName, common.Logo, code, common.VerificationValidMinutes, requestEmailOrigin(c))
-	if err := common.SendAuthEmail("Confirm a large wallet balance transfer", email, content); err != nil {
+	lang := service.AccountMailLanguage(c, user.Id)
+	subject, content := service.RenderSiteEmailTemplate(common.EmailTemplateRedPacket, lang, common.SystemName, common.Logo, requestEmailOrigin(c), map[string]any{
+		"Code": code, "Minutes": common.VerificationValidMinutes,
+	})
+	if err := common.SendAuthEmail(subject, email, content); err != nil {
 		common.ApiErrorMsg(c, "failed to send verification email")
 		return
 	}
@@ -116,8 +124,11 @@ func SendSecurityKeyCode(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	content := buildEmailVerificationContent(common.SystemName, common.Logo, code, common.VerificationValidMinutes, requestEmailOrigin(c))
-	if err := common.SendAuthEmail("Security key verification code", email, content); err != nil {
+	lang := service.AccountMailLanguage(c, user.Id)
+	subject, content := service.RenderSiteEmailTemplate(common.EmailTemplateSecurityKey, lang, common.SystemName, common.Logo, requestEmailOrigin(c), map[string]any{
+		"Code": code, "Minutes": common.VerificationValidMinutes,
+	})
+	if err := common.SendAuthEmail(subject, email, content); err != nil {
 		_ = model.DeleteSecurityKeyCode(user.Id, code)
 		common.ApiErrorMsg(c, "failed to send verification email")
 		return

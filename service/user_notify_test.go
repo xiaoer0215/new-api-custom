@@ -22,6 +22,30 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestNotificationEmailLanguageAppliesPolicyOnlyToEmailNotifications(t *testing.T) {
+	previous := common.OptionMap
+	common.OptionMapRWMutex.Lock()
+	common.OptionMap = map[string]string{}
+	policy := common.EmailLanguagePolicy{
+		SimplifiedChinese:  "en",
+		TraditionalChinese: "zh-CN",
+		EnglishAndOther:    "zh-TW",
+	}
+	data, err := common.Marshal(policy)
+	require.NoError(t, err)
+	common.OptionMap[common.EmailLanguagePolicyOptionKey] = string(data)
+	common.OptionMapRWMutex.Unlock()
+	t.Cleanup(func() {
+		common.OptionMapRWMutex.Lock()
+		common.OptionMap = previous
+		common.OptionMapRWMutex.Unlock()
+	})
+
+	assert.Equal(t, "en", notificationEmailLanguage("zh-CN", dto.NotifyTypeEmail))
+	assert.Equal(t, "zh-TW", notificationEmailLanguage("fr", ""))
+	assert.Equal(t, "zh-CN", notificationEmailLanguage("zh-CN", dto.NotifyTypeWebhook))
+}
+
 // A low-balance reminder goes out once, on the charge that takes a wallet or
 // subscription balance below the threshold. A balance already below it earns
 // nothing more until a top-up lifts it back above the line. The site switch

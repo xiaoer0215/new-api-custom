@@ -19,6 +19,7 @@ func TestDispatchTuningValidation(t *testing.T) {
 		{LatencyMultiple: 2, PriceTolerance: -1, Weights: tuning.Weights},
 		{LatencyMultiple: 2, Weights: DispatchScoreWeights{Capacity: 99}},
 		{LatencyMultiple: 2, Weights: DispatchScoreWeights{Capacity: 101, Cost: -1}},
+		{LatencyMultiple: 2, Weights: DispatchScoreWeights{Quality: 101}},
 	} {
 		p.GroupTuning["A"] = invalid
 		assert.Error(t, p.Validate())

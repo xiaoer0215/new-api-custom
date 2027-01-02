@@ -506,7 +506,7 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 	if err != nil {
 		logger.LogError(c, "failed to record log: "+err.Error())
 	}
-	if common.DataExportEnabled {
+	if common.DataExportEnabled && !isChannelTestUsageLog(log) {
 		LogQuotaData(QuotaDataLogParams{
 			UserID:    userId,
 			Username:  username,
@@ -579,7 +579,7 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 	if err != nil {
 		common.SysLog("failed to record task billing log: " + err.Error())
 	}
-	if params.LogType == LogTypeConsume && common.DataExportEnabled {
+	if params.LogType == LogTypeConsume && common.DataExportEnabled && !isChannelTestUsageLog(log) {
 		nodeName := params.NodeName
 		if nodeName == "" {
 			nodeName = common.NodeName
@@ -791,6 +791,9 @@ func sumUsedQuota(logs *gorm.DB, startTimestamp, endTimestamp int64, modelName, 
 	if err != nil {
 		return stat, err
 	}
+	// Channel/model tests are diagnostic probes. Their logs remain available
+	// for troubleshooting, but never contribute to user-facing usage totals.
+	logs = logs.Where("(COALESCE(logs.token_name, '') <> ? AND (logs.other IS NULL OR logs.other NOT LIKE ?))", channelTestTokenName, "%channel_test%")
 	// Quota uses the requested time range. Rates use the same logs over the last minute.
 	logs = logs.Session(&gorm.Session{})
 	quotaQuery := logs.Select("COALESCE(sum(quota), 0) quota")

@@ -56,7 +56,7 @@ func notifyAdmins(notifyType string, receives func(role int, setting dto.UserSet
 		if !receives(user.Role, userSetting) {
 			continue
 		}
-		subject, content := render(userSetting.Language)
+		subject, content := render(notificationEmailLanguage(userSetting.Language, userSetting.NotifyType))
 		if err := NotifyUser(user.Id, user.Email, userSetting, dto.NewNotify(notifyType, subject, content, nil)); err != nil {
 			common.SysLog(common.LogText("failed to send notice %s to user %d: %s", notifyType, user.Id, err.Error()))
 			continue
@@ -64,6 +64,13 @@ func notifyAdmins(notifyType string, receives func(role int, setting dto.UserSet
 		sentCount++
 	}
 	return sentCount
+}
+
+func notificationEmailLanguage(language, notifyType string) string {
+	if notifyType == "" || notifyType == dto.NotifyTypeEmail {
+		return common.ResolveEmailTemplateLanguage(language)
+	}
+	return language
 }
 
 var errNotificationLimitExceeded = errors.New("notification limit exceeded")
@@ -95,7 +102,7 @@ func NotifyUser(userId int, userEmail string, userSetting dto.UserSetting, data 
 			common.SysLog(common.LogText("user %d has no email, skip sending email", userId))
 			return nil
 		}
-		return sendEmailNotify(emailToUse, data)
+		return sendEmailNotify(emailToUse, notificationEmailLanguage(userSetting.Language, userSetting.NotifyType), data)
 	case dto.NotifyTypeWebhook:
 		webhookURLStr := userSetting.WebhookUrl
 		if webhookURLStr == "" {
@@ -125,14 +132,17 @@ func NotifyUser(userId int, userEmail string, userSetting dto.UserSetting, data 
 	return nil
 }
 
-func sendEmailNotify(userEmail string, data dto.Notify) error {
+func sendEmailNotify(userEmail, language string, data dto.Notify) error {
 	// make email content
 	content := data.Content
 	// 处理占位符
 	for _, value := range data.Values {
 		content = strings.Replace(content, dto.ContentValueParam, fmt.Sprintf("%v", value), 1)
 	}
-	return common.SendEmail(data.Title, userEmail, content)
+	subject, htmlContent := RenderSiteEmailTemplateWithResolvedLanguage(common.EmailTemplateUserNotification, language, common.SystemName, common.Logo, "", map[string]any{
+		"Title": data.Title, "Content": content,
+	})
+	return common.SendEmail(subject, userEmail, htmlContent)
 }
 
 func sendBarkNotify(barkURL string, data dto.Notify) error {

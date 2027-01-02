@@ -294,7 +294,6 @@ export function DispatchEvents(props: {
   const data = query.data
   const history = historyQuery.data
   const groupFilter = props.page === 'load' || props.page === 'rates'
-  const groups = new Set<string>(needsHistory ? props.settings.groups : [])
   const matches = new Set<number>()
   const names = new Map<number, string>()
   const enabledChannels = new Set<number>()
@@ -305,10 +304,8 @@ export function DispatchEvents(props: {
     : []
   for (const { channel, groups: membership, state } of rows) {
     if (state === 'enabled') enabledChannels.add(channel.id)
-    for (const group of membership) groups.add(group)
     if (membership.includes(props.group)) matches.add(channel.id)
   }
-  if (props.group) groups.add(props.group)
   const visible = (id: number) => !props.group || matches.has(id)
   const rank = (id: number) => (enabledChannels.has(id) ? 0 : 1)
   const load = Object.entries(data?.capacity ?? {})
@@ -360,13 +357,11 @@ export function DispatchEvents(props: {
             onChange={(event) => props.onGroupChange(event.target.value)}
           >
             <NativeSelectOption value=''>{t('All groups')}</NativeSelectOption>
-            {[...groups]
-              .sort((a, b) => a.localeCompare(b))
-              .map((name) => (
-                <NativeSelectOption value={name} key={name}>
-                  {name}
-                </NativeSelectOption>
-              ))}
+            {props.settings.groups.map((name) => (
+              <NativeSelectOption value={name} key={name}>
+                {name}
+              </NativeSelectOption>
+            ))}
           </NativeSelect>
         )}
         {rejections && (
@@ -557,7 +552,7 @@ export function DispatchEvents(props: {
               cells: [
                 label(r.channel_id),
                 r.basis ? (
-                  <span className='flex flex-col gap-1'>
+                  <span key='basis' className='flex flex-col gap-1'>
                     {r.basis === 'sale'
                       ? t('Cost exceeds sale price')
                       : t('Margin after commission')}
@@ -644,6 +639,8 @@ export function DispatchEvents(props: {
               r.latency_ms && `${t('Latency')} ${r.latency_ms} ms`,
               r.upstream_ratio != null &&
                 `${t('Upstream rate')} ${r.upstream_ratio}×`,
+              r.quality_score != null &&
+                `${t('Quality score')} ${Number((r.quality_score * 100).toFixed(0))}%`,
               r.pressure != null &&
                 `${t('Capacity usage')} ${Number((r.pressure * 100).toFixed(2))}%`,
               r.completion_ratio != null &&

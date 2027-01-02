@@ -41,6 +41,8 @@ type TopUp struct {
 	CreateTime        int64   `json:"create_time"`
 	CompleteTime      int64   `json:"complete_time"`
 	Status            string  `json:"status"`
+
+	affiliateCommissionForEmail *AffiliateCommissionRecord `gorm:"-"`
 }
 
 const (
@@ -302,6 +304,7 @@ func Recharge(referenceId string, customerId string, callerIp string, receipts .
 		common.SysError("topup failed: " + err.Error())
 		return errors.New("充值失败，请稍后重试")
 	}
+	notifyTopUpEmailAfterCommit(topUp, quotaToAdd)
 
 	content := fmt.Sprintf("使用在线充值成功，充值金额: %v，支付金额：%d", logger.FormatQuota(quotaToAdd), topUp.Amount)
 	syncCreditUserQuotaCache(topUp.UserId, quotaToAdd, "top-up")
@@ -331,6 +334,7 @@ func rechargeOnlineProvider(tradeNo string, actualPaymentMethod string, callerIP
 	var userID int
 	var payMoney float64
 	var paymentMethod string
+	var completedTopUp *TopUp
 	refCol := "`trade_no`"
 	if common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
 		refCol = `"trade_no"`
@@ -367,6 +371,7 @@ func rechargeOnlineProvider(tradeNo string, actualPaymentMethod string, callerIP
 		if err := creditTopUpWithAffiliate(tx, topUp, quotaToAdd, nil); err != nil {
 			return err
 		}
+		completedTopUp = topUp
 		userID = topUp.UserId
 		payMoney = topUp.Money
 		paymentMethod = topUp.PaymentMethod
@@ -375,6 +380,7 @@ func rechargeOnlineProvider(tradeNo string, actualPaymentMethod string, callerIP
 	if err != nil {
 		return 0, err
 	}
+	notifyTopUpEmailAfterCommit(completedTopUp, quotaToAdd)
 
 	content := fmt.Sprintf("使用在线充值成功，充值金额: %v，支付金额：%f", logger.LogQuota(quotaToAdd), payMoney)
 	syncCreditUserQuotaCache(userID, quotaToAdd, "top-up")
@@ -844,6 +850,7 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 	var quotaToAdd int
 	var payMoney float64
 	var paymentMethod string
+	var completedTopUp *TopUp
 
 	err := DB.Transaction(func(tx *gorm.DB) error {
 		topUp := &TopUp{}
@@ -884,6 +891,7 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 		if err := creditTopUpWithAffiliate(tx, topUp, quotaToAdd, nil); err != nil {
 			return err
 		}
+		completedTopUp = topUp
 
 		userId = topUp.UserId
 		payMoney = topUp.Money
@@ -894,6 +902,11 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 	if err != nil {
 		return err
 	}
+	if completedTopUp == nil {
+		// An earlier callback already settled this order.
+		return nil
+	}
+	notifyTopUpEmailAfterCommit(completedTopUp, quotaToAdd)
 
 	// 事务外记录日志，避免阻塞
 	content := fmt.Sprintf("管理员补单成功，充值金额: %v，支付金额：%f", logger.FormatQuota(quotaToAdd), payMoney)
@@ -981,6 +994,7 @@ func RechargeCreem(referenceId string, customerEmail string, customerName string
 		common.SysError("creem topup failed: " + err.Error())
 		return errors.New("充值失败，请稍后重试")
 	}
+	notifyTopUpEmailAfterCommit(topUp, quotaToAdd)
 
 	content := fmt.Sprintf("使用Creem充值成功，充值额度: %v，支付金额：%.2f", quotaToAdd, topUp.Money)
 	syncCreditUserQuotaCache(topUp.UserId, quotaToAdd, "top-up")
@@ -1054,6 +1068,7 @@ func RechargeWaffo(tradeNo string, callerIp string, receipts ...TopUpPaidReceipt
 	}
 
 	if quotaToAdd > 0 {
+		notifyTopUpEmailAfterCommit(topUp, quotaToAdd)
 		content := fmt.Sprintf("Waffo充值成功，充值额度: %v，支付金额: %.2f", logger.FormatQuota(quotaToAdd), topUp.Money)
 		syncCreditUserQuotaCache(topUp.UserId, quotaToAdd, "top-up")
 		common.NotifyConsoleUser(topUp.UserId, common.ConsoleBalance, common.ConsoleMessages)
@@ -1127,6 +1142,7 @@ func RechargeWaffoPancake(tradeNo string, receipts ...TopUpPaidReceipt) (err err
 	}
 
 	if quotaToAdd > 0 {
+		notifyTopUpEmailAfterCommit(topUp, quotaToAdd)
 		content := fmt.Sprintf("Waffo Pancake充值成功，充值额度: %v，支付金额: %.2f", logger.FormatQuota(quotaToAdd), topUp.Money)
 		syncCreditUserQuotaCache(topUp.UserId, quotaToAdd, "top-up")
 		common.NotifyConsoleUser(topUp.UserId, common.ConsoleBalance, common.ConsoleMessages)

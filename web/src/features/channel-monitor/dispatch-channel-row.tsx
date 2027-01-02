@@ -125,20 +125,25 @@ export function ChannelLimitRow(props: {
         ) : (
           '—'
         )}
-        <span
-          className='text-muted-foreground block text-xs'
-          title={channel.pricing_model || undefined}
-        >
-          {t('Upstream rate')} {formatUpstreamRatio(channel.upstream_ratio)}
-        </span>
-        {!duplicateCurrentRate && (
-          <span className='text-muted-foreground block text-xs'>
-            <span className='me-2 @2xl/limits:hidden'>
-              {t('Maximum upstream multiplier')}
-            </span>
-            {maximumRateLabel}
+        <div className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs'>
+          <span
+            className='text-muted-foreground whitespace-nowrap'
+            title={channel.pricing_model || undefined}
+          >
+            {t('Upstream rate')} {formatUpstreamRatio(channel.upstream_ratio)}
           </span>
-        )}
+          {!duplicateCurrentRate && (
+            <span
+              className='text-muted-foreground whitespace-nowrap'
+              title={t('Maximum upstream multiplier')}
+            >
+              <span className='me-1 @2xl/limits:hidden'>
+                {t('Maximum upstream multiplier')}
+              </span>
+              {maximumRateLabel}
+            </span>
+          )}
+        </div>
       </TableCell>
       <TableCell className='pe-3 text-end whitespace-normal'>
         {missing ? (

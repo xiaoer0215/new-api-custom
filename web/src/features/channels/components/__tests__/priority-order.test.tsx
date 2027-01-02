@@ -43,8 +43,11 @@ import type {
   PriorityOrder,
 } from '../../lib/channel-priority-order'
 import type { Channel } from '../../types'
-import { ChannelsPrimaryButtons } from '../channels-primary-buttons'
-import { ChannelsProvider } from '../channels-provider'
+import {
+  ChannelsPrimaryButtons,
+  ChannelsViewControls,
+} from '../channels-primary-buttons'
+import { ChannelsPageProvider } from '../channels-provider'
 import { ChannelsTable } from '../channels-table'
 
 const initial: PriorityOrder = {
@@ -95,6 +98,7 @@ function channel(item: { id: number; priority: number | null }): Channel {
     id: item.id,
     priority: item.priority,
     name: `Channel ${item.id}`,
+    base_url: item.id === 3 ? null : 'https://API.Example.net/v1',
     type: 1,
     status: 1,
     group: 'default',
@@ -194,12 +198,13 @@ async function mount(view: 'table' | 'card' = 'card', enabled = true) {
     path: '/channels/',
     validateSearch: (search) => ({ page: 1, pageSize: 10, ...search }),
     component: () => (
-      <ChannelsProvider>
+      <ChannelsPageProvider>
         <header>
           <ChannelsPrimaryButtons />
+          <ChannelsViewControls />
         </header>
         <ChannelsTable />
-      </ChannelsProvider>
+      </ChannelsPageProvider>
     ),
   })
   const router = createRouter({
@@ -609,6 +614,63 @@ test('moving from a card edge to its center joins the tier despite the moving pl
   )
   vi.unstubAllGlobals()
 })
+
+test('the view controls switch between mutually exclusive channel groups', async () => {
+  const { router } = await mount('table', false)
+  const user = userEvent.setup()
+  const header = within(screen.getByRole('banner'))
+  const all = header.getByRole('button', { name: 'All channels' })
+  const upstream = header.getByRole('button', { name: 'Group by upstream' })
+  const tag = header.getByRole('button', { name: 'Tag Mode' })
+  expect(all).toHaveAttribute('aria-pressed', 'true')
+  await user.click(upstream)
+  expect(upstream).toHaveAttribute('aria-pressed', 'true')
+  expect(all).toHaveAttribute('aria-pressed', 'false')
+  expect(router.state.location.search).toMatchObject({ groupBy: 'upstream' })
+  expect(header.getByRole('button', { name: 'Drag mode' })).toBeDisabled()
+  await user.click(tag)
+  expect(upstream).toHaveAttribute('aria-pressed', 'false')
+  expect(tag).toHaveAttribute('aria-pressed', 'true')
+  router.history.back()
+  await waitFor(() => expect(upstream).toHaveAttribute('aria-pressed', 'true'))
+  await user.click(all)
+  expect(all).toHaveAttribute('aria-pressed', 'true')
+  expect(header.getByRole('button', { name: 'Drag mode' })).toBeEnabled()
+})
+
+test.each(['table', 'card'] as const)(
+  '%s view presents each upstream once with keyboard expansion and privacy masking',
+  async (view) => {
+    localStorage.setItem('enable-upstream-mode', 'true')
+    await mount(view, false)
+    const user = userEvent.setup()
+    const group = await screen.findByRole('button', {
+      name: /api\.example\.net/,
+    })
+    expect(group).toHaveAttribute('aria-expanded', 'true')
+    expect(group).toHaveTextContent('Enabled')
+    expect(group).toHaveTextContent('Disabled')
+    expect(screen.queryByText(/upstream:/i)).not.toBeInTheDocument()
+    if (view === 'table') {
+      expect(group.closest('td')?.colSpan).toBe(
+        screen.getAllByRole('columnheader').length
+      )
+    }
+    group.focus()
+    await user.keyboard('{Enter}')
+    const collapsedGroup = screen.getByRole('button', {
+      name: /api\.example\.net/,
+    })
+    expect(collapsedGroup).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Channel 1')).not.toBeInTheDocument()
+    expect(screen.getByText('Channel 3')).toBeVisible()
+    collapsedGroup.focus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByText('Channel 1')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Hide' }))
+    expect(screen.queryByText(/api\.example\.net/)).not.toBeInTheDocument()
+  }
+)
 
 test('tag grouping disables reorder mode', async () => {
   localStorage.setItem('enable-tag-mode', 'true')

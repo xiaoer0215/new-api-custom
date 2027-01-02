@@ -33,6 +33,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '@/lib/api'
 
 import type { Channel } from '../../types'
+import { ChannelsViewControls } from '../channels-primary-buttons'
 import { ChannelsProvider } from '../channels-provider'
 import { ChannelsTable } from '../channels-table'
 
@@ -87,7 +88,8 @@ afterEach(() => {
 
 async function renderChannelsPage(
   searchGate: () => Promise<void>,
-  monitorChannels: object[] = []
+  monitorChannels: object[] = [],
+  channelName = 'prod'
 ) {
   const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url === '/api/channel/search') {
@@ -95,7 +97,7 @@ async function renderChannelsPage(
       return {
         data: {
           success: true,
-          data: { items: [channel('prod')], total: 1, type_counts: {} },
+          data: { items: [channel(channelName)], total: 1, type_counts: {} },
         },
       }
     }
@@ -120,6 +122,7 @@ async function renderChannelsPage(
     path: 'channels/',
     component: () => (
       <ChannelsProvider>
+        <ChannelsViewControls />
         <ChannelsTable />
       </ChannelsProvider>
     ),
@@ -138,7 +141,7 @@ async function renderChannelsPage(
       </QueryClientProvider>
     </I18nextProvider>
   )
-  expect((await screen.findAllByText('prod')).length).toBeGreaterThan(0)
+  expect((await screen.findAllByText(channelName)).length).toBeGreaterThan(0)
   return get
 }
 
@@ -180,4 +183,31 @@ it('shows the configured upstream ratio beside a channel name', async () => {
   )
 
   expect(await screen.findByText('Upstream rate 0.065×')).toBeInTheDocument()
+})
+
+it('bounds long channel names so they truncate without widening the table', async () => {
+  const longName = `sk-${'0123456789abcdef'.repeat(6)}`
+  await renderChannelsPage(() => Promise.resolve(), [], longName)
+
+  const name = await screen.findByText(longName)
+  expect(name.parentElement).toHaveClass('max-w-[160px]', 'md:max-w-[200px]')
+  expect(name.parentElement).toHaveClass('truncate')
+})
+
+it('opens upstream groups when switching from the all-channels view', async () => {
+  await renderChannelsPage(() => Promise.resolve())
+  const user = userEvent.setup()
+
+  await user.click(screen.getByRole('button', { name: 'Group by upstream' }))
+
+  const group = await screen.findByRole('button', {
+    name: 'Collapse upstream group: Default upstream',
+  })
+  expect(group).toHaveAttribute('aria-expanded', 'true')
+  expect(group.closest('[data-slot="data-table-card"]')).toHaveClass(
+    'col-span-full'
+  )
+  group.focus()
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(group).toHaveAttribute('aria-expanded', 'false'))
 })

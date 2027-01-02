@@ -100,6 +100,27 @@ it('changes user visibility without saving a draft or restarting probes', async 
   )
   expect(screen.getByRole('dialog')).toBeInTheDocument()
 })
+it('groups the visibility and automatic-test switches in a responsive settings section', async () => {
+  const { user } = renderSettings(true)
+  await user.click(
+    screen.getByRole('button', { name: 'Quality test settings' })
+  )
+
+  const switchGroup = await screen.findByRole('group', {
+    name: 'Quality test settings',
+  })
+  expect(switchGroup).toHaveClass('grid-cols-1', 'sm:grid-cols-2')
+  expect(
+    within(switchGroup).getByRole('switch', {
+      name: 'Show group quality to users',
+    })
+  ).toBeChecked()
+  expect(
+    within(switchGroup).getByRole('switch', {
+      name: 'Enable automatic quality tests',
+    })
+  ).toBeChecked()
+})
 it('updates both views from the same plan and keeps blocking independent', async () => {
   const { get, put, user } = renderSettings(true)
   const views = [

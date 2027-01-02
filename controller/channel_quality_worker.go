@@ -432,11 +432,13 @@ func StartQualityTests() {
 		}
 	}
 	report(model.RefreshQualityBlocks())
+	report(model.RefreshQualityDispatchScores())
 	go func() {
 		tick := time.NewTicker(10 * time.Second)
 		defer tick.Stop()
 		for range tick.C {
 			report(model.RefreshQualityBlocks())
+			report(model.RefreshQualityDispatchScores())
 		}
 	}()
 	if !common.IsMasterNode {
@@ -473,6 +475,7 @@ func StartQualityTests() {
 						go func() {
 							report(performQualityTask(cfg, task))
 							report(model.RefreshQualityBlocks())
+							report(model.RefreshQualityDispatchScores())
 							done <- task.ChannelID
 						}()
 					}

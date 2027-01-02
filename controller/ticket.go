@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"html"
 	"io"
 	"net/url"
 	"os"
@@ -71,35 +70,31 @@ type ticketUploadRequest struct {
 	Filename string `json:"filename"`
 }
 
-func ticketStatusLabel(status string) string {
-	switch strings.TrimSpace(strings.ToLower(status)) {
-	case model.TicketStatusOpen:
-		return "Open"
-	case model.TicketStatusPending:
-		return "Pending"
-	case model.TicketStatusProcessing:
-		return "In Progress"
-	case model.TicketStatusReplied:
-		return "Replied"
-	case model.TicketStatusResolved:
-		return "Resolved"
-	case model.TicketStatusClosed:
-		return "Closed"
-	default:
-		return "Updated"
-	}
+func ticketEmailTitle(language, site, ticketID string) string {
+	title := common.EmailText(language, "Ticket update", "工单更新", "工單更新")
+	return fmt.Sprintf("[%s] %s · %s", site, title, ticketID)
 }
 
-func ticketStatusSummary(status string) string {
-	switch strings.TrimSpace(strings.ToLower(status)) {
+func ticketEmailStatus(language, status string) (string, string) {
+	summary := common.EmailText(language, "Your ticket has an update. Check the latest message.", "您的工单有新进展，请查看最新消息。", "您的工單有新進展，請查看最新訊息。")
+	switch status {
+	case model.TicketStatusOpen:
+		return common.EmailText(language, "Open", "已开启", "已開啟"), summary
+	case model.TicketStatusPending:
+		return common.EmailText(language, "Pending", "待处理", "待處理"), summary
 	case model.TicketStatusProcessing:
-		return "Your ticket is currently being reviewed by our support team."
+		return common.EmailText(language, "In progress", "处理中", "處理中"),
+			common.EmailText(language, "Our support team is reviewing your ticket.", "支持团队正在处理您的工单。", "支援團隊正在處理您的工單。")
+	case model.TicketStatusReplied:
+		return common.EmailText(language, "Replied", "已回复", "已回覆"), summary
 	case model.TicketStatusResolved:
-		return "Your ticket has been marked as resolved. You can reply if you still need help."
+		return common.EmailText(language, "Resolved", "已解决", "已解決"),
+			common.EmailText(language, "Your ticket was marked as resolved. Reply if you still need help.", "工单已标记为已解决。如需继续协助，请回复工单。", "工單已標記為已解決。如需繼續協助，請回覆工單。")
 	case model.TicketStatusClosed:
-		return "Your ticket has been closed. You can create a new ticket if you need further assistance."
+		return common.EmailText(language, "Closed", "已关闭", "已關閉"),
+			common.EmailText(language, "This ticket is closed. Open a new ticket if you need further assistance.", "工单已关闭。如需继续协助，请新建工单。", "工單已關閉。如需繼續協助，請建立新工單。")
 	default:
-		return "Your support ticket has a new update. Please check the latest message."
+		return common.EmailText(language, "Updated", "已更新", "已更新"), summary
 	}
 }
 
@@ -142,120 +137,26 @@ func buildTicketNotificationLink(ticket *model.Ticket, baseURL string) string {
 	return base + "/console/ticket"
 }
 
-func buildTicketNotificationContent(ticket *model.Ticket, actorName string, latestContent string, baseURL string) string {
-	systemName := strings.TrimSpace(common.SystemName)
-	if systemName == "" {
-		systemName = "New API"
+func renderTicketEmail(ticket *model.Ticket, language, latestContent, baseURL string) (string, string) {
+	language = common.ResolveEmailTemplateLanguage(language)
+	status, summary := ticketEmailStatus(language, ticket.Status)
+	if latestContent = truncateTicketPreview(latestContent, 220); latestContent == "" {
+		latestContent = summary
 	}
-	title := "Ticket Update"
-	ticketTitle := "Untitled Ticket"
-	ticketStatus := ticketStatusLabel("")
-	ticketNo := ""
-	link := buildTicketNotificationLink(ticket, baseURL)
-	if ticket != nil {
-		ticketNo = ticket.DisplayNo()
-		ticketStatus = ticketStatusLabel(ticket.Status)
-		if strings.TrimSpace(ticket.Title) != "" {
-			ticketTitle = ticket.Title
-		}
+	title := strings.TrimSpace(ticket.Title)
+	if title == "" {
+		title = common.EmailText(language, "Untitled ticket", "未命名工单", "未命名工單")
 	}
-	if strings.TrimSpace(actorName) == "" {
-		actorName = "System"
+	ticketID := strings.TrimSpace(ticket.DisplayNo())
+	if ticketID == "" {
+		ticketID = "TICKET"
 	}
-	if strings.TrimSpace(latestContent) == "" {
-		if ticket != nil {
-			latestContent = ticketStatusSummary(ticket.Status)
-		} else {
-			latestContent = "Your support ticket has a new update. Please check the latest message."
-		}
-	}
-	if ticketNo == "" {
-		ticketNo = "TICKET"
-	}
-	safeSystemName := html.EscapeString(systemName)
-	safeTitle := html.EscapeString(title)
-	safeTicketTitle := html.EscapeString(ticketTitle)
-	safeTicketNo := html.EscapeString(ticketNo)
-	safeStatus := html.EscapeString(ticketStatus)
-	safeActorName := html.EscapeString(strings.TrimSpace(actorName))
-	safeContent := html.EscapeString(truncateTicketPreview(latestContent, 220))
-	safeLink := html.EscapeString(link)
-	brandLogo := buildEmailBrandLogoWithBase(common.SystemName, common.Logo, baseURL)
-
-	return fmt.Sprintf(`<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>%s</title>
-  </head>
-  <body style="margin:0;padding:0;background:#eef3fb;color:#0f172a;-webkit-text-size-adjust:100%%;-ms-text-size-adjust:100%%;">
-    <div style="display:none !important;visibility:hidden;mso-hide:all;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px;">Your ticket %s has a new update.</div>
-    <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="width:100%%;background:#eef3fb;margin:0;padding:0;border-collapse:collapse;">
-      <tr>
-        <td align="center" style="padding:32px 12px;">
-          <table role="presentation" width="640" cellspacing="0" cellpadding="0" border="0" style="width:640px;max-width:640px;background:#ffffff;border:1px solid #d6e2f2;border-radius:20px;border-collapse:separate;font-family:Arial,Helvetica,sans-serif;">
-            <tr>
-              <td bgcolor="#2563eb" style="padding:30px 36px 28px;background:#2563eb;border-radius:20px 20px 0 0;">
-                <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">
-                  <tr>
-                    <td width="62" valign="middle">
-                      <table role="presentation" width="54" height="54" cellspacing="0" cellpadding="0" border="0" style="width:54px;height:54px;background:#ffffff;border-radius:14px;border-collapse:separate;">
-                        <tr><td align="center" valign="middle" style="padding:6px;">%s</td></tr>
-                      </table>
-                    </td>
-                    <td valign="middle">
-                      <div style="font-size:21px;line-height:25px;font-weight:800;color:#ffffff;">%s</div>
-                      <div style="margin-top:4px;font-size:12px;line-height:18px;letter-spacing:1.8px;text-transform:uppercase;color:#bfdbfe;font-weight:800;">Ticket Update</div>
-                    </td>
-                  </tr>
-                </table>
-                <h1 style="margin:30px 0 0;font-size:30px;line-height:38px;font-weight:800;color:#ffffff;">%s</h1>
-                <p style="margin:10px 0 0;font-size:15px;line-height:24px;color:#dbeafe;">Your support ticket has a new update. Please review the latest message below.</p>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:32px 36px 16px;">
-                <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="width:100%%;background:#f8fbff;border:1px solid #bfdbfe;border-radius:18px;border-collapse:separate;">
-                  <tr>
-                    <td style="padding:22px 24px;">
-                      <div style="font-size:12px;line-height:18px;color:#64748b;letter-spacing:2px;text-transform:uppercase;font-weight:800;margin-bottom:10px;">Ticket Details</div>
-                      <div style="font-size:22px;line-height:30px;font-weight:800;color:#0f172a;">%s - %s</div>
-                      <div style="margin-top:12px;font-size:14px;line-height:24px;color:#334155;">Status: <strong style="color:#2563eb;">%s</strong></div>
-                      <div style="margin-top:6px;font-size:14px;line-height:24px;color:#334155;">Updated by: <strong style="color:#0f172a;">%s</strong></div>
-                    </td>
-                  </tr>
-                </table>
-                <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="margin-top:18px;width:100%%;background:#ffffff;border:1px solid #e2e8f0;border-left:4px solid #2563eb;border-radius:14px;border-collapse:separate;">
-                  <tr>
-                    <td style="padding:16px 18px;">
-                      <div style="font-size:13px;line-height:20px;color:#64748b;font-weight:700;margin-bottom:8px;">Latest Message</div>
-                      <div style="font-size:14px;line-height:24px;color:#334155;white-space:pre-wrap;word-break:break-word;">%s</div>
-                    </td>
-                  </tr>
-                </table>
-                <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:28px auto 12px;border-collapse:separate;">
-                  <tr>
-                    <td align="center" bgcolor="#2563eb" style="border-radius:12px;background:#2563eb;">
-                      <a href="%s" style="display:inline-block;padding:14px 24px;border-radius:12px;background:#2563eb;color:#ffffff;text-decoration:none;font-size:15px;line-height:20px;font-weight:800;font-family:Arial,Helvetica,sans-serif;">View Ticket</a>
-                    </td>
-                  </tr>
-                </table>
-                <p style="margin:0 0 10px;font-size:12px;line-height:20px;color:#94a3b8;text-align:center;">If the button does not work, please open this link directly: <span style="word-break:break-all;color:#2563eb;">%s</span></p>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:22px 36px 34px;">
-                <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;"><tr><td height="1" style="height:1px;background:#e2e8f0;font-size:0;line-height:0;">&nbsp;</td></tr></table>
-                <p style="margin:18px 0 0;text-align:center;font-size:12px;line-height:20px;color:#94a3b8;">This email was sent automatically by %s. Please do not reply to this email.</p>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`, safeTitle, safeTicketNo, brandLogo, safeSystemName, safeTitle, safeTicketNo, safeTicketTitle, safeStatus, safeActorName, safeContent, safeLink, safeLink, safeSystemName)
+	return service.RenderSiteEmailTemplateWithResolvedLanguage(common.EmailTemplateTicketUpdate, language, common.SystemName, common.Logo, baseURL, map[string]any{
+		"Title":    ticketEmailTitle(language, common.SystemName, ticketID),
+		"TicketID": ticketID, "TicketTitle": title, "Status": status,
+		"Actor":   common.EmailText(language, "Support team", "支持团队", "支援團隊"),
+		"Content": latestContent, "Link": buildTicketNotificationLink(ticket, baseURL),
+	})
 }
 
 func markTicketUserRepliedForNotification(ticketId int) {
@@ -290,7 +191,7 @@ func reserveTicketUserNotification(ticketId int) bool {
 	return false
 }
 
-func sendTicketUserNotificationAsync(ticketId int, actorName string, latestContent string, baseURL string) {
+func sendTicketUserNotificationAsync(ticketId int, latestContent, baseURL string) {
 	go func() {
 		ticket, err := model.GetTicketById(ticketId)
 		if err != nil || ticket == nil {
@@ -313,8 +214,7 @@ func sendTicketUserNotificationAsync(ticketId int, actorName string, latestConte
 		if !reserveTicketUserNotification(ticket.Id) {
 			return
 		}
-		subject := fmt.Sprintf("[%s] Ticket Update - %s", common.SystemName, ticket.DisplayNo())
-		content := buildTicketNotificationContent(ticket, actorName, latestContent, baseURL)
+		subject, content := renderTicketEmail(ticket, user.GetSetting().Language, latestContent, baseURL)
 		if err := common.SendEmail(subject, receiver, content); err != nil {
 			logger.LogWarn(context.Background(), fmt.Sprintf("send ticket notification failed, ticket=%d user=%d err=%v", ticket.Id, user.Id, err))
 		}
@@ -888,7 +788,7 @@ func ReplyAdminTicket(c *gin.Context) {
 		return
 	}
 	common.NotifyTicketChange(ticket.UserId)
-	sendTicketUserNotificationAsync(ticket.Id, "Support Team", req.Content, requestEmailOrigin(c))
+	sendTicketUserNotificationAsync(ticket.Id, req.Content, requestEmailOrigin(c))
 	ticket, _ = model.GetTicketById(ticket.Id)
 	detail, err := buildTicketDetail(ticket)
 	if err != nil {
@@ -924,7 +824,7 @@ func UpdateAdminTicketStatus(c *gin.Context) {
 		return
 	}
 	common.NotifyTicketChange(ticket.UserId)
-	sendTicketUserNotificationAsync(ticket.Id, "Support Team", ticketStatusSummary(status), requestEmailOrigin(c))
+	sendTicketUserNotificationAsync(ticket.Id, "", requestEmailOrigin(c))
 	common.ApiSuccess(c, gin.H{"id": ticket.Id, "status": status, "ticket_no": ticket.DisplayNo()})
 }
 

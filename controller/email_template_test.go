@@ -48,7 +48,7 @@ func TestTicketTemplateUsesRequestOriginForLogoAndLink(t *testing.T) {
 	common.SystemName = "Test Site"
 	ticket := &model.Ticket{Id: 12, TicketNo: "XH4EEKLC", Title: "Mail logo", Status: model.TicketStatusOpen}
 
-	content := buildTicketNotificationContent(ticket, "Support Team", "Latest reply", "https://sub.example.com")
+	_, content := renderTicketEmail(ticket, "en", "Latest reply", "https://sub.example.com")
 	require.Contains(t, content, `src="https://sub.example.com/uploads/logo/logo.png"`)
 	require.Contains(t, content, "https://sub.example.com/console/ticket/XH4EEKLC")
 	require.True(t, strings.Contains(content, "Latest reply"))

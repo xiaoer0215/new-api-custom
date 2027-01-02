@@ -162,7 +162,15 @@ func GetQuotaDataByUsername(username string, startTime int64, endTime int64) (qu
 		Where("username = ? and created_at >= ? and created_at <= ?", username, startTime, endTime).
 		Group("user_id, username, model_name, created_at").
 		Find(&quotaDatas).Error
-	return quotaDatas, err
+	if err != nil {
+		return nil, err
+	}
+	testLogs, err := loadChannelTestLogs(startTime, endTime, 0, username)
+	if err != nil {
+		return nil, err
+	}
+	subtractQuotaDataChannelTestsByUsernameModel(quotaDatas, testLogs)
+	return removeEmptyQuotaData(quotaDatas), nil
 }
 
 func GetQuotaDataByUserId(userId int, startTime int64, endTime int64) (quotaData []*QuotaData, err error) {
@@ -205,7 +213,14 @@ func GetQuotaDataByUserId(userId int, startTime int64, endTime int64) (quotaData
 		row.CacheReadTokens += pending.CacheReadTokens
 		row.CacheCreationTokens += pending.CacheCreationTokens
 	}
-	return quotaDatas, nil
+	testLogs, err := loadChannelTestLogs(startTime, endTime, userId, "")
+	if err != nil {
+		return nil, err
+	}
+	subtractQuotaDataChannelTests(quotaDatas, testLogs, func(row *QuotaData) usageAggregationKey {
+		return usageAggregationKey{userID: row.UserID, username: row.Username, model: row.ModelName, hour: row.CreatedAt}
+	})
+	return removeEmptyQuotaData(quotaDatas), nil
 }
 
 func GetQuotaDataGroupByUser(startTime int64, endTime int64) (quotaData []*QuotaData, err error) {
@@ -215,7 +230,15 @@ func GetQuotaDataGroupByUser(startTime int64, endTime int64) (quotaData []*Quota
 		Where("created_at >= ? and created_at <= ?", startTime, endTime).
 		Group("username, created_at").
 		Find(&quotaDatas).Error
-	return quotaDatas, err
+	if err != nil {
+		return nil, err
+	}
+	testLogs, err := loadChannelTestLogs(startTime, endTime, 0, "")
+	if err != nil {
+		return nil, err
+	}
+	subtractQuotaDataChannelTestsByUsernameHour(quotaDatas, testLogs)
+	return removeEmptyQuotaData(quotaDatas), nil
 }
 
 func GetAllQuotaDates(startTime int64, endTime int64, username string) (quotaData []*QuotaData, err error) {
@@ -227,5 +250,13 @@ func GetAllQuotaDates(startTime int64, endTime int64, username string) (quotaDat
 	// only select model_name, sum(count) as count, sum(quota) as quota, model_name, created_at from quota_data group by model_name, created_at;
 	//err = DB.Table("quota_data").Where("created_at >= ? and created_at <= ?", startTime, endTime).Find(&quotaDatas).Error
 	err = DB.Table("quota_data").Select("model_name, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used, sum(cache_read_tokens) as cache_read_tokens, sum(cache_creation_tokens) as cache_creation_tokens, created_at").Where("created_at >= ? and created_at <= ?", startTime, endTime).Group("model_name, created_at").Find(&quotaDatas).Error
-	return quotaDatas, err
+	if err != nil {
+		return nil, err
+	}
+	testLogs, err := loadChannelTestLogs(startTime, endTime, 0, username)
+	if err != nil {
+		return nil, err
+	}
+	subtractQuotaDataChannelTestsByModel(quotaDatas, testLogs)
+	return removeEmptyQuotaData(quotaDatas), nil
 }

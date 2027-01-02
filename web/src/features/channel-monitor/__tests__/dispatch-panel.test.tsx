@@ -296,8 +296,12 @@ it('saves an independent routing preference for the selected group', async () =>
     })
   )
 })
-function Workspace({ initial }: { initial: DispatchPage }) {
-  const [page, setPage] = useState<DispatchPage>(initial)
+function Workspace(props: {
+  initial: DispatchPage
+  channelGroup?: string
+  changeFilters?: (next: object, replace?: boolean) => void
+}) {
+  const [page, setPage] = useState<DispatchPage>(props.initial)
   return (
     <QueryClientProvider client={client}>
       <DispatchWorkspace
@@ -306,6 +310,10 @@ function Workspace({ initial }: { initial: DispatchPage }) {
         changePage={setPage}
         openMonitor={vi.fn()}
         setDirty={vi.fn()}
+        filters={
+          props.channelGroup ? { channelGroup: props.channelGroup } : undefined
+        }
+        changeFilters={props.changeFilters}
       >
         health
       </DispatchWorkspace>
@@ -315,27 +323,153 @@ function Workspace({ initial }: { initial: DispatchPage }) {
 function setup(
   initial: DispatchPage = 'policy',
   status: object = {},
-  channels: object[] = [{ id: 21, group: 'A', name: 'Main', status: 1 }]
+  channels: object[] = [{ id: 21, group: 'A', name: 'Main', status: 1 }],
+  options: {
+    selectable?: string[]
+    selectableFailureCount?: number
+    saved?: DispatchPolicy
+    channelGroup?: string
+  } = {}
 ) {
-  const get = vi.spyOn(api, 'get').mockImplementation(async (url) => ({
-    data: {
-      success: true,
-      data:
-        url === `${path}/settings`
-          ? {
-              policy,
-              channels,
-              groups: ['A', 'B'],
-            }
-          : status,
-    },
-  }))
+  let selectableRequestCount = 0
+  const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    let data: object = status
+    if (url === `${path}/settings`) {
+      data = {
+        policy: options.saved ?? policy,
+        channels,
+        groups: ['A', 'B', 'legacy-admin'],
+      }
+    } else if (url === '/api/group/selectable') {
+      selectableRequestCount += 1
+      if (selectableRequestCount <= (options.selectableFailureCount ?? 0)) {
+        return {
+          data: { success: false, message: 'Groups unavailable' },
+        }
+      }
+      data = options.selectable ?? ['A', 'B']
+    }
+    return { data: { success: true, data } }
+  })
   const put = vi
     .spyOn(api, 'put')
     .mockResolvedValue({ data: { success: true } })
-  render(<Workspace initial={initial} />)
-  return { get, put, user: userEvent.setup() }
+  const changeFilters = vi.fn()
+  render(
+    <Workspace
+      initial={initial}
+      channelGroup={options.channelGroup}
+      changeFilters={options.channelGroup ? changeFilters : undefined}
+    />
+  )
+  return { get, put, changeFilters, user: userEvent.setup() }
 }
+
+it.each(['channels', 'load', 'rates', 'traces', 'rejections'] as const)(
+  'uses selectable groups on %s even when the old gateway and URL supply other groups',
+  async (page) => {
+    const { changeFilters, get } = setup(
+      page,
+      {},
+      [{ id: 21, group: 'A, internal', name: 'Main', status: 1 }],
+      { channelGroup: 'internal' }
+    )
+    const select = await screen.findByRole('combobox', {
+      name: 'Filter by group',
+    })
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.textContent)
+    ).toEqual(['All groups', 'A', 'B'])
+    expect(select).toHaveValue('')
+    await waitFor(() =>
+      expect(changeFilters).toHaveBeenCalledWith(
+        expect.objectContaining({ channelGroup: undefined }),
+        true
+      )
+    )
+    expect(get).not.toHaveBeenCalledWith(`${path}/history`, {
+      params: expect.objectContaining({ group: 'internal' }),
+    })
+  }
+)
+
+it('keeps unavailable memberships out of channel rows, search, and the edit dialog', async () => {
+  const { user } = setup('channels', {}, [
+    { id: 21, group: 'A, internal', name: 'Main', status: 1 },
+  ])
+  const table = within(
+    await screen.findByRole('table', { name: 'Channel limits' })
+  )
+  expect(table.getByText('A')).toBeVisible()
+  expect(table.queryByText('internal')).not.toBeInTheDocument()
+  await user.click(table.getByRole('button', { name: 'Edit' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByText('A')).toBeVisible()
+  expect(dialog.queryByText('internal')).not.toBeInTheDocument()
+  await user.keyboard('{Escape}')
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  )
+  await user.type(screen.getByRole('searchbox'), 'internal')
+  expect(table.getByText('No matching channels')).toBeInTheDocument()
+})
+
+it('preserves hidden policy scope when selecting a visible group and saving', async () => {
+  const saved = { ...policy, enabled: true, groups: ['legacy-admin'] }
+  const { user, put } = setup('policy', {}, [], { saved })
+  await screen.findByText('Group routing preference')
+  expect(screen.queryAllByText('legacy-admin')).toHaveLength(0)
+  expect(
+    screen.queryByText('Leave empty to apply to all groups.')
+  ).not.toBeInTheDocument()
+  await user.click(screen.getByLabelText('Apply to groups'))
+  expect(
+    screen.queryByRole('option', { name: 'legacy-admin' })
+  ).not.toBeInTheDocument()
+  await user.click(await screen.findByRole('option', { name: 'B' }))
+  await user.keyboard('{Escape}')
+  await user.click(screen.getByRole('button', { name: 'Save settings' }))
+  await user.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: 'Save',
+    })
+  )
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledExactlyOnceWith(`${path}/settings`, {
+      ...saved,
+      groups: ['legacy-admin', 'B'],
+    })
+  )
+})
+
+it('does not fall back to raw memberships when no groups are selectable', async () => {
+  setup('load', {}, undefined, { selectable: [] })
+  const filter = await screen.findByRole('combobox', {
+    name: 'Filter by group',
+  })
+  expect(within(filter).getAllByRole('option')).toHaveLength(1)
+  expect(filter).toHaveValue('')
+})
+
+it('offers retry without exposing legacy groups on an invalid selectable response', async () => {
+  const { user } = setup('channels', {}, undefined, {
+    selectableFailureCount: 1,
+  })
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Groups unavailable'
+  )
+  expect(screen.queryByText('legacy-admin')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Retry' }))
+  const filter = await screen.findByRole('combobox', {
+    name: 'Filter by group',
+  })
+  expect(
+    within(filter).queryByRole('option', { name: 'legacy-admin' })
+  ).not.toBeInTheDocument()
+  expect(within(filter).getByRole('option', { name: 'B' })).toBeVisible()
+})
 
 it('edits in a separate dialog and discards canceled or dismissed changes', async () => {
   const { user, put } = setup('channels')
@@ -453,10 +587,15 @@ it('filters load and rate data by exact membership and keeps the group when chan
       { channel_id: 22, rate: 0.15, threshold: 0.2, status: 'current' },
     ],
   }
-  const { user } = setup('load', data, [
-    { id: 21, name: 'First', group: 'A, B', status: 1 },
-    { id: 22, name: 'Second', group: 'AB', status: 1 },
-  ])
+  const { user } = setup(
+    'load',
+    data,
+    [
+      { id: 21, name: 'First', group: 'A, B', status: 1 },
+      { id: 22, name: 'Second', group: 'AB', status: 1 },
+    ],
+    { selectable: ['A', 'B', 'AB'] }
+  )
   await screen.findByText('#22 Second')
   await user.selectOptions(
     screen.getByRole('combobox', { name: 'Filter by group' }),

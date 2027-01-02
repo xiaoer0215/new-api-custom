@@ -38,6 +38,7 @@ export type ChannelTableOptions = {
 }
 type Props = ChannelTableOptions & {
   channels: DispatchChannel[]
+  groups: string[]
   userId: number
   saved: DispatchPolicy
   policy: DispatchPolicy
@@ -61,8 +62,10 @@ export function DispatchChannelLimits(props: Props) {
     channelGroup = '',
     channelEdit,
   } = filters
+  const visibleChannelGroup = props.groups.includes(channelGroup)
+    ? channelGroup
+    : ''
   const editTrigger = useRef<HTMLButtonElement>(null)
-  const editing = props.channels.find((channel) => channel.id === channelEdit)
   const labels = channelStateLabels(t)
   const live = useQuery({
     queryKey: ['dispatch-status', props.userId, ''],
@@ -78,8 +81,15 @@ export function DispatchChannelLimits(props: Props) {
       props.saved,
       live.data,
       props.monitoredChannels,
-      channelGroup
+      visibleChannelGroup
     )
+    // Compute live scope using all memberships, then restrict only the labels
+    // and search terms exposed to the operator.
+    const selectable = new Set(props.groups)
+    for (const row of result) {
+      row.groups = row.groups.filter((name) => selectable.has(name))
+      row.channel = { ...row.channel, group: row.groups.join(',') }
+    }
     const ids = new Set(props.channels.map((c) => c.id))
     for (const id of Object.keys(props.policy.channels)) {
       if (!ids.has(Number(id))) {
@@ -97,20 +107,21 @@ export function DispatchChannelLimits(props: Props) {
     )
   }, [
     props.channels,
+    props.groups,
     props.saved,
     props.policy.channels,
     props.monitoredChannels,
     live.data,
-    channelGroup,
+    visibleChannelGroup,
     t,
   ])
-  const groups = [...new Set(rows.flatMap((r) => r.groups))].sort((a, b) =>
-    a.localeCompare(b)
-  )
+  const editing = rows.find(
+    (row) => !row.missing && row.channel.id === channelEdit
+  )?.channel
   const term = channelSearch.trim().toLowerCase()
   const matched = rows.filter(
     ({ channel, groups }) =>
-      (!channelGroup || groups.includes(channelGroup)) &&
+      (!visibleChannelGroup || groups.includes(visibleChannelGroup)) &&
       (!term ||
         [`#${channel.id}`, channel.name, ...groups].some((text) =>
           text.toLowerCase().includes(term)
@@ -155,18 +166,13 @@ export function DispatchChannelLimits(props: Props) {
         <NativeSelect
           className={selectClass}
           aria-label={t('Filter by group')}
-          value={channelGroup}
+          value={visibleChannelGroup}
           onChange={(e) =>
             filter({ channelGroup: e.target.value || undefined })
           }
         >
           <NativeSelectOption value=''>{t('All groups')}</NativeSelectOption>
-          {channelGroup && !groups.includes(channelGroup) && (
-            <NativeSelectOption value={channelGroup}>
-              {channelGroup}
-            </NativeSelectOption>
-          )}
-          {groups.map((group) => (
+          {props.groups.map((group) => (
             <NativeSelectOption key={group} value={group}>
               {group}
             </NativeSelectOption>
@@ -238,7 +244,7 @@ export function DispatchChannelLimits(props: Props) {
           {t('Configured')}{' '}
           <span className='tabular-nums'>{configured.length}</span>
         </Button>
-        {(term || channelGroup || channelState !== 'enabled') && (
+        {(term || visibleChannelGroup || channelState !== 'enabled') && (
           <>
             <span role='status' className='text-muted-foreground'>
               {t('{{count}} channels', { count: visible.length })}

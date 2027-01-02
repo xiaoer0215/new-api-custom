@@ -37,6 +37,7 @@ const groupTuning = z.object({
   weights: z
     .object({
       success: boundedInt(100),
+      quality: boundedInt(100).optional().default(0),
       capacity: boundedInt(100),
       first_byte: boundedInt(100),
       throughput: boundedInt(100),
@@ -147,6 +148,7 @@ export type DispatchStatus = {
     success_ratio?: number
     latency_ms?: number
     upstream_ratio?: number
+    quality_score?: number
     pressure?: number
     completion_ratio?: number
     cache_hit_ratio?: number
@@ -202,20 +204,25 @@ export async function readPoolSummary(name: string) {
   return data.data
 }
 export async function readDispatchSettings() {
-  const { data } = await api.get<ApiResponse<DispatchSettings>>(
-    `${endpoint}/settings`
-  )
+  // Older gateways include administrative groups in dispatch settings.
+  // Use the same authoritative selector as the stability dashboard.
+  const [{ data }, { data: selectable }] = await Promise.all([
+    api.get<ApiResponse<DispatchSettings>>(`${endpoint}/settings`),
+    api.get<ApiResponse<string[]>>('/api/group/selectable'),
+  ])
   const parsedPolicy = data.data
     ? policySchema.safeParse(data.data.policy)
     : null
   if (!data.success || !data.data || !parsedPolicy?.success) {
     throw new Error(data.message)
   }
+  const names = z.array(z.string().trim().min(1)).safeParse(selectable.data)
+  if (!selectable.success || !names.success) throw new Error(selectable.message)
   const { data: settings } = data
   return {
     ...settings,
     policy: parsedPolicy.data,
-    groups: settings.groups ?? [],
+    groups: [...new Set(names.data)].sort((a, b) => a.localeCompare(b)),
     channels: settings.channels ?? [],
   }
 }

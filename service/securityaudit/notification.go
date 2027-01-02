@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	htmltemplate "html/template"
 	"slices"
 	"strings"
 
@@ -12,7 +13,7 @@ import (
 	"github.com/QuantumNous/new-api/setting"
 )
 
-func (m *Manager) notifyRiskHit(cfg setting.SecurityAuditConfig, event *model.SecurityAuditEvent, email string) {
+func (m *Manager) notifyRiskHit(cfg setting.SecurityAuditConfig, event *model.SecurityAuditEvent, email, language string) {
 	var result Result
 	if err := common.UnmarshalJsonStr(string(event.Result), &result); err != nil {
 		common.SysError(fmt.Sprintf("audit notification result unavailable for event %d", event.ID))
@@ -57,7 +58,19 @@ func (m *Manager) notifyRiskHit(cfg setting.SecurityAuditConfig, event *model.Se
 	if len(claimed) == 0 {
 		return
 	}
-	err = m.sendEmail(moderationEmailSubject(cfg), email, moderationEmailBody(cfg, event))
+	if strings.TrimSpace(language) == "" {
+		language = common.DefaultLanguage
+	}
+	title, content := moderationEmailContent(cfg, event, result, language)
+	subject, body, renderErr := common.RenderEmailTemplate(common.EmailTemplateSecurityAudit, common.ResolveEmailTemplateLanguage(language), map[string]any{
+		"Title":   title,
+		"Content": htmltemplate.HTML(content),
+	})
+	if renderErr != nil {
+		err = renderErr
+	} else {
+		err = m.sendEmail(subject, email, body)
+	}
 	event.EmailSent = err == nil
 	if finishErr := model.FinishSecurityAuditNotifications(claimed, owner, event.ID, event.EmailSent); finishErr != nil {
 		common.SysError(fmt.Sprintf("audit notification completion failed for event %d: %v", event.ID, finishErr))

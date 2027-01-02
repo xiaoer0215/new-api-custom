@@ -88,6 +88,7 @@ import {
   SuccessRate,
 } from './channel-status'
 import { validFlowSettings } from './dispatch-api'
+import { dispatchChannelGroups } from './dispatch-channel-rows'
 import { FlowConfig } from './dispatch-options'
 import { DispatchPanel } from './dispatch-panel'
 import {
@@ -3328,7 +3329,11 @@ export function ChannelMonitorPage({
                                     {item.channel_name || '-'}
                                   </div>
                                   <div className='text-muted-foreground max-w-60 truncate text-xs'>
-                                    {item.group || '-'}
+                                    {dispatchChannelGroups(item.group || '')
+                                      .filter((name) =>
+                                        groupOptions.includes(name)
+                                      )
+                                      .join(', ') || '-'}
                                   </div>
                                 </TableCell>
                                 <TableCell>

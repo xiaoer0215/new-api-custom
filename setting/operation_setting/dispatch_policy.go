@@ -53,6 +53,7 @@ type DispatchGroupTuning struct {
 
 type DispatchScoreWeights struct {
 	Success    int `json:"success"`
+	Quality    int `json:"quality"`
 	Capacity   int `json:"capacity"`
 	FirstByte  int `json:"first_byte"`
 	Throughput int `json:"throughput"`
@@ -75,7 +76,7 @@ func (t DispatchGroupTuning) valid() bool {
 		}
 		total += v
 	}
-	return total == 100
+	return total+w.Quality == 100 && w.Quality >= 0 && w.Quality <= 100
 }
 
 type DispatchPolicy struct {

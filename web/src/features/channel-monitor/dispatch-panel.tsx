@@ -10,7 +10,13 @@ import {
   SlidersHorizontal,
   Waypoints,
 } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -154,7 +160,8 @@ export function DispatchWorkspace(
     }
   }, [props.page])
   const [localGroup, setLocalGroup] = useState('')
-  const group = props.filters ? (props.filters.channelGroup ?? '') : localGroup
+  const { filters, changeFilters } = props
+  const requestedGroup = filters ? (filters.channelGroup ?? '') : localGroup
   const queryKey = ['dispatch-settings', props.userId]
   const query = useQuery({
     queryKey,
@@ -171,7 +178,25 @@ export function DispatchWorkspace(
     retry: false,
   })
   const settings = query.data
+  const group = settings?.groups.includes(requestedGroup) ? requestedGroup : ''
+  useEffect(() => {
+    if (settings && filters?.channelGroup && !group) {
+      changeFilters?.(
+        { ...filters, channelGroup: undefined, channelPage: undefined },
+        true
+      )
+    }
+  }, [settings, group, filters, changeFilters])
   const policy = draft ?? settings?.policy
+  let scope = t('All groups')
+  if (policy?.groups.length && settings) {
+    const allVisible = policy.groups.every((name) =>
+      settings.groups.includes(name)
+    )
+    scope = allVisible
+      ? policy.groups.join(', ')
+      : t('{{count}} groups selected', { count: policy.groups.length })
+  }
   function change(value: DispatchPolicy | null) {
     setDraft(value)
     props.setDirty(value !== null)
@@ -269,7 +294,7 @@ export function DispatchWorkspace(
                       </div>
                       <span className='text-muted-foreground min-w-0 text-xs break-all'>
                         {policy.enabled
-                          ? policy.groups.join(', ') || t('All groups')
+                          ? scope
                           : t('Original routing is active when disabled.')}
                       </span>
                     </div>
@@ -302,6 +327,7 @@ export function DispatchWorkspace(
                       refreshing={query.isFetching}
                       policy={policy}
                       channels={settings.channels}
+                      groups={settings.groups}
                       onChange={change}
                       disabled={disabled}
                     />

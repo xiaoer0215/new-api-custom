@@ -34,8 +34,11 @@ import { useAuthStore } from '@/stores/auth-store'
 
 import { getChannelOps } from './api'
 import { ChannelsDialogs } from './components/channels-dialogs'
-import { ChannelsPrimaryButtons } from './components/channels-primary-buttons'
-import { ChannelsProvider } from './components/channels-provider'
+import {
+  ChannelsPrimaryButtons,
+  ChannelsViewControls,
+} from './components/channels-primary-buttons'
+import { ChannelsPageProvider } from './components/channels-provider'
 import { ChannelsTable } from './components/channels-table'
 
 export function Channels() {
@@ -51,7 +54,12 @@ export function Channels() {
   })
   const retryTimes = channelOpsQuery.data?.data?.retry_times
   const retryLabel =
-    typeof retryTimes === 'number' ? `${t('Max Retries')}: ${retryTimes}` : null
+    typeof retryTimes === 'number' ? (
+      <span>
+        <span className='max-sm:sr-only'>{t('Max Retries')}: </span>
+        {retryTimes}
+      </span>
+    ) : null
   let retryBadge = null
   if (retryLabel) {
     retryBadge = isRoot ? (
@@ -71,7 +79,7 @@ export function Channels() {
             />
           }
         >
-          <span>{retryLabel}</span>
+          {retryLabel}
           <Settings2 data-icon='inline-end' />
         </TooltipTrigger>
         <TooltipContent>
@@ -79,15 +87,19 @@ export function Channels() {
         </TooltipContent>
       </Tooltip>
     ) : (
-      <Badge variant='outline' className='shrink-0'>
+      <Badge variant='outline' className='shrink-0' title={t('Max Retries')}>
+        <Settings2 className='sm:hidden' aria-hidden />
         {retryLabel}
       </Badge>
     )
   }
 
   return (
-    <ChannelsProvider>
-      <SectionPageLayout fixedContent>
+    <ChannelsPageProvider>
+      <SectionPageLayout
+        fixedContent
+        className='max-sm:[&_div:has(>[data-channel-actions])]:w-auto max-sm:[&_div:has(>[data-channel-actions])]:basis-auto [&>div:first-child_div:has(>h2)]:min-w-fit'
+      >
         <SectionPageLayout.Title>
           <span className='flex min-w-0 items-center gap-2'>
             <span className='truncate'>{t('Channels')}</span>
@@ -98,11 +110,16 @@ export function Channels() {
           <ChannelsPrimaryButtons />
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
-          <ChannelsTable />
+          <div className='flex h-full min-h-0 flex-col gap-2.5'>
+            <ChannelsViewControls />
+            <div className='min-h-0 flex-1'>
+              <ChannelsTable />
+            </div>
+          </div>
         </SectionPageLayout.Content>
       </SectionPageLayout>
 
       <ChannelsDialogs />
-    </ChannelsProvider>
+    </ChannelsPageProvider>
   )
 }

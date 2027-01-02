@@ -100,9 +100,9 @@ func TestModerationEmailTemplate(t *testing.T) {
 	}
 
 	assert.Equal(t, "AUDIT-403", moderationAuditCode(cfg))
-	assert.Equal(t, "[示例站点] Risk Control Alert (AUDIT-403)", moderationEmailSubject(cfg))
-	body := moderationEmailBody(cfg, event)
-	assert.Contains(t, body, "Hello, 张三")
+	title, body := moderationEmailContent(cfg, event, Result{Engine: "chat", Categories: []string{"illicit", "violence/graphic"}}, "en")
+	assert.Equal(t, "[示例站点] Risk Control Alert (AUDIT-403)", title)
+	assert.Contains(t, body, "Hello, 张三,")
 	assert.Contains(t, body, "Audit Code")
 	assert.Contains(t, body, "AUDIT-403")
 	assert.Contains(t, body, "Request ID")
@@ -128,7 +128,7 @@ func TestModerationEmailTemplateEscapesUserData(t *testing.T) {
 		Action:    "Block",
 		CreatedAt: 1,
 	}
-	body := moderationEmailBody(cfg, event)
+	_, body := moderationEmailContent(cfg, event, Result{}, "en")
 	assert.NotContains(t, body, "<user>")
 	assert.Contains(t, body, "&lt;user&gt;")
 	assert.Contains(t, body, "&lt;request&gt;")
@@ -219,15 +219,72 @@ func TestModerationEmailIncludesConfiguredTelegramContact(t *testing.T) {
 	t.Cleanup(func() {
 		common.TelegramGroupEnabled, common.TelegramGroupURL, common.TelegramGroupText = originalEnabled, originalURL, originalText
 	})
-	body := moderationEmailBody(setting.DefaultSecurityAuditConfig(setting.RiskControlModule), &model.SecurityAuditEvent{})
+	_, body := moderationEmailContent(setting.DefaultSecurityAuditConfig(setting.RiskControlModule), &model.SecurityAuditEvent{}, Result{}, "en")
 	assert.Contains(t, body, "https://t.me/example?start=review")
 	assert.Contains(t, body, "Contact support")
-	assert.Contains(t, body, `src="https://telegram.org/img/t_logo.png"`)
-	assert.Contains(t, body, `alt="Telegram"`)
+	assert.Contains(t, body, "<img")
+	assert.NotContains(t, body, "https://telegram.org/")
 
 	common.TelegramGroupURL = "javascript:alert(1)"
-	body = moderationEmailBody(setting.DefaultSecurityAuditConfig(setting.RiskControlModule), &model.SecurityAuditEvent{})
+	_, body = moderationEmailContent(setting.DefaultSecurityAuditConfig(setting.RiskControlModule), &model.SecurityAuditEvent{}, Result{}, "en")
 	assert.NotContains(t, body, "javascript")
+}
+
+func TestModerationEmailContentLanguagesAndPrivacy(t *testing.T) {
+	cfg := setting.DefaultSecurityAuditConfig(setting.RiskControlModule)
+	cfg.Mode = "observe"
+	event := &model.SecurityAuditEvent{
+		Username: "alice@example.test", RequestID: "request-safe-1042", Model: "test-model",
+		Endpoint: "/v1/chat/completions?private=query-value", Mode: "observe", RiskLevel: "high", Action: "Block",
+		Result: model.SecurityAuditText(`{"matched_keyword":"private phrase","engine":"keyword"}`),
+	}
+	result := Result{MatchedKeyword: "private phrase", Engine: "keyword", Categories: []string{"illicit", "unknown:private-hash"}}
+	for _, tc := range []struct {
+		language string
+		want     []string
+		notWant  []string
+	}{
+		{"zh-CN", []string{"安全审核提醒", "已记录，供复核", "风险类别", "违法内容"}, []string{"private phrase", "query-value", "alice@example.test", "unknown:private-hash", "Request Blocked"}},
+		{"zh-TW", []string{"安全審核提醒", "已記錄，供複核", "風險類別", "違法內容"}, []string{"private phrase", "query-value", "alice@example.test", "unknown:private-hash"}},
+		{"en", []string{"Security review notice", "Recorded for review", "Risk Categories", "Illicit Content"}, []string{"private phrase", "query-value", "alice@example.test", "unknown:private-hash"}},
+	} {
+		title, body := moderationEmailContent(cfg, event, result, tc.language)
+		for _, want := range tc.want {
+			assert.Contains(t, title+" "+body, want, tc.language)
+		}
+		for _, notWant := range tc.notWant {
+			assert.NotContains(t, title+" "+body, notWant, tc.language)
+		}
+		assert.Contains(t, body, "request-safe-1042")
+		assert.NotContains(t, body, "<script")
+		assert.Contains(t, body, `<meta name="viewport"`)
+	}
+}
+
+func TestModerationEmailUsesConfiguredFaviconInsideServerRenderedContent(t *testing.T) {
+	previousFavicon := common.Favicon
+	common.Favicon = "/uploads/site-icon.png"
+	t.Cleanup(func() { common.Favicon = previousFavicon })
+
+	_, body := moderationEmailContent(
+		setting.DefaultSecurityAuditConfig(setting.RiskControlModule),
+		&model.SecurityAuditEvent{}, Result{}, "en",
+	)
+
+	assert.Contains(t, body, `<img src="`)
+	assert.Contains(t, body, "/uploads/site-icon.png")
+}
+
+func TestSampleEmailContentUsesDeliveryTemplateAndOnlySyntheticData(t *testing.T) {
+	for _, language := range []string{"zh-CN", "zh-TW", "en"} {
+		title, body := SampleEmailContent(language)
+		assert.NotEmpty(t, title)
+		assert.Contains(t, body, "sample-request-1042")
+		assert.Contains(t, body, "example-model")
+		assert.NotContains(t, body, "{{.")
+		assert.NotContains(t, body, "alice@example.test")
+		assert.NotContains(t, body, "<script")
+	}
 }
 
 func TestScrubPersistedAuditData(t *testing.T) {

@@ -89,7 +89,11 @@ import {
   handleUpdateTagField,
   channelsQueryKeys,
   createChannelFieldUpdateScheduler,
+  DEFAULT_CHANNEL_UPSTREAM_KEY,
+  isChannelAggregateRow,
+  isUpstreamAggregateRow,
   isTagAggregateRow,
+  type ChannelAggregateRow,
   type TagRow,
 } from '../lib'
 import {
@@ -288,6 +292,9 @@ function PriorityCell({ channel }: { channel: Channel }) {
   if (isTagAggregateRow(channel)) {
     return <TagPriorityCell channel={channel} />
   }
+  if (isChannelAggregateRow(channel)) {
+    return <span className='text-muted-foreground'>-</span>
+  }
 
   return (
     <ChannelFieldCell
@@ -377,6 +384,9 @@ function WeightCell({ channel }: { channel: Channel }) {
   if (isTagAggregateRow(channel)) {
     return <TagWeightCell channel={channel} />
   }
+  if (isChannelAggregateRow(channel)) {
+    return <span className='text-muted-foreground'>-</span>
+  }
 
   return (
     <ChannelFieldCell
@@ -442,7 +452,7 @@ export function BalanceCell({ channel }: { channel: Channel }) {
   const queryClient = useQueryClient()
   const layout = useContext(ChannelRowActionsLayoutContext)
   const { sensitiveVisible, setCurrentRow, setOpen } = useChannels()
-  const isTagRow = isTagAggregateRow(channel)
+  const isAggregateRow = isChannelAggregateRow(channel)
   const balance = channel.balance || 0
   const usedQuota = channel.used_quota || 0
   const balanceQueryable = useChannelBalanceQueryable(channel)
@@ -531,7 +541,7 @@ export function BalanceCell({ channel }: { channel: Channel }) {
   const maskedRemainingLabel = `${t('Remaining:')} ${SENSITIVE_MASK}`
 
   // Tag row: only show cumulative used quota
-  if (isTagRow) {
+  if (isAggregateRow) {
     return (
       <TooltipProvider>
         <Tooltip>
@@ -788,10 +798,10 @@ export function useChannelsColumns(
                 />
               ),
               cell: ({ row }) => {
-                const isTagRow = isTagAggregateRow(row.original)
+                const isAggregateRow = isChannelAggregateRow(row.original)
 
                 // Don't show checkbox for tag rows
-                if (isTagRow) {
+                if (isAggregateRow) {
                   return null
                 }
 
@@ -828,14 +838,21 @@ export function useChannelsColumns(
         header: t('Name'),
         meta: { mobileTitle: true },
         cell: ({ row }) => {
-          const isTagRow = isTagAggregateRow(row.original)
+          const isAggregateRow = isChannelAggregateRow(row.original)
           const name = row.getValue('name') as string
           const channel = row.original
 
           // Tag row with expand/collapse
-          if (isTagRow) {
-            const tag = (row.original as TagRow).tag || name
-            const childrenCount = (row.original as TagRow).children?.length || 0
+          if (isAggregateRow) {
+            const aggregate = row.original as ChannelAggregateRow
+            const label = isUpstreamAggregateRow(aggregate)
+              ? `${t('Upstream')}: ${
+                  aggregate.upstreamHost === DEFAULT_CHANNEL_UPSTREAM_KEY
+                    ? t('Default')
+                    : aggregate.upstreamHost
+                }`
+              : `Tag：${(aggregate as TagRow).tag || name}`
+            const childrenCount = aggregate.children.length
 
             return (
               <div className='flex items-center gap-2'>
@@ -852,7 +869,7 @@ export function useChannelsColumns(
                   )}
                 </Button>
                 <div className='flex items-center gap-1.5'>
-                  <span className='font-semibold'>Tag：{tag}</span>
+                  <span className='font-semibold'>{label}</span>
                   <StatusBadge
                     label={`${childrenCount} channels`}
                     variant='blue'
@@ -885,7 +902,7 @@ export function useChannelsColumns(
                         <TruncatedText
                           text={sensitiveVisible ? name : SENSITIVE_MASK}
                           className='font-medium'
-                          maxWidth='max-w-full'
+                          maxWidth='max-w-[160px] md:max-w-[200px]'
                         />
                       </TooltipTrigger>
                       <TooltipContent side='top' className='max-w-sm'>
@@ -1001,12 +1018,16 @@ export function useChannelsColumns(
         accessorKey: 'type',
         header: t('Type'),
         cell: ({ row }) => {
-          const isTagRow = isTagAggregateRow(row.original)
+          const isAggregateRow = isChannelAggregateRow(row.original)
 
-          if (isTagRow) {
+          if (isAggregateRow) {
             return (
               <StatusBadge
-                label={t('Tag Aggregate')}
+                label={
+                  isUpstreamAggregateRow(row.original)
+                    ? t('Upstream')
+                    : t('Tag Aggregate')
+                }
                 variant='blue'
                 size='sm'
                 copyable={false}
@@ -1145,19 +1166,27 @@ export function useChannelsColumns(
         header: t('Status'),
         meta: { mobileBadge: true },
         cell: ({ row }) => {
-          const isTagRow = isTagAggregateRow(row.original)
+          const isAggregateRow = isChannelAggregateRow(row.original)
           const status = row.getValue('status') as number
           const channel = row.original as Channel
 
           // Tag row: show aggregated status
-          if (isTagRow) {
-            const childrenCount = (row.original as TagRow).children?.length || 0
-            const hasEnabled = status === 1
+          if (isAggregateRow) {
+            const aggregate = row.original as ChannelAggregateRow
+            const childrenCount = aggregate.children.length
+            const enabledCount =
+              aggregate.aggregateEnabledCount ??
+              aggregate.children.filter((child) => child.status === 1).length
+            const hasEnabled = enabledCount > 0
 
             if (hasEnabled) {
               return (
                 <StatusBadge
-                  label={`Active (${childrenCount})`}
+                  label={
+                    isUpstreamAggregateRow(aggregate)
+                      ? `Active (${enabledCount}/${childrenCount})`
+                      : `Active (${childrenCount})`
+                  }
                   variant='success'
                   size='sm'
                   copyable={false}
@@ -1450,7 +1479,8 @@ export function useChannelsColumns(
         id: 'actions',
         header: () => t('Actions'),
         cell: ({ row }) => {
-          // Check if this is a tag row (has children)
+          // Aggregate rows only expose expand/collapse. Tag rows retain their
+          // batch actions, while upstream rows are read-only summaries.
           const isTagRow = isTagAggregateRow(row.original)
 
           if (isTagRow) {
@@ -1460,6 +1490,10 @@ export function useChannelsColumns(
                 row={row as any}
               />
             )
+          }
+
+          if (isChannelAggregateRow(row.original)) {
+            return null
           }
 
           return <DataTableRowActions row={row} />

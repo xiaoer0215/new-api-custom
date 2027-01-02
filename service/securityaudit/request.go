@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"html"
 	"slices"
 	"strings"
 	"time"
@@ -88,7 +87,7 @@ func (m *Manager) AfterEvent(cfg setting.SecurityAuditConfig, event *model.Secur
 		}
 	}
 	if shouldEmailHit(cfg, isAdmin, user.Email) {
-		m.notifyRiskHit(cfg, event, user.Email)
+		m.notifyRiskHit(cfg, event, user.Email, user.GetSetting().Language)
 	}
 	model.DB.Model(event).Updates(map[string]any{"violation_count": event.ViolationCount, "auto_banned": event.AutoBanned, "email_sent": event.EmailSent})
 }
@@ -106,179 +105,6 @@ func moderationAuditCode(cfg setting.SecurityAuditConfig) string {
 		status = 403
 	}
 	return fmt.Sprintf("AUDIT-%d", status)
-}
-
-func moderationEmailSubject(cfg setting.SecurityAuditConfig) string {
-	siteName := strings.TrimSpace(common.SystemName)
-	if siteName == "" {
-		siteName = "System"
-	}
-	return fmt.Sprintf("[%s] Risk Control Alert (%s)", siteName, moderationAuditCode(cfg))
-}
-
-func moderationEmailBody(cfg setting.SecurityAuditConfig, event *model.SecurityAuditEvent) string {
-	result := Result{}
-	if event.Result != "" {
-		_ = common.UnmarshalJsonStr(string(event.Result), &result)
-	}
-
-	username := event.Username
-	if username == "" || username == auditRedacted {
-		username = "User"
-	}
-	siteName := strings.TrimSpace(common.SystemName)
-	if siteName == "" {
-		siteName = "System"
-	}
-	riskLevel := auditRiskLevelLabel(event.RiskLevel)
-	categories := auditCategoryLabels(result.Categories)
-	if len(categories) == 0 {
-		categories = []string{"Uncategorized"}
-	}
-	action := auditActionLabel(event.Action)
-	createdAt := "Unknown"
-	if event.CreatedAt > 0 {
-		createdAt = time.Unix(event.CreatedAt, 0).Format("2006-01-02 15:04:05")
-	}
-
-	trigger := "Content safety policy match"
-	if result.MatchedKeyword != "" || result.Engine == "keyword" {
-		trigger = "Keyword rule match"
-	}
-
-	telegramURL := validTelegramGroupURL(common.TelegramGroupURL)
-	telegramContact := ""
-	if common.TelegramGroupEnabled && telegramURL != "" {
-		telegramText := strings.TrimSpace(common.TelegramGroupText)
-		if telegramText == "" {
-			telegramText = "Contact support on Telegram"
-		}
-		telegramContact = fmt.Sprintf(`<tr><td style="padding:0 28px 24px;"><div style="padding:15px 16px;border:1px solid #bfdbfe;border-radius:8px;background:#eff6ff;color:#1e3a8a;font-size:13px;line-height:1.7;"><a href="%s" style="color:#0369a1;font-weight:600;text-decoration:none;"><img src="https://telegram.org/img/t_logo.png" alt="Telegram" width="22" height="22" style="display:inline-block;width:22px;height:22px;border:0;vertical-align:middle;margin-right:8px;">%s</a></div></td></tr>`, html.EscapeString(telegramURL), html.EscapeString(telegramText))
-	}
-
-	return fmt.Sprintf(`<!doctype html>
-<html lang="en">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
-<body style="margin:0;padding:0;background:#f3f6fa;color:#1f2937;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',Arial,sans-serif;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Your request triggered a content safety policy. See the review details.</div>
-<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background:#f3f6fa;padding:32px 12px;">
-<tr><td align="center">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%%;max-width:600px;background:#ffffff;border:1px solid #e5eaf0;border-radius:12px;overflow:hidden;box-shadow:0 4px 18px rgba(31,41,55,.06);">
-<tr><td style="padding:22px 28px;background:#111827;color:#fff;">
-<table role="presentation" width="100%%" cellpadding="0" cellspacing="0"><tr>
-<td style="font-size:20px;font-weight:700;letter-spacing:.2px;">%s <span style="color:#93c5fd;font-weight:500;">Risk Control Center</span></td>
-<td align="right" style="font-size:12px;color:#cbd5e1;">Security Review Notice</td>
-</tr></table>
-</td></tr>
-<tr><td style="padding:30px 28px 8px;">
-<p style="margin:0 0 8px;font-size:16px;color:#111827;">Hello, %s:</p>
-<p style="margin:0;color:#64748b;font-size:14px;line-height:1.8;">Our system detected that your request triggered a platform safety policy. The review details are below.</p>
-</td></tr>
-<tr><td style="padding:18px 28px 10px;">
-<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="border:1px solid #fecaca;border-radius:8px;background:#fff7f7;">
-<tr><td style="padding:16px 18px;">
-<div style="font-size:14px;font-weight:700;color:#b91c1c;margin-bottom:5px;">Request Blocked</div>
-<div style="font-size:13px;line-height:1.7;color:#7f1d1d;">This request was not forwarded to the upstream model. Contact an administrator with the audit code.</div>
-</td><td align="right" style="padding:16px 18px;white-space:nowrap;"><span style="display:inline-block;padding:5px 10px;border-radius:999px;background:#fee2e2;color:#b91c1c;font-size:12px;font-weight:700;">%s</span></td></tr>
-</table>
-</td></tr>
-<tr><td style="padding:10px 28px 22px;">
-<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="border:1px solid #e5eaf0;border-radius:8px;border-collapse:separate;overflow:hidden;">
-<tr><td colspan="2" style="padding:13px 16px;background:#f8fafc;border-bottom:1px solid #e5eaf0;font-size:13px;font-weight:700;color:#334155;">Review Details</td></tr>
-<tr><td style="width:34%%;padding:11px 16px;color:#64748b;font-size:13px;border-bottom:1px solid #eef2f7;">Audit Code</td><td style="padding:11px 16px;color:#111827;font-size:13px;font-weight:600;border-bottom:1px solid #eef2f7;">%s</td></tr>
-<tr><td style="padding:11px 16px;color:#64748b;font-size:13px;border-bottom:1px solid #eef2f7;">Request ID</td><td style="padding:11px 16px;color:#111827;font-size:13px;word-break:break-all;border-bottom:1px solid #eef2f7;">%s</td></tr>
-<tr><td style="padding:11px 16px;color:#64748b;font-size:13px;border-bottom:1px solid #eef2f7;">Review Time</td><td style="padding:11px 16px;color:#111827;font-size:13px;border-bottom:1px solid #eef2f7;">%s</td></tr>
-<tr><td style="padding:11px 16px;color:#64748b;font-size:13px;border-bottom:1px solid #eef2f7;">Risk Level</td><td style="padding:11px 16px;color:#111827;font-size:13px;border-bottom:1px solid #eef2f7;">%s</td></tr>
-<tr><td style="padding:11px 16px;color:#64748b;font-size:13px;border-bottom:1px solid #eef2f7;">Risk Categories</td><td style="padding:11px 16px;color:#111827;font-size:13px;border-bottom:1px solid #eef2f7;">%s</td></tr>
-<tr><td style="padding:11px 16px;color:#64748b;font-size:13px;border-bottom:1px solid #eef2f7;">Trigger Rule</td><td style="padding:11px 16px;color:#111827;font-size:13px;border-bottom:1px solid #eef2f7;">%s</td></tr>
-<tr><td style="padding:11px 16px;color:#64748b;font-size:13px;border-bottom:1px solid #eef2f7;">Action</td><td style="padding:11px 16px;color:#b91c1c;font-size:13px;font-weight:600;border-bottom:1px solid #eef2f7;">%s</td></tr>
-<tr><td style="padding:11px 16px;color:#64748b;font-size:13px;border-bottom:1px solid #eef2f7;">Model</td><td style="padding:11px 16px;color:#111827;font-size:13px;border-bottom:1px solid #eef2f7;">%s</td></tr>
-<tr><td style="padding:11px 16px;color:#64748b;font-size:13px;">Endpoint</td><td style="padding:11px 16px;color:#111827;font-size:13px;word-break:break-all;">%s</td></tr>
-</table>
-</td></tr>
-<tr><td style="padding:0 28px 26px;"><div style="padding:14px 16px;background:#eff6ff;border-left:3px solid #3b82f6;color:#1e40af;font-size:13px;line-height:1.7;">If you believe this was a mistake, contact an administrator and provide the Request ID and Audit Code above.</div></td></tr>
-%s
-<tr><td style="padding:18px 28px;border-top:1px solid #eef2f7;background:#f8fafc;color:#94a3b8;font-size:12px;line-height:1.7;">This is an automated message. Please do not reply.</td></tr>
-</table>
-</td></tr></table>
-</body></html>`,
-		html.EscapeString(siteName),
-		html.EscapeString(username),
-		html.EscapeString(action),
-		html.EscapeString(moderationAuditCode(cfg)),
-		html.EscapeString(event.RequestID),
-		html.EscapeString(createdAt),
-		html.EscapeString(riskLevel),
-		html.EscapeString(strings.Join(categories, ", ")),
-		html.EscapeString(trigger),
-		html.EscapeString(action),
-		html.EscapeString(event.Model),
-		html.EscapeString(event.Endpoint),
-		telegramContact,
-	)
-}
-
-func auditRiskLevelLabel(level string) string {
-	switch strings.ToLower(strings.TrimSpace(level)) {
-	case "critical", "high":
-		return "High"
-	case "medium", "moderate":
-		return "Medium"
-	case "low":
-		return "Low"
-	case "unknown", "":
-		return "Unknown"
-	default:
-		return level
-	}
-}
-
-func auditActionLabel(action string) string {
-	switch strings.ToLower(strings.TrimSpace(action)) {
-	case "block", "blocked", "reject", "rejected":
-		return "Blocked"
-	case "allow", "allowed", "pass":
-		return "Allowed"
-	case "error":
-		return "Review Error"
-	case "":
-		return "Blocked"
-	default:
-		return action
-	}
-}
-
-func auditCategoryLabels(categories []string) []string {
-	labels := map[string]string{
-		"keyword":                "Keyword Match",
-		"cyber_policy":           "Cyber Policy Match",
-		"harassment":             "Harassment",
-		"harassment/threatening": "Threatening Harassment",
-		"hate":                   "Hate Speech",
-		"hate/threatening":       "Threatening Hate Speech",
-		"illicit":                "Illicit Content",
-		"illicit/violent":        "Illicit Violent Content",
-		"self-harm":              "Self-Harm",
-		"self-harm/instructions": "Self-Harm Instructions",
-		"self-harm/intent":       "Self-Harm Intent",
-		"sexual":                 "Sexual Content",
-		"sexual/minors":          "Sexual Content Involving Minors",
-		"violence":               "Violent Content",
-		"violence/graphic":       "Graphic Violence",
-	}
-	result := make([]string, 0, len(categories))
-	for _, category := range categories {
-		category = strings.TrimSpace(category)
-		if category == "" {
-			continue
-		}
-		if label, ok := labels[strings.ToLower(category)]; ok {
-			result = append(result, label)
-		} else {
-			result = append(result, category)
-		}
-	}
-	return result
 }
 
 func (m *Manager) record(module string, cfg setting.SecurityAuditConfig, s Snapshot, result Result, err error) error {

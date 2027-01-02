@@ -13,6 +13,9 @@ import (
 
 func TestHitNotificationsPerConversationAndRisk(t *testing.T) {
 	m := fixture(t)
+	originalDefaultLanguage := common.DefaultLanguage
+	common.DefaultLanguage = "en"
+	t.Cleanup(func() { common.DefaultLanguage = originalDefaultLanguage })
 	cfg := m.Config(setting.RiskControlModule)
 	cfg.EmailOnHit = true
 	for _, name := range []string{"first-user", "second-user"} {
@@ -69,6 +72,9 @@ func TestHitNotificationsPerConversationAndRisk(t *testing.T) {
 
 func TestHitNotificationsRetryFailuresAndPreventConcurrentSends(t *testing.T) {
 	m := fixture(t)
+	originalDefaultLanguage := common.DefaultLanguage
+	common.DefaultLanguage = "en"
+	t.Cleanup(func() { common.DefaultLanguage = originalDefaultLanguage })
 	cfg := m.Config(setting.RiskControlModule)
 	cfg.EmailOnHit = true
 	user := model.User{Username: "ordinary", AffCode: "ordinary", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Email: "user@example.test"}
@@ -109,6 +115,53 @@ func TestHitNotificationsRetryFailuresAndPreventConcurrentSends(t *testing.T) {
 	m.AfterEvent(cfg, second)
 	assert.Equal(t, 1, duplicateCalls)
 	assert.True(t, second.EmailSent)
+}
+
+func TestHitNotificationsUseAccountLanguage(t *testing.T) {
+	m := fixture(t)
+	originalDefaultLanguage := common.DefaultLanguage
+	common.DefaultLanguage = "en"
+	t.Cleanup(func() { common.DefaultLanguage = originalDefaultLanguage })
+	cfg := m.Config(setting.RiskControlModule)
+	cfg.EmailOnHit = true
+	cases := []struct {
+		language string
+		want     string
+	}{
+		{"zh-CN", "安全审核提醒"},
+		{"zh-TW", "安全審核提醒"},
+		{"fr", "Security review notice"},
+		{"", "Security review notice"},
+	}
+	for _, tc := range cases {
+		user := model.User{
+			Username: "user-" + tc.language, AffCode: "user-" + tc.language, Role: common.RoleCommonUser, Status: common.UserStatusEnabled,
+			Email: "alice@example.test", Setting: `{"language":"` + tc.language + `"}`,
+		}
+		require.NoError(t, model.DB.Create(&user).Error)
+		c := requestContext()
+		c.Set("id", user.Id)
+		snapshot := ExtractSnapshot(c, []byte(`{"model":"sample-model","input":"flagged content"}`))
+		event := m.Event(setting.RiskControlModule, cfg, snapshot, Result{
+			Decision: "critical", RiskLevel: "high", Action: "Block", Engine: "keyword",
+			Categories: []string{"illicit"}, MatchedKeyword: "do not disclose this phrase",
+		}, nil)
+		require.NoError(t, model.DB.Create(event).Error)
+		var subject, body string
+		m.sendEmail = func(gotSubject, email, gotBody string) error {
+			subject, body = gotSubject, gotBody
+			assert.Equal(t, "alice@example.test", email)
+			return nil
+		}
+		m.AfterEvent(cfg, event)
+		assert.True(t, event.EmailSent)
+		assert.Contains(t, subject+" "+body, tc.want)
+		assert.Contains(t, body, "<!doctype html>")
+		assert.NotContains(t, body, "do not disclose this phrase")
+		assert.NotContains(t, body, "alice@example.test")
+		assert.NotContains(t, body, "api_key")
+		assert.NotContains(t, body, "prompt_full")
+	}
 }
 
 func TestAuditConversationIdentification(t *testing.T) {

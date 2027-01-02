@@ -82,7 +82,8 @@ const preset: DispatchGroupTuning = {
   price_tolerance: 1,
   weights: {
     success: 25,
-    capacity: 20,
+    quality: 5,
+    capacity: 15,
     first_byte: 15,
     throughput: 10,
     completion: 10,
@@ -106,6 +107,7 @@ function GroupScoring({
   const total = value && Object.values(value.weights).reduce((a, b) => a + b, 0)
   const labels = {
     success: t('Success rate'),
+    quality: t('Quality score'),
     capacity: t('Spare capacity'),
     first_byte: t('First token'),
     throughput: t('Throughput'),
@@ -147,6 +149,11 @@ function GroupScoring({
           <p className='text-muted-foreground text-xs'>
             {t(
               'If no channel meets the target, use health scores. Missing cost and balance are neutral.'
+            )}
+          </p>
+          <p className='text-muted-foreground text-xs'>
+            {t(
+              'Recent automatic quality results contribute to this weight and value-for-money routing. Missing or expired results are neutral.'
             )}
           </p>
           <div className='flex flex-wrap items-center justify-between gap-2 text-xs font-medium'>
@@ -191,6 +198,9 @@ export function DispatchOptions(props: {
 }) {
   const { t } = useTranslation()
   const p = props.value
+  const selectable = new Set(props.groups)
+  const visible = p.groups.filter((name) => selectable.has(name))
+  const preserved = p.groups.filter((name) => !selectable.has(name))
   const [selectedGroup, setSelectedGroup] = useState(props.groups[0] ?? '')
   const activeGroup = props.groups.includes(selectedGroup)
     ? selectedGroup
@@ -225,20 +235,23 @@ export function DispatchOptions(props: {
           <Label htmlFor='dispatch-groups'>{t('Apply to groups')}</Label>
           <MultiSelect
             id='dispatch-groups'
-            disabled={props.disabled}
+            disabled={props.disabled || !props.groups.length}
             allowCreate={false}
-            placeholder={t('All groups')}
-            selected={p.groups}
+            placeholder={preserved.length ? t('Select group') : t('All groups')}
+            selected={visible}
             maxVisibleChips={5}
-            options={Array.from(
-              new Set([...props.groups, ...p.groups]),
-              (value) => ({ label: value, value })
-            )}
-            onChange={(groups) => props.onChange({ ...p, groups })}
+            options={props.groups.map((value) => ({ label: value, value }))}
+            onChange={(groups) =>
+              props.onChange({ ...p, groups: [...preserved, ...groups] })
+            }
             className='border-foreground/50 min-h-9 rounded-md'
           />
           <p className='text-muted-foreground text-xs'>
-            {t('Leave empty to apply to all groups.')}
+            {preserved.length
+              ? t('{{count}} unavailable groups will be preserved.', {
+                  count: preserved.length,
+                })
+              : t('Leave empty to apply to all groups.')}
           </p>
         </div>
         <button
@@ -301,7 +314,7 @@ export function DispatchOptions(props: {
                 [
                   'value',
                   t('Value for money'),
-                  t('Balance price, response time, success rate, and load.'),
+                  t('Balance price, quality, response time, success rate, and load.'),
                 ],
               ] as const
             ).map(([strategy, title, description]) => (

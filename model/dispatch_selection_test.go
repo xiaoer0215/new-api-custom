@@ -84,6 +84,28 @@ func TestDispatchSpeedAndPressure(t *testing.T) {
 	assert.Empty(t, rt.active)
 }
 
+func TestDispatchCandidateUsesValidQualityScore(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		score   float64
+		known   bool
+		want    float64
+		wantSet bool
+	}{
+		{name: "valid assessment", score: .75, known: true, want: .75, wantSet: true},
+		{name: "out of range assessment", score: 1.1, known: true},
+		{name: "missing assessment", score: .75},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			candidate := dispatchHealth(MainFlowDispatchCandidate{ChannelId: 3, QualityScore: tc.score, QualityKnown: tc.known}, channelModelHealthStat{})
+			assert.Equal(t, tc.wantSet, candidate.qualityKnown)
+			if tc.wantSet {
+				assert.Equal(t, tc.want, candidate.qualityScore)
+			}
+		})
+	}
+}
+
 func TestDispatchTunedGroupFiltersAndFallback(t *testing.T) {
 	rows := []dispatchCandidate{
 		{id: 1, upstreamRatio: .1, hasUpstreamRatio: true, latencyMs: 1000, penalty: 1, successKnown: true, success: .98},
@@ -160,6 +182,40 @@ func TestDispatchGroupStrategyDoesNotTreatUnknownAsFree(t *testing.T) {
 
 	unknownOnly := []dispatchCandidate{{id: 3, hasUpstreamRatio: false, penalty: 1}, {id: 4, hasUpstreamRatio: false, penalty: 1}}
 	assert.Equal(t, unknownOnly, dispatchStrategyOptions(unknownOnly, operation_setting.DispatchGroupStrategyValue))
+}
+
+func TestValueStrategyIncludesKnownQualityInEffectiveCost(t *testing.T) {
+	candidates := []dispatchCandidate{
+		{id: 1, upstreamRatio: .02, hasUpstreamRatio: true, qualityKnown: true, qualityScore: .25, latencyMs: 1000, penalty: 1},
+		{id: 2, upstreamRatio: .03, hasUpstreamRatio: true, qualityKnown: true, qualityScore: 1, latencyMs: 1000, penalty: 1},
+	}
+
+	value := dispatchStrategyOptions(candidates, operation_setting.DispatchGroupStrategyValue)
+	require.Len(t, value, 1)
+	assert.Equal(t, 2, value[0].id)
+
+	cost := dispatchStrategyOptions(candidates, operation_setting.DispatchGroupStrategyCost)
+	require.Len(t, cost, 1)
+	assert.Equal(t, 1, cost[0].id)
+}
+
+func TestQualityDispatchScoreAdjustsWeightedScoringOnlyWhenKnown(t *testing.T) {
+	base := dispatchBaseline{
+		minInFlight: 0,
+		minSessions: 0,
+		weights: &operation_setting.DispatchScoreWeights{
+			Success: 100,
+			Quality: 100,
+		},
+	}
+	known := dispatchCandidate{success: 1, qualityKnown: true, qualityScore: .25}
+	unknown := dispatchCandidate{success: 1}
+
+	assert.InDelta(t, 1, base.score(known), .0001)
+	assert.InDelta(t, 1, base.score(unknown), .0001)
+	base.qualityKnownCount = 1
+	assert.InDelta(t, .25, base.score(known), .0001)
+	assert.InDelta(t, .5, base.score(unknown), .0001)
 }
 
 func TestDispatchGroupStrategyLeavesAllDegradedCandidatesToHealthScoring(t *testing.T) {

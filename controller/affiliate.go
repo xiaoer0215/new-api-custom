@@ -10,6 +10,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
 )
 
@@ -363,6 +364,7 @@ func CreateAffiliateWithdrawal(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	service.NotifyAffiliateWithdrawalEmail(*withdrawal)
 	common.ApiSuccess(c, withdrawal)
 }
 
@@ -574,5 +576,6 @@ func AdminReviewAffiliateWithdrawal(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	service.NotifyAffiliateWithdrawalEmail(*withdrawal)
 	common.ApiSuccess(c, withdrawal)
 }

@@ -49,6 +49,11 @@ func GetUserActivity(ctx context.Context, userID int, start, end int64) ([]Usage
 		rows[i].TokenUsed += int64(pending.TokenUsed)
 	}
 	CacheQuotaDataLock.Unlock()
+	testLogs, err := loadChannelTestLogs(start, end, userID, "")
+	if err != nil {
+		return nil, err
+	}
+	rows = subtractUsageHoursChannelTests(rows, testLogs)
 	slices.SortFunc(rows, func(a, b UsageHour) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })
 	return rows, nil
 }
@@ -69,5 +74,12 @@ func GetUserTokenBreakdown(ctx context.Context, userID int, start, end int64) ([
 		Select(hour+" AS hour_start, model_name, SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens").
 		Where("user_id = ? AND type = ? AND created_at BETWEEN ? AND ?", userID, LogTypeConsume, start, end).
 		Group(hour + ", model_name").Order("hour_start, model_name").Find(&rows).Error
-	return rows, err
+	if err != nil {
+		return nil, err
+	}
+	testLogs, err := loadChannelTestLogs(start, end, userID, "")
+	if err != nil {
+		return nil, err
+	}
+	return subtractTokenBreakdownChannelTests(rows, testLogs), nil
 }

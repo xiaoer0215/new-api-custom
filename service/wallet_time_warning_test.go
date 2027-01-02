@@ -52,6 +52,7 @@ func TestWalletTimeNotice(t *testing.T) {
 	require.NoError(t, i18n.Init())
 	for _, lang := range []string{"zh-CN", "zh-TW", "en"} {
 		notice := walletTimeNotice(lang, model.WalletTimeWarning{Tier: 10, Minutes: 8, RateUSD: 14.05, BalanceUSD: 2.30})
+		assert.Equal(t, "quota_time_warning", notice.Type) // webhook and rate-limit key, independent of the email template
 		assert.Contains(t, notice.Title, "10")
 		assert.Contains(t, notice.Content, "$14.05")
 		assert.Contains(t, notice.Content, "$2.30")

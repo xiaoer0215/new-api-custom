@@ -179,25 +179,37 @@ function QualityForm({
         save.mutate()
       }}
     >
-      {settings.user_visible !== undefined && (
-        <QualityVisibilitySwitch
-          userVisible={settings.user_visible}
-          consoleEnabled={settings.console_enabled !== false}
-          onSaved={(visible) => {
-            client.setQueryData<Settings>(
-              ['quality-settings', userId],
-              (prev) => (prev ? { ...prev, user_visible: visible } : prev)
-            )
-          }}
-        />
-      )}
-      <Label>
-        <Switch
-          checked={cfg.enabled}
-          onCheckedChange={(enabled) => set({ ...cfg, enabled })}
-        />
-        {t('Enabled')}
-      </Label>
+      <fieldset className='grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2'>
+        <legend className='sr-only'>{t('Quality test settings')}</legend>
+        {settings.user_visible !== undefined && (
+          <QualityVisibilitySwitch
+            userVisible={settings.user_visible}
+            consoleEnabled={settings.console_enabled !== false}
+            onSaved={(visible) => {
+              client.setQueryData<Settings>(
+                ['quality-settings', userId],
+                (prev) => (prev ? { ...prev, user_visible: visible } : prev)
+              )
+            }}
+          />
+        )}
+        <section
+          className={`min-w-0 rounded-md border p-3 ${
+            settings.user_visible === undefined ? 'sm:col-span-2' : ''
+          }`}
+        >
+          <Label className='justify-between gap-3'>
+            {t('Enable automatic quality tests')}
+            <Switch
+              checked={cfg.enabled}
+              onCheckedChange={(enabled) => set({ ...cfg, enabled })}
+            />
+          </Label>
+          <p className='text-muted-foreground mt-1.5 text-xs leading-5'>
+            {t('Quality tests run using the saved monitoring plan.')}
+          </p>
+        </section>
+      </fieldset>
       <fieldset className='min-w-0'>
         <legend className='mb-2 text-sm'>{t('Groups')}</legend>
         <p className='text-muted-foreground mb-2 text-xs leading-5'>

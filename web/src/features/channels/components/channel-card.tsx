@@ -17,14 +17,21 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { flexRender, type Row } from '@tanstack/react-table'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { GroupBadge } from '@/components/group-badge'
 import { StatusBadgeTypeContext } from '@/components/status-badge'
+import { Button } from '@/components/ui/button'
 
 import { CHANNEL_STATUS } from '../constants'
-import { isTagAggregateRow, parseGroupsList } from '../lib'
+import {
+  DEFAULT_CHANNEL_UPSTREAM_KEY,
+  isChannelAggregateRow,
+  isUpstreamAggregateRow,
+  parseGroupsList,
+} from '../lib'
 import type { Channel } from '../types'
 import { ChannelRowActionsLayoutContext } from './channel-row-actions-context'
 import { useChannels } from './channels-provider'
@@ -43,14 +50,60 @@ function ChannelCardComponent({
   row,
   isSelected,
   reorderEnabled = false,
+  isExpanded,
 }: {
   row: Row<Channel>
   isSelected: boolean
   reorderEnabled?: boolean
+  isExpanded: boolean
 }) {
   const { t } = useTranslation()
   const { sensitiveVisible } = useChannels()
-  const isTagRow = isTagAggregateRow(row.original)
+  if (isUpstreamAggregateRow(row.original)) {
+    const group = row.original
+    let label = SENSITIVE_MASK
+    if (sensitiveVisible) {
+      label =
+        group.upstreamHost === DEFAULT_CHANNEL_UPSTREAM_KEY
+          ? t('Default upstream')
+          : group.upstreamHost
+    }
+
+    return (
+      <Button
+        variant='ghost'
+        className='h-auto min-h-8 w-full flex-wrap justify-start gap-2 rounded-sm px-2 py-1 text-left whitespace-normal'
+        aria-label={t(
+          isExpanded
+            ? 'Collapse upstream group: {{upstream}}'
+            : 'Expand upstream group: {{upstream}}',
+          { upstream: label }
+        )}
+        aria-expanded={isExpanded}
+        onClick={row.getToggleExpandedHandler()}
+      >
+        {isExpanded ? (
+          <ChevronDown aria-hidden className='size-4 shrink-0' />
+        ) : (
+          <ChevronRight aria-hidden className='size-4 shrink-0' />
+        )}
+        <span className='min-w-0 flex-1 break-all text-sm font-semibold'>
+          {label}
+        </span>
+        <span className='text-muted-foreground shrink-0 text-xs'>
+          {t('{{count}} channels', { count: group.children.length })}
+        </span>
+        <span className='text-success bg-success/10 shrink-0 rounded-sm px-2 py-0.5 text-xs'>
+          {t('Enabled')}: {group.aggregateEnabledCount ?? 0}
+        </span>
+        <span className='text-muted-foreground bg-muted shrink-0 rounded-sm px-2 py-0.5 text-xs'>
+          {t('Disabled')}: {group.aggregateDisabledCount ?? 0}
+        </span>
+      </Button>
+    )
+  }
+
+  const isAggregateRow = isChannelAggregateRow(row.original)
   const cells = row.getAllCells()
 
   const renderCell = (id: string) => {
@@ -79,9 +132,9 @@ function ChannelCardComponent({
 
   // In card view the enable/disable state is already conveyed by the inline
   // power toggle, so the plain "Enabled"/"Disabled" badge is redundant. Keep
-  // only the informative states (e.g. auto-disabled, unknown) and tag rows.
+  // only the informative states (e.g. auto-disabled, unknown) and aggregate rows.
   const showStatusBadge =
-    isTagRow ||
+    isAggregateRow ||
     (row.original.status !== CHANNEL_STATUS.ENABLED &&
       row.original.status !== CHANNEL_STATUS.MANUAL_DISABLED)
 
@@ -95,7 +148,7 @@ function ChannelCardComponent({
         <div className='flex items-center justify-between gap-2'>
           <div className='flex min-w-0 flex-1 items-center gap-2'>
             {reorderCell}
-            {!isTagRow && selectCell && (
+            {!isAggregateRow && selectCell && (
               <span className='shrink-0'>{selectCell}</span>
             )}
             <div className='min-w-0 overflow-hidden'>{typeCell}</div>
@@ -111,7 +164,7 @@ function ChannelCardComponent({
         <StatusBadgeTypeContext.Provider value='text'>
           <div className='grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-3'>
             <div className='min-w-0 overflow-hidden text-sm'>
-              {!isTagRow && (
+              {!isAggregateRow && (
                 <div className={labelClass}>
                   #{sensitiveVisible ? row.original.id : SENSITIVE_MASK}
                 </div>

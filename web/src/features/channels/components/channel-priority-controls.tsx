@@ -41,7 +41,7 @@ import { formatNumber } from '@/lib/format'
 import { CHANNEL_PRIORITY_GUIDE_KEYS } from '../constants'
 import type { useChannelPriorityOrder } from '../hooks/use-channel-priority-order'
 import type { ChannelSortBy } from '../types'
-import { ChannelPriorityContext } from './channel-priority-context'
+import { ChannelPriorityContext, type PriorityControls } from './channel-priority-context'
 import { ChannelPriorityGuide } from './channel-priority-guide'
 
 export function ChannelPriorityHandle(props: { id: number }) {
@@ -145,7 +145,7 @@ export function ChannelSortControl(props: {
 export function ChannelPriorityModeToggle(props: {
   active: boolean
   viewMode: DataTableViewMode
-  reason: 'sort' | 'tag' | 'permission' | 'busy' | null
+  reason: PriorityControls['reason']
   onChange: () => void
 }) {
   const { t } = useTranslation()
@@ -176,6 +176,9 @@ export function ChannelPriorityModeToggle(props: {
   let hint = t('Drag mode')
   if (props.reason === 'sort') hint = t('Sort by priority to drag channels')
   if (props.reason === 'tag') hint = t('Disable tag grouping to drag channels')
+  if (props.reason === 'upstream') {
+    hint = t('Disable upstream grouping to drag channels')
+  }
   if (props.reason === 'permission') {
     hint = t('You do not have permission to edit channels')
   }

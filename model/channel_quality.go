@@ -46,6 +46,7 @@ type ChannelQualityRun struct {
 	Candy         *QualityCandyResult         `json:"candy,omitempty" gorm:"serializer:json;type:text"`
 	FailureReason string                      `json:"failure_reason,omitempty" gorm:"size:64"`
 	DurationMS    int64                       `json:"duration_ms,omitempty"`
+	Revision      string                      `json:"-" gorm:"size:40;index"`
 	ID            int                         `json:"id" gorm:"primaryKey"`
 	ChannelID     int                         `json:"channel_id" gorm:"index"`
 	Model         string                      `json:"model" gorm:"size:255"`
@@ -58,6 +59,66 @@ type ChannelQualityRun struct {
 type QualityCandyResult struct {
 	Status string `json:"status"`
 	Answer string `json:"answer,omitempty"`
+}
+
+// QualityDispatchScores returns the latest recent, fully reviewed quality score
+// for each channel/model pair configured for automatic quality tests.
+func QualityDispatchScores() (map[string]float64, error) {
+	scores := map[string]float64{}
+	cfg, err := QualityConfig()
+	if err != nil || !cfg.Enabled {
+		return scores, err
+	}
+	var abilities []Ability
+	if err = DB.Where("enabled = ? AND "+commonGroupCol+" IN ? AND model IN ?", true, cfg.TargetGroups(), cfg.Models).Find(&abilities).Error; err != nil {
+		return nil, err
+	}
+	eligibleGroups := map[string]bool{}
+	for _, ability := range abilities {
+		eligibleGroups[qualityDispatchKey(ability.ChannelId, ability.Model, ability.Group)] = true
+	}
+	var runs []ChannelQualityRun
+	cutoff := time.Now().Add(-48 * time.Hour).Unix()
+	if err = DB.Where("recorded > ? AND revision = ?", cutoff, cfg.Revision).Order("recorded DESC, id DESC").Find(&runs).Error; err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, run := range runs {
+		groups := make([]string, 0, len(cfg.TargetGroups()))
+		for _, group := range cfg.TargetGroups() {
+			key := qualityDispatchKey(run.ChannelID, run.Model, group)
+			if eligibleGroups[key] && !seen[key] {
+				groups = append(groups, group)
+				seen[key] = true
+			}
+		}
+		if len(groups) == 0 || (run.Status != "pass" && run.Status != "degraded") || run.Candy == nil || run.Candy.Status != "pass" || len(run.Criteria) != 4 {
+			continue
+		}
+		score := 0.0
+		valid := true
+		for _, name := range []string{"wheels", "pedals", "profile", "pouch"} {
+			switch run.Criteria[name].Grade {
+			case "pass":
+				score++
+			case "marginal":
+				score += .5
+			case "fail":
+			default:
+				valid = false
+			}
+		}
+		if valid {
+			for _, group := range groups {
+				scores[qualityDispatchKey(run.ChannelID, run.Model, group)] = score / 4
+			}
+		}
+	}
+	return scores, nil
+}
+
+func qualityDispatchKey(channelID int, modelName, group string) string {
+	return channelModelKey(channelID, channelModelDispatchKey(modelName)) + "\x00" + group
 }
 
 func (c ChannelQualityConfig) TargetGroups() []string {
@@ -215,7 +276,9 @@ func DiscoverQualityTasks() error {
 }
 
 var qualityBlocks atomic.Pointer[map[int][]string]
+var qualityDispatchScores atomic.Pointer[map[string]float64]
 var qualityBlockRefresh sync.Mutex
+var qualityScoreRefresh sync.Mutex
 
 func RefreshQualityBlocks() error {
 	qualityBlockRefresh.Lock()
@@ -241,6 +304,25 @@ func RefreshQualityBlocks() error {
 	}
 	qualityBlocks.Store(&blocks)
 	return nil
+}
+
+func RefreshQualityDispatchScores() error {
+	qualityScoreRefresh.Lock()
+	defer qualityScoreRefresh.Unlock()
+	scores, err := QualityDispatchScores()
+	if err != nil {
+		return err
+	}
+	qualityDispatchScores.Store(&scores)
+	return nil
+}
+
+func QualityDispatchScoresSnapshot() map[string]float64 {
+	scores := qualityDispatchScores.Load()
+	if scores == nil {
+		return nil
+	}
+	return *scores
 }
 
 // Reserve at most one due model per channel, including leases held by other workers.
@@ -344,6 +426,7 @@ func FinishQualityTask(task ChannelQualityTask, run *ChannelQualityRun, next int
 		run.ChannelID = task.ChannelID
 		run.Model = task.Model
 		run.Recorded = time.Now().Unix()
+		run.Revision = task.Revision
 		inserted = true
 		return tx.Create(run).Error
 	})

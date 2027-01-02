@@ -34,6 +34,7 @@ type DispatchDetails struct {
 	SuccessRatio    *float64 `json:"success_ratio,omitempty"`
 	LatencyMS       int      `json:"latency_ms,omitempty"`
 	UpstreamRatio   *float64 `json:"upstream_ratio,omitempty"`
+	QualityScore    *float64 `json:"quality_score,omitempty"`
 	Pressure        *float64 `json:"pressure,omitempty"`
 	CompletionRatio *float64 `json:"completion_ratio,omitempty"`
 	CacheHitRatio   *float64 `json:"cache_hit_ratio,omitempty"`
@@ -64,6 +65,9 @@ func (c *dispatchCandidate) traceDetails() DispatchDetails {
 	}
 	if c.hasUpstreamRatio {
 		details.UpstreamRatio = &c.upstreamRatio
+	}
+	if c.qualityKnown {
+		details.QualityScore = &c.qualityScore
 	}
 	if c.capacityKnown {
 		details.Pressure = &c.pressure
